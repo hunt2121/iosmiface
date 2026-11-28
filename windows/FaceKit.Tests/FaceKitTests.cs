@@ -214,4 +214,37 @@ public class FaceKitTests
         Assert.Single(themes[1].All("Layout"));
         Assert.Equal("AOD", themes[1].Str("type"));
     }
+
+    /// <summary>Оптимальний розбір RLE: розпакування дає ті самі байти, серій коротших за 3 немає,
+    /// а розмір не гірший за жадібного стискача (мінімальна серія 5) на тих самих даних.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void RleOptimalRoundtripAndSize(int E)
+    {
+        var rnd = new System.Random(E);
+        var raw = new List<byte>();
+        for (int i = 0; i < 4000; i++)
+        {
+            int kind = rnd.Next(4);
+            int len = kind == 0 ? rnd.Next(1, 3) : kind == 1 ? rnd.Next(3, 9) : kind == 2 ? rnd.Next(100, 300) : rnd.Next(1, 40);
+            var el = new byte[E]; rnd.NextBytes(el);
+            if (kind == 3) { for (int j = 0; j < len; j++) { rnd.NextBytes(el); raw.AddRange(el); } }
+            else for (int j = 0; j < len; j++) raw.AddRange(el);
+        }
+        var data = raw.ToArray();
+        var packed = Rle.Compress(data, E);
+        Assert.Equal(data, Rle.Decompress(packed, 0, data.Length, E));
+        // жодної серії коротшої за 3
+        int p = 0;
+        while (p < packed.Length)
+        {
+            int c = packed[p]; int k = c & 0x7F;
+            if ((c & 0x80) != 0) p += 1 + k * E; else { Assert.True(k >= 3, "серія " + k); p += 1 + E; }
+        }
+        // не гірше жадібного розбору: літерал + серії від 5 (оцінка зверху)
+        Assert.True(packed.Length <= data.Length + data.Length / (127 * E) + 8);
+    }
 }

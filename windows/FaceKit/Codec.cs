@@ -40,75 +40,53 @@ namespace BandFace.Faces
             return res;
         }
 
-        static bool Eq(byte[] s, int a, int b, int E)
-        {
-            int n = s.Length;
-            for (int k = 0; k < E; k++)
-            {
-                int x = a + k < n ? s[a + k] : -1;
-                int y = b + k < n ? s[b + k] : -1;
-                if (x != y) return false;
-            }
-            return true;
-        }
-
-        /// <summary>Точний порт стискача exe (мінімальна серія 5, максимум 127).</summary>
-        public static byte[] Compress(byte[] src, int E, int minRun = 5)
+        /// <summary>Оптимальний розбір потоку: серія [k, елемент] (k = minRun..127) або літерал [0x80|k, k елементів] (k = 1..127).
+        /// g[i] — мінімум байтів для перших i елементів; при рівності береться літерал, потім коротший токен.
+        /// Мінімальна серія 3: оригінальні циферблати (ULTRA, CHRONO) не мають серій коротших за 3, так розбір збігається з їхнім.</summary>
+        public static byte[] Compress(byte[] src, int E, int minRun = 3)
         {
             int n = src.Length;
-            var o = new List<byte>();
-            int pos = 0;
-            if (n == 0) return o.ToArray();
-            while (pos < n)
+            if (n == 0) return new byte[0];
+            int N = (n + E - 1) / E;
+            var s = new byte[N * E];                 // неповний останній елемент доповнюється нулями
+            Array.Copy(src, s, n);
+            // rl[i] — довжина серії однакових елементів, що закінчується на елементі i-1
+            var rl = new int[N + 1];
+            for (int i = 1; i <= N; i++)
             {
-                if (n < E) break;
-                int run = 0, off = 0;
-                if (pos < n)
+                bool same = i >= 2;
+                if (same) for (int k = 0; k < E; k++) if (s[(i - 1) * E + k] != s[(i - 2) * E + k]) { same = false; break; }
+                rl[i] = same ? rl[i - 1] + 1 : 1;
+            }
+            var g = new int[N + 1];
+            var pk = new int[N + 1];
+            var pt = new byte[N + 1];                // 0 — серія, 1 — літерал
+            for (int i = 1; i <= N; i++)
+            {
+                int best = int.MaxValue, bk = 0; byte bt = 0;
+                int maxLit = Math.Min(127, i);
+                for (int k = 1; k <= maxLit; k++)
                 {
-                    while (true)
-                    {
-                        if (!Eq(src, pos + off, pos, E)) break;
-                        run++;
-                        if (run == 0x7F) break;
-                        off += E;
-                        if (off + pos >= n) break;
-                    }
+                    int c = g[i - k] + 1 + k * E;
+                    if (c < best) { best = c; bk = k; bt = 1; }
                 }
-                if (run == 0) break;
-                if (run < minRun)
+                int maxRun = Math.Min(127, rl[i]);
+                for (int k = minRun; k <= maxRun; k++)
                 {
-                    int r14 = 0, cnt = 0, eqc = 0, prev = pos;
-                    while (true)
-                    {
-                        int cur = pos + r14;
-                        eqc++;
-                        if (Eq(src, cur, prev, E))
-                        {
-                            if (eqc > minRun) break;
-                        }
-                        else
-                        {
-                            cnt += eqc; prev = cur; eqc = 0;
-                            if (cnt >= 0x7F) { cnt = 0x7F; break; }
-                        }
-                        r14 += E;
-                        if (r14 + pos >= n)
-                        {
-                            cnt += eqc;
-                            if (cnt >= 0x7F) cnt = 0x7F;
-                            break;
-                        }
-                    }
-                    o.Add((byte)((cnt & 0x7F) | 0x80));
-                    o.AddRange(src.Slice(pos, Math.Min(cnt * E, n - pos)));
-                    pos += cnt * E;
+                    int c = g[i - k] + 1 + E;
+                    if (c < best) { best = c; bk = k; bt = 0; }
                 }
-                else
-                {
-                    o.Add((byte)run);
-                    o.AddRange(src.Slice(pos, Math.Min(E, n - pos)));
-                    pos += run * E;
-                }
+                g[i] = best; pk[i] = bk; pt[i] = bt;
+            }
+            var toks = new List<int>();               // k зі знаком типу: серія — k, літерал — -k
+            for (int p = N; p > 0; p -= pk[p]) toks.Add(pt[p] == 0 ? pk[p] : -pk[p]);
+            toks.Reverse();
+            var o = new List<byte>(g[N]);
+            int q = 0;
+            foreach (var t in toks)
+            {
+                if (t > 0) { o.Add((byte)t); for (int j = 0; j < E; j++) o.Add(s[q * E + j]); q += t; }
+                else { int k = -t; o.Add((byte)(0x80 | k)); for (int j = 0; j < k * E; j++) o.Add(s[q * E + j]); q += k; }
             }
             return o.ToArray();
         }
