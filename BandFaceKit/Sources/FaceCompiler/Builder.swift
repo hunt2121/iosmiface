@@ -163,19 +163,38 @@ public final class FaceBuilder {
             }
         }
         var blobs: [[UInt8]] = []
-        // однакові блоки даних (картинки кольорових копій тощо) — один раз у межах теми; записи вказують на спільний блок.
-        // Між темами (звичайна / AOD) спільних блоків немає: інакше AOD на браслеті порожній.
-        var shared = [[[UInt8]: Int]](repeating: [:], count: themes.count)
-        func place(_ t: Int, _ d: [UInt8]) -> Int {
-            if let at = shared[t][d] { return at }
-            shared[t][d] = off; blobs.append(d)
+        // однакові блоки даних пишуться один раз на весь файл, зокрема між звичайною темою й AOD (як в оригінальному компіляторі);
+        // записи (id, довжина) лишаються всі, зміщення вказує на спільний блок.
+        // Ділиться: Image (2), ImageArray (3), DataItem (7), Widget (9). Layout (0) та інші типи — свої в кожній темі.
+        // Між двома різними стилями (не normal ↔ AOD) блоки поки що не ділимо: AOD належить до стилю перед ним.
+        var group = [Int](repeating: 0, count: themes.count)
+        var g = 0
+        for (t, ti) in themes.enumerated() {
+            let aod = get32(ti.entry, 0x9C) & 3 != 0
+            if !aod || t == 0 { g = t }
+            group[t] = g
+        }
+        var shared = [[[UInt8]: Int]](repeating: [:], count: themes.count)   // за стилем
+        var own = [[[UInt8]: Int]](repeating: [:], count: themes.count)      // за темою
+        func place(_ t: Int, _ ty: Int, _ d: [UInt8]) -> Int {
+            let isShared = ty == 2 || ty == 3 || ty == 7 || ty == 9
+            if isShared { if let at = shared[group[t]][d] { return at } }
+            else if let at = own[t][d] { return at }
+            if isShared { shared[group[t]][d] = off } else { own[t][d] = off }
+            blobs.append(d)
             defer { off += d.count }
             return off
         }
-        for (t, ti) in themes.enumerated() {
+        // превʼю теми — окремо, не ділиться
+        func placeUnique(_ d: [UInt8]) -> Int {
+            blobs.append(d)
+            defer { off += d.count }
+            return off
+        }
+        for ti in themes {
             if let p = ti.preview {
                 let d = try p.serialize()
-                put32(&ti.entry, 4, UInt32(place(t, d)))
+                put32(&ti.entry, 4, UInt32(placeUnique(d)))
             }
         }
         put32(&header, 0x20, get32(themes[0].entry, 4))
@@ -184,7 +203,7 @@ public final class FaceBuilder {
             for ty in 0..<10 {
                 for it in ti.tables[ty] {
                     let d = try it.serialize()
-                    let at = place(t, d)
+                    let at = place(t, ty, d)
                     recs.u32(it.realId); recs.u32(0); recs.u32(UInt32(at)); recs.u32(UInt32(d.count))
                 }
             }
