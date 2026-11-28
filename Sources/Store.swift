@@ -602,8 +602,13 @@ struct StoreDetailView: View {
     private var editRow: some View {
         Button(action: onEdit) {
             VStack(spacing: 2) {
-                Label { Text("Змінити в редакторі") } icon: { Image("TabEditor").resizable().scaledToFit().frame(width: 18, height: 18) }
-                    .font(.body.weight(.semibold))
+                // значок по центру висоти великих літер тексту (за шрифтом системи, тож підлаштовується)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image("TabEditor").resizable().scaledToFit().frame(width: 18, height: 18)
+                        .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + UIFont.preferredFont(forTextStyle: .body).capHeight / 2 }
+                    Text("Змінити в редакторі")
+                }
+                .font(.body.weight(.semibold))
                 Text("Буде створено копію — оригінал не зміниться")
                     .font(.caption)
                     .foregroundStyle(.secondary)
