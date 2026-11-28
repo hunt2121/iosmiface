@@ -204,18 +204,31 @@ namespace BandFace.Faces
                     off += 16 * ti.Tables[ty].Count;
                 }
             var blobs = new List<byte[]>();
-            // однакові блоки даних (картинки кольорових копій тощо) — один раз у межах теми; записи вказують на спільний блок.
-            // Між темами (звичайна / AOD) спільних блоків немає: інакше AOD на браслеті порожній.
-            var shared = themes.Select(_ => new Dictionary<byte[], int>(new BlobEq())).ToList();
-            int Place(int t, byte[] d)
+            // однакові блоки даних пишуться один раз на весь файл, зокрема між звичайною темою й AOD (як в оригінальному компіляторі);
+            // записи (id, довжина) лишаються всі, зміщення вказує на спільний блок.
+            // Ділиться: Image (2), ImageArray (3), DataItem (7), Widget (9). Layout (0) та інші типи — свої в кожній темі.
+            // Між двома різними стилями (не normal ↔ AOD) блоки поки що не ділимо: AOD належить до стилю перед ним.
+            var group = new int[themes.Count];
+            for (int t = 0, g = 0; t < themes.Count; t++)
             {
-                if (shared[t].TryGetValue(d, out var at)) return at;
-                shared[t][d] = off; blobs.Add(d);
+                bool aod = (Get32(themes[t].Entry, 0x9C) & 3) != 0;
+                if (!aod || t == 0) g = t;
+                group[t] = g;
+            }
+            var shared = themes.Select(_ => new Dictionary<byte[], int>(new BlobEq())).ToList();   // за стилем
+            var own = themes.Select(_ => new Dictionary<byte[], int>(new BlobEq())).ToList();      // за темою
+            int Place(int t, int ty, byte[] d)
+            {
+                var dict = (ty == 2 || ty == 3 || ty == 7 || ty == 9) ? shared[group[t]] : own[t];
+                if (dict.TryGetValue(d, out var at)) return at;
+                dict[d] = off; blobs.Add(d);
                 int r = off; off += d.Length; return r;
             }
+            // превʼю теми — окремо, не ділиться
+            int PlaceUnique(byte[] d) { blobs.Add(d); int r = off; off += d.Length; return r; }
             for (int t = 0; t < themes.Count; t++)
                 if (themes[t].Preview != null)
-                    Bytes.Put32(themes[t].Entry, 4, (uint)Place(t, themes[t].Preview.Serialize()));
+                    Bytes.Put32(themes[t].Entry, 4, (uint)PlaceUnique(themes[t].Preview.Serialize()));
             Bytes.Put32(header, 0x20, Get32(themes[0].Entry, 4));
             var recs = new ByteWriter();
             for (int t = 0; t < themes.Count; t++)
@@ -223,7 +236,7 @@ namespace BandFace.Faces
                     foreach (var it in themes[t].Tables[ty])
                     {
                         var d = it.Serialize();
-                        int at = Place(t, d);
+                        int at = Place(t, ty, d);
                         recs.U32(it.RealId); recs.U32(0); recs.U32(at); recs.U32(d.Length);
                     }
             var o = new List<byte>(off);

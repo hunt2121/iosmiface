@@ -181,4 +181,37 @@ public class FaceKitTests
         Assert.True(tb[0].Has("preview"));
         Assert.False(tb[1].Has("preview"));
     }
+
+    /// <summary>Однакові блоки даних (картинка) пишуться один раз на весь файл, зокрема між normal і AOD;
+    /// Layout у кожній темі лишається окремим записом, записи не пропадають.</summary>
+    [Fact]
+    public void SameBlocksSharedAcrossNormalAndAod()
+    {
+        int w = 120, h = 120;
+        var px = new byte[w * h * 4];
+        var rnd = new System.Random(5);
+        for (int i = 0; i < px.Length; i += 4) { px[i] = (byte)rnd.Next(256); px[i + 1] = (byte)rnd.Next(256); px[i + 2] = (byte)rnd.Next(256); px[i + 3] = 255; }
+        var png = Png.Encode(w, h, px);
+        string M(bool aod) => @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Watchface id=""123456789"" name=""Test"">
+    <Resources>
+        <Image name=""bg"" src=""bg.png"" compressMethod=""RLEReversed"" format=""RGB565"" recolorEnable=""false""/>
+    </Resources>
+    <Theme type=""normal"" name=""main"" bgColor=""#000000""><Layout ref=""@bg"" x=""0"" y=""0""/></Theme>" +
+            (aod ? @"
+    <Theme type=""AOD"" name=""aod"" bgColor=""#000000""><Layout ref=""@bg"" x=""0"" y=""0""/></Theme>" : "") + @"
+</Watchface>";
+        byte[] Bin(bool aod) => WatchfaceCompiler.Build(new MemoryStorage(new Dictionary<string, byte[]> { ["manifest.xml"] = U(M(aod)), ["bg.png"] = png }));
+        var one = Bin(false); var two = Bin(true);
+        // друга тема додає лише записи таблиць і заголовок теми (близько 0,2 КБ), а не ще одну копію картинки (~28 КБ)
+        Assert.True(two.Length - one.Length < 1000, "різниця " + (two.Length - one.Length));
+        var o = new MemoryStorage();
+        WatchfaceCompiler.Unpack(two, o);
+        var root = Xml.Parse(o.Files["manifest.xml"]);
+        var themes = root.All("Theme");
+        Assert.Equal(2, themes.Count);
+        Assert.Single(themes[0].All("Layout"));
+        Assert.Single(themes[1].All("Layout"));
+        Assert.Equal("AOD", themes[1].Str("type"));
+    }
 }
