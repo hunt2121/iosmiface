@@ -503,8 +503,9 @@ final class FaceProject: ObservableObject, Identifiable {
         // мініатюри й рамка вибору для віджетів у слотах
         WidgetSlots.refreshPreviews(self)
         ColorVariants.syncThemes(self)
-        // превʼю: імпортований .bin лишається як є (теми без превʼю — без превʼю); новому циферблату превʼю потрібне лише normal-темі
-        let needsPreview = meta.edited || (meta.sourceKey == nil && themes.indices.contains { !themes[$0].has("preview") && !isAOD($0) })
+        // превʼю — одне, у першій нормальній темі (134×328, indexed8, RLE); лишаємо наявне, якщо воно за спекою,
+        // інакше малюємо заново; у решти тем і в AOD превʼю немає
+        let needsPreview = meta.edited || !previewIsSpec
         // кольорові варіанти — з копіями незмінних картинок, як у exe: без них браслет перезавантажується
         // при виборі кольору (перевірено на Smart Band 10, збірка 235)
         let st = needsPreview ? storageWithFreshPreviews() : storage()
@@ -604,7 +605,21 @@ final class FaceProject: ObservableObject, Identifiable {
     /// Розмір превʼю, яке браслет показує у списку циферблатів (як в офіційних циферблатах Smart Band 10)
     static let previewSize = (w: 134, h: 328)
 
-    /// Сховище для збирання, де в кожної теми нове превʼю — зменшений кадр цієї теми.
+    var firstNormalTheme: Int { themes.indices.first { !isAOD($0) } ?? 0 }
+
+    /// Превʼю першої нормальної теми є і відповідає специфікації: 134×328, indexed8, RLEReversed
+    var previewIsSpec: Bool {
+        guard let th = theme(firstNormalTheme) else { return true }
+        guard let r = th.string("preview"), r.count > 1 else { return false }
+        let name = String(r.dropFirst())
+        guard let img = root.first("Resources")?.elements.first(where: { $0.tag == "Image" && $0.string("name") == name }),
+              img.string("format") == "indexed8", img.string("compressMethod") == "RLEReversed",
+              let src = img.string("src"), let data = files[MemoryStorage.normalizedPath(src)],
+              let png = PNG.decode([UInt8](data)) else { return false }
+        return png.w == Self.previewSize.w && png.h == Self.previewSize.h
+    }
+
+    /// Сховище для збирання, де в першої нормальної теми нове превʼю — зменшений кадр цієї теми.
     /// Сам проєкт не змінюється. Старе превʼю прибирається, якщо більше ніде не використовується.
     func storageWithFreshPreviews() -> MemoryStorage {
         let root = self.root.copy()
@@ -616,10 +631,8 @@ final class FaceProject: ObservableObject, Identifiable {
         let themes = root.all("Theme")
         var inserted = 0
         for (t, theme) in themes.enumerated() {
-            // AOD-тема превʼю не потребує (стильове превʼю використовує лише normal): наявне лишається як є
-            if isAOD(t) { continue }
-            // теми без превʼю в імпортованому циферблаті превʼю не створюємо
-            if !theme.has("preview"), meta.sourceKey != nil { continue }
+            // превʼю лише в першої нормальної теми; в інших і в AOD його немає
+            if t != firstNormalTheme { theme.remove("preview"); continue }
             let old = theme.string("preview").flatMap { $0.count > 1 ? String($0.dropFirst()) : nil }
             let (frame, _) = renderer.render(theme: t, scale: 1)
             let size = Self.previewSize
