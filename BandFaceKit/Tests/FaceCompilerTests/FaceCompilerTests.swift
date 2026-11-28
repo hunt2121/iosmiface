@@ -65,4 +65,51 @@ final class FaceCompilerTests: XCTestCase {
         let bin2 = try WatchfaceCompiler.build(from: out)
         XCTAssertEqual(bin, bin2)
     }
+
+    /// Назви стилів: за замовчуванням «Style N» / «AOD»; задана пишеться в запис теми; обрізка по межі символа.
+    func testStyleNames() throws {
+        func names(_ a: String, _ b2: String) throws -> [String] {
+            let m = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Watchface id="123456789" name="T"><Resources/>
+            <Theme type="normal" name="\(a)" bgColor="#000000"/>
+            <Theme type="AOD" bgColor="#000000"/>
+            <Theme type="normal" name="\(b2)" bgColor="#000000"/></Watchface>
+            """
+            let bin = try WatchfaceCompiler.build(from: MemoryStorage(["manifest.xml": Data(m.utf8)]))
+            let out = MemoryStorage()
+            try WatchfaceCompiler.unpack(bin, to: out)
+            let root = try XCTUnwrap(XML.parse([UInt8](try XCTUnwrap(out.files["manifest.xml"]))))
+            return root.all("Theme").map { $0.string("name") ?? "" }
+        }
+        XCTAssertEqual(try names("", ""), ["Style 1", "AOD", "Style 2"])
+        XCTAssertEqual(try names("Спорт", "OnlySteps"), ["Спорт", "AOD", "OnlySteps"])
+        let long = try names(String(repeating: "я", count: 40), "x")[0]
+        XCTAssertLessThanOrEqual(long.utf8.count, 64)
+        XCTAssertEqual(long.count, 32)
+    }
+
+    /// Однакові за байтами блоки — один раз на весь файл (normal і AOD); Layout у кожній темі свій.
+    func testSameBlocksSharedAcrossThemes() throws {
+        let w = 120, h = 120
+        var px = [UInt8](repeating: 255, count: w * h * 4)
+        var seed: UInt32 = 5
+        for i in stride(from: 0, to: px.count, by: 4) {
+            for k in 0..<3 { seed = seed &* 1664525 &+ 1013904223; px[i + k] = UInt8(seed >> 24) }
+        }
+        let png = Data(PNG.encode(w, h, px))
+        func bin(_ aod: Bool) throws -> [UInt8] {
+            let m = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Watchface id="123456789" name="Test"><Resources>
+            <Image name="bg" src="bg.png" compressMethod="RLEReversed" format="RGB565" recolorEnable="false"/></Resources>
+            <Theme type="normal" name="main" bgColor="#000000"><Layout ref="@bg" x="0" y="0"/></Theme>
+            \(aod ? "<Theme type=\"AOD\" name=\"aod\" bgColor=\"#000000\"><Layout ref=\"@bg\" x=\"0\" y=\"0\"/></Theme>" : "")
+            </Watchface>
+            """
+            return [UInt8](try WatchfaceCompiler.build(from: MemoryStorage(["manifest.xml": Data(m.utf8), "bg.png": png])))
+        }
+        let one = try bin(false), two = try bin(true)
+        XCTAssertLessThan(two.count - one.count, 1000)
+    }
 }
