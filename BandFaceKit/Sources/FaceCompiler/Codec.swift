@@ -29,60 +29,51 @@ enum RLE {
         return out + [UInt8](repeating: 0, count: outSize - out.count)
     }
 
-    @inline(__always) private static func eq(_ s: [UInt8], _ a: Int, _ b: Int, _ E: Int) -> Bool {
-        let n = s.count
-        for k in 0..<E {
-            let x = a + k < n ? s[a + k] : nil
-            let y = b + k < n ? s[b + k] : nil
-            if x != y { return false }
-        }
-        return true
-    }
-
-    /// Точний порт 0x140042ec0 (мінімальна серія 5, максимум 127, з особливостями літерального сканування).
-    static func compress(_ src: [UInt8], elem E: Int, minRun: Int = 5) -> [UInt8] {
+    /// Оптимальний розбір потоку: серія [k, елемент] (k = minRun...127) або літерал [0x80|k, k елементів] (k = 1...127).
+    /// g[i] — мінімум байтів для перших i елементів; при рівності береться літерал, потім коротший токен.
+    /// Мінімальна серія 3: оригінальні циферблати (ULTRA, CHRONO) не мають серій коротших за 3, так розбір збігається з їхнім.
+    static func compress(_ src: [UInt8], elem E: Int, minRun: Int = 3) -> [UInt8] {
         let n = src.count
-        var out: [UInt8] = []
-        var pos = 0
-        if n == 0 { return out }
-        while pos < n {
-            if n < E { break }
-            var run = 0, off = 0
-            if pos < n {
-                while true {
-                    if !eq(src, pos + off, pos, E) { break }
-                    run += 1
-                    if run == 0x7F { break }
-                    off += E
-                    if off + pos >= n { break }
+        if n == 0 { return [] }
+        let N = (n + E - 1) / E
+        var s = src                                   // неповний останній елемент доповнюється нулями
+        s += [UInt8](repeating: 0, count: N * E - n)
+        // rl[i] — довжина серії однакових елементів, що закінчується на елементі i-1
+        var rl = [Int](repeating: 0, count: N + 1)
+        for i in 1...N {
+            var same = i >= 2
+            if same { for k in 0..<E where s[(i - 1) * E + k] != s[(i - 2) * E + k] { same = false; break } }
+            rl[i] = same ? rl[i - 1] + 1 : 1
+        }
+        var g = [Int](repeating: 0, count: N + 1)
+        var pk = [Int](repeating: 0, count: N + 1)
+        var isRun = [Bool](repeating: false, count: N + 1)
+        for i in 1...N {
+            var best = Int.max, bk = 0, br = false
+            for k in 1...min(127, i) {
+                let c = g[i - k] + 1 + k * E
+                if c < best { best = c; bk = k; br = false }
+            }
+            let maxRun = min(127, rl[i])
+            if maxRun >= minRun {
+                for k in minRun...maxRun {
+                    let c = g[i - k] + 1 + E
+                    if c < best { best = c; bk = k; br = true }
                 }
             }
-            if run == 0 { break }
-            if run < minRun {
-                var r14 = 0, cnt = 0, eqc = 0, prev = pos
-                while true {
-                    let cur = pos + r14
-                    eqc += 1
-                    if eq(src, cur, prev, E) {
-                        if eqc > minRun { break }
-                    } else {
-                        cnt += eqc; prev = cur; eqc = 0
-                        if cnt >= 0x7F { cnt = 0x7F; break }
-                    }
-                    r14 += E
-                    if r14 + pos >= n {
-                        cnt += eqc
-                        if cnt >= 0x7F { cnt = 0x7F }
-                        break
-                    }
-                }
-                out.append(UInt8((cnt & 0x7F) | 0x80))
-                out.append(contentsOf: src.slice(pos, min(cnt * E, n - pos)))
-                pos += cnt * E
+            g[i] = best; pk[i] = bk; isRun[i] = br
+        }
+        var toks: [(Int, Bool)] = []
+        var p = N
+        while p > 0 { toks.append((pk[p], isRun[p])); p -= pk[p] }
+        var out: [UInt8] = []
+        out.reserveCapacity(g[N])
+        var q = 0
+        for (k, run) in toks.reversed() {
+            if run {
+                out.append(UInt8(k)); out.append(contentsOf: s[(q * E)..<(q * E + E)]); q += k
             } else {
-                out.append(UInt8(run))
-                out.append(contentsOf: src.slice(pos, min(E, n - pos)))
-                pos += run * E
+                out.append(UInt8(0x80 | k)); out.append(contentsOf: s[(q * E)..<((q + k) * E)]); q += k
             }
         }
         return out
