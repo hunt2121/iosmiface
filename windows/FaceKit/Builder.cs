@@ -197,7 +197,8 @@ namespace BandFace.Faces
                     for (int i = 0; i < nm.Length && i < 0x40; i++) ti.Entry[0x58 + i] = nm[i];
                 }
                 var pv = te.Raw("preview");
-                if (pv != null)
+                // превʼю — лише в першої нормальної теми; в інших і в AOD браслет генерує його сам
+                if (pv != null && t == themeEls.FindIndex(x => x.Str("type") != "AOD"))
                 {
                     if (pv.Length == 0 || pv[0] != 0x40) throw new FaceCompilerException("theme preview should be a reference, starts with @. Got: " + Bytes.Str(pv));
                     var key = Bytes.Str(pv.Slice(1, pv.Length - 1));
@@ -257,22 +258,13 @@ namespace BandFace.Faces
                     off += 16 * ti.Tables[ty].Count;
                 }
             var blobs = new List<byte[]>();
-            // однакові блоки даних пишуться один раз на весь файл, зокрема між звичайною темою й AOD (як в оригінальному компіляторі);
-            // записи (id, довжина) лишаються всі, зміщення вказує на спільний блок.
-            // Ділиться: Image (2), ImageArray (3), DataItem (7), Widget (9). Layout (0) та інші типи — свої в кожній темі.
-            // Між двома різними стилями (не normal ↔ AOD) блоки поки що не ділимо: AOD належить до стилю перед ним.
-            var group = new int[themes.Count];
-            for (int t = 0, g = 0; t < themes.Count; t++)
-            {
-                bool aod = (Get32(themes[t].Entry, 0x9C) & 3) != 0;
-                if (!aod || t == 0) g = t;
-                group[t] = g;
-            }
-            var shared = themes.Select(_ => new Dictionary<byte[], int>(new BlobEq())).ToList();   // за стилем
-            var own = themes.Select(_ => new Dictionary<byte[], int>(new BlobEq())).ToList();      // за темою
+            // однакові за байтами блоки пишуться один раз на весь файл (усі теми й стилі, normal і AOD);
+            // записи (id, довжина) лишаються всі, зміщення вказує на спільний блок. Layout (0) — свій у кожній темі; превʼю не ділиться.
+            var shared = new Dictionary<byte[], int>(new BlobEq());
+            var own = themes.Select(_ => new Dictionary<byte[], int>(new BlobEq())).ToList();      // Layout — за темою
             int Place(int t, int ty, byte[] d)
             {
-                var dict = (ty == 2 || ty == 3 || ty == 7 || ty == 9) ? shared[group[t]] : own[t];
+                var dict = ty == 0 ? own[t] : shared;
                 if (dict.TryGetValue(d, out var at)) return at;
                 dict[d] = off; blobs.Add(d);
                 int r = off; off += d.Length; return r;

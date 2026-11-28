@@ -447,9 +447,12 @@ namespace BandFace.Faces
                     break;
                 case 2:
                 {
+                    // усі картинки — RLE, якщо блок коротший за сирі дані
                     var raw = PixelFormat.Encode(fmt, rgba, w, h);
-                    var data = comp ? Rle.Block(raw, PixelFormat.Bpp(fmt)) : raw;
-                    o.Append(new[] { fmt, (byte)((recolor ? 1 : 0) | (comp ? 4 : 0)), (byte)0, (byte)0 });
+                    var data = raw; bool c = false;
+                    var blk = Rle.Block(raw, PixelFormat.Bpp(fmt));
+                    if (blk.Length < raw.Length) { data = blk; c = true; }
+                    o.Append(new[] { fmt, (byte)((recolor ? 1 : 0) | (c ? 4 : 0)), (byte)0, (byte)0 });
                     o.U16(w); o.U16(h); o.U32(data.Length); o.Append(data);
                     break;
                 }
@@ -457,7 +460,9 @@ namespace BandFace.Faces
                 {
                     int E2 = PixelFormat.Bpp(fmt);
                     var raws = frames.Select(f => PixelFormat.Encode(fmt, f, w, h)).ToList();
-                    var blobs = comp ? raws.Select(r => Rle.Block(r, E2)).ToList() : raws;
+                    var blobs = raws.Select(r => Rle.Block(r, E2)).ToList();
+                    bool comp = blobs.Sum(x => x.Length + 4) + 12 < raws.Sum(x => x.Length);   // стискаємо лише якщо виграш
+                    if (!comp) blobs = raws;
                     var tbl = new ByteWriter();
                     if (comp) foreach (var bl in blobs) tbl.U32(bl.Length);
                     int bodyLen = blobs.Sum(bl => bl.Length);

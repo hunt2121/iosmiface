@@ -40,74 +40,39 @@ namespace BandFace.Faces
             return res;
         }
 
-        /// <summary>Розбір потоку на токени як в оригінальних циферблатах (ULTRA, CHRONO: збіг на всіх унікальних блоках):
-        /// серія [k, елемент] (k = minRun..127) або літерал [0x80|k, k елементів] (k = 1..127), мінімальна довжина всього потоку.
-        /// Серія починається лише з початку максимальної серії однакових елементів (або продовжує її) і береться
-        /// жадібними шматками (127, 127, ..., залишок: серія, якщо ≥ minRun, інакше літерал). При рівній вазі береться менше k.</summary>
-        public static byte[] Compress(byte[] src, int E, int minRun = 3)
+        /// <summary>Оптимальний розбір потоку (еталон rle_opt.c): серія [k, елемент] (k = 1..127) або літерал [0x80|k, k елементів] (k = 1..127),
+        /// DP справа наліво; при рівній вазі — серія перед літералом, серед серій менше k.</summary>
+        public static byte[] Compress(byte[] src, int E)
         {
             int n = src.Length;
             if (n == 0) return new byte[0];
             int N = (n + E - 1) / E;
             var s = new byte[N * E];                 // неповний останній елемент доповнюється нулями
             Array.Copy(src, s, n);
-            bool Same(int a, int b) { for (int k = 0; k < E; k++) if (s[a * E + k] != s[b * E + k]) return false; return true; }
-            // rl[i] — довжина серії однакових, що закінчується на елементі i-1; rs[j] — довжина серії, що починається з j
+            // rl[i] — довжина серії однакових елементів, що починається в i
             var rl = new int[N + 1];
-            for (int i = 1; i <= N; i++) rl[i] = (i >= 2 && Same(i - 1, i - 2)) ? rl[i - 1] + 1 : 1;
-            var rs = new int[N + 1];
-            for (int j = N - 1; j >= 0; j--) rs[j] = (j + 1 < N && Same(j, j + 1)) ? rs[j + 1] + 1 : 1;
-            const int INF = 1 << 29;
-            // стан 0: останній токен — літерал (або початок), стан 1: останній токен — серія
-            var g = new[] { new int[N + 1], new int[N + 1] };
-            var pk = new[] { new int[N + 1], new int[N + 1] };
-            var ps = new[] { new int[N + 1], new int[N + 1] };
-            for (int i = 1; i <= N; i++) { g[0][i] = INF; g[1][i] = INF; }
-            for (int i = 1; i <= N; i++)
+            for (int i = N - 1; i >= 0; i--)
             {
-                int best = INF, bk = 0, bs = 0;
-                int maxLit = Math.Min(127, i);
-                for (int k = 1; k <= maxLit; k++)
-                {
-                    int prev = Math.Min(g[0][i - k], g[1][i - k]);
-                    if (prev >= INF) continue;
-                    int c = prev + 1 + k * E;
-                    if (c < best) { best = c; bk = k; bs = g[0][i - k] <= g[1][i - k] ? 0 : 1; }
-                }
-                g[0][i] = best; pk[0][i] = bk; ps[0][i] = bs;
-                best = INF; bk = 0; bs = 0;
-                int maxRun = Math.Min(127, rl[i]);
-                for (int k = minRun; k <= maxRun; k++)
-                {
-                    int j = i - k;
-                    if (k != Math.Min(127, rs[j])) continue;                  // жадібні шматки
-                    bool start = j == 0 || !Same(j - 1, j);
-                    for (int st = 0; st < 2; st++)
-                    {
-                        if (g[st][j] >= INF) continue;
-                        if (!(start || (st == 1 && Same(j - 1, j)))) continue;   // не всередині серії, крім продовження ланцюга
-                        int c = g[st][j] + 1 + E;
-                        if (c < best) { best = c; bk = k; bs = st; }
-                    }
-                }
-                g[1][i] = best; pk[1][i] = bk; ps[1][i] = bs;
+                bool same = i + 1 < N;
+                if (same) for (int k = 0; k < E; k++) if (s[i * E + k] != s[(i + 1) * E + k]) { same = false; break; }
+                rl[i] = same ? rl[i + 1] + 1 : 1;
             }
-            var toks = new List<int>();               // k зі знаком типу: серія — k, літерал — -k
-            int p = N, state = g[1][N] < g[0][N] ? 1 : 0;
-            while (p > 0)
+            var f = new int[N + 1];
+            var ch = new int[N + 1];                 // >0 — серія k, <0 — літерал -k
+            for (int i = N - 1; i >= 0; i--)
             {
-                int k = pk[state][p];
-                toks.Add(state == 1 ? k : -k);
-                int ns = ps[state][p];
-                p -= k; state = ns;
+                int best = int.MaxValue, bc = 0;
+                int kmax = Math.Min(127, rl[i]);
+                for (int k = 1; k <= kmax; k++) { int c = 1 + E + f[i + k]; if (c < best) { best = c; bc = k; } }
+                for (int k = 1; k <= 127 && i + k <= N; k++) { int c = 1 + k * E + f[i + k]; if (c < best) { best = c; bc = -k; } }
+                f[i] = best; ch[i] = bc;
             }
-            toks.Reverse();
-            var o = new List<byte>(Math.Min(g[0][N], g[1][N]));
-            int q = 0;
-            foreach (var t in toks)
+            var o = new List<byte>(f[0]);
+            for (int i = 0; i < N;)
             {
-                if (t > 0) { o.Add((byte)t); for (int j = 0; j < E; j++) o.Add(s[q * E + j]); q += t; }
-                else { int k = -t; o.Add((byte)(0x80 | k)); for (int j = 0; j < k * E; j++) o.Add(s[q * E + j]); q += k; }
+                int c = ch[i];
+                if (c > 0) { o.Add((byte)c); for (int j = 0; j < E; j++) o.Add(s[i * E + j]); i += c; }
+                else { int k = -c; o.Add((byte)(0x80 | k)); for (int j = 0; j < k * E; j++) o.Add(s[i * E + j]); i += k; }
             }
             return o.ToArray();
         }

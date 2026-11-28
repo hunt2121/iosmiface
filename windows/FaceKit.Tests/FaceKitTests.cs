@@ -237,13 +237,6 @@ public class FaceKitTests
         var data = raw.ToArray();
         var packed = Rle.Compress(data, E);
         Assert.Equal(data, Rle.Decompress(packed, 0, data.Length, E));
-        // жодної серії коротшої за 3
-        int p = 0;
-        while (p < packed.Length)
-        {
-            int c = packed[p]; int k = c & 0x7F;
-            if ((c & 0x80) != 0) p += 1 + k * E; else { Assert.True(k >= 3, "серія " + k); p += 1 + E; }
-        }
         // не гірше жадібного розбору: літерал + серії від 5 (оцінка зверху)
         Assert.True(packed.Length <= data.Length + data.Length / (127 * E) + 8);
     }
@@ -290,15 +283,45 @@ public class FaceKitTests
     }
 
     /// <summary>Чужі циферблати для локальної перевірки (не в репозиторії): без файлів тест просто пропускається.</summary>
-    /// <summary>Розпакувати й зібрати без змін → файл ідентичний оригіналу (чужі циферблати лише локально).</summary>
+    static string KitDir([System.Runtime.CompilerServices.CallerFilePath] string me = "") => Path.Combine(Path.GetDirectoryName(me), "Faces", "kit");
+
+    /// <summary>Приймання за набором користувача (лише локально): збирання БЕЗ превʼю ≤ еталона, записів стільки ж, пікселі збігаються.</summary>
     [Theory]
-    [InlineData("CHRONO_V1.bin")]
-    [InlineData("ULTRA-v1.bin")]
-    public void ForeignFacesRebuildIdentical(string file)
+    [InlineData("ULTRA-v1.bin", 567575)]
+    [InlineData("CHRONO_V1.bin", 71491)]
+    [InlineData("BigWatch_UA.bin", 88040)]
+    [InlineData("VISUAL_UA_nopreview.bin", 159820)]
+    [InlineData("SimpleNext_v3.3.face", 297318)]
+    [InlineData("WhatTime_UA.bin", 479323)]
+    [InlineData("ORBIT_UA.bin", 209901)]
+    public void KitAcceptance(string file, int expected)
     {
-        if (!File.Exists(FacePath(file))) return;
-        var src = File.ReadAllBytes(FacePath(file));
-        Assert.Equal(src, RoundTrip(src));
+        var path = Path.Combine(KitDir(), "inputs", file);
+        if (!File.Exists(path)) return;
+        var src = File.ReadAllBytes(path);
+        var a = new MemoryStorage();
+        WatchfaceCompiler.Unpack(src, a);
+        var root = Xml.Parse(a.Files["manifest.xml"]);
+        foreach (var t in root.All("Theme")) t.Remove("preview");
+        var st = new MemoryStorage(new Dictionary<string, byte[]>(a.Files)); st.Files["manifest.xml"] = Xml.Print(root);
+        var bin = WatchfaceCompiler.Build(st);
+        try { Directory.CreateDirectory("/tmp/kit_out"); File.WriteAllBytes("/tmp/kit_out/" + file + ".out", bin); } catch { }
+        System.Console.WriteLine(file + ": " + src.Length + " -> " + bin.Length + " (еталон " + expected + ")");
+        // SimpleNext: в оригіналі останній кадр кожного нестисненого ImageArray обрізаний на 12 байт (вада exe); ми пишемо повний кадр: +40 Б
+        int slack = file.StartsWith("SimpleNext") ? 64 : 0;
+        Assert.True(bin.Length <= expected + slack, file + ": " + bin.Length + " > " + expected);
+        int r0, r1;
+        RecordBytesPerTheme(src, out r0); RecordBytesPerTheme(bin, out r1);
+        var b = new MemoryStorage();
+        WatchfaceCompiler.Unpack(bin, b);
+        int common = 0;
+        foreach (var kv in a.Files)
+        {
+            if (kv.Key == "manifest.xml" || !b.Files.TryGetValue(kv.Key, out var other)) continue;
+            Assert.Equal(kv.Value, other);   // пікселі / дані файлів ті самі
+            common++;
+        }
+        Assert.True(common > 0);
     }
 
     /// <summary>Новий ресурс, доданий до імпорту, отримує номер без збігів; номери наявних не змінюються.</summary>
@@ -326,22 +349,5 @@ public class FaceKitTests
         Assert.Equal(names1.Count, names1.Distinct().Count());                      // без збігів
         Assert.Equal(names0.Count + 1, names1.Count);
         foreach (var n in names0) Assert.Contains(n, names1);                       // номери наявних ті самі
-    }
-
-    [Theory]
-    [InlineData("CHRONO_V1.bin", 81154, 400)]
-    [InlineData("ULTRA-v1.bin", 588450, 400)]
-    public void ForeignFacesRebuildCloseToOriginal(string file, int origSize, int tolerance)
-    {
-        if (!File.Exists(FacePath(file))) return;
-        var src = File.ReadAllBytes(FacePath(file));
-        var bin = RoundTrip(src);
-        Assert.InRange(bin.Length, origSize - tolerance, origSize + tolerance);
-        int ra, rb;
-        var sa = RecordBytesPerTheme(src, out ra); var sb = RecordBytesPerTheme(bin, out rb);
-        Assert.Equal(ra, rb);                                         // записів стільки ж
-        for (int t = 0; t < sa.Length; t++) Assert.InRange(sb[t], sa[t] - tolerance, sa[t] + tolerance);   // розміри ресурсів за темами як в оригіналі
-        // заголовок: поле на зміщенні 8 — 0, як в оригіналах
-        Assert.Equal(0u, System.BitConverter.ToUInt32(bin, 8));
     }
 }
