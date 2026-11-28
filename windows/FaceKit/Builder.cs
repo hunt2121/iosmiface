@@ -108,7 +108,7 @@ namespace BandFace.Faces
             catch (XmlParseException e) { throw new FaceCompilerException("Error opening manifest.xml: " + e.Message); }
             if (w == null || w.Tag != "Watchface") throw new FaceCompilerException("Watchface should have id parameter!");
             header = new byte[0xA8];
-            Bytes.Put32(header, 0, 0x1234A55A); Bytes.Put32(header, 4, 0x10000); Bytes.Put32(header, 8, 0x10000); Bytes.Put32(header, 0x10, 0x800);
+            Bytes.Put32(header, 0, 0x1234A55A); Bytes.Put32(header, 4, 0x10000); Bytes.Put32(header, 8, 0); Bytes.Put32(header, 0x10, 0x800);
             Colors = new List<uint>();
             if (w.Has("recolorTable")) Colors.AddRange(Num.ParseColorList(w.Raw("recolorTable")));
             header[0x1D] = (byte)Colors.Count;

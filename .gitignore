@@ -6,3 +6,7 @@ windows/**/obj/
 windows/out/
 __pycache__/
 *.pyc
+
+# чужі циферблати для локальної перевірки — не комітити (репозиторій публічний)
+windows/FaceKit.Tests/Faces/CHRONO_V1.bin
+windows/FaceKit.Tests/Faces/ULTRA-v1.bin

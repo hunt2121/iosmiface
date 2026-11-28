@@ -41,7 +41,7 @@ namespace BandFace.Faces
         }
 
         /// <summary>Оптимальний розбір потоку: серія [k, елемент] (k = minRun..127) або літерал [0x80|k, k елементів] (k = 1..127).
-        /// g[i] — мінімум байтів для перших i елементів; при рівності береться літерал, потім коротший токен.
+        /// g[i] — мінімум байтів для перших i елементів; при рівності береться серія, потім токен із меншим k.
         /// Мінімальна серія 3: оригінальні циферблати (ULTRA, CHRONO) не мають серій коротших за 3, так розбір збігається з їхнім.</summary>
         public static byte[] Compress(byte[] src, int E, int minRun = 3)
         {
@@ -64,17 +64,18 @@ namespace BandFace.Faces
             for (int i = 1; i <= N; i++)
             {
                 int best = int.MaxValue, bk = 0; byte bt = 0;
-                int maxLit = Math.Min(127, i);
-                for (int k = 1; k <= maxLit; k++)
-                {
-                    int c = g[i - k] + 1 + k * E;
-                    if (c < best) { best = c; bk = k; bt = 1; }
-                }
+                // при рівній вазі: серія перед літералом, серед серій і літералів — менше k (перевірено на ULTRA, CHRONO)
                 int maxRun = Math.Min(127, rl[i]);
                 for (int k = minRun; k <= maxRun; k++)
                 {
                     int c = g[i - k] + 1 + E;
                     if (c < best) { best = c; bk = k; bt = 0; }
+                }
+                int maxLit = Math.Min(127, i);
+                for (int k = 1; k <= maxLit; k++)
+                {
+                    int c = g[i - k] + 1 + k * E;
+                    if (c < best) { best = c; bk = k; bt = 1; }
                 }
                 g[i] = best; pk[i] = bk; pt[i] = bt;
             }

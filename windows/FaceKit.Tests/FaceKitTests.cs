@@ -247,4 +247,63 @@ public class FaceKitTests
         // не гірше жадібного розбору: літерал + серії від 5 (оцінка зверху)
         Assert.True(packed.Length <= data.Length + data.Length / (127 * E) + 8);
     }
+
+    // ---- перевірки «розпакувати й зібрати без змін» на готових циферблатах ----
+
+    static byte[] RoundTrip(byte[] src)
+    {
+        var st = new MemoryStorage();
+        WatchfaceCompiler.Unpack(src, st);
+        return WatchfaceCompiler.Build(st);
+    }
+
+    static string FacePath(string file) => Path.Combine(System.AppContext.BaseDirectory, "Faces", file);
+
+    /// <summary>Записи (тема, тип) у тому самому порядку: кількість і довжини; повертає суму довжин за темами.</summary>
+    static long[] RecordBytesPerTheme(byte[] b, out int records)
+    {
+        uint U(int o) => System.BitConverter.ToUInt32(b, o);
+        int nc = (int)U(0x18), nt = b[0x1C], off = 0xA8 + 4 * nc;
+        var sums = new long[nt]; records = 0;
+        for (int t = 0; t < nt; t++)
+        {
+            int cg = (int)((U(off + 0x9C) >> 2) & 0xFF);
+            for (int ty = 0; ty < 10; ty++)
+            {
+                int c = (int)U(off + 8 + 8 * ty), o = (int)U(off + 12 + 8 * ty);
+                for (int i = 0; i < c; i++) { sums[t] += U(o + 16 * i + 12); records++; }
+            }
+            off += 0xA0 + 4 * cg;
+        }
+        return sums;
+    }
+
+    [Fact]
+    public void BigWatchRebuildIsSmall()
+    {
+        var src = File.ReadAllBytes(FacePath("BigWatch_UA.bin"));
+        var bin = RoundTrip(src);
+        Assert.True(bin.Length <= 85000, "розмір " + bin.Length);
+        int ra, rb;
+        RecordBytesPerTheme(src, out ra); RecordBytesPerTheme(bin, out rb);
+        Assert.Equal(ra, rb);
+    }
+
+    /// <summary>Чужі циферблати для локальної перевірки (не в репозиторії): без файлів тест просто пропускається.</summary>
+    [Theory]
+    [InlineData("CHRONO_V1.bin", 81154, 400)]
+    [InlineData("ULTRA-v1.bin", 588450, 400)]
+    public void ForeignFacesRebuildCloseToOriginal(string file, int origSize, int tolerance)
+    {
+        if (!File.Exists(FacePath(file))) return;
+        var src = File.ReadAllBytes(FacePath(file));
+        var bin = RoundTrip(src);
+        Assert.InRange(bin.Length, origSize - tolerance, origSize + tolerance);
+        int ra, rb;
+        var sa = RecordBytesPerTheme(src, out ra); var sb = RecordBytesPerTheme(bin, out rb);
+        Assert.Equal(ra, rb);                                         // записів стільки ж
+        for (int t = 0; t < sa.Length; t++) Assert.InRange(sb[t], sa[t] - tolerance, sa[t] + tolerance);   // розміри ресурсів за темами як в оригіналі
+        // заголовок: поле на зміщенні 8 — 0, як в оригіналах
+        Assert.Equal(0u, System.BitConverter.ToUInt32(bin, 8));
+    }
 }
