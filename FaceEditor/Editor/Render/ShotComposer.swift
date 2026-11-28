@@ -374,8 +374,7 @@ enum ShotComposer {
                     }
                     cy += 20 * ts
                     let icon = 20 * ts
-                    pal.sub.withAlphaComponent(0.8).setFill()
-                    Icons.fillBand(in: CGRect(x: padL, y: cy + (creditA.size().height - icon) / 2, width: icon, height: icon))
+                    Icons.drawBand(in: CGRect(x: padL, y: cy + (creditA.size().height - icon) / 2, width: icon, height: icon), color: pal.sub.withAlphaComponent(0.8))
                     creditA.draw(at: CGPoint(x: padL + icon + 8 * ts, y: cy))
                 }
             }
@@ -424,8 +423,7 @@ enum ShotComposer {
                 let icon = 20 * ts
                 let tw = creditA.size().width, total = icon + 8 * ts + tw
                 let x0 = (canvas.width - total) / 2
-                pal.sub.withAlphaComponent(0.8).setFill()
-                Icons.fillBand(in: CGRect(x: x0, y: cy + (creditA.size().height - icon) / 2, width: icon, height: icon))
+                Icons.drawBand(in: CGRect(x: x0, y: cy + (creditA.size().height - icon) / 2, width: icon, height: icon), color: pal.sub.withAlphaComponent(0.8))
                 creditA.draw(at: CGPoint(x: x0 + icon + 8 * ts, y: cy))
             }
         }
@@ -548,22 +546,9 @@ enum ShotComposer {
             }
         }
 
-        /// Браслет — єдиний значок TabWatch (як на вкладці «Головна»), поле 26×26.
-        /// Ремінці й корпус заливаються окремо: в одному контурі з парно-непарним правилом на стику ремінця й корпуса лишалися вирізи.
-        static func fillBand(in r: CGRect) {
-            let k = r.width / 26
-            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-                CGPoint(x: r.minX + ((x - 15) * 0.88889 + 13) * k, y: r.minY + ((y - 15) * 0.88889 + 13) * k)
-            }
-            let straps = UIBezierPath()
-            straps.move(to: pt(11.3, 1.5)); straps.addLine(to: pt(18.7, 1.5)); straps.addLine(to: pt(19.4, 6.6)); straps.addLine(to: pt(10.6, 6.6)); straps.close()
-            straps.move(to: pt(10.6, 23.4)); straps.addLine(to: pt(19.4, 23.4)); straps.addLine(to: pt(18.7, 28.5)); straps.addLine(to: pt(11.3, 28.5)); straps.close()
-            straps.fill()
-            let a = pt(8, 5.6), b = pt(22, 24.4), ia = pt(10.9, 8.4), ib = pt(19.1, 21.6)
-            let body = UIBezierPath(roundedRect: CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y), cornerRadius: 5.4 * 0.88889 * k)
-            body.append(UIBezierPath(roundedRect: CGRect(x: ia.x, y: ia.y, width: ib.x - ia.x, height: ib.y - ia.y), cornerRadius: 1.1 * 0.88889 * k))
-            body.usesEvenOddFillRule = true
-            body.fill()
+        /// Браслет — єдиний значок TabWatch з каталогу ресурсів (той самий, що скрізь у застосунку), без власного малювання
+        static func drawBand(in r: CGRect, color: UIColor) {
+            UIImage(named: "TabWatch")?.withTintColor(color, renderingMode: .alwaysOriginal).draw(in: r)
         }
     }
 }

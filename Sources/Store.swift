@@ -602,7 +602,7 @@ struct StoreDetailView: View {
     private var editRow: some View {
         Button(action: onEdit) {
             VStack(spacing: 2) {
-                Label { Text("Змінити в редакторі") } icon: { Image("TabEditor") }
+                Label { Text("Змінити в редакторі") } icon: { Image("TabEditor").resizable().scaledToFit().frame(width: 18, height: 18) }
                     .font(.body.weight(.semibold))
                 Text("Буде створено копію — оригінал не зміниться")
                     .font(.caption)
