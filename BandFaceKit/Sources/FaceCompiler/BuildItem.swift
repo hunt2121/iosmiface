@@ -356,12 +356,17 @@ final class BuildItem {
             o.u32(try L(ref)); o.u16(Int(x)); o.u16(Int(y)); o.u32(Int(param)); o.u32(0)
         case 2:
             let raw = try PixelFormat.encode(fmt, rgba, w, h)
-            let data = comp ? RLE.block(raw, elem: PixelFormat.bpp(fmt)) : raw
-            o.append([fmt, (recolor ? 1 : 0) | (comp ? 4 : 0), 0, 0]); o.u16(w); o.u16(h); o.u32(data.count); o.append(data)
+            // усі картинки — RLE, якщо блок коротший за сирі дані
+            var data = raw, c = false
+            let blk = RLE.block(raw, elem: PixelFormat.bpp(fmt))
+            if blk.count < raw.count { data = blk; c = true }
+            o.append([fmt, (recolor ? 1 : 0) | (c ? 4 : 0), 0, 0]); o.u16(w); o.u16(h); o.u32(data.count); o.append(data)
         case 3:
             let E = PixelFormat.bpp(fmt)
             let raws = try frames.map { try PixelFormat.encode(fmt, $0, w, h) }
-            let blobs = comp ? raws.map { RLE.block($0, elem: E) } : raws
+            var blobs = raws.map { RLE.block($0, elem: E) }
+            let comp = blobs.reduce(0) { $0 + $1.count + 4 } + 12 < raws.reduce(0) { $0 + $1.count }   // стискаємо лише якщо виграш
+            if !comp { blobs = raws }
             var tbl = ByteWriter()
             if comp { for x in blobs { tbl.u32(x.count) } }
             let body = blobs.flatMap { $0 }

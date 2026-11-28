@@ -29,75 +29,38 @@ enum RLE {
         return out + [UInt8](repeating: 0, count: outSize - out.count)
     }
 
-    /// Розбір потоку на токени як в оригінальних циферблатах (ULTRA, CHRONO: збіг на всіх унікальних блоках):
-    /// серія [k, елемент] (k = minRun...127) або літерал [0x80|k, k елементів] (k = 1...127), мінімальна довжина всього потоку.
-    /// Серія починається лише з початку максимальної серії однакових елементів (або продовжує її) і береться
-    /// жадібними шматками (127, 127, ..., залишок). При рівній вазі береться менше k.
-    static func compress(_ src: [UInt8], elem E: Int, minRun: Int = 3) -> [UInt8] {
+    /// Оптимальний розбір потоку (еталон rle_opt.c): серія [k, елемент] (k = 1...127) або літерал [0x80|k, k елементів] (k = 1...127),
+    /// DP справа наліво; при рівній вазі — серія перед літералом, серед серій менше k.
+    static func compress(_ src: [UInt8], elem E: Int) -> [UInt8] {
         let n = src.count
         if n == 0 { return [] }
         let N = (n + E - 1) / E
         var s = src                                   // неповний останній елемент доповнюється нулями
         s += [UInt8](repeating: 0, count: N * E - n)
-        func same(_ a: Int, _ b: Int) -> Bool {
-            for k in 0..<E where s[a * E + k] != s[b * E + k] { return false }
-            return true
-        }
-        // rl[i] — довжина серії, що закінчується на елементі i-1; rs[j] — довжина серії, що починається з j
-        var rl = [Int](repeating: 0, count: N + 1)
-        if N >= 1 { for i in 1...N { rl[i] = (i >= 2 && same(i - 1, i - 2)) ? rl[i - 1] + 1 : 1 } }
-        var rs = [Int](repeating: 1, count: N + 1)
-        if N >= 2 { for j in stride(from: N - 2, through: 0, by: -1) { rs[j] = same(j, j + 1) ? rs[j + 1] + 1 : 1 } }
-        let INF = 1 << 29
-        // стан 0: останній токен — літерал (або початок), стан 1: останній токен — серія
-        var g = [[Int]](repeating: [Int](repeating: INF, count: N + 1), count: 2)
-        var pk = [[Int]](repeating: [Int](repeating: 0, count: N + 1), count: 2)
-        var ps = [[Int]](repeating: [Int](repeating: 0, count: N + 1), count: 2)
-        g[0][0] = 0; g[1][0] = 0
-        for i in 1...N {
-            var best = INF, bk = 0, bs = 0
-            for k in 1...min(127, i) {
-                let prev = min(g[0][i - k], g[1][i - k])
-                if prev >= INF { continue }
-                let c = prev + 1 + k * E
-                if c < best { best = c; bk = k; bs = g[0][i - k] <= g[1][i - k] ? 0 : 1 }
+        // rl[i] — довжина серії однакових елементів, що починається в i
+        var rl = [Int](repeating: 1, count: N + 1)
+        if N >= 2 {
+            for i in stride(from: N - 2, through: 0, by: -1) {
+                var same = true
+                for k in 0..<E where s[i * E + k] != s[(i + 1) * E + k] { same = false; break }
+                rl[i] = same ? rl[i + 1] + 1 : 1
             }
-            g[0][i] = best; pk[0][i] = bk; ps[0][i] = bs
-            best = INF; bk = 0; bs = 0
-            let maxRun = min(127, rl[i])
-            if maxRun >= minRun {
-                for k in minRun...maxRun {
-                    let j = i - k
-                    if k != min(127, rs[j]) { continue }                       // жадібні шматки
-                    let start = j == 0 || !same(j - 1, j)
-                    for st in 0..<2 {
-                        if g[st][j] >= INF { continue }
-                        if !(start || (st == 1 && same(j - 1, j))) { continue }   // не всередині серії, крім продовження ланцюга
-                        let c = g[st][j] + 1 + E
-                        if c < best { best = c; bk = k; bs = st }
-                    }
-                }
-            }
-            g[1][i] = best; pk[1][i] = bk; ps[1][i] = bs
         }
-        var toks: [(Int, Bool)] = []
-        var p = N
-        var state = g[1][N] < g[0][N] ? 1 : 0
-        while p > 0 {
-            let k = pk[state][p]
-            toks.append((k, state == 1))
-            let ns = ps[state][p]
-            p -= k; state = ns
+        var f = [Int](repeating: 0, count: N + 1)
+        var ch = [Int](repeating: 0, count: N + 1)    // >0 — серія k, <0 — літерал -k
+        for i in stride(from: N - 1, through: 0, by: -1) {
+            var best = Int.max, bc = 0
+            for k in 1...min(127, rl[i]) { let c = 1 + E + f[i + k]; if c < best { best = c; bc = k } }
+            for k in 1...min(127, N - i) { let c = 1 + k * E + f[i + k]; if c < best { best = c; bc = -k } }
+            f[i] = best; ch[i] = bc
         }
         var out: [UInt8] = []
-        out.reserveCapacity(min(g[0][N], g[1][N]))
-        var q = 0
-        for (k, run) in toks.reversed() {
-            if run {
-                out.append(UInt8(k)); out.append(contentsOf: s[(q * E)..<(q * E + E)]); q += k
-            } else {
-                out.append(UInt8(0x80 | k)); out.append(contentsOf: s[(q * E)..<((q + k) * E)]); q += k
-            }
+        out.reserveCapacity(f[0])
+        var i = 0
+        while i < N {
+            let c = ch[i]
+            if c > 0 { out.append(UInt8(c)); out.append(contentsOf: s[(i * E)..<(i * E + E)]); i += c }
+            else { let k = -c; out.append(UInt8(0x80 | k)); out.append(contentsOf: s[(i * E)..<((i + k) * E)]); i += k }
         }
         return out
     }

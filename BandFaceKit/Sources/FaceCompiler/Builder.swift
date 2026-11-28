@@ -150,7 +150,8 @@ public final class FaceBuilder {
                 if nm.first == 0x40 { throw FaceCompilerError("translations in theme headers are not supported yet") }
                 for (i, c) in nm.prefix(0x40).enumerated() { ti.entry[0x58 + i] = c }
             }
-            if let pv = te.raw("preview") {
+            // превʼю — лише в першої нормальної теми; в інших і в AOD браслет генерує його сам
+            if let pv = te.raw("preview"), t == themeEls.firstIndex(where: { $0.string("type") != "AOD" }) {
                 guard pv.first == 0x40 else { throw FaceCompilerError("theme preview should be a reference, starts with @. Got: " + str(pv)) }
                 let key = str(Array(pv.dropFirst()))
                 guard let g = lists[2]?.first(where: { $0.name == key }) else {
@@ -209,24 +210,13 @@ public final class FaceBuilder {
             }
         }
         var blobs: [[UInt8]] = []
-        // однакові блоки даних пишуться один раз на весь файл, зокрема між звичайною темою й AOD (як в оригінальному компіляторі);
-        // записи (id, довжина) лишаються всі, зміщення вказує на спільний блок.
-        // Ділиться: Image (2), ImageArray (3), DataItem (7), Widget (9). Layout (0) та інші типи — свої в кожній темі.
-        // Між двома різними стилями (не normal ↔ AOD) блоки поки що не ділимо: AOD належить до стилю перед ним.
-        var group = [Int](repeating: 0, count: themes.count)
-        var g = 0
-        for (t, ti) in themes.enumerated() {
-            let aod = get32(ti.entry, 0x9C) & 3 != 0
-            if !aod || t == 0 { g = t }
-            group[t] = g
-        }
-        var shared = [[[UInt8]: Int]](repeating: [:], count: themes.count)   // за стилем
-        var own = [[[UInt8]: Int]](repeating: [:], count: themes.count)      // за темою
+        // однакові за байтами блоки пишуться один раз на весь файл (усі теми й стилі, normal і AOD);
+        // записи (id, довжина) лишаються всі, зміщення вказує на спільний блок. Layout (0) — свій у кожній темі; превʼю не ділиться.
+        var shared: [[UInt8]: Int] = [:]
+        var own = [[[UInt8]: Int]](repeating: [:], count: themes.count)      // Layout — за темою
         func place(_ t: Int, _ ty: Int, _ d: [UInt8]) -> Int {
-            let isShared = ty == 2 || ty == 3 || ty == 7 || ty == 9
-            if isShared { if let at = shared[group[t]][d] { return at } }
-            else if let at = own[t][d] { return at }
-            if isShared { shared[group[t]][d] = off } else { own[t][d] = off }
+            if ty == 0 { if let at = own[t][d] { return at } } else if let at = shared[d] { return at }
+            if ty == 0 { own[t][d] = off } else { shared[d] = off }
             blobs.append(d)
             defer { off += d.count }
             return off
