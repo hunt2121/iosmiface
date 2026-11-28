@@ -602,10 +602,10 @@ struct StoreDetailView: View {
     private var editRow: some View {
         Button(action: onEdit) {
             VStack(spacing: 2) {
-                // значок по центру висоти великих літер тексту (за шрифтом системи, тож підлаштовується)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                // значок по центру висоти великих літер тексту: зсув лише малюнка, розкладка тексту не змінюється
+                HStack(spacing: 6) {
                     Image("TabEditor").resizable().scaledToFit().frame(width: 18, height: 18)
-                        .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + UIFont.preferredFont(forTextStyle: .body).capHeight / 2 }
+                        .offset(y: { let f = UIFont.preferredFont(forTextStyle: .body); return (f.ascender - f.capHeight / 2) - f.lineHeight / 2 }())
                     Text("Змінити в редакторі")
                 }
                 .font(.body.weight(.semibold))
