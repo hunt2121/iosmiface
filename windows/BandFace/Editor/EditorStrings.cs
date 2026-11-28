@@ -680,7 +680,7 @@ namespace BandFace.Creator
             ["badgeCircle"] = new[] { "Коло", "Circle", "Круг" },
             ["badgeCapsule"] = new[] { "Капсула", "Capsule", "Капсула" },
             ["fontArtButton"] = new[] { "Намалювати шрифтом…", "Draw with a font…", "Нарисовать шрифтом…" },
-            ["idInvalid"] = new[] { "ID — рівно 9 цифр, перша не 0.", "The ID is exactly 9 digits, not starting with 0.", "ID — ровно 9 цифр, первая не 0." },
+            ["idInvalid"] = new[] { "ID — від 7 до 15 цифр, перша не 0.", "The ID is 7 to 15 digits, not starting with 0.", "ID — от 7 до 15 цифр, первая не 0." },
         };
 
         public static bool Has(string key) => T.ContainsKey(key);
