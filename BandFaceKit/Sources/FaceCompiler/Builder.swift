@@ -146,10 +146,17 @@ public final class FaceBuilder {
                 }
                 put32(&ti.entry, 0x9C, (get32(ti.entry, 0x9C) & ~0x3FC) | (UInt32(ti.colorGroups.count * 4) & 0x3FC))
             }
-            if let nm = te.raw("name") {
-                if nm.first == 0x40 { throw FaceCompilerError("translations in theme headers are not supported yet") }
-                for (i, c) in nm.prefix(0x40).enumerated() { ti.entry[0x58 + i] = c }
+            // назва стилю — C-рядок UTF-8 у записі теми за +0x58 (до 64 байтів, обрізка по межі символа);
+            // порожня: «AOD» для AOD-теми, «Style N» для нормальної
+            var nm = te.raw("name") ?? []
+            if nm.first == 0x40 { throw FaceCompilerError("translations in theme headers are not supported yet") }
+            if nm.isEmpty {
+                let isAod = te.string("type") == "AOD"
+                nm = Array((isAod ? "AOD" : "Style \(themeEls.prefix(t + 1).filter { $0.string("type") != "AOD" }.count)").utf8)
             }
+            var nl = min(nm.count, 0x40)
+            while nl < nm.count, nl > 0, nm[nl] & 0xC0 == 0x80 { nl -= 1 }   // не різати посеред символа
+            for i in 0..<nl { ti.entry[0x58 + i] = nm[i] }
             // превʼю — лише в першої нормальної теми; в інших і в AOD браслет генерує його сам
             if let pv = te.raw("preview"), t == themeEls.firstIndex(where: { $0.string("type") != "AOD" }) {
                 guard pv.first == 0x40 else { throw FaceCompilerError("theme preview should be a reference, starts with @. Got: " + str(pv)) }
