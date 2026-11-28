@@ -28,6 +28,8 @@ namespace BandFace.Faces
         readonly List<Theme> themes = new List<Theme>();
         readonly List<UnpackItem> globalItems = new List<UnpackItem>();
         readonly Dictionary<uint, UnpackItem> registry = new Dictionary<uint, UnpackItem>();
+        /// <summary>Новіший exe: загальна довжина ImageArray = сума кадрів, ImageValues без «прозорості» 1000 (пишеться exeFlavor="2")</summary>
+        internal bool NewFlavor;
         // id ресурсів діють у межах теми: той самий id у normal і в AOD може бути різними ресурсами
         readonly Dictionary<(int, uint), UnpackItem> themeRegistry = new Dictionary<(int, uint), UnpackItem>();
         static readonly int[] KnownTypes = { 0, 2, 3, 4, 5, 6, 7, 8, 9 };
@@ -112,6 +114,11 @@ namespace BandFace.Faces
             var root = new XNode("Watchface");
             root.Set("id", b.CStr(0x28, 0x40));
             if (b.U32(0x68) != 0xFFFFFFFF) root.Set("name", b.CStr(0x68, 0x40)); else root.Set("name", "@Translation_" + b.U32(0x6C));
+            // u32@8 заголовка: у деяких оригіналів 0 (не 0x10000) — зберігаємо, щоб збирання без змін давало той самий файл
+            if (NewFlavor) root.Set("exeFlavor", "2");
+            if (b.U32(8) != 0x10000) root.Set("hdr8", "0x" + b.U32(8).ToString("X"));
+            if (b.U32(0x14) != 0) root.Set("hdr14", "0x" + b.U32(0x14).ToString("X"));
+            if ((b.U8(0x1E) & 2) != 0) root.Set("hdr1e", "0x2");
             if (b.U8(0x1D) != 0) root.Set("recolorTable", string.Join(",", colors.Select(Num.Hex6)));
             else if (b.U32(0x18) != 0) root.Set("colorGroupTable", string.Join(",", colors.Select(Num.Hex6)));
             var res = root.Add("Resources");
@@ -220,7 +227,7 @@ namespace BandFace.Faces
                     w = d.U16(4); h = d.U16(6); int total = (int)d.U32(8);
                     int p = 12;
                     var sizes = new List<int>();
-                    if ((d.U8(2) & 4) != 0) { for (int i = 0; i < cnt; i++) sizes.Add((int)d.U32(12 + 4 * i)); p += 4 * cnt; }
+                    if ((d.U8(2) & 4) != 0) { for (int i = 0; i < cnt; i++) sizes.Add((int)d.U32(12 + 4 * i)); p += 4 * cnt; if (cnt > 0 && total == sizes.Sum()) face.NewFlavor = true; }
                     else if (cnt > 0) for (int i = 0; i < cnt; i++) sizes.Add(total / cnt);
                     comp = false;
                     foreach (var s in sizes)
@@ -256,6 +263,7 @@ namespace BandFace.Faces
                 case 7:
                     kind = d.U8(3) >> 4;
                     if (kind > 5) throw new FaceCompilerException("Unknown data format: " + kind);
+                    if (kind == 2 && n >= 8 && d.U16(6) == 0) face.NewFlavor = true;
                     break;
             }
         }
@@ -336,6 +344,8 @@ namespace BandFace.Faces
             int fl = d.U16(0x2A);
             uint bg = d.U32(0x20);
             if ((fl & 1) != 0 && bg != 0) e.Set("bg", Num.Hex6(bg));
+            else if ((fl & 1) != 0) e.Set("bgFlag", "true");     // прапорець фону є, а колір 0 — лишаємо як в оригіналі
+            if (d.U8(0x29) != 0) e.Set("pad29", (int)d.U8(0x29));
             if ((fl & 2) != 0)
             {
                 byte j = (byte)((fl >> 4) & 0xFF);
@@ -432,7 +442,11 @@ namespace BandFace.Faces
                 {
                     var e = parent.Add("DataItemImageValues").Set("name", nm).Set("source", Lookup.SourceName(src));
                     e.Set("ref", Ref(d.U32(8))).Set("renderRule", RrName(rr)).Set("rotation", D10(d.I16(14)));
-                    for (int i = 0; i < Math.Max(0, (n - 16) / 4); i++) e.Add("Param").SetU("value", d.U32(16 + 4 * i));
+                    // байт прапорців @13 лишаємо як в оригіналі, якщо він відрізняється від звичайного (2 / 6 — є значення, 0 — немає)
+                    int nvals = Math.Max(0, (n - 16) / 4);
+                    int dflt = nvals == 0 ? 0 : (face.NewFlavor ? 6 : 2);
+                    if (d.U8(13) != dflt) e.Set("valFlags", (int)d.U8(13));
+                    for (int i = 0; i < nvals; i++) e.Add("Param").SetU("value", d.U32(16 + 4 * i));
                     break;
                 }
                 case 3:

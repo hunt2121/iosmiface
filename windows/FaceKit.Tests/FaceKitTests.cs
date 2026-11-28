@@ -290,6 +290,44 @@ public class FaceKitTests
     }
 
     /// <summary>Чужі циферблати для локальної перевірки (не в репозиторії): без файлів тест просто пропускається.</summary>
+    /// <summary>Розпакувати й зібрати без змін → файл ідентичний оригіналу (чужі циферблати лише локально).</summary>
+    [Theory]
+    [InlineData("CHRONO_V1.bin")]
+    [InlineData("ULTRA-v1.bin")]
+    public void ForeignFacesRebuildIdentical(string file)
+    {
+        if (!File.Exists(FacePath(file))) return;
+        var src = File.ReadAllBytes(FacePath(file));
+        Assert.Equal(src, RoundTrip(src));
+    }
+
+    /// <summary>Новий ресурс, доданий до імпорту, отримує номер без збігів; номери наявних не змінюються.</summary>
+    [Theory]
+    [InlineData("BigWatch_UA.bin")]
+    [InlineData("CHRONO_V1.bin")]
+    public void NewImageInImportKeepsIdsAndHasNoCollisions(string file)
+    {
+        if (!File.Exists(FacePath(file))) return;
+        var src = File.ReadAllBytes(FacePath(file));
+        var st = new MemoryStorage();
+        WatchfaceCompiler.Unpack(src, st);
+        var names0 = Xml.Parse(st.Files["manifest.xml"]).First("Resources").Elements.Select(e => e.Str("name")).ToList();
+        var root = Xml.Parse(st.Files["manifest.xml"]);
+        var px = new byte[16 * 16 * 4]; var rnd = new System.Random(9);
+        for (int i = 0; i < px.Length; i += 4) { px[i] = (byte)rnd.Next(256); px[i + 1] = (byte)rnd.Next(256); px[i + 2] = (byte)rnd.Next(256); px[i + 3] = 255; }
+        st.Files["new_img.png"] = Png.Encode(16, 16, px);
+        root.First("Resources").Add("Image").Set("name", "brand_new").Set("src", "new_img.png").Set("compressMethod", "RLEReversed").Set("format", "RGB565").Set("recolorEnable", false);
+        root.All("Theme")[0].Add("Layout").Set("ref", "@brand_new").Set("x", 0).Set("y", 0);
+        st.Files["manifest.xml"] = Xml.Print(root);
+        var bin = WatchfaceCompiler.Build(st);
+        var st2 = new MemoryStorage();
+        WatchfaceCompiler.Unpack(bin, st2);
+        var names1 = Xml.Parse(st2.Files["manifest.xml"]).First("Resources").Elements.Select(e => e.Str("name")).ToList();
+        Assert.Equal(names1.Count, names1.Distinct().Count());                      // без збігів
+        Assert.Equal(names0.Count + 1, names1.Count);
+        foreach (var n in names0) Assert.Contains(n, names1);                       // номери наявних ті самі
+    }
+
     [Theory]
     [InlineData("CHRONO_V1.bin", 81154, 400)]
     [InlineData("ULTRA-v1.bin", 588450, 400)]

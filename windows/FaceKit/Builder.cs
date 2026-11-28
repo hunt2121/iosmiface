@@ -14,6 +14,8 @@ namespace BandFace.Faces
         internal readonly FaceCompilerOptions Options;
         internal readonly FaceCompilerLog Log;
         internal bool Quirks => Options.ExeQuirks;
+        /// <summary>exeFlavor="2" (з розпакованого циферблата новішого exe): довжина ImageArray = сума кадрів, ImageValues без «прозорості»</summary>
+        internal bool NewFlavor;
 
         byte[] header = new byte[0xA8];
         internal List<uint> Colors = new List<uint>();
@@ -47,6 +49,16 @@ namespace BandFace.Faces
         uint Assign(BuildItem it)
         {
             int t = it.Type;
+            if (it.PreId != null)
+            {
+                // оригінальний номер із імені «Тип_тема_номер» (розпакований циферблат): лишається як є
+                uint pid = (uint)t << 24 | it.PreId.Value;
+                if (byName.TryGetValue(it.Name, out var f0)) { uint fid0 = (uint)t << 24 | (f0 & 0x7FFFF); usedIds.Add(fid0); return fid0; }
+                usedIds.Add(pid);
+                if (!registry.ContainsKey(pid)) registry[pid] = it.Name;
+                byName[it.Name] = pid;
+                return pid;
+            }
             if (t != 0 && byName.TryGetValue(it.Name, out var found))
             {
                 uint fid = (uint)t << 24 | (found & 0x7FFFF);
@@ -67,13 +79,29 @@ namespace BandFace.Faces
 
         // MARK: Обхід залежностей теми
 
+        /// <summary>Ресурс за номером: спершу з тієї самої теми (номери діють у межах теми), потім без прив'язки до теми, потім будь-який.</summary>
+        BuildItem FindDep(int ty, uint realId, int theme)
+        {
+            var l = ListOf(ty);
+            if (l == null) return null;
+            BuildItem any = null, free = null;
+            foreach (var x in l)
+            {
+                if (x.RealId != realId) continue;
+                if (x.NameTheme == theme) return x;
+                if (x.NameTheme == null && free == null) free = x;
+                if (any == null) any = x;
+            }
+            return free ?? any;
+        }
+
         void Walk(BuildTheme ti, BuildItem it)
         {
             foreach (var dep in it.Deps())
             {
                 int ty = (int)(dep >> 24);
                 if (ty >= 10) throw new FaceCompilerException("Unknown resource with uid=" + dep.ToString("x"));
-                var g = ListOf(ty)?.FirstOrDefault(x => x.RealId == dep);
+                var g = FindDep(ty, dep, ti.Index);
                 if (!ti.Tables[ty].Any(x => x.RealId == dep))
                 {
                     if (g == null) throw new FaceCompilerException("Unknown resource with uid=" + dep.ToString("x"));
@@ -87,7 +115,7 @@ namespace BandFace.Faces
                 {
                     if (c == 0) continue;
                     uint nid = (uint)it.Type << 24 | (c & 0xFF) << 19 | (it.Id & 0x7FFFF);
-                    var g = ListOf(it.Type)?.FirstOrDefault(x => x.RealId == nid);
+                    var g = FindDep(it.Type, nid, ti.Index);
                     if (g != null) ti.Tables[it.Type].Add(g);
                     else if (Options.ColorCopies) ti.Tables[it.Type].Add(it.Clone((byte)(c & 0xFF)));
                 }
@@ -108,28 +136,43 @@ namespace BandFace.Faces
             catch (XmlParseException e) { throw new FaceCompilerException("Error opening manifest.xml: " + e.Message); }
             if (w == null || w.Tag != "Watchface") throw new FaceCompilerException("Watchface should have id parameter!");
             header = new byte[0xA8];
-            Bytes.Put32(header, 0, 0x1234A55A); Bytes.Put32(header, 4, 0x10000); Bytes.Put32(header, 8, 0); Bytes.Put32(header, 0x10, 0x800);
+            Bytes.Put32(header, 0, 0x1234A55A); Bytes.Put32(header, 4, 0x10000); Bytes.Put32(header, 8, 0x10000); Bytes.Put32(header, 0x10, 0x800);
             Colors = new List<uint>();
             if (w.Has("recolorTable")) Colors.AddRange(Num.ParseColorList(w.Raw("recolorTable")));
             header[0x1D] = (byte)Colors.Count;
             if (w.Has("colorGroupTable")) Colors.AddRange(Num.ParseColorList(w.Raw("colorGroupTable")));
             Bytes.Put32(header, 0x18, (uint)Colors.Count);
+            // u32@8: з оригіналу (розпакувальник пише hdr8, якщо воно не 0x10000), для нових циферблатів — 0x10000
+            NewFlavor = w.Str("exeFlavor") == "2";
+            if (w.Has("hdr14")) { var h14 = Num.ToInt(w.Raw("hdr14")); if (h14 != null) Bytes.Put32(header, 0x14, (uint)h14.Value); }
+            if (w.Has("hdr8")) { var h8 = Num.ToInt(w.Raw("hdr8")); if (h8 != null) Bytes.Put32(header, 8, (uint)h8.Value); }
             registry.Clear(); byName.Clear(); usedIds.Clear(); counters.Clear(); lists.Clear(); themes.Clear();
             var res = w.First("Resources");
             if (res != null)
+            {
+                var created = new List<BuildItem>();
+                int listNo = 0;
                 foreach (var e in res.Elements)
                 {
                     var it = BuildItem.Create(this, e);
+                    it.ListIndex = listNo++;
+                    BuildItem.ParseSchemeName(it);
                     if (!lists.ContainsKey(it.Type)) lists[it.Type] = new List<BuildItem>();
                     lists[it.Type].Add(it);
-                    it.Id = Assign(it);
+                    created.Add(it);
                 }
+                // перший прохід: ресурси з оригінальними номерами; другий: решта (нові) — номер = найбільший збережений у цьому типі + 1
+                foreach (var it in created) if (it.PreId != null) it.Id = Assign(it);
+                foreach (var g in created.Where(x => x.PreId != null).GroupBy(x => x.Type))
+                    counters[g.Key] = g.Max(x => x.PreId.Value & 0x7FFFF) + 1;
+                foreach (var it in created) if (it.PreId == null) it.Id = Assign(it);
+            }
             var themeEls = w.All("Theme");
             if (themeEls.Count == 0) throw new FaceCompilerException("No themes found in watchface!");
             for (int t = 0; t < themeEls.Count; t++)
             {
                 var te = themeEls[t];
-                var ti = new BuildTheme();
+                var ti = new BuildTheme { Index = t };
                 Bytes.Put32(ti.Entry, 0, Num.ParseColor(te.Raw("bgColor")));
                 if (te.Str("type") == "AOD")
                 {
@@ -163,16 +206,25 @@ namespace BandFace.Faces
                     ti.Preview = g;
                 }
                 themes.Add(ti); header[0x1C] = (byte)themes.Count;
+                uint layoutNo = 0;                   // номери Layout — по темі, з 0 (як в оригіналах)
                 foreach (var le in te.All("Layout"))
                 {
                     var it = new BuildItem(this, le, 0) { Theme = t };
                     it.Name = it.DefaultName(t);      // «Layout_t_0» (id ще не призначено)
-                    it.Id = Assign(it);
+                    it.ListIndex = (int)layoutNo; it.Id = layoutNo++;
+                    uint lid = (uint)0 << 24 | it.Id;
+                    if (!registry.ContainsKey(lid)) { registry[lid] = it.Name; if (!byName.ContainsKey(it.Name) || lid < byName[it.Name]) byName[it.Name] = lid; }
                     ti.Tables[0].Add(it);
                     Walk(ti, it);
                 }
                 var files = ListOf(5);
                 if (files != null) ti.Tables[5].AddRange(files);
+                // записи таблиць — у порядку маніфесту (розпакувальник пише їх у порядку таблиць оригіналу)
+                for (int ty = 0; ty < 10; ty++)
+                {
+                    var sorted = ti.Tables[ty].OrderBy(x => x.ListIndex).ThenBy(x => x.ColorGroup).ToList();
+                    ti.Tables[ty].Clear(); ti.Tables[ty].AddRange(sorted);
+                }
             }
             var wid = w.Raw("id");
             if (wid == null) throw new FaceCompilerException("Watchface should have id parameter!");
@@ -187,6 +239,7 @@ namespace BandFace.Faces
             bool slots = themes.Any(x => x.Tables[8].Count > 0);
             int fl = header[0x1E] & ~2;
             if (themes.Count - anyAOD > 1 || slots || Colors.Count > 0) fl |= 2;
+            if (w.Has("hdr1e")) { var h1e = Num.ToInt(w.Raw("hdr1e")); if (h1e != null) fl |= h1e.Value & 2; }   // біт 2 з оригіналу (прапорець вибору стилів/віджетів)
             header[0x1E] = (byte)fl;
         }
 
@@ -226,18 +279,27 @@ namespace BandFace.Faces
             }
             // превʼю теми — окремо, не ділиться
             int PlaceUnique(byte[] d) { blobs.Add(d); int r = off; off += d.Length; return r; }
-            for (int t = 0; t < themes.Count; t++)
-                if (themes[t].Preview != null)
-                    Bytes.Put32(themes[t].Entry, 4, (uint)PlaceUnique(themes[t].Preview.Serialize()));
+            // порядок блоків у файлі, як в оригінальних циферблатах: за типом (0..9), усередині — за темою;
+            // превʼю тем — на місці типу 1
+            var ser = themes.Select(ti => Enumerable.Range(0, 10).Select(ty => ti.Tables[ty].Select(it => it.Serialize()).ToList()).ToArray()).ToArray();
+            var at = themes.Select(ti => Enumerable.Range(0, 10).Select(ty => new int[ti.Tables[ty].Count]).ToArray()).ToArray();
+            for (int ty = 0; ty < 10; ty++)
+            {
+                if (ty == 1)
+                    for (int t = 0; t < themes.Count; t++)
+                        if (themes[t].Preview != null)
+                            Bytes.Put32(themes[t].Entry, 4, (uint)PlaceUnique(themes[t].Preview.Serialize()));
+                for (int t = 0; t < themes.Count; t++)
+                    for (int i = 0; i < ser[t][ty].Count; i++)
+                        at[t][ty][i] = Place(t, ty, ser[t][ty][i]);
+            }
             Bytes.Put32(header, 0x20, Get32(themes[0].Entry, 4));
             var recs = new ByteWriter();
             for (int t = 0; t < themes.Count; t++)
                 for (int ty = 0; ty < 10; ty++)
-                    foreach (var it in themes[t].Tables[ty])
+                    for (int i = 0; i < themes[t].Tables[ty].Count; i++)
                     {
-                        var d = it.Serialize();
-                        int at = Place(t, ty, d);
-                        recs.U32(it.RealId); recs.U32(0); recs.U32(at); recs.U32(d.Length);
+                        recs.U32(themes[t].Tables[ty][i].RealId); recs.U32(0); recs.U32(at[t][ty][i]); recs.U32(ser[t][ty][i].Length);
                     }
             var o = new List<byte>(off);
             o.AddRange(header);
@@ -276,5 +338,6 @@ namespace BandFace.Faces
         public readonly List<BuildItem>[] Tables = Enumerable.Range(0, 10).Select(_ => new List<BuildItem>()).ToArray();
         public readonly List<uint> ColorGroups = new List<uint>();
         public BuildItem Preview;
+        public int Index;
     }
 }

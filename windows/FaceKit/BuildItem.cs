@@ -16,6 +16,25 @@ namespace BandFace.Faces
         public byte ColorGroup;
         public int Theme;
         public string Name = "";
+        /// <summary>Тема й номер з імені «Тип_тема_номер» (розпакований циферблат); інакше null.</summary>
+        public int? NameTheme;
+        public int ListIndex;   // позиція в маніфесті (для порядку записів у таблицях)
+        public uint? PreId;
+
+        static readonly System.Text.RegularExpressions.Regex SchemeName = new System.Text.RegularExpressions.Regex("^[A-Za-z]+_(\\d+)_([0-9A-Fa-f]{1,8})$");
+        /// <summary>Ім'я виду «Image_0_2000001» з номером, чий старший байт дорівнює типу ресурсу, зберігає номер з оригіналу.</summary>
+        public static void ParseSchemeName(BuildItem it)
+        {
+            if (it.Type == 0) return;
+            var m = SchemeName.Match(it.Name);
+            if (!m.Success) return;
+            uint v;
+            if (!uint.TryParse(m.Groups[2].Value, System.Globalization.NumberStyles.HexNumber, null, out v)) return;
+            if ((int)(v >> 24) != it.Type) return;
+            int th;
+            if (!int.TryParse(m.Groups[1].Value, out th)) return;
+            it.NameTheme = th; it.PreId = v & 0x7FFFF;
+        }
 
         /// <summary>getId(): (type&lt;&lt;24) | (colorGroup&lt;&lt;19) | (id &amp; 0x7FFFF)</summary>
         public uint RealId => unchecked((((uint)Type << 5 | ColorGroup) << 19) | (Id & 0x7FFFF));
@@ -37,7 +56,7 @@ namespace BandFace.Faces
         string slotType = ""; int slotKind; byte[] appWidget; readonly List<byte[]> slotItems = new List<byte[]>();
         // Widget
         byte[] tname, wname = new byte[0]; uint? bg; int[] size;
-        byte? jump; byte[] editbox, preview = new byte[0], args;
+        byte? jump; byte[] editbox, preview = new byte[0], args; byte pad29; bool bgFlag; int? valFlags;
         readonly List<Tuple<byte[], int, int>> witems = new List<Tuple<byte[], int, int>>();
         int[] flex;   // dir, justify, alignContent, alignItems, gap
         // DataItem
@@ -71,7 +90,7 @@ namespace BandFace.Faces
 
         BuildItem(BuildItem o)
         {
-            b = o.b; E = o.E; Type = o.Type; Id = o.Id; ColorGroup = o.ColorGroup; Theme = o.Theme; Name = o.Name;
+            b = o.b; E = o.E; Type = o.Type; Id = o.Id; ColorGroup = o.ColorGroup; Theme = o.Theme; Name = o.Name; NameTheme = o.NameTheme; PreId = o.PreId; ListIndex = o.ListIndex;
             comp = o.comp; recolor = o.recolor; fmt = o.fmt; w = o.w; h = o.h; rgba = o.rgba; frames = o.frames;
         }
         public BuildItem Clone(byte colorGroup) => new BuildItem(this) { ColorGroup = colorGroup };
@@ -183,6 +202,8 @@ namespace BandFace.Faces
                         else b.Log.Warn("jumpApp=" + ja + " is unknown on line " + e.Line);
                     }
                     editbox = e.Raw("editbox");
+                    pad29 = (byte)e.Int("pad29");
+                    bgFlag = e.Str("bgFlag") == "true";
                     preview = e.Raw("preview") ?? new byte[0];
                     foreach (var c in e.All("Item"))
                     {
@@ -329,6 +350,7 @@ namespace BandFace.Faces
                     if (r == null) throw new FaceCompilerException("Error on line " + E.Line + ": field ref is required!");
                     refName = r; rot = unchecked(E.Int("rotation") * 10);
                     vals = E.All("Param").Select(p => p.Int("value")).ToList();
+                    if (E.Has("valFlags")) valFlags = E.Int("valFlags") & 0xFF;
                     break;
                 }
                 default:
@@ -439,7 +461,7 @@ namespace BandFace.Faces
                     var tbl = new ByteWriter();
                     if (comp) foreach (var bl in blobs) tbl.U32(bl.Length);
                     int bodyLen = blobs.Sum(bl => bl.Length);
-                    int tot = comp ? 12 + tbl.Count + bodyLen : bodyLen;
+                    int tot = comp && !b.NewFlavor ? 12 + tbl.Count + bodyLen : bodyLen;
                     o.Append(new[] { fmt, (byte)frames.Count, (byte)((recolor ? 1 : 0) | (comp ? 4 : 0)), (byte)0 });
                     o.U16(w); o.U16(h); o.U32(tot); o.Append(tbl.Buf);
                     foreach (var bl in blobs) o.Append(bl);
@@ -484,7 +506,7 @@ namespace BandFace.Faces
                     if (tname != null) { o.U32(0xFFFFFFFF); o.U32(L(tname)); o.Zeros(24); }
                     else { var nb = wname.Take(0x1F).ToArray(); o.Append(nb); o.Zeros(0x20 - nb.Length); }
                     int fl = 0; uint bgv = 0;
-                    if (bg.HasValue) { fl |= 1; bgv = bg.Value; }
+                    if (bg.HasValue) { fl |= 1; bgv = bg.Value; } else if (bgFlag) fl |= 1;
                     if (jump.HasValue) fl = ((fl | 2) & 0xF00F) | (jump.Value << 4);
                     var body = new ByteWriter();
                     foreach (var it in witems) { body.U16(it.Item2); body.U16(it.Item3); body.U32(L(it.Item1)); }
@@ -500,7 +522,7 @@ namespace BandFace.Faces
                                 + ((flex[3] & 0xFF) << 8) + ((flex[2] & 0xFF) << 5) + (flex[1] & 0xFF) * 4 + (flex[0] & 0xFF);
                         fl |= 0x4000; tail.U32(v);
                     }
-                    o.U32(bgv); o.U32(preview.Length == 0 ? 0 : L(preview)); o.U8(witems.Count); o.U8(0); o.U16(fl);
+                    o.U32(bgv); o.U32(preview.Length == 0 ? 0 : L(preview)); o.U8(witems.Count); o.U8(pad29); o.U16(fl);
                     o.Append(body.Buf); o.Append(tail.Buf);
                     break;
                 }
@@ -536,8 +558,8 @@ namespace BandFace.Faces
                     o.U32(L(refName)); o.U8(decoff); o.U8(space); o.U16(rot); o.U32(unit.Length == 0 ? 0 : L(unit));
                     break;
                 case 2:
-                    Head(0, 0x20, 1000);
-                    o.U32(L(refName)); o.U8(0); o.U8(vals.Count == 0 ? 0 : 2); o.U16(rot);
+                    Head(0, 0x20, b.NewFlavor ? 0 : 1000);
+                    o.U32(L(refName)); o.U8(0); o.U8(valFlags ?? (vals.Count == 0 ? 0 : (b.NewFlavor ? 6 : 2))); o.U16(rot);
                     foreach (var v in vals) o.U32(v);
                     break;
                 case 3:
