@@ -9,6 +9,8 @@ public final class FaceBuilder {
     let options: FaceCompilerOptions
     let log: FaceCompilerLog
     var quirks: Bool { options.exeQuirks }
+    /// exeFlavor="2" (з розпакованого циферблата новішого exe): довжина ImageArray = сума кадрів, ImageValues без «прозорості»
+    var newFlavor = false
 
     // стан як у exe
     var header = [UInt8](repeating: 0, count: 0xA8)
@@ -38,6 +40,15 @@ public final class FaceBuilder {
     /// Призначення id (0x140042010).
     func assign(_ it: BuildItem) -> UInt32 {
         let t = it.type
+        if let pre = it.preId {
+            // оригінальний номер із імені «Тип_тема_номер» (розпакований циферблат): лишається як є
+            let pid = UInt32(t) << 24 | pre
+            if let f0 = byName[it.name] { let fid0 = UInt32(t) << 24 | (f0 & 0x7FFFF); usedIds.insert(fid0); return fid0 }
+            usedIds.insert(pid)
+            if registry[pid] == nil { registry[pid] = it.name }
+            byName[it.name] = pid
+            return pid
+        }
         if t != 0, let found = byName[it.name] {
             let id = UInt32(t) << 24 | (found & 0x7FFFF)
             if usedIds.contains(id) { log.warn("Found another element with same name: " + it.name) } else { usedIds.insert(id) }
@@ -54,11 +65,23 @@ public final class FaceBuilder {
 
     // MARK: Обхід залежностей теми (0x1400244f0)
 
+    /// Ресурс за номером: спершу з тієї самої теми (номери діють у межах теми), потім без прив'язки до теми, потім будь-який.
+    func findDep(_ ty: Int, _ realId: UInt32, _ theme: Int) -> BuildItem? {
+        guard let l = lists[ty] else { return nil }
+        var any: BuildItem? = nil, free: BuildItem? = nil
+        for x in l where x.realId == realId {
+            if x.nameTheme == theme { return x }
+            if x.nameTheme == nil && free == nil { free = x }
+            if any == nil { any = x }
+        }
+        return free ?? any
+    }
+
     func walk(_ ti: BuildTheme, _ it: BuildItem) throws {
         for dep in try it.deps() {
             let ty = Int(dep >> 24)
             guard ty < 10 else { throw FaceCompilerError("Unknown resource with uid=\(String(dep, radix: 16))") }
-            let g = lists[ty]?.first { $0.realId == dep }
+            let g = findDep(ty, dep, ti.index)
             if !ti.tables[ty].contains(where: { $0.realId == dep }) {
                 guard let g else { throw FaceCompilerError("Unknown resource with uid=\(String(dep, radix: 16))") }
                 ti.tables[ty].append(g)
@@ -68,7 +91,7 @@ public final class FaceBuilder {
         if it.type == 2 || it.type == 3 {
             for c in ti.colorGroups where c != 0 {
                 let nid = UInt32(it.type) << 24 | (c & 0xFF) << 19 | (it.id & 0x7FFFF)
-                if let g = lists[it.type]?.first(where: { $0.realId == nid }) { ti.tables[it.type].append(g) }
+                if let g = findDep(it.type, nid, ti.index) { ti.tables[it.type].append(g) }
                 else if options.colorCopies { ti.tables[it.type].append(it.clone(colorGroup: UInt8(c & 0xFF))) }
             }
         }
@@ -83,22 +106,33 @@ public final class FaceBuilder {
         do { doc = try XML.parse([UInt8](data)) } catch let e as XML.ParseError { throw FaceCompilerError("Error opening manifest.xml: " + e.message) }
         guard let w = doc, w.tag == "Watchface" else { throw FaceCompilerError("Watchface should have id parameter!") }
         header = [UInt8](repeating: 0, count: 0xA8)
-        put32(&header, 0, 0x1234_A55A); put32(&header, 4, 0x10000); put32(&header, 8, 0); put32(&header, 0x10, 0x800)
+        put32(&header, 0, 0x1234_A55A); put32(&header, 4, 0x10000); put32(&header, 8, 0x10000); put32(&header, 0x10, 0x800)
         colors = []
         if w.has("recolorTable") { colors += try parseColorList(w.raw("recolorTable")) }
         header[0x1D] = UInt8(truncatingIfNeeded: colors.count)
         if w.has("colorGroupTable") { colors += try parseColorList(w.raw("colorGroupTable")) }
         put32(&header, 0x18, UInt32(colors.count))
+        // u32@8: з оригіналу (розпакувальник пише hdr8, якщо воно не 0x10000), для нових циферблатів — 0x10000
+        newFlavor = w.string("exeFlavor") == "2"
+        if w.has("hdr14"), let v = toInt(w.raw("hdr14")) { put32(&header, 0x14, UInt32(bitPattern: v)) }
+        if w.has("hdr8"), let v = toInt(w.raw("hdr8")) { put32(&header, 8, UInt32(bitPattern: v)) }
         registry = [:]; byName = [:]; usedIds = []; counters = [:]; lists = [:]; themes = []
+        var created: [BuildItem] = []
         for e in w.first("Resources")?.elements ?? [] {
             let it = try BuildItem.create(self, e)
+            it.listIndex = created.count
+            BuildItem.parseSchemeName(it)
             lists[it.type, default: []].append(it)
-            it.id = assign(it)
+            created.append(it)
         }
+        // перший прохід: ресурси з оригінальними номерами; другий: решта (нові) — номер = найбільший збережений у цьому типі + 1
+        for it in created where it.preId != nil { it.id = assign(it) }
+        for it in created { if let p = it.preId { counters[it.type] = max(counters[it.type, default: 0], (p & 0x7FFFF) &+ 1) } }
+        for it in created where it.preId == nil { it.id = assign(it) }
         let themeEls = w.all("Theme")
         if themeEls.isEmpty { throw FaceCompilerError("No themes found in watchface!") }
         for (t, te) in themeEls.enumerated() {
-            let ti = BuildTheme()
+            let ti = BuildTheme(); ti.index = t
             put32(&ti.entry, 0, try parseColor(te.raw("bgColor")))
             if te.string("type") == "AOD" {
                 put32(&ti.entry, 0x9C, (get32(ti.entry, 0x9C) & ~2) | 1); header[0x1E] |= 4
@@ -125,15 +159,26 @@ public final class FaceBuilder {
                 ti.preview = g
             }
             themes.append(ti); header[0x1C] = UInt8(truncatingIfNeeded: themes.count)
+            var layoutNo: UInt32 = 0                   // номери Layout — по темі, з 0 (як в оригіналах)
             for le in te.all("Layout") {
                 let it = try BuildItem(self, le, type: 0)
                 it.theme = t
                 it.name = it.defaultName(theme: t)      // «Layout_t_0» (id ще не призначено)
-                it.id = assign(it)
+                it.listIndex = Int(layoutNo); it.id = layoutNo; layoutNo += 1
+                if registry[it.id] == nil {
+                    registry[it.id] = it.name
+                    if let cur = byName[it.name] { if it.id < cur { byName[it.name] = it.id } } else { byName[it.name] = it.id }
+                }
                 ti.tables[0].append(it)
                 try walk(ti, it)
             }
             ti.tables[5] += lists[5] ?? []
+            // записи таблиць — у порядку маніфесту (розпакувальник пише їх у порядку таблиць оригіналу)
+            for ty in 0..<10 {
+                ti.tables[ty] = ti.tables[ty].enumerated().sorted {
+                    ($0.element.listIndex, $0.element.colorGroup, $0.offset) < ($1.element.listIndex, $1.element.colorGroup, $1.offset)
+                }.map { $0.element }
+            }
         }
         guard let wid = w.raw("id") else { throw FaceCompilerError("Watchface should have id parameter!") }
         // у циферблатах інших авторів ID буває різної довжини; у заголовку під нього є 0x40 байтів
@@ -147,6 +192,7 @@ public final class FaceBuilder {
         let slots = themes.contains { !$0.tables[8].isEmpty }
         var fl = header[0x1E] & ~2
         if themes.count - anyAOD > 1 || slots || !colors.isEmpty { fl |= 2 }
+        if w.has("hdr1e"), let v = toInt(w.raw("hdr1e")) { fl |= UInt8(truncatingIfNeeded: v & 2) }   // біт 2 з оригіналу (прапорець вибору стилів/віджетів)
         header[0x1E] = fl
     }
 
@@ -191,20 +237,26 @@ public final class FaceBuilder {
             defer { off += d.count }
             return off
         }
-        for ti in themes {
-            if let p = ti.preview {
-                let d = try p.serialize()
-                put32(&ti.entry, 4, UInt32(placeUnique(d)))
+        // порядок блоків у файлі, як в оригінальних циферблатах: за типом (0..9), усередині — за темою;
+        // превʼю тем — на місці типу 1
+        let ser: [[[[UInt8]]]] = try themes.map { ti in try (0..<10).map { ty in try ti.tables[ty].map { try $0.serialize() } } }
+        var at: [[[Int]]] = themes.map { ti in (0..<10).map { ty in [Int](repeating: 0, count: ti.tables[ty].count) } }
+        for ty in 0..<10 {
+            if ty == 1 {
+                for ti in themes {
+                    if let p = ti.preview { put32(&ti.entry, 4, UInt32(placeUnique(try p.serialize()))) }
+                }
+            }
+            for t in 0..<themes.count {
+                for i in 0..<ser[t][ty].count { at[t][ty][i] = place(t, ty, ser[t][ty][i]) }
             }
         }
         put32(&header, 0x20, get32(themes[0].entry, 4))
         var recs = ByteWriter()
         for (t, ti) in themes.enumerated() {
             for ty in 0..<10 {
-                for it in ti.tables[ty] {
-                    let d = try it.serialize()
-                    let at = place(t, ty, d)
-                    recs.u32(it.realId); recs.u32(0); recs.u32(UInt32(at)); recs.u32(UInt32(d.count))
+                for (i, it) in ti.tables[ty].enumerated() {
+                    recs.u32(it.realId); recs.u32(0); recs.u32(UInt32(at[t][ty][i])); recs.u32(UInt32(ser[t][ty][i].count))
                 }
             }
         }
@@ -232,6 +284,7 @@ final class BuildTheme {
     var tables: [[BuildItem]] = Array(repeating: [], count: 10)
     var colorGroups: [UInt32] = []
     var preview: BuildItem?
+    var index = 0
 }
 
 func put32(_ a: inout [UInt8], _ o: Int, _ v: UInt32) {

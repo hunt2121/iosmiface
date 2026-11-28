@@ -27,6 +27,8 @@ public final class FaceUnpacker {
     /// id ресурсів діють у межах теми: той самий id у normal і в AOD може бути різними ресурсами
     struct ThemeKey: Hashable { let theme: Int; let id: UInt32 }
     var themeRegistry: [ThemeKey: UnpackItem] = [:]
+    /// Новіший exe: загальна довжина ImageArray = сума кадрів, ImageValues без «прозорості» 1000 (пишеться exeFlavor="2")
+    var newFlavor = false
 
     public init(data: Data, options: FaceCompilerOptions = .init(), log: FaceCompilerLog = .init()) throws {
         let b = [UInt8](data)
@@ -98,6 +100,11 @@ public final class FaceUnpacker {
         let root = XNode("Watchface")
         root.set("id", b.cstr(0x28, 0x40))
         if b.u32(0x68) != 0xFFFF_FFFF { root.set("name", b.cstr(0x68, 0x40)) } else { root.set("name", "@Translation_\(b.u32(0x6C))") }
+        // u32@8 заголовка: у деяких оригіналах 0 (не 0x10000) — зберігаємо, щоб збирання без змін давало той самий файл
+        if newFlavor { root.set("exeFlavor", "2") }
+        if b.u32(8) != 0x10000 { root.set("hdr8", "0x" + hexUpper(b.u32(8))) }
+        if b.u32(0x14) != 0 { root.set("hdr14", "0x" + hexUpper(b.u32(0x14))) }
+        if b.u8(0x1E) & 2 != 0 { root.set("hdr1e", "0x2") }
         if b.u8(0x1D) != 0 { root.set("recolorTable", colors.map(hex6).joined(separator: ",")) }
         else if b.u32(0x18) != 0 { root.set("colorGroupTable", colors.map(hex6).joined(separator: ",")) }
         let res = root.add("Resources")
@@ -204,7 +211,7 @@ final class UnpackItem {
             w = Int(d.u16(4)); h = Int(d.u16(6)); let total = Int(d.u32(8))
             var p = 12
             var sizes: [Int]
-            if d.u8(2) & 4 != 0 { sizes = (0..<cnt).map { Int(d.u32(12 + 4 * $0)) }; p += 4 * cnt }
+            if d.u8(2) & 4 != 0 { sizes = (0..<cnt).map { Int(d.u32(12 + 4 * $0)) }; p += 4 * cnt; if cnt > 0, total == sizes.reduce(0, +) { face.newFlavor = true } }
             else { sizes = cnt > 0 ? Array(repeating: total / cnt, count: cnt) : [] }
             comp = false
             for s in sizes {
@@ -229,6 +236,7 @@ final class UnpackItem {
         case 7:
             kind = Int(d.u8(3) >> 4)
             if kind > 5 { throw FaceCompilerError("Unknown data format: \(kind)") }
+            if kind == 2, n >= 8, d.u16(6) == 0 { face.newFlavor = true }
         default: break
         }
     }
@@ -284,6 +292,8 @@ final class UnpackItem {
         let fl = Int(d.u16(0x2A))
         let bg = d.u32(0x20)
         if fl & 1 != 0, bg != 0 { e.set("bg", hex6(bg)) }
+        else if fl & 1 != 0 { e.set("bgFlag", "true") }     // прапорець фону є, а колір 0 — лишаємо як в оригіналі
+        if d.u8(0x29) != 0 { e.set("pad29", int: Int(d.u8(0x29))) }
         if fl & 2 != 0 {
             let j = UInt8((fl >> 4) & 0xFF)
             e.set("jumpApp", Lookup.jumpById[j] ?? "unknown:0x" + hexUpper(UInt32(j)))
@@ -359,7 +369,11 @@ final class UnpackItem {
         case 2:
             let e = parent.add("DataItemImageValues").set("name", nm).set("source", Lookup.sourceName(src))
             e.set("ref", try ref(d.u32(8))).set("renderRule", rrName(rr)).set("rotation", int: UnpackItem.d10(d.i16(14)))
-            for i in 0..<max(0, (n - 16) / 4) { e.add("Param").set("value", uint: d.u32(16 + 4 * i)) }
+            // байт прапорців @13 лишаємо як в оригіналі, якщо він відрізняється від звичайного (2 / 6 — є значення, 0 — немає)
+            let nvals = max(0, (n - 16) / 4)
+            let dflt = nvals == 0 ? 0 : (face.newFlavor ? 6 : 2)
+            if Int(d.u8(13)) != dflt { e.set("valFlags", int: Int(d.u8(13))) }
+            for i in 0..<nvals { e.add("Param").set("value", uint: d.u32(16 + 4 * i)) }
         case 3:
             let e = parent.add("DataItemPointer").set("name", nm).set("source", Lookup.sourceName(src))
             e.set("ref", try ref(d.u32(8))).set("param", uint: UInt32(param)).set("renderRule", rrName(rr))

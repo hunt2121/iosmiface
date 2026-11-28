@@ -11,6 +11,24 @@ final class BuildItem {
     var colorGroup: UInt8 = 0
     var theme = 0
     var name = ""
+    /// Тема й номер з імені «Тип_тема_номер» (розпакований циферблат); інакше nil.
+    var nameTheme: Int? = nil
+    var listIndex = 0          // позиція в маніфесті (для порядку записів у таблицях)
+    var preId: UInt32? = nil
+
+    /// Ім'я виду «Image_0_2000001» з номером, чий старший байт дорівнює типу ресурсу, зберігає номер з оригіналу.
+    static func parseSchemeName(_ it: BuildItem) {
+        if it.type == 0 { return }
+        let parts = it.name.split(separator: "_", omittingEmptySubsequences: false)
+        guard parts.count >= 3 else { return }
+        let hexS = parts[parts.count - 1], thS = parts[parts.count - 2], head = parts[0..<(parts.count - 2)]
+        // ім'я типу — лише літери (як у C#: ^[A-Za-z]+_(\d+)_([0-9A-Fa-f]{1,8})$)
+        guard head.count == 1, let f = head.first, !f.isEmpty, f.allSatisfy({ $0.isASCII && $0.isLetter }) else { return }
+        guard !thS.isEmpty, thS.allSatisfy({ $0.isASCII && $0.isNumber }), let th = Int(thS) else { return }
+        guard (1...8).contains(hexS.count), hexS.allSatisfy({ $0.isHexDigit && $0.isASCII }), let v = UInt32(hexS, radix: 16) else { return }
+        if Int(v >> 24) != it.type { return }
+        it.nameTheme = th; it.preId = v & 0x7FFFF
+    }
 
     /// getId(): (type<<24) | (colorGroup<<19) | (id & 0x7FFFF)
     var realId: UInt32 { ((UInt32(type) << 5 | UInt32(colorGroup)) << 19 | (id & 0x7FFFF)) & 0xFFFF_FFFF }
@@ -33,6 +51,7 @@ final class BuildItem {
     // Widget
     var tname: [UInt8]? = nil, wname: [UInt8] = [], bg: UInt32? = nil, size: (Int32, Int32)? = nil
     var jump: UInt8? = nil, editbox: [UInt8]? = nil, preview: [UInt8] = [], args: [UInt8]? = nil
+    var pad29: UInt8 = 0, bgFlag = false, valFlags: Int? = nil
     var witems: [([UInt8], Int32, Int32)] = []
     var flex: (Int, Int, Int, Int, Int32)? = nil
     // DataItem
@@ -60,7 +79,7 @@ final class BuildItem {
     }
 
     private init(copy o: BuildItem) {
-        b = o.b; e = o.e; type = o.type; id = o.id; colorGroup = o.colorGroup; theme = o.theme; name = o.name
+        b = o.b; e = o.e; type = o.type; id = o.id; colorGroup = o.colorGroup; theme = o.theme; name = o.name; nameTheme = o.nameTheme; preId = o.preId; listIndex = o.listIndex
         comp = o.comp; recolor = o.recolor; fmt = o.fmt; w = o.w; h = o.h; rgba = o.rgba; frames = o.frames
     }
     func clone(colorGroup c: UInt8) -> BuildItem { let n = BuildItem(copy: self); n.colorGroup = c; return n }
@@ -149,6 +168,8 @@ final class BuildItem {
                 else { b.log.warn("jumpApp=\(ja) is unknown on line \(e.line)") }
             }
             editbox = e.raw("editbox")
+            pad29 = UInt8(truncatingIfNeeded: e.int("pad29"))
+            bgFlag = e.string("bgFlag") == "true"
             preview = e.raw("preview") ?? []
             for c in e.all("Item") {
                 guard let r = c.raw("ref") else { throw FaceCompilerError("Error on line \(c.line): field ref is required!") }
@@ -261,6 +282,7 @@ final class BuildItem {
             guard let r = e.raw("ref") else { throw FaceCompilerError("Error on line \(e.line): field ref is required!") }
             ref = r; rot = e.int("rotation") &* 10
             vals = e.all("Param").map { $0.int("value") }
+            if e.has("valFlags") { valFlags = Int(e.int("valFlags")) & 0xFF }
         default:
             param = e.int("param", 1000)
             ref = try required("ref")
@@ -343,7 +365,7 @@ final class BuildItem {
             var tbl = ByteWriter()
             if comp { for x in blobs { tbl.u32(x.count) } }
             let body = blobs.flatMap { $0 }
-            let total = comp ? 12 + tbl.bytes.count + body.count : body.count
+            let total = comp && !b.newFlavor ? 12 + tbl.bytes.count + body.count : body.count
             o.append([fmt, UInt8(truncatingIfNeeded: frames.count), (recolor ? 1 : 0) | (comp ? 4 : 0), 0])
             o.u16(w); o.u16(h); o.u32(total); o.append(tbl.bytes); o.append(body)
             // exe: нестиснутий масив пишеться довжиною total (без 12 байт заголовка) — хвіст обрізано
@@ -371,7 +393,7 @@ final class BuildItem {
             if let t = tname { o.u32(0xFFFF_FFFF); o.u32(try L(t)); o.zeros(24) }
             else { let nb = Array(wname.prefix(0x1F)); o.append(nb); o.zeros(0x20 - nb.count) }
             var fl = 0, bgv: UInt32 = 0
-            if let bg { fl |= 1; bgv = bg }
+            if let bg { fl |= 1; bgv = bg } else if bgFlag { fl |= 1 }
             if let j = jump { fl = ((fl | 2) & 0xF00F) | (Int(j) << 4) }
             var body = ByteWriter()
             for (r, x, y) in witems { body.u16(Int(x)); body.u16(Int(y)); body.u32(try L(r)) }
@@ -386,7 +408,7 @@ final class BuildItem {
                     + ((ai & 0xFF) << 8) + ((ac & 0xFF) << 5) + (j & 0xFF) * 4 + (d & 0xFF)
                 fl |= 0x4000; tail.u32(v)
             }
-            o.u32(bgv); o.u32(preview.isEmpty ? 0 : try L(preview)); o.u8(witems.count); o.u8(0); o.u16(fl)
+            o.u32(bgv); o.u32(preview.isEmpty ? 0 : try L(preview)); o.u8(witems.count); o.u8(Int(pad29)); o.u16(fl)
             o.append(body.bytes); o.append(tail.bytes)
         case 7:
             return try serializeDataItem()
@@ -418,8 +440,8 @@ final class BuildItem {
             head((Int(total) & 0xF) | ((Int(dec) << 4) & 0xF0), (dalign & 3) | (lz ? 4 : 0) | (tz ? 8 : 0) | 0x10, 1000)
             o.u32(try L(ref)); o.u8(Int(decoff)); o.u8(Int(space)); o.u16(Int(rot)); o.u32(unit.isEmpty ? 0 : try L(unit))
         case 2:
-            head(0, 0x20, 1000)
-            o.u32(try L(ref)); o.u8(0); o.u8(vals.isEmpty ? 0 : 2); o.u16(Int(rot))
+            head(0, 0x20, b.newFlavor ? 0 : 1000)
+            o.u32(try L(ref)); o.u8(0); o.u8(valFlags ?? (vals.isEmpty ? 0 : (b.newFlavor ? 6 : 2))); o.u16(Int(rot))
             for x in vals { o.u32(Int(UInt32(bitPattern: x))) }
         case 3:
             head(0, 0x30, clamp)
