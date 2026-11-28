@@ -83,7 +83,7 @@ public final class FaceBuilder {
         do { doc = try XML.parse([UInt8](data)) } catch let e as XML.ParseError { throw FaceCompilerError("Error opening manifest.xml: " + e.message) }
         guard let w = doc, w.tag == "Watchface" else { throw FaceCompilerError("Watchface should have id parameter!") }
         header = [UInt8](repeating: 0, count: 0xA8)
-        put32(&header, 0, 0x1234_A55A); put32(&header, 4, 0x10000); put32(&header, 8, 0x10000); put32(&header, 0x10, 0x800)
+        put32(&header, 0, 0x1234_A55A); put32(&header, 4, 0x10000); put32(&header, 8, 0); put32(&header, 0x10, 0x800)
         colors = []
         if w.has("recolorTable") { colors += try parseColorList(w.raw("recolorTable")) }
         header[0x1D] = UInt8(truncatingIfNeeded: colors.count)

@@ -30,7 +30,7 @@ enum RLE {
     }
 
     /// Оптимальний розбір потоку: серія [k, елемент] (k = minRun...127) або літерал [0x80|k, k елементів] (k = 1...127).
-    /// g[i] — мінімум байтів для перших i елементів; при рівності береться літерал, потім коротший токен.
+    /// g[i] — мінімум байтів для перших i елементів; при рівності береться серія, потім токен із меншим k.
     /// Мінімальна серія 3: оригінальні циферблати (ULTRA, CHRONO) не мають серій коротших за 3, так розбір збігається з їхнім.
     static func compress(_ src: [UInt8], elem E: Int, minRun: Int = 3) -> [UInt8] {
         let n = src.count
@@ -50,16 +50,17 @@ enum RLE {
         var isRun = [Bool](repeating: false, count: N + 1)
         for i in 1...N {
             var best = Int.max, bk = 0, br = false
-            for k in 1...min(127, i) {
-                let c = g[i - k] + 1 + k * E
-                if c < best { best = c; bk = k; br = false }
-            }
+            // при рівній вазі: серія перед літералом, серед серій і літералів — менше k (перевірено на ULTRA, CHRONO)
             let maxRun = min(127, rl[i])
             if maxRun >= minRun {
                 for k in minRun...maxRun {
                     let c = g[i - k] + 1 + E
                     if c < best { best = c; bk = k; br = true }
                 }
+            }
+            for k in 1...min(127, i) {
+                let c = g[i - k] + 1 + k * E
+                if c < best { best = c; bk = k; br = false }
             }
             g[i] = best; pk[i] = bk; isRun[i] = br
         }
