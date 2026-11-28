@@ -28,6 +28,8 @@ namespace BandFace.Faces
         readonly List<Theme> themes = new List<Theme>();
         readonly List<UnpackItem> globalItems = new List<UnpackItem>();
         readonly Dictionary<uint, UnpackItem> registry = new Dictionary<uint, UnpackItem>();
+        // id ресурсів діють у межах теми: той самий id у normal і в AOD може бути різними ресурсами
+        readonly Dictionary<(int, uint), UnpackItem> themeRegistry = new Dictionary<(int, uint), UnpackItem>();
         static readonly int[] KnownTypes = { 0, 2, 3, 4, 5, 6, 7, 8, 9 };
 
         public FaceUnpacker(byte[] data, FaceCompilerOptions options = null, FaceCompilerLog log = null)
@@ -83,13 +85,16 @@ namespace BandFace.Faces
                         var it = new UnpackItem(this, typ, iid, t, b.Slice(ro, rs));
                         themes[t].Items[ty].Add(it);
                         if (!registry.ContainsKey(iid)) registry[iid] = it;
+                        if (!themeRegistry.ContainsKey((t, iid))) themeRegistry[(t, iid)] = it;
                     }
                 }
         }
 
-        internal string RefName(uint rid)
+        // спершу ресурс тієї самої теми, що й елемент, який посилається; якщо там немає — за id з інших тем (глобальні ресурси)
+        internal string RefName(uint rid, int theme = -1)
         {
             if (rid == 0) return "@";
+            if (theme >= 0 && themeRegistry.TryGetValue((theme, rid), out var own)) return "@" + own.Name;
             if (!registry.TryGetValue(rid, out var it)) throw new FaceCompilerException("Unknown resource with uid=" + rid.ToString("x"));
             return "@" + it.Name;
         }
@@ -186,7 +191,7 @@ namespace BandFace.Faces
         /// <summary>«{Short}_{theme}_{id &amp; 0xFF07FFFF:X}»</summary>
         public string Name => ShortName + "_" + theme + "_" + Num.HexUpper(Id & 0xFF07FFFF);
         string FileName(string nm = null) => nm != null && Id == 0 ? nm : ShortName + "_" + theme + "_" + Num.HexUpper(Id);
-        string Ref(uint rid) => face.RefName(rid);
+        string Ref(uint rid) => face.RefName(rid, theme);
         static int D10(short v) => v / 10;
 
         void Parse()
