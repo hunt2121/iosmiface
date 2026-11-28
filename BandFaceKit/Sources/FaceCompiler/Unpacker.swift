@@ -24,6 +24,9 @@ public final class FaceUnpacker {
     var themes: [Theme] = []
     var globalItems: [UnpackItem] = []
     var registry: [UInt32: UnpackItem] = [:]
+    /// id ресурсів діють у межах теми: той самий id у normal і в AOD може бути різними ресурсами
+    struct ThemeKey: Hashable { let theme: Int; let id: UInt32 }
+    var themeRegistry: [ThemeKey: UnpackItem] = [:]
 
     public init(data: Data, options: FaceCompilerOptions = .init(), log: FaceCompilerLog = .init()) throws {
         let b = [UInt8](data)
@@ -68,13 +71,17 @@ public final class FaceUnpacker {
                     let it = try UnpackItem(face: self, type: typ, id: iid, theme: t, data: b.slice(ro, rs))
                     themes[t].items[ty].append(it)
                     if registry[iid] == nil { registry[iid] = it }
+                    let key = ThemeKey(theme: t, id: iid)
+                    if themeRegistry[key] == nil { themeRegistry[key] = it }
                 }
             }
         }
     }
 
-    func refName(_ rid: UInt32) throws -> String {
+    /// Спершу ресурс тієї самої теми, що й елемент, який посилається; якщо там немає — за id з інших тем (глобальні ресурси)
+    func refName(_ rid: UInt32, theme: Int? = nil) throws -> String {
         if rid == 0 { return "@" }
+        if let theme, let it = themeRegistry[ThemeKey(theme: theme, id: rid)] { return "@" + it.name }
         guard let it = registry[rid] else { throw FaceCompilerError("Unknown resource with uid=\(String(rid, radix: 16))") }
         return "@" + it.name
     }
@@ -174,7 +181,7 @@ final class UnpackItem {
         if let nm, id == 0 { return nm }
         return "\(shortName)_\(theme)_\(hexUpper(id))"
     }
-    func ref(_ rid: UInt32) throws -> String { try face.refName(rid) }
+    func ref(_ rid: UInt32) throws -> String { try face.refName(rid, theme: theme) }
 
     static func d10(_ v: Int16) -> Int { Int(v) / 10 }
 
