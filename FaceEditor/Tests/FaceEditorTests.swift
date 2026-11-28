@@ -131,9 +131,10 @@ final class FaceEditorTests: XCTestCase {
         let withoutPreview = c.themes.filter { !$0.has("preview") }.count
         c.edit { $0.theme(0)?.set("bgColor", "#102030") }
         let (root2, files2) = try FaceProject.unpack(try c.compile().0)
-        // старе превʼю замінено (не додано поруч); темам без превʼю воно з'явилося
-        XCTAssertEqual(root2.first("Resources")?.elements.count, before + withoutPreview)
-        for t in root2.all("Theme") {
+        // старе превʼю замінено (не додано поруч); теми без превʼю в імпортованому циферблаті лишаються без превʼю
+        XCTAssertEqual(root2.first("Resources")?.elements.count, before)
+        XCTAssertEqual(root2.all("Theme").filter { !$0.has("preview") }.count, withoutPreview)
+        for t in root2.all("Theme") where t.has("preview") {
             let r = try XCTUnwrap(t.string("preview"))
             let e = try XCTUnwrap(root2.first("Resources")?.elements.first { "@" + ($0.string("name") ?? "") == r })
             XCTAssertEqual(e.string("format"), "indexed8")

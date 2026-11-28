@@ -503,7 +503,8 @@ final class FaceProject: ObservableObject, Identifiable {
         // мініатюри й рамка вибору для віджетів у слотах
         WidgetSlots.refreshPreviews(self)
         ColorVariants.syncThemes(self)
-        let needsPreview = meta.edited || themes.contains { !$0.has("preview") }
+        // превʼю: імпортований .bin лишається як є (теми без превʼю — без превʼю); новому циферблату превʼю потрібне лише normal-темі
+        let needsPreview = meta.edited || (meta.sourceKey == nil && themes.indices.contains { !themes[$0].has("preview") && !isAOD($0) })
         // кольорові варіанти — з копіями незмінних картинок, як у exe: без них браслет перезавантажується
         // при виборі кольору (перевірено на Smart Band 10, збірка 235)
         let st = needsPreview ? storageWithFreshPreviews() : storage()
@@ -615,6 +616,10 @@ final class FaceProject: ObservableObject, Identifiable {
         let themes = root.all("Theme")
         var inserted = 0
         for (t, theme) in themes.enumerated() {
+            // AOD-тема превʼю не потребує (стильове превʼю використовує лише normal): наявне лишається як є
+            if isAOD(t) { continue }
+            // теми без превʼю в імпортованому циферблаті превʼю не створюємо
+            if !theme.has("preview"), meta.sourceKey != nil { continue }
             let old = theme.string("preview").flatMap { $0.count > 1 ? String($0.dropFirst()) : nil }
             let (frame, _) = renderer.render(theme: t, scale: 1)
             let size = Self.previewSize
