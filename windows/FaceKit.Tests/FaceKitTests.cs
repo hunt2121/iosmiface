@@ -350,4 +350,28 @@ public class FaceKitTests
         Assert.Equal(names0.Count + 1, names1.Count);
         foreach (var n in names0) Assert.Contains(n, names1);                       // номери наявних ті самі
     }
+
+    /// <summary>Назви стилів: за замовчуванням «Style N» / «AOD»; задана назва пишеться в запис теми й читається назад; обрізка по межі символа.</summary>
+    [Fact]
+    public void StyleNamesRoundTrip()
+    {
+        string M(string n1, string n2) => @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Watchface id=""123456789"" name=""T"">
+    <Resources/>
+    <Theme type=""normal"" name=""" + n1 + @""" bgColor=""#000000""/>
+    <Theme type=""AOD"" bgColor=""#000000""/>
+    <Theme type=""normal"" name=""" + n2 + @""" bgColor=""#000000""/>
+</Watchface>";
+        string[] Names(string a, string b)
+        {
+            var bin = WatchfaceCompiler.Build(new MemoryStorage(new Dictionary<string, byte[]> { ["manifest.xml"] = U(M(a, b)) }));
+            var st = new MemoryStorage(); WatchfaceCompiler.Unpack(bin, st);
+            return Xml.Parse(st.Files["manifest.xml"]).All("Theme").Select(t => t.Str("name")).ToArray();
+        }
+        Assert.Equal(new[] { "Style 1", "AOD", "Style 2" }, Names("", ""));
+        Assert.Equal(new[] { "Спорт", "AOD", "OnlySteps" }, Names("Спорт", "OnlySteps"));
+        var longName = new string('я', 40);                       // 80 байтів → не більше 64 і без розрізаного символа
+        var n = Names(longName, "x")[0];
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(n) <= 64 && n.All(c => c == 'я') && n.Length == 32);
+    }
 }

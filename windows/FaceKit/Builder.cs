@@ -190,12 +190,15 @@ namespace BandFace.Faces
                     }
                     Bytes.Put32(ti.Entry, 0x9C, (Get32(ti.Entry, 0x9C) & ~0x3FCu) | ((uint)(ti.ColorGroups.Count * 4) & 0x3FC));
                 }
+                // назва стилю — C-рядок UTF-8 у записі теми за +0x58 (до 64 байтів, обрізка по межі символа);
+                // порожня: «AOD» для AOD-теми, «Style N» для нормальної
                 var nm = te.Raw("name");
-                if (nm != null)
-                {
-                    if (nm.Length > 0 && nm[0] == 0x40) throw new FaceCompilerException("translations in theme headers are not supported yet");
-                    for (int i = 0; i < nm.Length && i < 0x40; i++) ti.Entry[0x58 + i] = nm[i];
-                }
+                if (nm != null && nm.Length > 0 && nm[0] == 0x40) throw new FaceCompilerException("translations in theme headers are not supported yet");
+                if (nm == null || nm.Length == 0)
+                    nm = Bytes.Utf8(te.Str("type") == "AOD" ? "AOD" : "Style " + (themeEls.Take(t + 1).Count(x => x.Str("type") != "AOD")));
+                int nl = Math.Min(nm.Length, 0x40);
+                while (nl < nm.Length && nl > 0 && (nm[nl] & 0xC0) == 0x80) nl--;   // не різати посеред символа
+                for (int i = 0; i < nl; i++) ti.Entry[0x58 + i] = nm[i];
                 var pv = te.Raw("preview");
                 // превʼю — лише в першої нормальної теми; в інших і в AOD браслет генерує його сам
                 if (pv != null && t == themeEls.FindIndex(x => x.Str("type") != "AOD"))
