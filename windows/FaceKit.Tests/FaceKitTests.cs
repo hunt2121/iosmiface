@@ -308,7 +308,7 @@ public class FaceKitTests
         try { Directory.CreateDirectory("/tmp/kit_out"); File.WriteAllBytes("/tmp/kit_out/" + file + ".out", bin); } catch { }
         System.Console.WriteLine(file + ": " + src.Length + " -> " + bin.Length + " (еталон " + expected + ")");
         // SimpleNext: в оригіналі останній кадр кожного нестисненого ImageArray обрізаний на 12 байт (вада exe); ми пишемо повний кадр: +40 Б
-        int slack = file.StartsWith("SimpleNext") ? 64 : 0;
+        int slack = file.StartsWith("SimpleNext") ? 60 : 0;
         Assert.True(bin.Length <= expected + slack, file + ": " + bin.Length + " > " + expected);
         int r0, r1;
         RecordBytesPerTheme(src, out r0); RecordBytesPerTheme(bin, out r1);
@@ -373,5 +373,33 @@ public class FaceKitTests
         var longName = new string('я', 40);                       // 80 байтів → не більше 64 і без розрізаного символа
         var n = Names(longName, "x")[0];
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(n) <= 64 && n.All(c => c == 'я') && n.Length == 32);
+    }
+
+    /// <summary>SimpleNext: превʼю першої теми замінене на 134×328 indexed8 → превʼю лише в ній, файл не більший за ~еталон + 50 КБ (а не +441 КБ).</summary>
+    [Fact]
+    public void SimpleNextPreviewReplacedByKitSpec()
+    {
+        var path = Path.Combine(KitDir(), "inputs", "SimpleNext_v3.3.face");
+        if (!File.Exists(path)) return;
+        var a = new MemoryStorage();
+        WatchfaceCompiler.Unpack(File.ReadAllBytes(path), a);
+        var root = Xml.Parse(a.Files["manifest.xml"]);
+        var themes = root.All("Theme");
+        Assert.True(themes[0].Has("preview"));
+        string oldRef = themes[0].Str("preview").Substring(1);
+        var img = root.First("Resources").Elements.First(e => e.Str("name") == oldRef);
+        var px = new byte[134 * 328 * 4]; var rnd = new System.Random(3);
+        for (int y = 0; y < 328; y++) for (int x = 0; x < 134; x++)
+        { int o = (y * 134 + x) * 4; byte v = (byte)((x / 8 * 16 + y / 8 * 5 + rnd.Next(2)) & 0xFF); px[o] = v; px[o + 1] = (byte)(255 - v); px[o + 2] = (byte)(v / 2); px[o + 3] = 255; }
+        a.Files[img.Str("src")] = Png.Encode(134, 328, px);
+        img.Set("format", "indexed8").Set("compressMethod", "RLEReversed");
+        for (int t = 1; t < themes.Count; t++) themes[t].Remove("preview");
+        a.Files["manifest.xml"] = Xml.Print(root);
+        var bin = WatchfaceCompiler.Build(a);
+        Assert.InRange(bin.Length, 297318, 297318 + 60 + 50000);
+        var b = new MemoryStorage(); WatchfaceCompiler.Unpack(bin, b);
+        var th = Xml.Parse(b.Files["manifest.xml"]).All("Theme");
+        Assert.True(th[0].Has("preview"));
+        for (int t = 1; t < th.Count; t++) Assert.False(th[t].Has("preview"));
     }
 }

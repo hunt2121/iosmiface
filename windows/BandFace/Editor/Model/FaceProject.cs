@@ -328,8 +328,9 @@ namespace BandFace.Creator
         {
             var log = new FaceCompilerLog();
             ColorVariants.SyncThemes(this);
-            // превʼю: імпортований .bin лишається як є (теми без превʼю — без превʼю); новому циферблату превʼю потрібне лише normal-темі
-            bool needsPreview = Meta.Edited || (Meta.SourceKey == null && Themes.Select((t, i) => !t.Has("preview") && !this.IsAod(i)).Any(x => x));
+            // превʼю — одне, у першій нормальній темі (134×328, indexed8, RLE); лишаємо наявне, якщо воно за спекою,
+            // інакше малюємо заново; у решти тем і в AOD превʼю немає
+            bool needsPreview = Meta.Edited || !PreviewIsSpec();
             // кольорові варіанти — з копіями незмінних картинок, як у exe: без них браслет перезавантажується
             var st = needsPreview ? StorageWithFreshPreviews() : Storage();
             if (ColorVariants.IsEnabled(this)) AddBackgroundFill(st);
@@ -433,7 +434,25 @@ namespace BandFace.Creator
         /// <summary>Розмір превʼю, яке браслет показує у списку циферблатів (як в офіційних циферблатах)</summary>
         public const int PreviewW = 134, PreviewH = 328;
 
-        /// <summary>Сховище для збирання, де в кожної теми нове превʼю — зменшений кадр цієї теми. Проєкт не змінюється.</summary>
+        int FirstNormalTheme { get { for (int i = 0; i < Themes.Count; i++) if (!this.IsAod(i)) return i; return 0; } }
+
+        /// <summary>Превʼю першої нормальної теми є і відповідає специфікації: 134×328, indexed8, RLEReversed</summary>
+        bool PreviewIsSpec()
+        {
+            if (Themes.Count == 0) return true;
+            var r = Themes[FirstNormalTheme].Str("preview");
+            if (r == null || r.Length < 2) return false;
+            var name = r.Substring(1);
+            var res = Root.First("Resources");
+            var img = res?.Elements.FirstOrDefault(e => e.Tag == "Image" && e.Str("name") == name);
+            if (img == null || img.Str("format") != "indexed8" || img.Str("compressMethod") != "RLEReversed") return false;
+            var src = img.Str("src");
+            if (src == null || !Files.TryGetValue(MemoryStorage.Normalize(src), out var png)) return false;
+            var d = Png.Decode(png);
+            return d != null && d.W == PreviewW && d.H == PreviewH;
+        }
+
+        /// <summary>Сховище для збирання, де в першої нормальної теми нове превʼю — зменшений кадр цієї теми. Проєкт не змінюється.</summary>
         public MemoryStorage StorageWithFreshPreviews()
         {
             var root = Root.Copy();
@@ -447,10 +466,8 @@ namespace BandFace.Creator
             for (int t = 0; t < themes.Count; t++)
             {
                 var theme = themes[t];
-                // AOD-тема превʼю не потребує (стильове превʼю використовує лише normal): наявне лишається як є
-                if (this.IsAod(t)) continue;
-                // теми без превʼю в імпортованому циферблаті превʼю не створюємо
-                if (!theme.Has("preview") && Meta.SourceKey != null) continue;
+                // превʼю лише в першої нормальної теми; в інших і в AOD його немає
+                if (t != FirstNormalTheme) { theme.Remove("preview"); continue; }
                 var oldRef = theme.Str("preview");
                 var old = oldRef != null && oldRef.Length > 1 ? oldRef.Substring(1) : null;
                 var frame = renderer.Render(t, 1).Image;
