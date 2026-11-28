@@ -156,4 +156,29 @@ public class FaceKitTests
         string Tags(MemoryStorage m) => string.Join(",", Xml.Parse(m.Files["manifest.xml"]).First("Resources").Elements.Select(e => e.Tag));
         Assert.Equal(Tags(a), Tags(b));
     }
+
+    /// <summary>Імпорт BigWatch_UA.bin й перекомпіляція без змін: превʼю тем лишаються як були (тема 1 — без превʼю),
+    /// розмір не більший за вихідний, набір записів ресурсів той самий.</summary>
+    [Fact]
+    public void BigWatchRoundTripKeepsPreviewsAsIs()
+    {
+        var src = File.ReadAllBytes(Path.Combine(System.AppContext.BaseDirectory, "Faces", "BigWatch_UA.bin"));
+        Assert.Equal(104610, src.Length);
+        var a = new MemoryStorage();
+        WatchfaceCompiler.Unpack(src, a);
+        var ra = Xml.Parse(a.Files["manifest.xml"]);
+        var themes = ra.All("Theme");
+        Assert.True(themes.Count >= 2);
+        Assert.True(themes[0].Has("preview"));
+        Assert.False(themes[1].Has("preview"));   // у BigWatch тема 1 — без превʼю
+        var bin = WatchfaceCompiler.Build(a);
+        Assert.True(bin.Length <= 104610, "розмір " + bin.Length);
+        var b = new MemoryStorage();
+        WatchfaceCompiler.Unpack(bin, b);
+        var rb = Xml.Parse(b.Files["manifest.xml"]);
+        Assert.Equal(ra.First("Resources").Elements.Count(), rb.First("Resources").Elements.Count());
+        var tb = rb.All("Theme");
+        Assert.True(tb[0].Has("preview"));
+        Assert.False(tb[1].Has("preview"));
+    }
 }

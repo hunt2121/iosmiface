@@ -328,7 +328,8 @@ namespace BandFace.Creator
         {
             var log = new FaceCompilerLog();
             ColorVariants.SyncThemes(this);
-            bool needsPreview = Meta.Edited || Themes.Any(t => !t.Has("preview"));
+            // превʼю: імпортований .bin лишається як є (теми без превʼю — без превʼю); новому циферблату превʼю потрібне лише normal-темі
+            bool needsPreview = Meta.Edited || (Meta.SourceKey == null && Themes.Select((t, i) => !t.Has("preview") && !this.IsAod(i)).Any(x => x));
             // кольорові варіанти — з копіями незмінних картинок, як у exe: без них браслет перезавантажується
             var st = needsPreview ? StorageWithFreshPreviews() : Storage();
             if (ColorVariants.IsEnabled(this)) AddBackgroundFill(st);
@@ -446,6 +447,10 @@ namespace BandFace.Creator
             for (int t = 0; t < themes.Count; t++)
             {
                 var theme = themes[t];
+                // AOD-тема превʼю не потребує (стильове превʼю використовує лише normal): наявне лишається як є
+                if (this.IsAod(t)) continue;
+                // теми без превʼю в імпортованому циферблаті превʼю не створюємо
+                if (!theme.Has("preview") && Meta.SourceKey != null) continue;
                 var oldRef = theme.Str("preview");
                 var old = oldRef != null && oldRef.Length > 1 ? oldRef.Substring(1) : null;
                 var frame = renderer.Render(t, 1).Image;
