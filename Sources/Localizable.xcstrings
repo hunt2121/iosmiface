@@ -576,25 +576,25 @@
         }
       }
     },
-    "ID — рівно 9 цифр, перша не 0.": {
+    "ID — від 7 до 15 цифр, перша не 0.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ID is exactly 9 digits, not starting with 0."
+            "value": "The ID is 7 to 15 digits, not starting with 0."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "ID — ровно 9 цифр, первая не 0."
+            "value": "ID — от 7 до 15 цифр, первая не 0."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "ID — рівно 9 цифр, перша не 0."
+            "value": "ID — від 7 до 15 цифр, перша не 0."
           }
         }
       }
