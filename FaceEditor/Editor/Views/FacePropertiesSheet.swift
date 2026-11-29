@@ -171,7 +171,7 @@ struct FacePropertiesSheet: View {
             // розмір готового .bin — коли аркуш уже відкрився
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 300_000_000)
-                size = try? project.compile().0.count
+                size = try? await project.compileAsync().0.count
             }
         }
     }

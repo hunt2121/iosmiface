@@ -23,6 +23,8 @@ struct EditorView: View {
     @State private var showPreview = false
     @State private var confirmDiscard = false
     @State private var alert: String?
+    /// збирання .bin триває (повторні натискання ігноруються)
+    @State private var compiling = false
     @State private var share: ShareItem?
     @State private var initial: (Data, [String: Data], ProjectMeta)?
     @AppStorage("editorSnap") private var snap = true
@@ -415,14 +417,19 @@ struct EditorView: View {
     // MARK: Дії
 
     private func exportBin() {
-        do {
-            let (data, warnings) = try project.compile()
-            share = ShareItem(url: try ShareItem.write(data, name: project.name))
-            // однакові імена — це кольорові варіанти однієї картинки, так і має бути
-            let shown = warnings.filter { !$0.contains("same name") }
-            if !shown.isEmpty { alert = loc("Зібрано з попередженнями:") + "\n" + shown.prefix(5).joined(separator: "\n") }
-        } catch {
-            alert = String(localized: "Не вдалося зібрати: \(error.localizedDescription)")
+        guard !compiling else { return }
+        compiling = true
+        Task { @MainActor in
+            defer { compiling = false }
+            do {
+                let (data, warnings) = try await project.compileAsync()
+                share = ShareItem(url: try ShareItem.write(data, name: project.name))
+                // однакові імена — це кольорові варіанти однієї картинки, так і має бути
+                let shown = warnings.filter { !$0.contains("same name") }
+                if !shown.isEmpty { alert = loc("Зібрано з попередженнями:") + "\n" + shown.prefix(5).joined(separator: "\n") }
+            } catch {
+                alert = String(localized: "Не вдалося зібрати: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -430,17 +437,22 @@ struct EditorView: View {
     private func installOnBand(force: Bool = false) {
         guard let install else { return }
         if !force && !Band10.untested(project.root).isEmpty { askUntested = true; return }
-        do {
-            let (data, _) = try project.compile()
-            FacePreviews.alias(data, from: project)
-            let name = project.displayName
-            guard install.status.current == nil else { return }
-            // редактор закривається — прогрес видно під карткою циферблата на вкладці «Редактор»
-            install.status.begin(project.id, modified: project.meta.modified)
-            dismiss()
-            install(data, name)
-        } catch {
-            alert = String(localized: "Не вдалося зібрати: \(error.localizedDescription)")
+        guard !compiling else { return }
+        compiling = true
+        Task { @MainActor in
+            defer { compiling = false }
+            do {
+                let (data, _) = try await project.compileAsync()
+                FacePreviews.alias(data, from: project)
+                let name = project.displayName
+                guard install.status.current == nil else { return }
+                // редактор закривається — прогрес видно під карткою циферблата на вкладці «Редактор»
+                install.status.begin(project.id, modified: project.meta.modified)
+                dismiss()
+                install(data, name)
+            } catch {
+                alert = String(localized: "Не вдалося зібрати: \(error.localizedDescription)")
+            }
         }
     }
 

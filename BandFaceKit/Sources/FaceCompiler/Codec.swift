@@ -48,12 +48,33 @@ enum RLE {
         }
         var f = [Int](repeating: 0, count: N + 1)
         var ch = [Int](repeating: 0, count: N + 1)    // >0 — серія k, <0 — літерал -k
-        for i in stride(from: N - 1, through: 0, by: -1) {
-            var best = Int.max, bc = 0
-            for k in 1...min(127, rl[i]) { let c = 1 + E + f[i + k]; if c < best { best = c; bc = k } }
-            for k in 1...min(127, N - i) { let c = 1 + k * E + f[i + k]; if c < best { best = c; bc = -k } }
-            f[i] = best; ch[i] = bc
-        }
+        // Мінімум по вікну за O(1) (монотонні черги), результат той самий, що в повному переборі k = 1...127:
+        // літерал: min f[j] + (j-i)*E, j = i+1...i+127; серія: min f[j], j = i+1...min(i+127, кінець серії).
+        // При рівній вазі — менше j (менше k); серія перед літералом.
+        var dl = [Int](repeating: 0, count: N + 2); var dlh = 0, dlt = 0     // черга літералів: індекси j, нові — в кінці
+        var dr = [Int](repeating: 0, count: N + 2); var drh = 0, drt = 0     // черга серій
+        f.withUnsafeMutableBufferPointer { f in
+        ch.withUnsafeMutableBufferPointer { ch in
+        rl.withUnsafeBufferPointer { rl in
+        dl.withUnsafeMutableBufferPointer { dl in
+        dr.withUnsafeMutableBufferPointer { dr in
+            for i in stride(from: N - 1, through: 0, by: -1) {
+                let j0 = i + 1
+                let vl = f[j0] + j0 * E
+                while dlt > dlh && f[dl[dlt - 1]] + dl[dlt - 1] * E >= vl { dlt -= 1 }
+                dl[dlt] = j0; dlt += 1
+                while dlt > dlh && dl[dlh] > i + 127 { dlh += 1 }
+                if rl[i] == 1 { drh = 0; drt = 0 }                 // нова серія: вікно — лише j0
+                while drt > drh && f[dr[drt - 1]] >= f[j0] { drt -= 1 }
+                dr[drt] = j0; drt += 1
+                let lim = i + min(127, rl[i])
+                while drt > drh && dr[drh] > lim { drh += 1 }
+                var best = Int.max, bc = 0
+                if drt > drh { let j = dr[drh]; best = 1 + E + f[j]; bc = j - i }
+                if dlt > dlh { let j = dl[dlh]; let c = 1 + (j - i) * E + f[j]; if c < best { best = c; bc = -(j - i) } }
+                f[i] = best; ch[i] = bc
+            }
+        }}}}}
         var out: [UInt8] = []
         out.reserveCapacity(f[0])
         var i = 0

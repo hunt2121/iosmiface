@@ -15,6 +15,8 @@ struct ProjectsView: View {
     @State private var showNew = false
     @State private var showImporter = false
     @State private var alert: String?
+    /// збирання .bin триває (повторні натискання ігноруються)
+    @State private var compiling = false
     /// Проєкт з елементами, не перевіреними на браслеті (Б-1) — питаємо перед встановленням
     @State private var askUntested: FaceProject?
     @State private var share: ShareItem?
@@ -257,23 +259,32 @@ struct ProjectsView: View {
     private func installProject(_ p: FaceProject, force: Bool = false) {
         guard let install else { return }
         if !force && !Band10.untested(p.root).isEmpty { askUntested = p; return }
-        guard install.status.current == nil else { return }
-        do {
-            let (data, _) = try p.compile()
-            FacePreviews.alias(data, from: p)
-            install.status.begin(p.id, modified: p.meta.modified)
-            install(data, p.displayName)
-        } catch {
-            alert = String(localized: "Не вдалося зібрати: \(error.localizedDescription)")
+        guard install.status.current == nil, !compiling else { return }
+        compiling = true
+        Task { @MainActor in
+            defer { compiling = false }
+            do {
+                let (data, _) = try await p.compileAsync()
+                FacePreviews.alias(data, from: p)
+                install.status.begin(p.id, modified: p.meta.modified)
+                install(data, p.displayName)
+            } catch {
+                alert = String(localized: "Не вдалося зібрати: \(error.localizedDescription)")
+            }
         }
     }
 
     private func export(_ p: FaceProject) {
-        do {
-            let (data, _) = try p.compile()
-            share = ShareItem(url: try ShareItem.write(data, name: p.name))
-        } catch {
-            alert = String(localized: "Не вдалося зібрати: \(error.localizedDescription)")
+        guard !compiling else { return }
+        compiling = true
+        Task { @MainActor in
+            defer { compiling = false }
+            do {
+                let (data, _) = try await p.compileAsync()
+                share = ShareItem(url: try ShareItem.write(data, name: p.name))
+            } catch {
+                alert = String(localized: "Не вдалося зібрати: \(error.localizedDescription)")
+            }
         }
     }
 }

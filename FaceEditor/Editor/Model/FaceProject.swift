@@ -499,6 +499,33 @@ final class FaceProject: ObservableObject, Identifiable {
     /// Збирає .bin. Повертає дані й попередження компілятора.
     /// Після змін у редакторі (або коли превʼю немає) превʼю для браслета малюється заново.
     func compile() throws -> (Data, [String]) {
+        let (st, log) = prepareStorage()
+        // Band 10/11 знає лише indexed8: картинки інших форматів (фото, циферблати від інших браслетів) — у 256 кольорів (Б-1)
+        Band10.fixImages(st)
+        let data = try WatchfaceCompiler.build(from: st, log: log)
+        return (data, log.warnings)
+    }
+
+    /// Те саме, що compile(), але важка частина (квантування й збирання .bin) виконується поза головним потоком —
+    /// інтерфейс не підвисає. Підготовка (превʼю, кольорові варіанти) лишається на викликаючому потоці.
+    func compileAsync() async throws -> (Data, [String]) {
+        let (st, log) = prepareStorage()
+        let box = CompileJob(storage: st, log: log)
+        return try await Task.detached(priority: .userInitiated) {
+            Band10.fixImages(box.storage)
+            let data = try WatchfaceCompiler.build(from: box.storage, log: box.log)
+            return (data, box.log.warnings)
+        }.value
+    }
+
+    private final class CompileJob: @unchecked Sendable {
+        let storage: MemoryStorage
+        let log: FaceCompilerLog
+        init(storage: MemoryStorage, log: FaceCompilerLog) { self.storage = storage; self.log = log }
+    }
+
+    /// Підготовка до збирання: превʼю, кольорові варіанти, фон, обрізання фонів. Повертає сховище для компілятора.
+    private func prepareStorage() -> (MemoryStorage, FaceCompilerLog) {
         let log = FaceCompilerLog()
         // мініатюри й рамка вибору для віджетів у слотах
         WidgetSlots.refreshPreviews(self)
@@ -511,10 +538,7 @@ final class FaceProject: ObservableObject, Identifiable {
         let st = needsPreview ? storageWithFreshPreviews() : storage()
         if ColorVariants.isEnabled(self) { addBackgroundFill(st) }
         cropBackgrounds(st)
-        // Band 10/11 знає лише indexed8: картинки інших форматів (фото, циферблати від інших браслетів) — у 256 кольорів (Б-1)
-        Band10.fixImages(st)
-        let data = try WatchfaceCompiler.build(from: st, log: log)
-        return (data, log.warnings)
+        return (st, log)
     }
 
     /// Циферблат із вибором кольору: браслет злегка підфарбовує фон теми вибраним кольором, тож найнижчим
