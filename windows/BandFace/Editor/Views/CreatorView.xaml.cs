@@ -215,7 +215,9 @@ namespace BandFace.Creator
             card.MouseLeftButtonUp += (s, e) => { if (!(e.OriginalSource is DependencyObject o && InButton(o))) OpenProject(p); };
             card.ContextMenu = CardMenu(p);
 
-            // мініатюра й вага — коли картки вже на екрані
+            // мініатюра й вага — коли картки вже на екрані; з диска, якщо проєкт не змінювали (ключ: id, дата зміни, розмір, dpi)
+            double dpi0 = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            var diskKey = p.Meta.Modified.Ticks + "#" + ih + "#" + dpi0.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
             if (thumbs.TryGetValue(key, out var t0)) Sharp.Show(img, t0);
             Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -223,15 +225,27 @@ namespace BandFace.Creator
                 {
                     if (img.Source == null)
                     {
-                        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-                        var src = new FaceRenderer(p).Render(0, Math.Max(328, ih * dpi * 1.5) / p.Meta.Device.Height).Image;
+                        var src = (ImageSource)CardCache.LoadThumb(p.Id, diskKey);
+                        if (src == null)
+                        {
+                            double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                            var bmp = new FaceRenderer(p).Render(0, Math.Max(328, ih * dpi * 1.5) / p.Meta.Device.Height).Image;
+                            CardCache.SaveThumb(p.Id, diskKey, bmp);
+                            src = bmp;
+                        }
                         thumbs[key] = src;
                         Sharp.Show(img, src);
                     }
                     if (!sizes.ContainsKey(key))
                     {
-                        sizes[key] = p.Compile().Item1.Length;
-                        meta.Text = SizeText(sizes[key]) + " · " + date;
+                        var sizeKey = p.Id + "#" + diskKey;
+                        if (!CardCache.TryGetSize(sizeKey, out var n))
+                        {
+                            n = p.Compile().Item1.Length;
+                            CardCache.SetSize(sizeKey, n);
+                        }
+                        sizes[key] = n;
+                        meta.Text = SizeText(n) + " · " + date;
                     }
                 }
                 catch (Exception) { }

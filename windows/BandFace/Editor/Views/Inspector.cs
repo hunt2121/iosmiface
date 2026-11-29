@@ -24,6 +24,7 @@ namespace BandFace.Creator
         int inspectorToken;
         /// <summary>Розмір .bin рахується один раз на версію проєкту</summary>
         string sizeKey, sizeText;
+        DispatcherTimer sizeTimer;
 
         void Add(UIElement e) => InspectorPanel.Children.Add(e);
         void EditRes(Action a) => project.Edit(_ => a());
@@ -197,8 +198,13 @@ namespace BandFace.Creator
             var key = project.Id + "#" + project.Revision;
             if (sizeKey == key) size.Text = sizeText;
             else
-                Dispatcher.BeginInvoke(new Action(() =>
+            {
+                // розмір рахується повним збиранням — не після кожної зміни, а через ~400 мс після останньої
+                sizeTimer?.Stop();
+                sizeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+                sizeTimer.Tick += (tm, ev) =>
                 {
+                    ((DispatcherTimer)tm).Stop();
                     if (token != inspectorToken) return;
                     try
                     {
@@ -208,7 +214,9 @@ namespace BandFace.Creator
                     catch (Exception ex) { sizeText = S.Get("buildFail", ex.Message); }
                     sizeKey = key;
                     size.Text = sizeText;
-                }), DispatcherPriority.ContextIdle);
+                };
+                sizeTimer.Start();
+            }
 
             Add(Ui.Header(S.Get("keys")));
             Add(Ui.Note(S.Get("keysHint")));
@@ -534,7 +542,7 @@ namespace BandFace.Creator
                 unit.LostKeyboardFocus += (s, e) => CommitUnit(unit.Text.Trim());
                 // поле й кнопки ділять ширину панелі (раніше фіксовані розміри не влазили — «bpm» обрізалась)
                 var up = new Grid();
-                var units = new[] { "%", "°", "км", ":", "/", "bpm" };
+                var units = new[] { "%", "°", S.Get("unitKm"), ":", "/", "bpm" };
                 up.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.6, GridUnitType.Star) });
                 up.Children.Add(unit);
                 for (int k = 0; k < units.Length; k++)

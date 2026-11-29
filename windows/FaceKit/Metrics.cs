@@ -20,7 +20,6 @@ namespace BandFace.Faces
         public bool Unreliable => Note.IndexOf("дані не гарантовані", StringComparison.OrdinalIgnoreCase) >= 0;
         /// <summary>Хибні записи (TableError) у вибір не потрапляють</summary>
         public bool Selectable => Category != MetricCategory.TableError;
-        public string IdHex => "0x" + Id.ToString("X4");
     }
 
 
@@ -256,9 +255,6 @@ namespace BandFace.Faces
         /// <summary>Метрика за ID (перша не хибна; для аліасів — основна)</summary>
         public static Metric ById(ushort id) =>
             All.Where(m => m.Selectable && m.Id == id).OrderBy(m => m.Name, StringComparer.Ordinal).FirstOrDefault();
-
-        /// <summary>Назва джерела з маніфесту: відома метрика, або число (шістнадцяткове) для невідомого ID.</summary>
-        public static Metric ForSource(string source) => ByName(source);
 
         /// <summary>Підпис невідомого ID: «0x1241»; null, якщо source — не число</summary>
         public static string UnknownIdHex(string source)

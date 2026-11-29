@@ -125,7 +125,6 @@ namespace BandFace.Creator
             else
             {
                 var fixedPt = handle == "l1" ? hA : hB;
-                var orig = handle == "l1" ? hB : hA;
                 double dx = pt.X - fixedPt.X, dy = pt.Y - fixedPt.Y;
                 double len = Math.Max(4, Math.Sqrt(dx * dx + dy * dy));
                 double ang = Math.Atan2(dy, dx) * 180 / Math.PI;

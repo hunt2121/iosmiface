@@ -106,7 +106,6 @@ namespace BandFace.Creator
             ["shotScreensN"] = new[] { "Екрани: {0}", "Screens: {0}", "Экраны: {0}" },
             ["shotZoom"] = new[] { "Клацніть, щоб відкрити в повному розмірі", "Click to open full size", "Щёлкните, чтобы открыть в полном размере" },
             ["shotScreens"] = new[] { "Екрани", "Screens", "Экраны" },
-            ["shotCount"] = new[] { "на картинці: {0}", "in image: {0}", "на картинке: {0}" },
             ["shotScreensNote"] = new[] { "Клацніть екран: назва, стиль, колір, дублювати, прибрати. Значки під ним вмикають стан на цьому екрані: Bluetooth від'єднано, заряд 15 %; обидва — два окремі екрани.", "Click a screen: name, style, colour, duplicate, remove. The icons below it turn on a state on this screen: Bluetooth disconnected, battery 15%; both — two separate screens.", "Щёлкните экран: название, стиль, цвет, дублировать, убрать. Значки под ним включают состояние на этом экране: Bluetooth отключён, заряд 15 %; оба — два отдельных экрана." },
             ["shotBtOff"] = new[] { "Bluetooth від'єднано", "Bluetooth disconnected", "Bluetooth отключён" },
             ["shotLowBattery"] = new[] { "Низький заряд", "Low battery", "Низкий заряд" },
@@ -290,7 +289,6 @@ namespace BandFace.Creator
             ["about_slot"] = new[] { "Місце, де власник браслета сам вибирає віджет: погода, пульс, кроки… Додайте кілька віджетів — перший стоїть типово.", "A spot where the band owner picks a widget: weather, heart rate, steps… Add several widgets — the first is the default.", "Место, где владелец браслета сам выбирает виджет: погода, пульс, шаги… Добавьте несколько виджетов — первый стоит по умолчанию." },
             ["styles"] = new[] { "Стилі", "Styles", "Стили" },
             ["styleN"] = new[] { "Стиль {0}", "Style {0}", "Стиль {0}" },
-            ["styleName"] = new[] { "Назва", "Name", "Название" },
             ["normalScreen"] = new[] { "Звичайний", "Normal", "Обычный" },
             ["aodScreen"] = new[] { "Завжди на екрані", "Always on display", "Всегда на экране" },
             ["deleteStyle"] = new[] { "Видалити стиль", "Delete style", "Удалить стиль" },
@@ -697,6 +695,7 @@ namespace BandFace.Creator
             ["metStatus_LuaOnly"] = new[] { "лише Lua", "Lua only", "только Lua" },
             ["metStatus_Unknown"] = new[] { "невідома", "unknown", "неизвестная" },
             ["metStatus_Unsupported"] = new[] { "не підтримується", "not supported", "не поддерживается" },
+            ["unitKm"] = new[] { "км", "km", "км" },
             ["idInvalid"] = new[] { "ID — від 7 до 15 цифр, перша не 0.", "The ID is 7 to 15 digits, not starting with 0.", "ID — от 7 до 15 цифр, первая не 0." },
         };
 

@@ -679,4 +679,70 @@ public class FaceKitTests
         System.Console.WriteLine("SimpleNext: To256 для " + imgs.Count + " зображень: " + sw.ElapsedMilliseconds + " мс");
         Assert.True(sw.ElapsedMilliseconds < 5000);
     }
+
+    // ---- переклади Windows (BandFace/Strings.cs і BandFace/Editor/EditorStrings.cs) ----
+
+    static string BandFaceDir([System.Runtime.CompilerServices.CallerFilePath] string me = "") => Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(me)), "BandFace");
+
+    /// <summary>Записи виду ["ключ"] = new[] { "uk", "en", "ru" } (із урахуванням коментарів і екранованих лапок)</summary>
+    static List<(string key, List<string> vals)> ParseStrings(string file)
+    {
+        var t = File.ReadAllText(file, Encoding.UTF8);
+        var res = new List<(string, List<string>)>();
+        var head = new System.Text.RegularExpressions.Regex(@"\[""([A-Za-z0-9_]+)""\]\s*=\s*new\[\]\s*\{");
+        foreach (System.Text.RegularExpressions.Match m in head.Matches(t))
+        {
+            var vals = new List<string>();
+            int i = m.Index + m.Length;
+            while (i < t.Length && t[i] != '}')
+            {
+                if (t[i] == '"')
+                {
+                    var sb = new StringBuilder(); i++;
+                    while (i < t.Length && t[i] != '"') { if (t[i] == '\\' && i + 1 < t.Length) { sb.Append(t[i + 1]); i += 2; } else sb.Append(t[i++]); }
+                    vals.Add(sb.ToString()); i++;
+                }
+                else i++;
+            }
+            res.Add((m.Groups[1].Value, vals));
+        }
+        return res;
+    }
+
+    [Theory]
+    [InlineData("Strings.cs")]
+    [InlineData("Editor/EditorStrings.cs")]
+    public void WindowsTranslationsAreComplete(string file)
+    {
+        var path = Path.Combine(BandFaceDir(), file);
+        var entries = ParseStrings(path);
+        Assert.True(entries.Count > 100, file + ": розібрано " + entries.Count);
+        Assert.Equal(entries.Count, entries.Select(e => e.key).Distinct().Count());                 // без повторів ключів
+        var ph = new System.Text.RegularExpressions.Regex(@"\{(\d+)\}");
+        foreach (var (key, vals) in entries)
+        {
+            Assert.True(vals.Count == 3, file + ": «" + key + "» має " + vals.Count + " мов(и), потрібно 3 (uk, en, ru)");
+            Assert.All(vals, v => Assert.False(string.IsNullOrWhiteSpace(v), file + ": порожнє значення в «" + key + "»"));
+            var sets = vals.Select(v => string.Join(",", ph.Matches(v).Cast<System.Text.RegularExpressions.Match>().Select(x => x.Groups[1].Value).OrderBy(x => x))).Distinct().ToList();
+            Assert.True(sets.Count == 1, file + ": плейсхолдери {n} у «" + key + "» не збігаються між мовами");
+        }
+    }
+
+    /// <summary>Лише звіт: ключі, яких не видно в коді (складені ключі з префіксом на кшталт "grp2_" + x враховано). Нічого не видаляє.</summary>
+    [Fact]
+    public void ReportWindowsKeysMissingFromCode()
+    {
+        var dir = BandFaceDir();
+        var codeFiles = Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)).ToList();
+        // у файлах перекладів беремо лише код, а не самі записи (складені ключі на кшталт "app_" + назва складаються там же)
+        bool IsStringsFile(string f) => f.EndsWith("Strings.cs");
+        var code = string.Join("\n", codeFiles.SelectMany(f => File.ReadAllLines(f, Encoding.UTF8).Where(l => !IsStringsFile(f) || !System.Text.RegularExpressions.Regex.IsMatch(l, @"^\s*\[""[A-Za-z0-9_]+""\]\s*=\s*new\[\]\s*\{"))));
+        var lits = new HashSet<string>(System.Text.RegularExpressions.Regex.Matches(code, @"""([A-Za-z0-9_]+)""").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value));
+        var prefixes = lits.Where(l => l.EndsWith("_") && l.Length >= 3).ToList();           // складені ключі: "src_" + назва тощо
+        var unused = new List<string>();
+        foreach (var file in new[] { "Strings.cs", "Editor/EditorStrings.cs" })
+            foreach (var (key, _) in ParseStrings(Path.Combine(dir, file)))
+                if (!lits.Contains(key) && !prefixes.Any(p => key.StartsWith(p, System.StringComparison.Ordinal))) unused.Add(file + ": " + key);
+        System.Console.WriteLine("Ключі перекладу, яких не видно в коді (" + unused.Count + "):\n" + string.Join("\n", unused));
+    }
 }
