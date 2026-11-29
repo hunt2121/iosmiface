@@ -41,7 +41,7 @@ namespace BandFace.Creator
         /// <summary>Який віджет показати в слоті (назва слота → номер віджета); без запису — як у редакторі</summary>
         public Dictionary<string, int> SlotChoice = new Dictionary<string, int>();
 
-        public FaceRenderer(FaceProject p) { this.p = p; }
+        public FaceRenderer(FaceProject p) { this.p = p; p.EnsureLoaded(); }   // файли читаються до малювання, а не посеред нього
 
         int Val(string src)
         {

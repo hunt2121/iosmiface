@@ -23,8 +23,16 @@ namespace BandFace.Creator
         /// <summary>Стара назва (до прихованого файла) — читається й замінюється при збереженні</summary>
         const string OldMetaFile = "editor.json";
         public XNode Root { get; private set; }
-        /// <summary>Усі файли проєкту, крім manifest.xml і editor.json (шлях → вміст)</summary>
-        public Dictionary<string, byte[]> Files { get; private set; }
+        /// <summary>Усі файли проєкту, крім manifest.xml і editor.json (шлях → вміст).
+        /// Проєкт з диска (Load) спершу читає лише маніфест і налаштування; files/ підвантажується при першому зверненні сюди.</summary>
+        public Dictionary<string, byte[]> Files
+        {
+            get { EnsureFiles(); return files; }
+            private set { lock (filesGate) { files = value; filesPending = false; } }
+        }
+        Dictionary<string, byte[]> files;
+        volatile bool filesPending;
+        readonly object filesGate = new object();
         public ProjectMeta Meta;
         /// <summary>Лічильник змін — для перемальовування й ключів превʼю</summary>
         public int Revision { get; private set; }
@@ -42,7 +50,51 @@ namespace BandFace.Creator
 
         public FaceProject(string id, string folder, XNode root, Dictionary<string, byte[]> files, ProjectMeta meta)
         {
-            Id = id; Folder = folder; Root = root; Files = files; Meta = meta;
+            Id = id; Folder = folder; Root = root; this.files = files; Meta = meta;
+        }
+
+        /// <summary>Проєкт з диска: файли ще не прочитано (див. Files). На диску все збережено.</summary>
+        FaceProject(string folder, XNode root, ProjectMeta meta)
+        {
+            Id = Path.GetFileName(folder); Folder = folder; Root = root; Meta = meta;
+            files = new Dictionary<string, byte[]>();
+            filesPending = true;
+            MarkSaved();
+        }
+
+        /// <summary>Файли ще не прочитано з диска</summary>
+        public bool FilesPending => filesPending;
+
+        /// <summary>Прочитати files/, якщо ще не прочитано (безпечно викликати повторно). Усе, що змінює маніфест після читання файлів,
+        /// відбувається тут, а не посеред малювання чи збирання.</summary>
+        public void EnsureLoaded() => EnsureFiles();
+
+        void EnsureFiles()
+        {
+            if (!filesPending) return;
+            lock (filesGate)
+            {
+                if (!filesPending) return;
+                var read = ReadFiles(Folder);
+                files = read;
+                filesPending = false;
+                AodDim.MarkFromOrder(this);   // шари вище за приглушення (з .bin або старих проєктів) лишаються над ним; потребує файлів
+                MarkSaved();
+            }
+        }
+
+        /// <summary>Звільняє пам'ять: файли знову читатимуться з диска за потреби. Лише якщо на диску все збережено
+        /// (нічого не змінено, немає відкату). false — не вивантажено.</summary>
+        public bool UnloadFiles()
+        {
+            lock (filesGate)
+            {
+                if (filesPending || Folder == null || fullSave || dirty.Count > 0 || removed.Count > 0 || undo.Count > 0 || redo.Count > 0) return false;
+                files = new Dictionary<string, byte[]>();
+                filesPending = true;
+            }
+            Images.Clear();
+            return true;
         }
 
         // MARK: Доступ до маніфесту
@@ -190,7 +242,8 @@ namespace BandFace.Creator
                 // лише змінені файли; повністю — після відкату й при першому збереженні
                 if (fullSave && Directory.Exists(filesDir)) Directory.Delete(filesDir, true);
                 foreach (var p in removed) { var f = Disk(filesDir, p); if (System.IO.File.Exists(f)) System.IO.File.Delete(f); }
-                foreach (var kv in Files)
+                // не прочитані файли (проєкт лише в списку) нічого записувати: нічого не змінювалося
+                foreach (var kv in filesPending ? new Dictionary<string, byte[]>() : files)
                 {
                     if (!fullSave && !dirty.Contains(kv.Key)) continue;
                     var f = Disk(filesDir, kv.Key);
@@ -210,12 +263,8 @@ namespace BandFace.Creator
                 if (!System.IO.File.Exists(mf)) return null;
                 var root = Xml.Parse(System.IO.File.ReadAllBytes(mf));
                 if (root == null) return null;
-                var meta = ReadMeta(folder);
-                var files = ReadFiles(folder);
-                var p = new FaceProject(Path.GetFileName(folder), folder, root, files, meta);
-                AodDim.MarkFromOrder(p);   // шари вище за приглушення (з .bin або старих проєктів) лишаються над ним
-                p.MarkSaved();
-                return p;
+                // лише маніфест і налаштування: картинки читаються, коли проєкт справді потрібен (EnsureFiles)
+                return new FaceProject(folder, root, ReadMeta(folder));
             }
             catch (Exception) { return null; }
         }

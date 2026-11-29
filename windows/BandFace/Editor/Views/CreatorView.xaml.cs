@@ -19,6 +19,8 @@ namespace BandFace.Creator
     public partial class CreatorView : UserControl
     {
         readonly ProjectStore store = new ProjectStore();
+        /// <summary>Проєкт, відкритий у редакторі (його файли з пам'яті не вивантажуються)</summary>
+        FaceProject openProject;
         /// <summary>Мініатюри карток: ключ — проєкт і його версія (перемальовуються лише після змін)</summary>
         readonly Dictionary<string, ImageSource> thumbs = new Dictionary<string, ImageSource>();
 
@@ -101,7 +103,7 @@ namespace BandFace.Creator
             PageFaces.Visibility = page == PageFaces ? Visibility.Visible : Visibility.Collapsed;
             Editor.Visibility = page == Editor ? Visibility.Visible : Visibility.Collapsed;
             PageFonts.Visibility = page == PageFonts ? Visibility.Visible : Visibility.Collapsed;
-            if (page != Editor) Editor.StopWatching();
+            if (page != Editor) { Editor.StopWatching(); openProject = null; }
             // теки проєктів могли змінити ззовні — список читається заново
             if (page == PageFaces) { if (wasEditor) store.Reload(); RefreshProjects(); }
             if (page == PageFonts) RefreshFonts();
@@ -114,6 +116,7 @@ namespace BandFace.Creator
 
         void OpenProject(FaceProject p)
         {
+            openProject = p;
             Editor.Open(p);
             Show(Editor);
         }
@@ -247,6 +250,8 @@ namespace BandFace.Creator
                         sizes[key] = n;
                         meta.Text = SizeText(n) + " · " + date;
                     }
+                    // багато циферблатів не тримаємо в пам'яті цілком: файли знову прочитаються з диска, коли знадобляться
+                    if (!ReferenceEquals(openProject, p)) p.UnloadFiles();
                 }
                 catch (Exception) { }
             }), DispatcherPriority.Background);
