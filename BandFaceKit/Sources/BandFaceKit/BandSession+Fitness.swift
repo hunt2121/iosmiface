@@ -23,12 +23,17 @@ extension BandSession {
         return try await readSpO2Settings()
     }
 
-    /// (8,1) + (8,2): ID даних, з яких читаємо SpO2 (разові вимірювання й поминутні записи), без повторів.
-    public func listSpO2DataIDs() async throws -> [FitnessDataID] {
+    /// (8,1) + (8,2): усі ID даних здоров'я, що віддав браслет, без повторів.
+    public func listAllDataIDs() async throws -> [FitnessDataID] {
         let today = try await command(FitnessCommands.todayIDs())
         let history = try await command(FitnessCommands.historyIDs())
         var seen = Set<FitnessDataID>()
         return (FitnessCommands.parseIDList(today) + FitnessCommands.parseIDList(history))
-            .filter { $0.carriesSpO2 && seen.insert($0).inserted }
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// ID, з яких читаємо SpO2 (разові вимірювання й поминутні записи).
+    public func listSpO2DataIDs() async throws -> [FitnessDataID] {
+        try await listAllDataIDs().filter(\.carriesSpO2)
     }
 }

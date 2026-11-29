@@ -38,6 +38,9 @@ public struct FitnessDataID: Equatable, Hashable, Sendable {
     public var isManualMeasure: Bool { !isSport && dailyType == DailyType.manualMeasure.rawValue }
     public var isDailyRecord: Bool { !isSport && dailyType == DailyType.dailyActivityData.rawValue && fileType == 0 }
 
+    /// Сон: нічний (dailyType 3) або денний (2). Поки лише збираємо сирі файли для розбору.
+    public var isSleep: Bool { !isSport && (dailyType == 2 || dailyType == 3) }
+
     /// Лише ті ID, з яких ми читаємо SpO2.
     public var carriesSpO2: Bool { isManualMeasure || isDailyRecord }
 

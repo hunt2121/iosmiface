@@ -190,10 +190,15 @@ final class SpO2Sync: ObservableObject {
     }
 
     private func syncFiles(session: BandSession, collector: MassCollector) async throws -> Int {
-        let all = try await session.listSpO2DataIDs()
+        let everything = try await session.listAllDataIDs()
         // За журналом реального браслета вимірювання приходять як поминутні записи (dailyType 0), тож качаємо їх теж
+        let all = everything.filter(\.carriesSpO2)
+        let sleep = everything.filter(\.isSleep)
         let ids = all
-        ble.addLog("SpO2: ID у списках: \(all.count)")
+        ble.addLog("SpO2: усі ID на браслеті: \(everything.count) (SpO2: \(all.count), сон: \(sleep.count), інше: \(everything.count - all.count - sleep.count))")
+        for id in everything where !id.carriesSpO2 {
+            ble.addLog("SpO2: ID \(id.hex) час=\(id.timestamp) версія=\(id.version) тип=\(id.dailyType) файл=\(id.fileType)\(id.isSleep ? " (сон)" : "")")
+        }
         found = all.map { id in
             FoundMeasurement(
                 id: id.hex, date: Date(timeIntervalSince1970: TimeInterval(id.timestamp)), isManual: id.isManualMeasure,
@@ -229,6 +234,13 @@ final class SpO2Sync: ObservableObject {
             }
             progress = (index + 1, ids.count)
         }
+        // Сон: лише сирі файли в журнал для розбору фаз; у Health не пишемо й браслету не підтверджуємо
+        for id in sleep.suffix(3) {
+            let result = await download(id, session: session, collector: collector)
+            if let file = result.file {
+                ble.addLog("SpO2: сон \(id.hex) час=\(id.timestamp) файл (\(file.count) байтів): \(file.hexString)")
+            }
+        }
         if verifiedConfirm {
             // Після підтвердження дивимось, чи браслет і далі віддає ці ID
             let after = (try? await session.listSpO2DataIDs()) ?? []
@@ -242,7 +254,8 @@ final class SpO2Sync: ObservableObject {
         if let i = found.firstIndex(where: { $0.id == id.hex }) { found[i].status = status }
     }
 
-    private func fetchAndStore(_ id: FitnessDataID, session: BandSession, collector: MassCollector) async -> SpO2FileOutcome {
+    /// Завантажує файл за ID: (файл, nil) або (nil, причина). Збої пише в журнал разом із сирими даними.
+    private func download(_ id: FitnessDataID, session: BandSession, collector: MassCollector) async -> (file: [UInt8]?, failure: String?) {
         collector.reset()
         // Відповідь (8,4) може й не прийти окремою командою: файл іде каналом MASS. Її не чекаємо,
         // а стежимо за сегментами: виходимо, щойно файл зібрано або сегменти перестали надходити
@@ -260,13 +273,17 @@ final class SpO2Sync: ObservableObject {
         }
         guard collector.isComplete else {
             ble.addLog("SpO2: файл \(id.hex) не отримано (сегментів: \(collector.partCount)); сирі дані: \(collector.rawHex)")
-            return .notSaved(String(localized: "файл не отримано"))
+            return (nil, String(localized: "файл не отримано"))
         }
-        let file: [UInt8]
-        do { file = try collector.finish() } catch {
+        do { return (try collector.finish(), nil) } catch {
             ble.addLog("SpO2: файл \(id.hex): \(error); сирі дані: \(collector.rawHex)")
-            return .notSaved(String(localized: "файл пошкоджено"))
+            return (nil, String(localized: "файл пошкоджено"))
         }
+    }
+
+    private func fetchAndStore(_ id: FitnessDataID, session: BandSession, collector: MassCollector) async -> SpO2FileOutcome {
+        let result = await download(id, session: session, collector: collector)
+        guard let file = result.file else { return .notSaved(result.failure ?? "") }
         do {
             let parsed = try SpO2FileParser.parse(file)
             guard parsed.timesVerified else {
