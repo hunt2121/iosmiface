@@ -209,30 +209,36 @@ namespace BandFace.Creator
             return MessageBox.Show(owner, S.Get("untestedAsk", list), "BandFace", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         }
 
-        /// <summary>Збирає .bin для встановлення на браслет; null — помилка (показано) або користувач відмовився.</summary>
-        public static byte[] Build(Window owner, FaceProject p)
+        /// <summary>Збирання .bin триває (повторні натискання ігноруються, як в iOS)</summary>
+        static bool compiling;
+
+        /// <summary>Збирає .bin для встановлення на браслет (поза потоком інтерфейсу, на копії проєкту);
+        /// null — помилка (показано), користувач відмовився або збирання вже триває. Викликати з потоку інтерфейсу.</summary>
+        public static async System.Threading.Tasks.Task<byte[]> BuildAsync(Window owner, FaceProject p)
         {
-            if (!ConfirmUntested(owner, p)) return null;
-            try { owner.Cursor = Cursors.Wait; WidgetSlots.RefreshPreviews(p); return p.Compile().Item1; }
+            if (compiling || !ConfirmUntested(owner, p)) return null;
+            compiling = true;
+            try { owner.Cursor = Cursors.Wait; WidgetSlots.RefreshPreviews(p); return (await p.CompileAsync()).Item1; }
             catch (Exception ex)
             {
                 MessageBox.Show(owner, S.Get("buildFail", ex.Message), "BandFace", MessageBoxButton.OK, MessageBoxImage.Error);
                 return null;
             }
-            finally { owner.Cursor = null; }
+            finally { owner.Cursor = null; compiling = false; }
         }
 
-        public static void ExportBin(Window owner, FaceProject p)
+        public static async void ExportBin(Window owner, FaceProject p)
         {
-            if (!ConfirmUntested(owner, p)) return;
+            if (compiling || !ConfirmUntested(owner, p)) return;
             Tuple<byte[], List<string>> r;
-            try { owner.Cursor = Cursors.Wait; WidgetSlots.RefreshPreviews(p); r = p.Compile(); }
+            compiling = true;
+            try { owner.Cursor = Cursors.Wait; WidgetSlots.RefreshPreviews(p); r = await p.CompileAsync(); }
             catch (Exception ex)
             {
                 MessageBox.Show(owner, S.Get("buildFail", ex.Message), "BandFace", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
-            finally { owner.Cursor = null; }
+            finally { owner.Cursor = null; compiling = false; }
             var dlg = new SaveFileDialog { FileName = SafeName(p.DisplayName) + ".bin", Filter = S.Get("binFilter") + "|*.bin", DefaultExt = ".bin" };
             if (dlg.ShowDialog(owner) != true) return;
             try { File.WriteAllBytes(dlg.FileName, r.Item1); }

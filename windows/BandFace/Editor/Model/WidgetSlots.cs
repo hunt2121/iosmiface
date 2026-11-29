@@ -21,6 +21,13 @@ namespace BandFace.Creator
         static readonly ConditionalWeakTable<FaceProject, Dictionary<string, int>> shown = new ConditionalWeakTable<FaceProject, Dictionary<string, int>>();
         public static int Shown(FaceProject p, XNode slot) => shown.GetOrCreateValue(p).TryGetValue(slot.Str("name") ?? "", out var i) ? i : 0;
         public static void Show(FaceProject p, XNode slot, int i) => shown.GetOrCreateValue(p)[slot.Str("name") ?? ""] = i;
+        /// <summary>Копія проєкту для збирання бачить ті самі показані віджети (від них залежить превʼю в .bin)</summary>
+        public static void CopyShown(FaceProject from, FaceProject to)
+        {
+            if (!shown.TryGetValue(from, out var d)) return;
+            var n = shown.GetOrCreateValue(to);
+            foreach (var kv in d) n[kv.Key] = kv.Value;
+        }
 
         // MARK: Віджет
 

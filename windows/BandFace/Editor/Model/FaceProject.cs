@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 using BandFace.Faces;
 
@@ -374,6 +375,24 @@ namespace BandFace.Creator
 
         /// <summary>Звіт про перетворення картинок у палітру під час останнього збирання</summary>
         public string LastColorReport { get; private set; } = "";
+
+        /// <summary>Незалежна копія для збирання у фоні: власні дерево маніфесту, налаштування, словник файлів і кеш картинок
+        /// (байти файлів лише читаються й не змінюються на місці, тож їх не дублюємо). Викликати з потоку інтерфейсу.
+        /// Стан редактора, що впливає на превʼю (який віджет слота показано), переноситься в копію.</summary>
+        public FaceProject CopyForCompile()
+        {
+            var c = new FaceProject(Id, null, Root.Copy(), new Dictionary<string, byte[]>(Files), Meta.Copy());
+            WidgetSlots.CopyShown(this, c);
+            return c;
+        }
+
+        /// <summary>Те саме, що Compile(), але збирання йде в потоці збирання на копії проєкту; живий проєкт не чіпається
+        /// (кольорові таблиці тем синхронізуються лише в копії). Викликати з потоку інтерфейсу.</summary>
+        public Task<Tuple<byte[], List<string>>> CompileAsync()
+        {
+            var copy = CopyForCompile();
+            return CompileQueue.Run(() => copy.Compile());
+        }
 
         /// <summary>Збирає .bin. Повертає дані й попередження компілятора. Після змін превʼю для браслета малюється заново.</summary>
         public Tuple<byte[], List<string>> Compile()

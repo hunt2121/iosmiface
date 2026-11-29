@@ -35,36 +35,44 @@ namespace BandFace.Creator
         {
             get
             {
-                if (user != null) return user;
-                user = new Dictionary<string, FontFamily>(StringComparer.OrdinalIgnoreCase);
-                files.Clear();
-                // файли, які не вдалося видалити минулого разу (Windows тримала їх відкритими)
-                try
+                var ready = user;
+                if (ready != null) return ready;
+                // збирання .bin у фоновому потоці теж малює текст шрифтами: список будуємо під замком і публікуємо готовим
+                lock (userGate)
                 {
-                    if (File.Exists(Pending))
-                    {
-                        foreach (var f in File.ReadAllLines(Pending)) try { if (f.Length > 0 && File.Exists(f)) File.Delete(f); } catch (Exception) { }
-                        File.Delete(Pending);
-                    }
-                }
-                catch (Exception) { }
-                foreach (var file in Directory.GetFiles(Folder).Where(f => Exts.Contains(Path.GetExtension(f).ToLowerInvariant())))
-                {
+                    if (user != null) return user;
+                    var d = new Dictionary<string, FontFamily>(StringComparer.OrdinalIgnoreCase);
+                    files.Clear();
+                    // файли, які не вдалося видалити минулого разу (Windows тримала їх відкритими)
                     try
                     {
-                        foreach (var f in Fonts.GetFontFamilies(new Uri(file)))
+                        if (File.Exists(Pending))
                         {
-                            var n = Name(f);
-                            if (user.ContainsKey(n)) continue;
-                            user[n] = f;
-                            files[n] = file;
+                            foreach (var f in File.ReadAllLines(Pending)) try { if (f.Length > 0 && File.Exists(f)) File.Delete(f); } catch (Exception) { }
+                            File.Delete(Pending);
                         }
                     }
                     catch (Exception) { }
+                    foreach (var file in Directory.GetFiles(Folder).Where(f => Exts.Contains(Path.GetExtension(f).ToLowerInvariant())))
+                    {
+                        try
+                        {
+                            foreach (var f in Fonts.GetFontFamilies(new Uri(file)))
+                            {
+                                var n = Name(f);
+                                if (d.ContainsKey(n)) continue;
+                                d[n] = f;
+                                files[n] = file;
+                            }
+                        }
+                        catch (Exception) { }
+                    }
+                    user = d;
+                    return d;
                 }
-                return user;
             }
         }
+        static readonly object userGate = new object();
 
         /// <summary>Прибирає доданий шрифт; false — файл зайнятий, видалиться під час наступного запуску</summary>
         public static bool Remove(string name)

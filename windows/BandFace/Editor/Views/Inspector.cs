@@ -202,13 +202,14 @@ namespace BandFace.Creator
                 // розмір рахується повним збиранням — не після кожної зміни, а через ~400 мс після останньої
                 sizeTimer?.Stop();
                 sizeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-                sizeTimer.Tick += (tm, ev) =>
+                sizeTimer.Tick += async (tm, ev) =>
                 {
                     ((DispatcherTimer)tm).Stop();
                     if (token != inspectorToken) return;
                     try
                     {
-                        var r = project.Compile();
+                        // збирання — поза потоком інтерфейсу, на копії проєкту
+                        var r = await project.CompileAsync();
                         sizeText = S.Get("sizeIs", (r.Item1.Length + 1023) / 1024);
                     }
                     catch (Exception ex) { sizeText = S.Get("buildFail", ex.Message); }

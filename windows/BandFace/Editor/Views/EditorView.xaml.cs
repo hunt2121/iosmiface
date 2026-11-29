@@ -919,13 +919,14 @@ namespace BandFace.Creator
             if (project != null) Actions.ExportBin(Owner, project);
         }
 
-        void Install_Click(object sender, RoutedEventArgs e)
+        async void Install_Click(object sender, RoutedEventArgs e)
         {
-            if (project == null) return;
+            var p = project;
+            if (p == null) return;
             // під час встановлення кнопка лише знову показує віконце з прогресом
             if (installing) { installPopup?.Open(); return; }
-            var bin = Actions.Build(Owner, project);
-            if (bin != null) InstallRequested?.Invoke(bin, project.DisplayName);
+            var bin = await Actions.BuildAsync(Owner, p);
+            if (bin != null) InstallRequested?.Invoke(bin, p.DisplayName);
         }
     }
 

@@ -222,7 +222,7 @@ namespace BandFace.Creator
 
             // кнопка встановлення — у картці на всю ширину
             var inst = new Button { Content = S.Get(installedIds.Contains(p.Root.Str("id") ?? "") ? "reinstallShort" : "installShort"), Style = (Style)FindResource("Btn"), Height = 32, Margin = new Thickness(0, 12, 0, 0) };
-            inst.Click += (s, e) => { var bin = Actions.Build(Owner, p); if (bin != null) InstallRequested?.Invoke(bin, p.DisplayName); };
+            inst.Click += async (s, e) => { var bin = await Actions.BuildAsync(Owner, p); if (bin != null) InstallRequested?.Invoke(bin, p.DisplayName); };
             sp.Children.Add(inst);
 
             var card = new Border { Style = (Style)FindResource("CardBox"), Margin = new Thickness(0, 0, 12, 12), Padding = new Thickness(14), Child = sp, Cursor = Cursors.Hand, ToolTip = p.DisplayName };
@@ -233,7 +233,7 @@ namespace BandFace.Creator
             double dpi0 = VisualTreeHelper.GetDpi(this).DpiScaleX;
             var diskKey = p.Meta.Modified.Ticks + "#" + ih + "#" + dpi0.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
             if (thumbs.TryGetValue(key, out var t0)) Sharp.Show(img, t0);
-            Dispatcher.BeginInvoke(new Action(() =>
+            Dispatcher.BeginInvoke(new Action(async () =>
             {
                 try
                 {
@@ -255,7 +255,11 @@ namespace BandFace.Creator
                         var sizeKey = p.Id + "#" + diskKey;
                         if (!CardCache.TryGetSize(sizeKey, out var n))
                         {
-                            n = p.Compile().Item1.Length;
+                            // збирання — у потоці збирання на копії проєкту (копія знімається тут, у потоці інтерфейсу)
+                            var job = p.CompileAsync();
+                            // файли вже в копії: з пам'яті проєкт можна вивантажити, не чекаючи кінця збирання
+                            if (!ReferenceEquals(openProject, p)) p.UnloadFiles();
+                            n = (await job).Item1.Length;
                             CardCache.SetSize(sizeKey, n);
                         }
                         sizes[key] = n;
@@ -285,7 +289,7 @@ namespace BandFace.Creator
         {
             var menu = new ContextMenu();
             Ui.MenuAdd(menu, S.Get("open"), "\uE8E5", () => OpenProject(p));
-            Ui.MenuAdd(menu, S.Get("installBand"), "\uE896", () => { var bin = Actions.Build(Owner, p); if (bin != null) InstallRequested?.Invoke(bin, p.DisplayName); });
+            Ui.MenuAdd(menu, S.Get("installBand"), "\uE896", async () => { var bin = await Actions.BuildAsync(Owner, p); if (bin != null) InstallRequested?.Invoke(bin, p.DisplayName); });
             Ui.MenuAdd(menu, S.Get("duplicate"), "\uE8C8", () => { store.Duplicate(p); RefreshProjects(); });
             Ui.MenuAdd(menu, S.Get("saveBin"), "\uE74E", () => Actions.ExportBin(Owner, p));
             Ui.MenuAdd(menu, S.Get("showInFolder"), "\uE838", () => { try { Process.Start("explorer.exe", "\"" + p.Folder + "\""); } catch (Exception) { } });
