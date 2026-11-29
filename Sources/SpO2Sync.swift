@@ -68,6 +68,22 @@ struct HealthSpO2Writer {
     }
 }
 
+/// Сирі файли здоров'я з браслета (розшифровані, разом із Data ID) — на телефоні, до будь-якого розбору й підтвердження.
+/// Підтвердження (8,5) стирає файл на браслеті, тож копія потрібна, щоб потім розібрати кроки, пульс, стрес і сон.
+/// Видно в застосунку «Файли» → На iPhone → BandFace → HealthRaw.
+enum HealthRawArchive {
+    static var directory: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("HealthRaw")
+    }
+
+    static func save(_ file: [UInt8], id: FitnessDataID) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let name = id.hex.replacingOccurrences(of: " ", with: "") + ".bin"
+        try? Data(file).write(to: directory.appendingPathComponent(name), options: .atomic)
+    }
+}
+
 /// Збирає сегменти файлу MASS з потоку бібліотеки (колбек приходить не з головного потоку).
 final class MassCollector: @unchecked Sendable {
     private let lock = NSLock()
@@ -234,10 +250,12 @@ final class SpO2Sync: ObservableObject {
             }
             progress = (index + 1, ids.count)
         }
-        // Сон: лише сирі файли в журнал для розбору фаз; у Health не пишемо й браслету не підтверджуємо
-        for id in sleep.suffix(3) {
+        // Сон і невідомі типи: зберігаємо сирі файли (HealthRaw), у Health не пишемо й браслету не підтверджуємо;
+        // сон ще й у журнал (останні 3) для розбору фаз
+        let other = everything.filter { !$0.carriesSpO2 && !$0.isSleep }
+        for id in sleep + other.suffix(10) {
             let result = await download(id, session: session, collector: collector)
-            if let file = result.file {
+            if let file = result.file, id.isSleep, sleep.suffix(3).contains(id) {
                 ble.addLog("SpO2: сон \(id.hex) час=\(id.timestamp) файл (\(file.count) байтів): \(file.hexString)")
             }
         }
@@ -275,7 +293,11 @@ final class SpO2Sync: ObservableObject {
             ble.addLog("SpO2: файл \(id.hex) не отримано (сегментів: \(collector.partCount)); сирі дані: \(collector.rawHex)")
             return (nil, String(localized: "файл не отримано"))
         }
-        do { return (try collector.finish(), nil) } catch {
+        do {
+            let file = try collector.finish()
+            HealthRawArchive.save(file, id: id)
+            return (file, nil)
+        } catch {
             ble.addLog("SpO2: файл \(id.hex): \(error); сирі дані: \(collector.rawHex)")
             return (nil, String(localized: "файл пошкоджено"))
         }
