@@ -112,7 +112,8 @@ final class BLEManager: NSObject, ObservableObject {
         isConnecting = true
         connectingName = p.name
         addLog(String(localized: "Підключення до \(p.name ?? String(localized: "пристрою"))…"))
-        central.connect(p, options: nil)
+        // як Mi Fitness: з вимогою ANCS iOS одразу показує системний запит спарювання (браслет без цього сам вирішує, чи просити)
+        central.connect(p, options: [CBConnectPeripheralOptionRequiresANCS: true])
     }
 
     /// `byUser`: користувач натиснув «Відключити» або «Скасувати».
