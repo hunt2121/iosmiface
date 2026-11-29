@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: MIT
+//
+// Дані здоров'я (тип 8): ідентифікатори даних (Data ID), списки й запити файлів, збирання файлу з
+// сегментів MASS і розбір SpO2 з файлів «разові вимірювання» та «поминутний запис».
+//
+// Усе за текстовим описом протоколу. Те, що в описі не встановлено, тут не вгадується: файл, який не
+// збігається з описом, повертає помилку, а сирі байти залишаються для журналу.
+
+import Foundation
+
+// MARK: - Data ID
+
+/// 7 байтів, little-endian: u32 час UTC, i8 пояс (кроки по 15 хв), u8 версія, байт типу.
+public struct FitnessDataID: Equatable, Hashable, Sendable {
+    public static let length = 7
+
+    public enum DailyType: Int, Sendable {
+        case dailyActivityData = 0, manualMeasure = 6
+    }
+
+    public let bytes: [UInt8]
+
+    public init?(_ bytes: [UInt8]) {
+        guard bytes.count == Self.length else { return nil }
+        self.bytes = bytes
+    }
+
+    public var timestamp: UInt32 { bytes.le32(at: 0) }
+    public var timeZoneSteps: Int { Int(Int8(bitPattern: bytes[4])) }
+    public var version: Int { Int(bytes[5]) }
+    /// Біт 7 байта 6: 0 = daily, 1 = sport.
+    public var isSport: Bool { bytes[6] & 0x80 != 0 }
+    /// Біти 2–6 байта 6.
+    public var dailyType: Int { Int((bytes[6] >> 2) & 0x1F) }
+    /// Біти 0–1: 0 RECORD, 1 REPORT, 2 GPS, 3 RECOVER_RATE.
+    public var fileType: Int { Int(bytes[6] & 0x03) }
+
+    public var isManualMeasure: Bool { !isSport && dailyType == DailyType.manualMeasure.rawValue }
+    public var isDailyRecord: Bool { !isSport && dailyType == DailyType.dailyActivityData.rawValue && fileType == 0 }
+
+    /// Лише ті ID, з яких ми читаємо SpO2.
+    public var carriesSpO2: Bool { isManualMeasure || isDailyRecord }
+
+    public var hex: String { bytes.hexString }
+}
+
+// MARK: - Команди й списки
+
+public enum FitnessCommands {
+    /// (8,1): ID за сьогодні. qya.5 = r1b {1: причина}; 0 — фонова автосинхронізація.
+    public static func todayIDs(reason: UInt64 = 0) -> [UInt8] {
+        Command.build(Command.Kind.fitness, 1) { w in
+            w.message(Command.Field.fitness) { q in q.message(5) { $0.varint(1, reason) } }
+        }
+    }
+
+    /// (8,2): ID за історію, без навантаження.
+    public static func historyIDs() -> [UInt8] { Command.build(Command.Kind.fitness, 2) }
+
+    // ДОПУЩЕННЯ (в описі не встановлено, у якому полі qya лежать самі ID у запитах 3, 4, 5):
+    // дзеркально до відповіді — одне ID в qya.3, пакет ID в qya.2. Місце для зміни лише тут.
+    static let singleIDField = 3
+    static let manyIDsField = 2
+
+    /// (8,4): один ID (7 байтів).
+    public static func requestOne(_ id: FitnessDataID) -> [UInt8] {
+        Command.build(Command.Kind.fitness, 4) { w in
+            w.message(Command.Field.fitness) { $0.bytes(singleIDField, id.bytes) }
+        }
+    }
+
+    /// (8,3): пакет N×7 байтів.
+    public static func requestMany(_ ids: [FitnessDataID]) -> [UInt8] {
+        Command.build(Command.Kind.fitness, 3) { w in
+            w.message(Command.Field.fitness) { $0.bytes(manyIDsField, ids.flatMap(\.bytes)) }
+        }
+    }
+
+    /// (8,5): підтвердження одного ID. Надсилати лише після успішного розбору й запису в Health.
+    public static func confirm(_ id: FitnessDataID) -> [UInt8] {
+        Command.build(Command.Kind.fitness, 5) { w in
+            w.message(Command.Field.fitness) { $0.bytes(singleIDField, id.bytes) }
+        }
+    }
+
+    /// Відповідь (8,1)/(8,2): qya.2 = N×7 байтів, qya.3 = один ID; інше — немає даних. Інших полів не читаємо.
+    public static func parseIDList(_ command: Command) -> [FitnessDataID] {
+        guard let qya = command.root.message(Command.Field.fitness) else { return [] }
+        if let packed = qya.bytes(2), !packed.isEmpty, packed.count % FitnessDataID.length == 0 {
+            return stride(from: 0, to: packed.count, by: FitnessDataID.length).compactMap {
+                FitnessDataID(Array(packed[$0..<$0 + FitnessDataID.length]))
+            }
+        }
+        if let one = qya.bytes(3), let id = FitnessDataID(one) { return [id] }
+        return []
+    }
+}
+
+// MARK: - MASS: збирання файлу
+
+/// Сегмент: u16 seq, u16 total, дані. Після збирання останні 4 байти = CRC-32 решти.
+public struct MassAssembler: Sendable {
+    public enum Failure: Error, Equatable, Sendable {
+        case badSegment
+        case inconsistentTotal
+        case incomplete
+        case crcMismatch
+    }
+
+    private var parts: [Int: [UInt8]] = [:]
+    private var total: Int?
+
+    public init() {}
+
+    public var isComplete: Bool {
+        guard let total else { return false }
+        return parts.count == total
+    }
+
+    public mutating func add(_ segment: [UInt8]) throws {
+        guard segment.count >= 4 else { throw Failure.badSegment }
+        let seq = Int(segment.le16(at: 0))
+        let count = Int(segment.le16(at: 2))
+        guard count > 0, seq <= count else { throw Failure.badSegment }
+        if let total, total != count { throw Failure.inconsistentTotal }
+        total = count
+        parts[seq] = Array(segment[4...])
+    }
+
+    /// Склеює сегменти за номером і перевіряє CRC-32; повертає файл без CRC.
+    public func finish() throws -> [UInt8] {
+        guard let total, parts.count == total else { throw Failure.incomplete }
+        // Нумерація з 0 або з 1: потрібен суцільний діапазон довжиною total.
+        let keys = parts.keys.sorted()
+        guard keys == Array(0..<total) || keys == Array(1...total) else { throw Failure.incomplete }
+        let joined = keys.flatMap { parts[$0]! }
+        guard joined.count >= 4 else { throw Failure.crcMismatch }
+        let body = Array(joined.dropLast(4))
+        guard joined.le32(at: joined.count - 4) == Checksum.crc32(body) else { throw Failure.crcMismatch }
+        return body
+    }
+}
+
+// MARK: - Розбір файлу
+
+public struct SpO2Sample: Equatable, Hashable, Sendable {
+    /// UTC, секунди.
+    public let time: UInt32
+    public let percent: Int
+}
+
+public struct SpO2File: Equatable, Sendable {
+    public let id: FitnessDataID
+    public let samples: [SpO2Sample]
+    /// Значення, відкинуті як 0 («немає») або поза 70…100.
+    public let skipped: Int
+    /// false: час відліку записів невстановлений (поминутний запис), його не можна писати в Health без рішення автора.
+    public let timesVerified: Bool
+
+    /// Ключ для відсікання дублікатів: Data ID + час.
+    public func dedupeKey(_ sample: SpO2Sample) -> String { "\(id.hex)@\(sample.time)" }
+}
+
+public enum SpO2FileParser {
+    public enum Failure: Error, Equatable, Sendable {
+        case tooShort
+        case notSpO2Source
+        case unsupportedVersion(Int)
+        /// Довжини не збігаються з описом: нічого не писати, зберегти сирий файл.
+        case inconsistent(String)
+    }
+
+    public static let validRange = 70...100
+    /// Крок між поминутними записами, с.
+    static let recordInterval: UInt32 = 60
+
+    public static func parse(_ file: [UInt8]) throws -> SpO2File {
+        guard file.count >= FitnessDataID.length, let id = FitnessDataID(Array(file[0..<FitnessDataID.length])) else {
+            throw Failure.tooShort
+        }
+        guard id.carriesSpO2 else { throw Failure.notSpO2Source }
+        // Data ID (7) + серверний ID (6) + 0x00; далі карта валідності й тіло.
+        let headerEnd = FitnessDataID.length + 6 + 1
+        guard file.count >= headerEnd else { throw Failure.tooShort }
+        let rest = Array(file[headerEnd...])
+        return id.isManualMeasure ? try parseManual(id, rest) : try parseDailyRecord(id, rest)
+    }
+
+    // MARK: Разові вимірювання (dailyType 6)
+
+    private static func parseManual(_ id: FitnessDataID, _ rest: [UInt8]) throws -> SpO2File {
+        // Карта: v1 = 1 байт (пропускаємо), v≥2 = 0.
+        guard id.version >= 1 else { throw Failure.unsupportedVersion(id.version) }
+        let mapLength = id.version == 1 ? 1 : 0
+        guard rest.count >= mapLength else { throw Failure.tooShort }
+        let body = Array(rest[mapLength...])
+
+        var samples: [SpO2Sample] = []
+        var skipped = 0
+        var position = 0
+        while position + 5 <= body.count {
+            let time = body.le32(at: position)
+            let typeByte = body[position + 4]
+            let type: Int
+            let length: Int
+            if id.version == 1 {
+                type = Int(typeByte)
+                switch type {
+                case 1, 2, 3: length = 1      // пульс, SpO2, стрес
+                case 4: length = 4            // температура: u16 + u16
+                case 5: length = 6            // тиск: u16, u16, u8, u8
+                default: throw Failure.inconsistent("v1: unknown measurement type \(type) at \(position)")
+                }
+            } else {
+                type = Int(typeByte & 0x0F)
+                length = Int(typeByte >> 4)
+            }
+            let valueStart = position + 5
+            guard length > 0, valueStart + length <= body.count else {
+                throw Failure.inconsistent("record at \(position) runs past the end")
+            }
+            if type == 2 {
+                let value: Int?
+                switch length {
+                case 1: value = Int(body[valueStart])
+                case 2: value = Int(body.le16(at: valueStart))
+                default: value = nil // сирі байти: невідомий вміст
+                }
+                if let value, validRange.contains(value) {
+                    samples.append(SpO2Sample(time: time, percent: value))
+                } else {
+                    skipped += 1
+                }
+            }
+            position = valueStart + length
+        }
+        guard position == body.count else {
+            throw Failure.inconsistent("\(body.count - position) trailing bytes")
+        }
+        return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: true)
+    }
+
+    // MARK: Поминутний запис (dailyType 0, RECORD)
+
+    /// Розмір поля в записі (байти) за версією ≥3; hrPreAbnormal (№10) має динамічний розмір — невстановлений.
+    private static let fieldSizes: [(number: Int, size: Int?)] = [
+        (1, 2), (2, 1), (3, 1), (4, 2), (5, 1), (6, 1), (7, 2), (8, 1), (9, 1), (10, nil), (11, 2), (12, 2),
+    ]
+
+    private static func parseDailyRecord(_ id: FitnessDataID, _ rest: [UInt8]) throws -> SpO2File {
+        let fieldCount: Int
+        switch id.version {
+        case 3: fieldCount = 10
+        case 4: fieldCount = 12
+        default: throw Failure.unsupportedVersion(id.version)
+        }
+        let mapLength = (fieldCount + 1) / 2   // v3 = 5, v4 = 6
+        guard rest.count >= mapLength else { throw Failure.tooShort }
+        let map = Array(rest[0..<mapLength])
+        let body = Array(rest[mapLength...])
+
+        var recordLength = 0
+        var spo2Offset: Int?
+        for (index, field) in fieldSizes.prefix(fieldCount).enumerated() {
+            let byte = map[index / 2]
+            let nibble = index % 2 == 0 ? byte >> 4 : byte & 0x0F
+            guard nibble & 8 != 0 else { continue } // exist
+            guard let size = field.size else {
+                throw Failure.inconsistent("hrPreAbnormal present, its size is not established")
+            }
+            if field.number == 8 { spo2Offset = recordLength }
+            recordLength += size
+        }
+        guard let spo2Offset else {
+            return SpO2File(id: id, samples: [], skipped: 0, timesVerified: false)
+        }
+        guard recordLength > 0, body.count % recordLength == 0 else {
+            throw Failure.inconsistent("body \(body.count) B is not a multiple of record \(recordLength) B")
+        }
+
+        var samples: [SpO2Sample] = []
+        var skipped = 0
+        for (n, start) in stride(from: 0, to: body.count, by: recordLength).enumerated() {
+            let value = Int(body[start + spo2Offset])
+            if validRange.contains(value) {
+                // ДОПУЩЕННЯ: запис n відповідає часу Data ID + n·60 с (в описі час запису не встановлено).
+                samples.append(SpO2Sample(time: id.timestamp &+ UInt32(n) &* recordInterval, percent: value))
+            } else {
+                skipped += 1
+            }
+        }
+        return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: false)
+    }
+}
