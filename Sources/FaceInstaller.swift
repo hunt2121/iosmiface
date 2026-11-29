@@ -1,34 +1,6 @@
 import Foundation
 import BandFaceKit
 
-/// Експериментальні режими протоколу для порівняння на одному циферблаті (налаштування розробника).
-/// Усі за замовчуванням ВИМКНЕНО: без них поведінка така, як була.
-enum DevTuning {
-    private static let defaults = UserDefaults.standard
-    /// A. Низька затримка: nil — вимкнено, інакше значення 0/1/2 для 2/67 перед 4/4
-    static var lowLatency: Int? {
-        guard let value = defaults.object(forKey: "dev.lowLatency") as? Int, (0...2).contains(value) else { return nil }
-        return value
-    }
-    /// B. Вікно передачі файлу: 12 (за замовчуванням) / 18 / 24
-    static var fileWindow: Int {
-        let value = defaults.integer(forKey: "dev.fileWindow")
-        return [12, 18, 24].contains(value) ? value : 12
-    }
-    /// C. Швидкий старт
-    static var fastStart: Bool { defaults.bool(forKey: "dev.fastStart") }
-    /// D. Одна сесія на сценарій (стан + встановлення)
-    static var oneSession: Bool { defaults.bool(forKey: "dev.oneSession") }
-
-    static var flagsDescription: String {
-        "A=\(lowLatency.map(String.init) ?? "off") B=\(fileWindow) C=\(fastStart ? "on" : "off") D=\(oneSession ? "on" : "off")"
-    }
-
-    /// Підсумковий рядок останнього встановлення (разом із режимами) — для порівняння
-    static var lastSummary: String { defaults.string(forKey: "dev.lastInstallSummary") ?? "" }
-    static func saveSummary(_ line: String) { defaults.set(line, forKey: "dev.lastInstallSummary") }
-}
-
 /// Встановлення циферблата через BandFaceKit поверх уже підключеного браслета.
 /// Одна операція — одна сесія: бібліотека відкриває, автентифікує й завжди закриває її сама.
 @MainActor
@@ -59,17 +31,9 @@ final class FaceInstaller {
         progress(0, String(localized: "Відкриття сесії…"))
         let reporter = PhaseReporter(face: face, ble: ble, progress: progress)
         do {
-            try await run(authKey: authKey, reuse: DevTuning.oneSession) { installer, session, key in
+            try await run(authKey: authKey) { installer, session, key in
                 var installer = installer
                 installer.replaceExisting = replace
-                installer.fastStart = DevTuning.fastStart
-                installer.lowLatencyValue = DevTuning.lowLatency
-                let ble = self.ble
-                installer.onSummary = { timings in
-                    let line = "[\(DevTuning.flagsDescription)] " + timings.summaryLine
-                    DevTuning.saveSummary(line)
-                    DispatchQueue.main.async { ble.addLog("summary: " + line) }
-                }
                 try await installer.install(face, authKey: key, session: session) { phase in
                     reporter.record(phase)
                     DispatchQueue.main.async { reporter.show(phase) }
@@ -100,9 +64,6 @@ final class FaceInstaller {
         if UserDefaults.standard.bool(forKey: "verboseLog") {
             configuration.log = { text in DispatchQueue.main.async { ble.debug(text) } }
         }
-        // Діагностика (відповідь на відкриття, таймінги, передача файлу) — завжди й лише в журнал
-        configuration.diagnostics = { text in DispatchQueue.main.async { ble.addLog(text) } }
-        configuration.fileWindow = DevTuning.fileWindow
         configuration.onOtherApp = { _ in
             DispatchQueue.main.async { ble.addLog(String(localized: "Mi Fitness почав синхронізацію з пристроєм")) }
         }
@@ -125,7 +86,7 @@ final class FaceInstaller {
 
     /// Циферблати й стан батареї за одну сесію.
     func bandState(authKey: [UInt8]) async throws -> (faces: [WatchfaceInfo], info: BandInfo) {
-        try await run(authKey: authKey, keepOpen: DevTuning.oneSession) { installer, session, key in
+        try await run(authKey: authKey) { installer, session, key in
             try await installer.bandState(authKey: key, session: session)
         }
     }
@@ -147,75 +108,25 @@ final class FaceInstaller {
     /// Перша команда Mi Fitness після автентифікації (2/92: 4.59.1 = 2)
     private static let commandAfterAuth: [UInt8] = [0x08, 0x02, 0x10, 0x5C, 0x22, 0x05, 0xDA, 0x03, 0x02, 0x08, 0x02]
 
-    /// Сесія, яку режим D лишив відкритою після `bandState` для наступного встановлення.
-    private struct KeptSession { let session: BandSession; let token: UUID }
-    private static var kept: KeptSession?
-
-    /// Закриває сесію, залишену режимом D (якщо є).
-    private func closeKept() async {
-        guard let kept = Self.kept else { return }
-        Self.kept = nil
-        await kept.session.close()
-        ble.onData = nil
-        ble.onDisconnect = nil
-    }
-
     /// Одна операція в окремій сесії з параметрами Mi Fitness: перевірки, підписка, налаштування бібліотеки.
-    /// `keepOpen` і `reuse` — експериментальний режим D (одна сесія на «стан + встановлення»); за замовчуванням вимкнені.
     private func run<T>(
         authKey: [UInt8],
-        keepOpen: Bool = false,
-        reuse: Bool = false,
         _ body: (WatchfaceInstaller, BandSession, [UInt8]) async throws -> T
     ) async throws -> T {
         guard ble.connectedID != nil else { throw BandError.notConnected }
         guard ble.hasBandCharacteristics else { throw BandError.characteristicNotFound }
         guard authKey.count == 16 else { throw BandError.invalidAuthKey }
         let ble = self.ble
-
-        var reused: BandSession?
-        if let kept = Self.kept {
-            if reuse, await kept.session.state == .authenticated {
-                Self.kept = nil
-                reused = kept.session
-                ble.addLog("session: reusing the open session (mode D)")
-            } else {
-                await closeKept()
-            }
-        }
-        let session = reused ?? makeSession()
-        var keepHandlers = false
+        let session = makeSession()
         defer {
-            if !keepHandlers {
-                ble.onData = nil
-                ble.onDisconnect = nil
-            }
+            ble.onData = nil
+            ble.onDisconnect = nil
         }
-        if reused == nil {
-            guard await ble.subscribeBand() else { throw BandError.characteristicNotFound }
-        }
+        guard await ble.subscribeBand() else { throw BandError.characteristicNotFound }
         var installer = WatchfaceInstaller()
         installer.phoneInfo = Self.phoneInfo()
         installer.commandsAfterAuth = [Self.commandAfterAuth]
-        installer.reuseOpenSession = reused != nil
-        installer.keepOpenAfterState = keepOpen
-        let result = try await body(installer, session, authKey)
-        if keepOpen {
-            // Сесія лишається відкритою для встановлення; якщо воно не почнеться за 15 с — закриваємо
-            keepHandlers = true
-            let token = UUID()
-            Self.kept = KeptSession(session: session, token: token)
-            Task {
-                try? await Task.sleep(for: .seconds(15))
-                if Self.kept?.token == token {
-                    Self.kept = nil
-                    await session.close()
-                    ble.onData = nil
-                    ble.onDisconnect = nil
-                }
-            }
-        }
-        return result
+        return try await body(installer, session, authKey)
     }
 
     /// Дані про телефон як у Mi Fitness (з запису HCI): 1 = 1, 2 = 27.2, 3 = "Unknown",

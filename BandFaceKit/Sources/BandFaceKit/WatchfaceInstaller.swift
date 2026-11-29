@@ -78,20 +78,6 @@ public struct WatchfaceInstaller: Sendable {
     /// Для активного спершу вмикається інший циферблат; після встановлення новий вмикається сам.
     public var replaceExisting = false
 
-    // Експериментальні режими: за замовчуванням ВИМКНЕНО, поточна поведінка не змінюється.
-    /// A. Режим низької затримки: перед 4/4 надіслати 2/67 з цим значенням (0/1/2); відповідь браслета — в журнал. nil — вимкнено.
-    public var lowLatencyValue: Int?
-    /// C. Швидкий старт: без пауз після автентифікації й перед встановленням, 2/2 і 2/1 без очікування відповіді.
-    public var fastStart = false
-    /// D. Одна сесія на сценарій (install): якщо сесія вже відкрита й автентифікована (після `bandState` з `keepOpenAfterState`),
-    /// open і authenticate пропускаються.
-    public var reuseOpenSession = false
-    /// D. `bandState` не закриває сесію після успіху.
-    public var keepOpenAfterState = false
-
-    /// Підсумок (таймінги етапів) після успішного встановлення.
-    public var onSummary: (@Sendable (InstallTimings) -> Void)?
-
     public init() {}
 
     /// Встановлює циферблат. Сесію закриває завжди, навіть після помилки.
@@ -101,42 +87,26 @@ public struct WatchfaceInstaller: Sendable {
         session: BandSession,
         onPhase: (@Sendable (InstallPhase) -> Void)? = nil
     ) async throws {
-        let clock = PhaseLog()
-        var reuse = false
-        if reuseOpenSession { reuse = (await session.state) == .authenticated }
         onPhase?(.connecting)
-        if !reuse { try await clock.measure("open") { try await session.open() } }
+        try await session.open()
         do {
-            if !reuse {
-                onPhase?(.authenticating)
-                try await clock.measure("auth") {
-                    try await session.authenticate(authKey: authKey, phoneModel: phoneModel, region: region, phoneInfo: phoneInfo)
-                }
-                for body in commandsAfterAuth {
-                    _ = try? await session.command(body, timeout: .seconds(3))
-                }
+            onPhase?(.authenticating)
+            try await session.authenticate(authKey: authKey, phoneModel: phoneModel, region: region, phoneInfo: phoneInfo)
+            for body in commandsAfterAuth {
+                _ = try? await session.command(body, timeout: .seconds(3))
             }
 
             // 2/2 і 2/1 — як офіційний застосунок; відповіді не потрібні
-            let infoStart = ContinuousClock.now
-            if fastStart {
-                try? await session.sendWithoutReply(Command.deviceInfoRequest())
-                try? await session.sendWithoutReply(Command.batteryRequest())
-            } else {
-                try await Task.sleep(for: pauseAfterAuth)
-                _ = try? await session.command(Command.deviceInfoRequest())
-                _ = try? await session.command(Command.batteryRequest())
-                try await Task.sleep(for: pauseBeforeInstall)
-            }
-            clock.add("2/2+2/1", since: infoStart)
+            try await Task.sleep(for: pauseAfterAuth)
+            _ = try? await session.command(Command.deviceInfoRequest())
+            _ = try? await session.command(Command.batteryRequest())
+            try await Task.sleep(for: pauseBeforeInstall)
 
-            if let value = lowLatencyValue { await clock.measure("lowlat") { await probeLowLatency(value, session: session) } }
-
-            let check = try await clock.measure("4/4") { try await requestInstall(face, session: session, onPhase: onPhase) }
+            let check = try await requestInstall(face, session: session, onPhase: onPhase)
             switch check {
             case .needsUpload:
-                try await upload(face, session: session, clock: clock, onPhase: onPhase)
-                try await clock.measure("4/5") { try await confirmInstalled(session: session) }
+                try await upload(face, session: session, onPhase: onPhase)
+                try await confirmInstalled(session: session)
             case .alreadyInstalled:
                 onPhase?(.activating)
                 try await activate(face, session: session)
@@ -145,28 +115,11 @@ public struct WatchfaceInstaller: Sendable {
             }
 
             onPhase?(.closing)
-            await clock.measure("close") { await session.close() }
-            let timings = clock.finish()
-            await session.note(timings.detailLine)
-            onSummary?(timings)
+            await session.close()
             onPhase?(.done(alreadyInstalled: check != .needsUpload))
         } catch {
             await session.close()
-            await session.note("install failed: \(clock.finish().detailLine)")
             throw error
-        }
-    }
-
-    /// Експеримент A: 2/67 перед 4/4; відповідь у журнал, помилки не критичні.
-    private func probeLowLatency(_ value: Int, session: BandSession) async {
-        let start = ContinuousClock.now
-        do {
-            let response = try await session.command(Command.lowLatency(value: value), timeout: .milliseconds(1500))
-            await session.note("lowlat \(value): answered in \((ContinuousClock.now - start).milliseconds) ms, status \(response.status.map { String($0) } ?? "-")")
-        } catch BandError.timeout {
-            await session.note("lowlat \(value): no answer in 1500 ms")
-        } catch {
-            await session.note("lowlat \(value): \(error)")
         }
     }
 
@@ -237,11 +190,9 @@ public struct WatchfaceInstaller: Sendable {
     }
 
     /// Кроки 2–3: 22/0 і передача файлу.
-    private func upload(_ face: FaceFile, session: BandSession, clock: PhaseLog, onPhase: (@Sendable (InstallPhase) -> Void)?) async throws {
+    private func upload(_ face: FaceFile, session: BandSession, onPhase: (@Sendable (InstallPhase) -> Void)?) async throws {
         let md5 = face.md5
-        let response = UploadResponse(command: try await clock.measure("22/0") {
-            try await session.command(Command.uploadRequest(md5: md5, size: face.size))
-        })
+        let response = UploadResponse(command: try await session.command(Command.uploadRequest(md5: md5, size: face.size)))
         guard response.status == 0 else { throw BandError.uploadRejected(status: response.status) }
         guard response.chunkSize > 4 else { throw BandError.malformedResponse("chunk size \(response.chunkSize)") }
 
@@ -252,12 +203,9 @@ public struct WatchfaceInstaller: Sendable {
             chunkSize: response.chunkSize
         )
         onPhase?(.uploading(sent: 0, total: parts.count))
-        let stats = try await clock.measure("transfer") {
-            try await session.sendFileParts(parts) { sent, total in
-                onPhase?(.uploading(sent: sent, total: total))
-            }
+        try await session.sendFileParts(parts) { sent, total in
+            onPhase?(.uploading(sent: sent, total: total))
         }
-        clock.transfer = stats
     }
 }
 
@@ -281,21 +229,17 @@ extension WatchfaceInstaller {
     }
 
     /// Список циферблатів і стан батареї за одну сесію. Стан батареї необов'язковий:
-    /// якщо браслет не відповів — nil. Сесію закриває завжди (крім режиму D `keepOpenAfterState` після успіху).
+    /// якщо браслет не відповів — nil. Сесію закриває завжди.
     public func bandState(authKey: [UInt8], session: BandSession) async throws -> (faces: [WatchfaceInfo], info: BandInfo) {
-        let clock = PhaseLog()
-        try await clock.measure("open") { try await session.open() }
+        try await session.open()
         do {
-            try await clock.measure("auth") {
-                try await session.authenticate(authKey: authKey, phoneModel: phoneModel, region: region, phoneInfo: phoneInfo)
-            }
+            try await session.authenticate(authKey: authKey, phoneModel: phoneModel, region: region, phoneInfo: phoneInfo)
             for body in commandsAfterAuth {
                 _ = try? await session.command(body, timeout: .seconds(3))
             }
             try await Task.sleep(for: pauseAfterAuth)
             var info = BandInfo()
             // 2/1: System(4).power(2).battery(1): level(1), state(2: 1 — заряджається), lastCharge(3).timestamp(2)
-            let batteryStart = ContinuousClock.now
             if let r = try? await session.command(Command.batteryRequest(), timeout: .seconds(2)),
                let battery = r.root.message(at: [4, 2, 1]) {
                 if let level = battery.varint(1), level <= 100 { info.battery = Int(level) }
@@ -304,10 +248,8 @@ extension WatchfaceInstaller {
                     info.lastCharge = Date(timeIntervalSince1970: TimeInterval(seconds))
                 }
             }
-            clock.add("2/1", since: batteryStart)
-            let list = try await clock.measure("4/0") { try await session.watchfaces() }
-            if !keepOpenAfterState { await clock.measure("close") { await session.close() } }
-            await session.note("bandState " + clock.finish().detailLine + (keepOpenAfterState ? " (session kept open)" : ""))
+            let list = try await session.watchfaces()
+            await session.close()
             return (list.map(WatchfaceInfo.init(entry:)), info)
         } catch {
             await session.close()

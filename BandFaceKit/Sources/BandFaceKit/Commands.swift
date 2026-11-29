@@ -102,12 +102,6 @@ public struct Command: Sendable, Equatable {
     /// 2/1 — заряд батареї.
     public static func batteryRequest() -> [UInt8] { build(Kind.system, 1) }
 
-    /// 2/67 — режим низької затримки (експеримент): 4.1 = значення (int32). Місце поля в пакеті й зміст значень
-    /// не встановлені: відповідь браслета лише пишемо в журнал.
-    public static func lowLatency(value: Int) -> [UInt8] {
-        build(Kind.system, 67) { w in w.message(Field.system) { $0.varint(1, UInt64(max(value, 0))) } }
-    }
-
     /// 4/0 — список циферблатів.
     public static func watchfaceListRequest() -> [UInt8] { build(Kind.watchface, 0) }
 
