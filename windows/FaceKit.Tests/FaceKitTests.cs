@@ -649,11 +649,11 @@ public class FaceKitTests
         Assert.Contains("з округленням кольорів: 1", rep.ToString());
     }
 
-    /// <summary>To256 після оптимізації пам'яті дає ті самі байти, що й до неї (контрольні суми знято зі старої реалізації).</summary>
+    /// <summary>To256: стабільне сортування (як у iOS) — однакові байти в C# і Swift. Контрольні суми зняті з поточної реалізації.</summary>
     [Theory]
-    [InlineData(120, 120, 1u, "0C5235127D3936C4")]
-    [InlineData(200, 150, 2u, "912F1257E26AB961")]
-    [InlineData(64, 64, 3u, "38B26BEDF0F6A3F4")]
+    [InlineData(120, 120, 1u, "11BEDC5A3A7E75EA")]
+    [InlineData(200, 150, 2u, "5D9C2BCED87105CF")]
+    [InlineData(64, 64, 3u, "40BFB9A576839659")]
     public void To256OutputIsUnchanged(int w, int h, uint seed, string hash)
     {
         var px = new byte[w * h * 4]; uint s = seed;

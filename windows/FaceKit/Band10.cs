@@ -73,7 +73,7 @@ namespace BandFace.Faces
                 if (best < 0) break;
                 int bc = bestCh;
                 var sorted = boxes[best];
-                sorted.Sort((x, y) => Ch(keyOf[x], bc).CompareTo(Ch(keyOf[y], bc)));
+                sorted = sorted.OrderBy(x => Ch(keyOf[x], bc)).ToList();   // стабільне сортування (як у iOS): за рівності лишається попередній порядок
                 long total = 0;
                 foreach (var c in sorted) total += count[c];
                 long acc = 0;
