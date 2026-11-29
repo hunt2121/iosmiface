@@ -568,10 +568,12 @@ public class FaceKitTests
 
     /// <summary>Lua-циферблат MultiTool-V5 (локально): без змін після імпорту — ті самі розміри картинок, записи віджетів, номери й байти файлів;
     /// файлів в AOD немає, дублів File немає, «невикористані» картинки лишаються.</summary>
-    [Fact]
-    public void LuaFaceRoundTripKeepsIdsSizesAndFiles()
+    [Theory]
+    [InlineData("MultiTool-V5.bin")]
+    [InlineData("MOSAIC_V2.bin")]
+    public void LuaFaceRoundTripKeepsIdsSizesAndFiles(string file)
     {
-        var path = FacePath("MultiTool-V5.bin");
+        var path = FacePath(file);
         if (!File.Exists(path)) return;
         var src = File.ReadAllBytes(path);
         var bin = RoundTrip(src);
@@ -585,8 +587,7 @@ public class FaceKitTests
             else if (k.Item2 != 3)                                                             // решта — байти як в оригіналі (різниця лише в RLE-блоках картинок)
                 for (int i = 0; i < a[k].Count; i++) Assert.Equal(a[k][i].data, b[k][i].data);
         }
-        Assert.Empty(b[(1, 5)]);                                                                // AOD без файлів
-        Assert.Equal(31, b[(0, 5)].Count);
+        foreach (var k in a.Keys.Where(k => k.Item2 == 5)) Assert.Equal(a[k].Count, b[k].Count);   // кількість File в кожній темі як в оригіналі (в AOD — 0)
         Assert.Equal(a[(0, 5)].Select(x => x.id).Distinct().Count(), b[(0, 5)].Select(x => x.id).Distinct().Count());
         Assert.True(bin.Length <= src.Length);
     }
