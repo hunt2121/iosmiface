@@ -163,8 +163,8 @@ public struct MinuteRecord: Equatable, Hashable, Sendable {
     public let steps: Int
     /// Пульс, уд/хв (nil — немає або поза 30…200)
     public let heartRate: Int?
-    /// HRV, мс (поле 9 запису, за словами автора це HRV браслета, значення 1…100; nil — немає)
-    public var hrv: Int? = nil
+    /// Стрес браслета (поле 9 запису, 1…100; більше значення — гірше; nil — немає). У Health його писати не можна: це не HRV
+    public var stress: Int? = nil
     /// Калорії за хвилину (поле 2, біти 0…5; кілокалорії — одиниці припущені, звіряти зі звітом за день)
     public var calories: Int = 0
     /// Дистанція за хвилину (поле 4, u16; метри — за відношенням до кроків ~0,6 м/крок)
@@ -273,8 +273,8 @@ public enum SpO2FileParser {
                 // разовий пульс (1 байт, уд/хв)
                 minutes.append(MinuteRecord(time: time, steps: 0, heartRate: Int(body[valueStart])))
             } else if type == 3, length == 1, (1...100).contains(Int(body[valueStart])) {
-                // разове вимірювання стресу/HRV (1 байт, 1…100; збігається з полем HRV поминутного запису)
-                minutes.append(MinuteRecord(time: time, steps: 0, heartRate: nil, hrv: Int(body[valueStart])))
+                // разове вимірювання стресу (1 байт, 1…100; збігається з полем стресу поминутного запису)
+                minutes.append(MinuteRecord(time: time, steps: 0, heartRate: nil, stress: Int(body[valueStart])))
             }
             position = valueStart + length
         }
@@ -315,10 +315,10 @@ public enum SpO2FileParser {
             offsets[field.number] = recordLength
             recordLength += size
         }
-        // Поля: 1 — кроки (u16, біти 0…13), 5 — пульс (u8), 8 — SpO2 (u8), 9 — HRV (u8, 1…100)
-        let stepsOffset = offsets[1], hrOffset = offsets[5], spo2Offset = offsets[8], hrvOffset = offsets[9]
+        // Поля: 1 — кроки (u16, біти 0…13), 5 — пульс (u8), 8 — SpO2 (u8), 9 — стрес (u8, 1…100)
+        let stepsOffset = offsets[1], hrOffset = offsets[5], spo2Offset = offsets[8], stressOffset = offsets[9]
         let caloriesOffset = offsets[2], distanceOffset = offsets[4]
-        if stepsOffset == nil && hrOffset == nil && spo2Offset == nil && hrvOffset == nil {
+        if stepsOffset == nil && hrOffset == nil && spo2Offset == nil && stressOffset == nil {
             return SpO2File(id: id, samples: [], skipped: 0, timesVerified: true)
         }
         guard recordLength > 0, body.count % recordLength == 0 else {
@@ -343,11 +343,11 @@ public enum SpO2FileParser {
             }
             let steps = stepsOffset.map { Int(body.le16(at: start + $0)) & 0x3FFF } ?? 0
             let rate = hrOffset.map { Int(body[start + $0]) }.flatMap { heartRateRange.contains($0) ? $0 : nil }
-            let hrv = hrvOffset.map { Int(body[start + $0]) }.flatMap { (1...100).contains($0) ? $0 : nil }
+            let stress = stressOffset.map { Int(body[start + $0]) }.flatMap { (1...100).contains($0) ? $0 : nil }
             let calories = caloriesOffset.map { Int(body[start + $0]) & 0x3F } ?? 0
             let distance = distanceOffset.map { Int(body.le16(at: start + $0)) } ?? 0
-            if steps > 0 || rate != nil || hrv != nil || calories > 0 || distance > 0 {
-                minutes.append(MinuteRecord(time: time, steps: steps, heartRate: rate, hrv: hrv,
+            if steps > 0 || rate != nil || stress != nil || calories > 0 || distance > 0 {
+                minutes.append(MinuteRecord(time: time, steps: steps, heartRate: rate, stress: stress,
                                             calories: calories, distance: distance))
             }
         }

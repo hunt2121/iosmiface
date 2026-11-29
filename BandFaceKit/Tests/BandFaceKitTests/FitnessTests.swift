@@ -171,10 +171,10 @@ final class FitnessTests: XCTestCase {
     }
 
     func testRealManualStressFile() throws {
-        // фрагмент файла з журналу: тип 3 (HRV) зі значеннями 0 (пропуск) і 30
+        // фрагмент файла з журналу: тип 3 (стрес) зі значеннями 0 (пропуск) і 30
         let file = bytes("E0 4E 0B 6B 08 02 18 00 29 37 0C 6B 13 00 5D 37 0C 6B 13 1E")
         let parsed = try SpO2FileParser.parse(file)
-        XCTAssertEqual(parsed.minutes, [MinuteRecord(time: 0x6B0C375D, steps: 0, heartRate: nil, hrv: 30)])
+        XCTAssertEqual(parsed.minutes, [MinuteRecord(time: 0x6B0C375D, steps: 0, heartRate: nil, stress: 30)])
     }
 
     func testManualMeasureV1HasMapByte() throws {
@@ -252,9 +252,9 @@ final class FitnessTests: XCTestCase {
 
     // MARK: Кроки й пульс
 
-    private func record(steps: Int = 0, hr: Int = 0, spo2: Int = 0, hrv: Int = 0, cal: Int = 0, dist: Int = 0) -> [UInt8] {
+    private func record(steps: Int = 0, hr: Int = 0, spo2: Int = 0, stress: Int = 0, cal: Int = 0, dist: Int = 0) -> [UInt8] {
         [UInt8(steps & 0xFF), UInt8((steps >> 8) & 0xFF), UInt8(cal), 0xE0, UInt8(dist & 0xFF), UInt8((dist >> 8) & 0xFF),
-         UInt8(hr), 0x64, 0xE4, 0, UInt8(spo2), UInt8(hrv), 0, 0, 0, 0]
+         UInt8(hr), 0x64, 0xE4, 0, UInt8(spo2), UInt8(stress), 0, 0, 0, 0]
     }
 
     func testStepsAndHeartRate() throws {
@@ -277,19 +277,19 @@ final class FitnessTests: XCTestCase {
         let body = record(steps: 11, dist: 7) + record(steps: 20, cal: 0xC0 | 1, dist: 12)
         let parsed = try SpO2FileParser.parse(fileHeader(id) + map + body)
         XCTAssertEqual(parsed.minutes, [
-            MinuteRecord(time: 6000, steps: 11, heartRate: nil, hrv: nil, calories: 0, distance: 7),
-            MinuteRecord(time: 6060, steps: 20, heartRate: nil, hrv: nil, calories: 1, distance: 12),
+            MinuteRecord(time: 6000, steps: 11, heartRate: nil, stress: nil, calories: 0, distance: 7),
+            MinuteRecord(time: 6060, steps: 20, heartRate: nil, stress: nil, calories: 1, distance: 12),
         ])
     }
 
-    func testHRVField() throws {
+    func testStressField() throws {
         let id = dataID(time: 6000, version: 4, typeByte: 0)
         let map: [UInt8] = [0xFF, 0xFF, 0xF8, 0xCF, 0xFF, 0xFF]
-        let body = record(hrv: 45) + record(hrv: 0) + record(hrv: 101) + record(steps: 5, hrv: 100)
+        let body = record(stress: 45) + record(stress: 0) + record(stress: 101) + record(steps: 5, stress: 100)
         let parsed = try SpO2FileParser.parse(fileHeader(id) + map + body)
         XCTAssertEqual(parsed.minutes, [
-            MinuteRecord(time: 6000, steps: 0, heartRate: nil, hrv: 45),
-            MinuteRecord(time: 6180, steps: 5, heartRate: nil, hrv: 100),   // 0 і 101 — не HRV
+            MinuteRecord(time: 6000, steps: 0, heartRate: nil, stress: 45),
+            MinuteRecord(time: 6180, steps: 5, heartRate: nil, stress: 100),   // 0 і 101 — не стрес
         ])
     }
 
