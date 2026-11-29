@@ -72,6 +72,7 @@ namespace BandFace
             Disconnect();
             _dev = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
             if (_dev == null) throw new BandException(ErrorKind.NotConnected);
+            await LogAdapter();
             bool ready = false;
             if (reusePairing && _dev.DeviceInformation.Pairing.IsPaired)
             {
@@ -90,6 +91,23 @@ namespace BandFace
                     await Task.Delay(1500);
                     await OpenGatt();
                 }
+                catch (BandException be) when (be.Kind == ErrorKind.NotConnected)
+                {
+                    // Браслет міг скинути зв'язок одразу після спарювання. Чекаємо, поки він знову стане досяжним (до ~9 с);
+                    // не вийшло — та сама помилка, що й раніше. Лише цей шлях (щойно після нового спарювання): інші не змінено.
+                    Info?.Invoke("connect gatt: unreachable right after pairing (link=" + _dev?.ConnectionStatus + ") — waiting for the band");
+                    bool back = false;
+                    for (int attempt = 1; attempt <= 6 && !back; attempt++)
+                    {
+                        await Task.Delay(1500);
+                        try { await OpenGatt(); back = true; Info?.Invoke("connect gatt: reachable on retry " + attempt); }
+                        catch (BandException b2) when (b2.Kind == ErrorKind.NotConnected)
+                        {
+                            Info?.Invoke("connect gatt retry " + attempt + ": unreachable (link=" + _dev?.ConnectionStatus + ")");
+                        }
+                    }
+                    if (!back) throw;
+                }
             }
             try
             {
@@ -107,6 +125,17 @@ namespace BandFace
                 else if (d.ConnectionStatus == BluetoothConnectionStatus.Connected && _tx != null) { ConnectedName = d.Name; Restored?.Invoke(); }
             };
             ConnectedName = _dev.Name;
+        }
+
+        /// <summary>У журнал: що вміє Bluetooth-адаптер (для розбору збоїв: старі адаптери без LE Secure Connections)</summary>
+        async Task LogAdapter()
+        {
+            try
+            {
+                var ad = await BluetoothAdapter.GetDefaultAsync();
+                if (ad != null) Info?.Invoke("connect adapter: LE=" + ad.IsLowEnergySupported + " central=" + ad.IsCentralRoleSupported + " secureConnections=" + ad.AreLowEnergySecureConnectionsSupported);
+            }
+            catch (Exception) { }
         }
 
         async Task OpenGatt()
