@@ -34,6 +34,8 @@ namespace BandFace.Creator
         Dictionary<string, byte[]> files;
         volatile bool filesPending;
         readonly object filesGate = new object();
+        /// <summary>Копія для фонового потоку: де читати файли, якщо вони ще не прочитані в живого проєкту; така копія нічого не записує на диск</summary>
+        readonly string loadFrom;
         public ProjectMeta Meta;
         /// <summary>Лічильник змін — для перемальовування й ключів превʼю</summary>
         public int Revision { get; private set; }
@@ -63,6 +65,15 @@ namespace BandFace.Creator
             MarkSaved();
         }
 
+        /// <summary>Копія для фонового потоку, файли якої прочитає сам фоновий потік (живий проєкт їх ще не читав)</summary>
+        FaceProject(string id, XNode root, ProjectMeta meta, string loadFrom)
+        {
+            Id = id; Root = root; Meta = meta; this.loadFrom = loadFrom;
+            files = new Dictionary<string, byte[]>();
+            filesPending = true;
+            MarkSaved();
+        }
+
         /// <summary>Файли ще не прочитано з диска</summary>
         public bool FilesPending => filesPending;
 
@@ -76,26 +87,15 @@ namespace BandFace.Creator
             lock (filesGate)
             {
                 if (!filesPending) return;
-                var read = ReadFiles(Folder);
+                var src = loadFrom ?? Folder;
+                // теку могли перенести чи видалити: порожній список файлів дав би хибне збирання, тож це помилка
+                if (!System.IO.File.Exists(Path.Combine(src, "manifest.xml"))) throw new FileNotFoundException("manifest.xml", src);
+                var read = ReadFiles(src);
                 files = read;
                 filesPending = false;
                 AodDim.MarkFromOrder(this);   // шари вище за приглушення (з .bin або старих проєктів) лишаються над ним; потребує файлів
                 MarkSaved();
             }
-        }
-
-        /// <summary>Звільняє пам'ять: файли знову читатимуться з диска за потреби. Лише якщо на диску все збережено
-        /// (нічого не змінено, немає відкату). false — не вивантажено.</summary>
-        public bool UnloadFiles()
-        {
-            lock (filesGate)
-            {
-                if (filesPending || Folder == null || fullSave || dirty.Count > 0 || removed.Count > 0 || undo.Count > 0 || redo.Count > 0) return false;
-                files = new Dictionary<string, byte[]>();
-                filesPending = true;
-            }
-            Images.Clear();
-            return true;
         }
 
         // MARK: Доступ до маніфесту
@@ -231,7 +231,7 @@ namespace BandFace.Creator
 
         public void Save()
         {
-            if (Folder == null) return;
+            if (Folder == null) return;   // копія для фонового потоку (Folder = null) нічого не записує
             try
             {
                 Directory.CreateDirectory(Folder);
@@ -376,12 +376,15 @@ namespace BandFace.Creator
         /// <summary>Звіт про перетворення картинок у палітру під час останнього збирання</summary>
         public string LastColorReport { get; private set; } = "";
 
-        /// <summary>Незалежна копія для збирання у фоні: власні дерево маніфесту, налаштування, словник файлів і кеш картинок
-        /// (байти файлів лише читаються й не змінюються на місці, тож їх не дублюємо). Викликати з потоку інтерфейсу.
+        /// <summary>Незалежна копія для роботи у фоновому потоці (збирання, мініатюра): власні дерево маніфесту, налаштування, словник файлів
+        /// і кеш картинок (байти файлів лише читаються й не змінюються на місці, тож їх не дублюємо). Викликати з потоку інтерфейсу.
+        /// Якщо файли живого проєкту ще не прочитано, їх прочитає сама копія вже у фоновому потоці (з диска, де вони й є).
         /// Стан редактора, що впливає на превʼю (який віджет слота показано), переноситься в копію.</summary>
-        public FaceProject CopyForCompile()
+        public FaceProject CopyForWorker()
         {
-            var c = new FaceProject(Id, null, Root.Copy(), new Dictionary<string, byte[]>(Files), Meta.Copy());
+            var c = filesPending && Folder != null
+                ? new FaceProject(Id, Root.Copy(), Meta.Copy(), Folder)
+                : new FaceProject(Id, null, Root.Copy(), new Dictionary<string, byte[]>(Files), Meta.Copy());
             WidgetSlots.CopyShown(this, c);
             return c;
         }
@@ -390,13 +393,14 @@ namespace BandFace.Creator
         /// (кольорові таблиці тем синхронізуються лише в копії). Викликати з потоку інтерфейсу.</summary>
         public Task<Tuple<byte[], List<string>>> CompileAsync()
         {
-            var copy = CopyForCompile();
-            return CompileQueue.Run(() => copy.Compile());
+            var copy = CopyForWorker();
+            return FaceWorker.Run(() => copy.Compile(), WorkClass.Compile);
         }
 
         /// <summary>Збирає .bin. Повертає дані й попередження компілятора. Після змін превʼю для браслета малюється заново.</summary>
         public Tuple<byte[], List<string>> Compile()
         {
+            EnsureLoaded();   // файли — до будь-яких змін маніфесту
             var log = new FaceCompilerLog();
             ColorVariants.SyncThemes(this);
             // превʼю — одне, у першій нормальній темі (134×328, indexed8, RLE); лишаємо наявне, якщо воно за спекою,

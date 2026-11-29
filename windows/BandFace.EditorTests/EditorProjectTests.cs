@@ -14,6 +14,7 @@ using BandFace.Faces;
 using Xunit;
 using Xunit.Abstractions;
 
+[Collection("FaceWorker")]
 public class EditorProjectTests : IDisposable
 {
     readonly ITestOutputHelper log;
@@ -50,30 +51,6 @@ public class EditorProjectTests : IDisposable
     }
 
     [Fact]
-    public void UnloadedProject_ReadsFilesAgain_WithSameBin()
-    {
-        var (full, folder) = Make("WhatTime_UA.bin");
-        var expected = full.Compile().Item1;
-        var p = FaceProject.Load(folder);
-        Assert.Equal(expected, p.Compile().Item1);
-        Assert.True(p.UnloadFiles());
-        Assert.True(p.FilesPending);
-        Assert.Equal(expected, p.Compile().Item1);
-    }
-
-    [Fact]
-    public void UnloadFiles_Refuses_WhenSomethingIsNotSavedOrUndoExists()
-    {
-        var (_, folder) = Make("BigWatch_UA.bin");
-        var p = FaceProject.Load(folder);
-        Assert.False(p.UnloadFiles());                              // ще не прочитано: нічого вивантажувати
-        p.EnsureLoaded();
-        p.SetFile("x.png", new byte[] { 1, 2, 3 });                 // не збережено на диск
-        Assert.False(p.UnloadFiles());
-        Assert.False(p.FilesPending);
-    }
-
-    [Fact]
     public void CompileOnCopy_DoesNotChangeTheOriginal()
     {
         var (_, folder) = Make("BigWatch_UA.bin");
@@ -98,7 +75,7 @@ public class EditorProjectTests : IDisposable
     {
         var (_, folder) = Make("BigWatch_UA.bin");
         var p = FaceProject.Load(folder);
-        var c = p.CopyForCompile();
+        var c = p.CopyForWorker();
         Assert.NotSame(p.Files, c.Files);
         Assert.NotSame(p.Images, c.Images);
         Assert.NotSame(p.Root, c.Root);
@@ -127,7 +104,7 @@ public class EditorProjectTests : IDisposable
     }
 
     [Fact]
-    public void CompileQueue_ManyJobsFromManyThreads_AllGiveTheSameBin()
+    public void FaceWorker_ManyJobsFromManyThreads_AllGiveTheSameBin()
     {
         var (full, folder) = Make("BigWatch_UA.bin");
         var expected = full.Compile().Item1;
@@ -168,7 +145,7 @@ public class EditorProjectTests : IDisposable
 
         var q = lazy[1];
         double tCompile = Time(() => q.Compile());
-        double tSnapshot = Time(() => q.CopyForCompile());
+        double tSnapshot = Time(() => q.CopyForWorker());
         log.WriteLine("LIST of 20: files read at once " + tEager.ToString("0.0") + " ms, +" + mEager / 1024 + " KB; manifest only " + tLazy.ToString("0.0") + " ms, +" + mLazy / 1024 + " KB");
         log.WriteLine("COMPILE (WhatTime): whole " + tCompile.ToString("0.0") + " ms; UI thread blocked only by the snapshot " + tSnapshot.ToString("0.0") + " ms");
         Assert.True(tSnapshot >= 0);

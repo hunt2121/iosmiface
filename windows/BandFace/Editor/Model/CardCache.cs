@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Кеш карток списку циферблатів на диску: вага готового .bin і мініатюри. Між запусками повне збирання й малювання
-// кожного циферблата не повторюються, поки проєкт не змінили. Лише з потоку інтерфейсу.
+// кожного циферблата не повторюються, поки проєкт не змінили. Вага — лише з потоку інтерфейсу; мініатюри читає й пише
+// потік FaceWorker (один), перевірка наявності (HasThumb) — з будь-якого.
 
 using System;
 using System.Collections.Generic;
@@ -62,6 +63,13 @@ namespace BandFace.Creator
             var safe = new string(projectId.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray());
             var hash = BitConverter.ToString(SHA1.Create().ComputeHash(Encoding.UTF8.GetBytes(version))).Replace("-", "").Substring(0, 10).ToLowerInvariant();
             return Path.Combine(Dir, "thumbs", safe + "-" + hash + "-" + RendererRev + ".png");
+        }
+
+        /// <summary>Мініатюра для цієї версії вже є на диску</summary>
+        public static bool HasThumb(string projectId, string version)
+        {
+            try { return File.Exists(ThumbPath(projectId, version)); }
+            catch (Exception) { return false; }
         }
 
         /// <summary>Мініатюра з диска (заморожена) або null</summary>

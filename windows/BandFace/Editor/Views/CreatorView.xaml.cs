@@ -21,8 +21,10 @@ namespace BandFace.Creator
         readonly ProjectStore store = new ProjectStore(deferLoad: true);
         /// <summary>Список ще читається у фоні: порожній стан («немає циферблатів») поки не показуємо</summary>
         bool listLoading = true;
-        /// <summary>Проєкт, відкритий у редакторі (його файли з пам'яті не вивантажуються)</summary>
-        FaceProject openProject;
+        /// <summary>Мініатюри й вага карток — у потоці FaceWorker; запити всіх карток поточного списку</summary>
+        readonly CardLoader loader = new CardLoader();
+        /// <summary>Картки й їхні запити: ранг (що на екрані — першим) оновлюється під час прокрутки</summary>
+        readonly List<Tuple<WorkTicket, FrameworkElement, int>> cardJobs = new List<Tuple<WorkTicket, FrameworkElement, int>>();
         /// <summary>Мініатюри карток: ключ — проєкт і його версія (перемальовуються лише після змін)</summary>
         readonly Dictionary<string, ImageSource> thumbs = new Dictionary<string, ImageSource>();
 
@@ -77,14 +79,15 @@ namespace BandFace.Creator
             {
                 // картка з'являється на своєму місці; якщо список і картки розійшлись (щось додали вручну) — перебудувати
                 if (ProjectsPanel.Children.Count != store.Projects.Count - 1) { RefreshProjects(); return; }
-                ProjectsPanel.Children.Insert(i, Card(p));
+                ProjectsPanel.Children.Insert(i, Card(p, i));
                 EmptyCard.Visibility = Visibility.Collapsed;
             };
             store.LoadFinished += () => { listLoading = false; EmptyCard.Visibility = store.Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed; };
             RefreshProjects();
             store.ReloadAsync(Dispatcher);
             // ширина вікна змінилась — лише кількість колонок (картки не перебудовуємо)
-            PageFaces.SizeChanged += (s, e) => { if (e.WidthChanged) ProjectsPanel.Columns = GridColumns(); };
+            PageFaces.SizeChanged += (s, e) => { if (e.WidthChanged) ProjectsPanel.Columns = GridColumns(); UpdateRanks(); };
+            PageFaces.ScrollChanged += (s, e) => { if (e.VerticalChange != 0 || e.ViewportHeightChange != 0) UpdateRanks(); };
         }
 
         void ApplyTexts()
@@ -114,7 +117,7 @@ namespace BandFace.Creator
             PageFaces.Visibility = page == PageFaces ? Visibility.Visible : Visibility.Collapsed;
             Editor.Visibility = page == Editor ? Visibility.Visible : Visibility.Collapsed;
             PageFonts.Visibility = page == PageFonts ? Visibility.Visible : Visibility.Collapsed;
-            if (page != Editor) { Editor.StopWatching(); openProject = null; }
+            if (page != Editor) Editor.StopWatching();
             // теки проєктів могли змінити ззовні — список читається заново
             if (page == PageFaces) { if (wasEditor) { store.Reload(); listLoading = false; } RefreshProjects(); }
             if (page == PageFonts) RefreshFonts();
@@ -127,7 +130,6 @@ namespace BandFace.Creator
 
         void OpenProject(FaceProject p)
         {
-            openProject = p;
             Editor.Open(p);
             Show(Editor);
         }
@@ -158,9 +160,12 @@ namespace BandFace.Creator
 
         void RefreshProjects()
         {
+            // запити карток, яких більше немає, скасовуються: черга їх не виконує, готові результати відкидаються
+            loader.CancelAll();
+            cardJobs.Clear();
             ProjectsPanel.Children.Clear();
             ProjectsPanel.Columns = GridColumns();
-            foreach (var p in store.Projects) ProjectsPanel.Children.Add(Card(p));
+            for (int i = 0; i < store.Projects.Count; i++) ProjectsPanel.Children.Add(Card(store.Projects[i], i));
             EmptyCard.Visibility = !listLoading && store.Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -175,7 +180,7 @@ namespace BandFace.Creator
         readonly Dictionary<string, int> sizes = new Dictionary<string, int>();
 
         /// <summary>Новий дизайн — картка як у магазині: капсула, назва й кольори праворуч, «вага · дата», стилі, кнопка всередині</summary>
-        FrameworkElement StoreCard(FaceProject p)
+        FrameworkElement StoreCard(FaceProject p, int index)
         {
             const double iw = 144, ih = 354;   // як капсула в картці магазину
             var capsule = BandFace.PreviewCapsule.Make(iw, ih, activeFaceId != null && activeFaceId == p.Root.Str("id"), out var img);
@@ -229,48 +234,47 @@ namespace BandFace.Creator
             card.MouseLeftButtonUp += (s, e) => { if (!(e.OriginalSource is DependencyObject o && InButton(o))) OpenProject(p); };
             card.ContextMenu = CardMenu(p);
 
-            // мініатюра й вага — коли картки вже на екрані; з диска, якщо проєкт не змінювали (ключ: id, дата зміни, розмір, dpi)
+            // мініатюра й вага — коли картки вже на екрані; з диска, якщо проєкт не змінювали (ключ: id, дата зміни, розмір, dpi).
+            // Малюється й збирається в потоці FaceWorker на копії проєкту, спершу картки, що на екрані; застарілий результат не показується
             double dpi0 = VisualTreeHelper.GetDpi(this).DpiScaleX;
             var diskKey = p.Meta.Modified.Ticks + "#" + ih + "#" + dpi0.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
             if (thumbs.TryGetValue(key, out var t0)) Sharp.Show(img, t0);
-            Dispatcher.BeginInvoke(new Action(async () =>
+            Dispatcher.BeginInvoke(new Action(() =>
             {
                 try
                 {
+                    int rank = RankOf(card, index);
                     if (img.Source == null)
                     {
-                        var src = (ImageSource)CardCache.LoadThumb(p.Id, diskKey);
-                        if (src == null)
-                        {
-                            double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-                            var bmp = new FaceRenderer(p).Render(0, Math.Max(328, ih * dpi * 1.5) / p.Meta.Device.Height).Image;
-                            CardCache.SaveThumb(p.Id, diskKey, bmp);
-                            src = bmp;
-                        }
-                        thumbs[key] = src;
-                        Sharp.Show(img, src);
+                        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                        double scale = Math.Max(328, ih * dpi * 1.5) / p.Meta.Device.Height;
+                        cardJobs.Add(Tuple.Create(loader.Thumb(p, diskKey, scale, rank, bmp => { thumbs[key] = bmp; Sharp.Show(img, bmp); }), (FrameworkElement)card, index));
                     }
                     if (!sizes.ContainsKey(key))
-                    {
-                        var sizeKey = p.Id + "#" + diskKey;
-                        if (!CardCache.TryGetSize(sizeKey, out var n))
-                        {
-                            // збирання — у потоці збирання на копії проєкту (копія знімається тут, у потоці інтерфейсу)
-                            var job = p.CompileAsync();
-                            // файли вже в копії: з пам'яті проєкт можна вивантажити, не чекаючи кінця збирання
-                            if (!ReferenceEquals(openProject, p)) p.UnloadFiles();
-                            n = (await job).Item1.Length;
-                            CardCache.SetSize(sizeKey, n);
-                        }
-                        sizes[key] = n;
-                        meta.Text = SizeText(n) + " · " + date;
-                    }
-                    // багато циферблатів не тримаємо в пам'яті цілком: файли знову прочитаються з диска, коли знадобляться
-                    if (!ReferenceEquals(openProject, p)) p.UnloadFiles();
+                        cardJobs.Add(Tuple.Create(loader.Size(p, p.Id + "#" + diskKey, rank, n => { sizes[key] = n; meta.Text = SizeText(n) + " · " + date; }), (FrameworkElement)card, index));
                 }
                 catch (Exception) { }
             }), DispatcherPriority.Background);
             return card;
+        }
+
+        /// <summary>Картка (хоч частково) у видимій області списку</summary>
+        bool InView(FrameworkElement card)
+        {
+            try
+            {
+                var r = card.TransformToAncestor(PageFaces).TransformBounds(new Rect(0, 0, card.ActualWidth, card.ActualHeight));
+                return r.Bottom > 0 && r.Top < PageFaces.ViewportHeight;
+            }
+            catch (Exception) { return true; }
+        }
+
+        int RankOf(FrameworkElement card, int index) => WorkOrder.Rank(InView(card), index);
+
+        /// <summary>Прокрутили чи змінили розмір: картки на екрані — першими в черзі</summary>
+        void UpdateRanks()
+        {
+            foreach (var j in cardJobs) j.Item1.Rank = RankOf(j.Item2, j.Item3);
         }
 
         static bool InButton(DependencyObject o)
@@ -304,7 +308,7 @@ namespace BandFace.Creator
             return menu;
         }
 
-        FrameworkElement Card(FaceProject p) => StoreCard(p);
+        FrameworkElement Card(FaceProject p, int index) => StoreCard(p, index);
 
         void New_Click(object sender, RoutedEventArgs e) => OpenProject(store.Create(S.Get("newFaceName"), DeviceProfile.Band10));
 
