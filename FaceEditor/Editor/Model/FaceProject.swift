@@ -249,7 +249,8 @@ final class FaceProject: ObservableObject, Identifiable {
     /// Усі файли проєкту, крім manifest.xml і editor.json (шлях -> вміст)
     /// Читаються з диска при першому зверненні (список циферблатів показує лише маніфест — запуск не залежить від кількості циферблатів)
     private(set) var files: [String: Data] {
-        get { ensureFiles(); return storedFiles }
+        // читання під замком: фоновий потік (розмір для картки) бере цілісний знімок словника, поки головний міняє його
+        get { ensureFiles(); filesLock.lock(); defer { filesLock.unlock() }; return storedFiles }
         set { filesLock.lock(); filesPending = false; storedFiles = newValue; filesLock.unlock() }
     }
     private var storedFiles: [String: Data]
