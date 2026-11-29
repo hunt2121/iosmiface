@@ -9,6 +9,7 @@ struct HealthSpO2Writer {
     private let spo2Type = HKQuantityType(.oxygenSaturation)
     private let stepsType = HKQuantityType(.stepCount)
     private let heartType = HKQuantityType(.heartRate)
+    private let hrvType = HKQuantityType(.heartRateVariabilitySDNN)
 
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -16,13 +17,14 @@ struct HealthSpO2Writer {
     var canWrite: Bool { store.authorizationStatus(for: spo2Type) == .sharingAuthorized }
 
     func requestAccess() async throws {
-        try await store.requestAuthorization(toShare: [spo2Type, stepsType, heartType], read: [])
+        try await store.requestAuthorization(toShare: [spo2Type, stepsType, heartType, hrvType], read: [])
     }
 
     struct Written {
         var spo2 = 0
         var steps = 0
         var heartRate = 0
+        var hrv = 0
     }
 
     /// Записує вимірювання з файла. SpO2 обов'язковий (помилка — наверх); кроки й пульс записуються, якщо дозволено.
@@ -64,6 +66,18 @@ struct HealthSpO2Writer {
                 metadata: [HKMetadataKeySyncIdentifier: "bandface.hr.\(m.time / 60)", HKMetadataKeySyncVersion: version])
         }
         if !rate.isEmpty, (try? await store.save(rate)) != nil { written.heartRate = rate.count }
+
+        // HRV браслета (1…100, мс), миттєві значення
+        let hrv = file.minutes.compactMap { m -> HKQuantitySample? in
+            guard let ms = m.hrv else { return nil }
+            let date = Date(timeIntervalSince1970: TimeInterval(m.time))
+            return HKQuantitySample(
+                type: hrvType,
+                quantity: HKQuantity(unit: .secondUnit(with: .milli), doubleValue: Double(ms)),
+                start: date, end: date,
+                metadata: [HKMetadataKeySyncIdentifier: "bandface.hrv.\(m.time / 60)", HKMetadataKeySyncVersion: version])
+        }
+        if !hrv.isEmpty, (try? await store.save(hrv)) != nil { written.hrv = hrv.count }
         return written
     }
 }
@@ -316,7 +330,7 @@ final class SpO2Sync: ObservableObject {
                 return .unverified(values)
             }
             let written = try await health.write(parsed)
-            ble.addLog("SpO2: \(id.hex) записано в Health: SpO2 \(written.spo2), кроків (хвилин) \(written.steps), пульсу \(written.heartRate)")
+            ble.addLog("SpO2: \(id.hex) записано в Health: SpO2 \(written.spo2), кроків (хвилин) \(written.steps), пульсу \(written.heartRate), HRV \(written.hrv)")
             return .saved(count: written.spo2, values: parsed.samples.map(\.percent), latest: parsed.samples.map(\.time).max())
         } catch {
             ble.addLog("SpO2: файл \(id.hex) не розібрано: \(error); файл: \(file.hexString)")

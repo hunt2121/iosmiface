@@ -160,6 +160,8 @@ public struct MinuteRecord: Equatable, Hashable, Sendable {
     public let steps: Int
     /// Пульс, уд/хв (nil — немає або поза 30…200)
     public let heartRate: Int?
+    /// HRV, мс (поле 9 запису, за словами автора це HRV браслета, значення 1…100; nil — немає)
+    public var hrv: Int? = nil
 }
 
 public struct SpO2File: Equatable, Sendable {
@@ -299,9 +301,9 @@ public enum SpO2FileParser {
             offsets[field.number] = recordLength
             recordLength += size
         }
-        // Поля: 1 — кроки (u16, біти 0…13), 5 — пульс (u8), 8 — SpO2 (u8)
-        let stepsOffset = offsets[1], hrOffset = offsets[5], spo2Offset = offsets[8]
-        if stepsOffset == nil && hrOffset == nil && spo2Offset == nil {
+        // Поля: 1 — кроки (u16, біти 0…13), 5 — пульс (u8), 8 — SpO2 (u8), 9 — HRV (u8, 1…100)
+        let stepsOffset = offsets[1], hrOffset = offsets[5], spo2Offset = offsets[8], hrvOffset = offsets[9]
+        if stepsOffset == nil && hrOffset == nil && spo2Offset == nil && hrvOffset == nil {
             return SpO2File(id: id, samples: [], skipped: 0, timesVerified: true)
         }
         guard recordLength > 0, body.count % recordLength == 0 else {
@@ -326,8 +328,9 @@ public enum SpO2FileParser {
             }
             let steps = stepsOffset.map { Int(body.le16(at: start + $0)) & 0x3FFF } ?? 0
             let rate = hrOffset.map { Int(body[start + $0]) }.flatMap { heartRateRange.contains($0) ? $0 : nil }
-            if steps > 0 || rate != nil {
-                minutes.append(MinuteRecord(time: time, steps: steps, heartRate: rate))
+            let hrv = hrvOffset.map { Int(body[start + $0]) }.flatMap { (1...100).contains($0) ? $0 : nil }
+            if steps > 0 || rate != nil || hrv != nil {
+                minutes.append(MinuteRecord(time: time, steps: steps, heartRate: rate, hrv: hrv))
             }
         }
         return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: true, minutes: minutes)

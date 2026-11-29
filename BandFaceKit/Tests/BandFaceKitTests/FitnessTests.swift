@@ -243,8 +243,8 @@ final class FitnessTests: XCTestCase {
 
     // MARK: Кроки й пульс
 
-    private func record(steps: Int = 0, hr: Int = 0, spo2: Int = 0) -> [UInt8] {
-        [UInt8(steps & 0xFF), UInt8((steps >> 8) & 0xFF), 0, 0xE0, 0, 0, UInt8(hr), 0x64, 0xE4, 0, UInt8(spo2), 0, 0, 0, 0, 0]
+    private func record(steps: Int = 0, hr: Int = 0, spo2: Int = 0, hrv: Int = 0) -> [UInt8] {
+        [UInt8(steps & 0xFF), UInt8((steps >> 8) & 0xFF), 0, 0xE0, 0, 0, UInt8(hr), 0x64, 0xE4, 0, UInt8(spo2), UInt8(hrv), 0, 0, 0, 0]
     }
 
     func testStepsAndHeartRate() throws {
@@ -258,6 +258,17 @@ final class FitnessTests: XCTestCase {
             MinuteRecord(time: 6120, steps: 20, heartRate: nil),   // пульс 20 поза 30…200
         ])
         XCTAssertEqual(parsed.samples, [SpO2Sample(time: 6120, percent: 97)])
+    }
+
+    func testHRVField() throws {
+        let id = dataID(time: 6000, version: 4, typeByte: 0)
+        let map: [UInt8] = [0xFF, 0xFF, 0xF8, 0xCF, 0xFF, 0xFF]
+        let body = record(hrv: 45) + record(hrv: 0) + record(hrv: 101) + record(steps: 5, hrv: 100)
+        let parsed = try SpO2FileParser.parse(fileHeader(id) + map + body)
+        XCTAssertEqual(parsed.minutes, [
+            MinuteRecord(time: 6000, steps: 0, heartRate: nil, hrv: 45),
+            MinuteRecord(time: 6180, steps: 5, heartRate: nil, hrv: 100),   // 0 і 101 — не HRV
+        ])
     }
 
     func testRealFileHeartRateOnly() throws {
