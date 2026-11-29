@@ -140,16 +140,28 @@ final class SpO2Sync: ObservableObject {
     }
 
     private func syncFiles(session: BandSession, collector: MassCollector) async throws -> Int {
-        let ids = try await session.listSpO2DataIDs()
-        ble.addLog("SpO2: ID у списках: \(ids.count)")
+        let all = try await session.listSpO2DataIDs()
+        // Поминутні записи не качаємо: час їхніх записів не встановлено, у Health їх не пишемо, а браслет
+        // віддавав би їх щоразу (це найдовша частина синхронізації)
+        let ids = all.filter(\.isManualMeasure)
+        ble.addLog("SpO2: ID у списках: \(all.count), разових вимірювань: \(ids.count)")
         progress = (0, ids.count)
         var saved = 0
         var verifiedConfirm = false
+        var done = Self.savedIDs()
         for (index, id) in ids.enumerated() {
+            if done.contains(id.hex) {
+                // Уже записано раніше, а браслет досі віддає його: лише підтверджуємо, без завантаження
+                _ = try? await session.command(FitnessCommands.confirm(id), timeout: .seconds(3))
+                progress = (index + 1, ids.count)
+                continue
+            }
             let outcome = await fetchAndStore(id, session: session, collector: collector)
             switch outcome {
             case .saved(let n):
                 saved += n
+                done.insert(id.hex)
+                Self.rememberSaved(done)
                 // (8,5) лише після розбору й запису в Health, лише для цього ID
                 _ = try? await session.command(FitnessCommands.confirm(id), timeout: .seconds(5))
                 ble.addLog("SpO2: \(id.hex) підтверджено (записано \(n))")
@@ -170,11 +182,19 @@ final class SpO2Sync: ObservableObject {
 
     private func fetchAndStore(_ id: FitnessDataID, session: BandSession, collector: MassCollector) async -> SpO2FileOutcome {
         collector.reset()
-        // Відповідь (8,4) може й не прийти окремою командою: файл іде каналом MASS
-        _ = try? await session.command(FitnessCommands.requestOne(id), timeout: .seconds(5))
-        let deadline = ContinuousClock.now + .seconds(20)
-        while !collector.isComplete && ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(200))
+        // Відповідь (8,4) може й не прийти окремою командою: файл іде каналом MASS. Її не чекаємо,
+        // а стежимо за сегментами: виходимо, щойно файл зібрано або сегменти перестали надходити
+        Task { _ = try? await session.command(FitnessCommands.requestOne(id), timeout: .seconds(5)) }
+        let start = ContinuousClock.now
+        var lastCount = 0
+        var lastChange = start
+        while !collector.isComplete {
+            try? await Task.sleep(for: .milliseconds(100))
+            let now = ContinuousClock.now
+            let count = collector.partCount
+            if count != lastCount { lastCount = count; lastChange = now }
+            // перший сегмент — до 6 с, пауза між сегментами — до 3 с, увесь файл — до 20 с
+            if now - lastChange > .seconds(count == 0 ? 6 : 3) || now - start > .seconds(20) { break }
         }
         guard collector.isComplete else {
             ble.addLog("SpO2: файл \(id.hex) не отримано (сегментів: \(collector.partCount)); сирі дані: \(collector.rawHex)")
@@ -198,6 +218,19 @@ final class SpO2Sync: ObservableObject {
             ble.addLog("SpO2: файл \(id.hex) не розібрано: \(error); файл: \(file.hexString)")
             return .notSaved(String(localized: "файл не розібрано"))
         }
+    }
+
+    // MARK: - Уже записані ID
+
+    private static let savedKey = "spo2SavedIDs"
+
+    private static func savedIDs() -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: savedKey) ?? [])
+    }
+
+    private static func rememberSaved(_ ids: Set<String>) {
+        // не більше 500 записів, щоб список не ріс безмежно
+        UserDefaults.standard.set(Array(ids.sorted().suffix(500)), forKey: savedKey)
     }
 
     // MARK: - Сесія
