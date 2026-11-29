@@ -177,6 +177,9 @@ namespace BandFace
             catch (Exception) { return "UA"; }
         }
 
+        /// <summary>Список циферблатів на браслеті прочитано в цьому запуску</summary>
+        bool _launchSynced;
+
         bool KeyValid { get { var k = Bytes.ParseHex(KeyBox.Text); return k != null && k.Length == 16; } }
 
         /// <summary>Одразу після підключення проходимо автентифікацію: браслет виходить з екрана налаштувань.</summary>
@@ -193,6 +196,22 @@ namespace BandFace
                 await session.OpenAsync();
                 await session.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
                 try { await session.CommandAsync(Command.AfterAuthMiFitness, 3000); } catch (BandException) { }
+                // один раз на запуск, у цій же сесії: що на браслеті й котрий циферблат на екрані — одразу для редактора й магазину
+                // (після згортання й нового підключення заново не читаємо, далі вкладки оновлюють самі)
+                if (!_launchSynced)
+                {
+                    try
+                    {
+                        var list = WatchfaceEntry.List(await session.CommandAsync(Command.WatchfaceListRequest()));
+                        var active = list.FirstOrDefault(x => x.IsActive)?.Id;
+                        _lastFaceSync = DateTime.Now; _launchSynced = true;
+                        EditorTab.SetActiveFace(active);
+                        EditorTab.SetInstalledFaces(list.Select(x => x.Id));
+                        _installedIds = list.Select(x => x.Id).ToList();
+                        SetActiveId(active);
+                    }
+                    catch (BandException ex) { AddLog("faces sync: " + ex.Message); }
+                }
                 if (Storage.LoadText("notifyWelcome") != "0")
                 {
                     // вітання на екрані пристрою: заодно видно, що зв'язок і вхід працюють
