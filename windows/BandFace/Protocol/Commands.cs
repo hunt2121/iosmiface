@@ -41,6 +41,11 @@ namespace BandFace.Protocol
         public static byte[] AuthConfirm(byte[] confirmation, byte[] encryptedInfo) =>
             Build(Auth, 27, w => w.WriteMessage(3, a => a.WriteMessage(32, m => m.WriteBytes(1, confirmation).WriteBytes(2, encryptedInfo))));
 
+        /// <summary>2/67 — режим низької затримки (експеримент): 4.1 = значення (int32). Місце поля в пакеті й зміст значень
+        /// не встановлені: відповідь браслета лише пишемо в журнал.</summary>
+        public static byte[] LowLatency(int value) =>
+            Build(System, 67, w => w.WriteMessage(4, m => m.WriteVarint(1, value < 0 ? 0 : value)));
+
         public static byte[] PhoneInfo(string model = "Windows", string region = "UK") =>
             new ProtoWriter().WriteVarint(1, 0).WriteFloat(2, 34.0f).WriteString(3, model).WriteVarint(4, 224).WriteString(5, region).Output;
 

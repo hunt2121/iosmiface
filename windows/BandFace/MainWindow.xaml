@@ -327,6 +327,7 @@
                   <TextBlock x:Name="DevLabel" FontSize="14" VerticalAlignment="Center"/>
                   <CheckBox x:Name="DevSwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right" Click="Dev_Click"/>
                 </Grid>
+                <StackPanel x:Name="DevPanel" Margin="0,14,0,0" Visibility="Collapsed"/>
                 <StackPanel Orientation="Horizontal" Margin="0,14,0,14">
                   <Button x:Name="CopyBtn" Style="{StaticResource Btn}" Height="34" Padding="18,0" Click="Copy_Click"/>
                   <Button x:Name="ClearBtn" Style="{StaticResource Btn}" Height="34" Padding="18,0" Margin="10,0,0,0" Foreground="{DynamicResource Err}" Click="Clear_Click"/>

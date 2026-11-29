@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using Windows.Foundation;
 using System.Collections.Generic;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -32,6 +33,9 @@ namespace BandFace
         BluetoothLEAdvertisementWatcher _watcher;
         readonly SemaphoreSlim _writeLock = new SemaphoreSlim(1, 1);
         int _chunk = 20;
+
+        /// <summary>Скільки тривало останнє підключення (FromBluetoothAddress → готовий GATT), мс: «gatt» у підсумку.</summary>
+        public int LastConnectMs { get; private set; }
 
         public event Action<byte[]> Data;
         public event Action Disconnected;
@@ -69,8 +73,49 @@ namespace BandFace
         /// Після збою пристрій може забути спарювання, і тоді Windows зі старим не з'єднається, хоча браслет поруч.</param>
         public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false)
         {
+            int mode = DevSettings.PairMode;
+            var total = Stopwatch.StartNew();
+            LogEnvironment();
+            Info?.Invoke("connect mode: " + mode + " (" + ModeName(mode) + "), reuse=" + reusePairing + " repair=" + repairIfUnreachable
+                + (mode != 0 ? ", fallback to mode 0: " + (DevSettings.FallbackMode0 ? "on" : "off") : ""));
+            if (mode == 0)
+            {
+                await ConnectMode0(address, reusePairing, repairIfUnreachable);
+            }
+            else
+            {
+                try
+                {
+                    switch (mode)
+                    {
+                        case 1: await ConnectAsIos(address); break;
+                        case 2: await ConnectPairIfNeeded(address); break;
+                        default: await ConnectExplicitOrdered(address); break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Info?.Invoke("connect mode " + mode + " failed after " + total.ElapsedMilliseconds + " ms: " + ex.GetType().Name + ": " + ex.Message);
+                    if (!DevSettings.FallbackMode0) throw;
+                    Info?.Invoke("connect fallback: mode 0");
+                    await ConnectMode0(address, reusePairing, repairIfUnreachable);
+                }
+            }
+            LastConnectMs = (int)total.ElapsedMilliseconds;
+            Info?.Invoke("connect result: mode " + mode + " ok in " + LastConnectMs + " ms");
+        }
+
+        static string ModeName(int mode) =>
+            mode == 1 ? "as iOS" : mode == 2 ? "pair only if not paired" : mode == 3 ? "explicit, correct order" : "current";
+
+        /// <param name="reusePairing">Автопідключення: якщо браслет уже спарений, спершу пробуємо наявне спарювання
+        /// (без запиту на браслеті); не вийшло — спарюємо наново, як під час ручного підключення.</param>
+        /// <param name="repairIfUnreachable">ручне підключення: якщо зі старим спарюванням пристрій «недосяжний» — спарити наново.
+        /// Після збою пристрій може забути спарювання, і тоді Windows зі старим не з'єднається, хоча браслет поруч.</param>
+        async Task ConnectMode0(ulong address, bool reusePairing, bool repairIfUnreachable)
+        {
             Disconnect();
-            _dev = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+            _dev = await FromAddress(address);
             if (_dev == null) throw new BandException(ErrorKind.NotConnected);
             await LogAdapter();
             bool ready = false;
@@ -99,6 +144,12 @@ namespace BandFace
                     await OpenGatt();
                 }
             }
+            await FinishConnect();
+        }
+
+        /// <summary>Спільне завершення підключення: GattSession, розмір пакета, відстеження стану з'єднання.</summary>
+        async Task FinishConnect()
+        {
             try
             {
                 // одна GattSession на все з'єднання: якщо її загубити, Windows сам розриває «непотрібне» з'єднання
@@ -115,6 +166,219 @@ namespace BandFace
                 else if (d.ConnectionStatus == BluetoothConnectionStatus.Connected && _tx != null) { ConnectedName = d.Name; Restored?.Invoke(); }
             };
             ConnectedName = _dev.Name;
+            LogState("connected");
+        }
+
+        // ---------- Діагностика ----------
+
+        /// <summary>Windows і параметри адаптера — раз на підключення.</summary>
+        void LogEnvironment()
+        {
+            try { Info?.Invoke("connect windows: " + System.Runtime.InteropServices.RuntimeInformation.OSDescription + " (" + Environment.OSVersion.Version + ")"); }
+            catch (Exception) { }
+        }
+
+        string SessionText()
+        {
+            try { return _session == null ? "none" : _session.SessionStatus + (_session.MaintainConnection ? "+maintain" : ""); }
+            catch (Exception) { return "?"; }
+        }
+
+        /// <summary>Стан пристрою, спарювання, GattSession і розмір пакета (для розбору збоїв і порівняння режимів).</summary>
+        public void LogState(string tag)
+        {
+            try
+            {
+                var p = _dev?.DeviceInformation.Pairing;
+                string pdu; try { pdu = _session == null ? "-" : _session.MaxPduSize.ToString(); } catch (Exception) { pdu = "?"; }
+                Info?.Invoke("connect state [" + tag + "]: addrType=" + _dev?.BluetoothAddressType + " paired=" + p?.IsPaired + " protection=" + p?.ProtectionLevel
+                    + " link=" + _dev?.ConnectionStatus + " gattSession=" + SessionText() + " maxPdu=" + pdu + " chunk=" + _chunk);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>Режим A: перечитати MaxPduSize перед передачею файлу й оновити _chunk.</summary>
+        public void RefreshPdu()
+        {
+            try
+            {
+                if (_session == null) { Info?.Invoke("connect pdu refresh: no GattSession"); return; }
+                int old = _chunk;
+                _chunk = Math.Max(_session.MaxPduSize - 3, 20);
+                Info?.Invoke("connect pdu refresh: pdu=" + _session.MaxPduSize + " chunk " + old + " -> " + _chunk);
+            }
+            catch (Exception ex) { Info?.Invoke("connect pdu refresh: " + ex.Message); }
+        }
+
+        static string Pe(byte? pe) => pe.HasValue ? "0x" + pe.Value.ToString("X2") : "-";
+
+        async Task<BluetoothLEDevice> FromAddress(ulong address)
+        {
+            var sw = Stopwatch.StartNew();
+            var dev = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+            Info?.Invoke("connect timing FromBluetoothAddress: " + sw.ElapsedMilliseconds + " ms" + (dev == null ? " (null)" : ", addrType=" + dev.BluetoothAddressType));
+            return dev;
+        }
+
+        static async Task<bool> WithTimeout(Task t, int ms)
+        {
+            using (var cts = new CancellationTokenSource())
+            {
+                var delay = Task.Delay(ms, cts.Token);
+                var done = await Task.WhenAny(t, delay).ConfigureAwait(false);
+                if (done == t) { cts.Cancel(); return true; }
+                return false;
+            }
+        }
+
+        // ---------- Режими спарювання ----------
+
+        /// <summary>Нова GattSession (MaintainConnection) для поточного _dev; стару закриваємо.</summary>
+        async Task NewSession()
+        {
+            try { _session?.Dispose(); } catch (Exception) { }
+            _session = await GattSession.FromDeviceIdAsync(_dev.BluetoothDeviceId);
+            _session.MaintainConnection = true;
+        }
+
+        /// <summary>Режим 1, «як iOS»: без UnpairAsync і PairAsync. GattSession одразу, далі FE95, характеристики і сповіщення —
+        /// Windows сам запускає зв'язування на CCCD. Помилка (0x05/0x0F/Unreachable) записується з точним статусом.</summary>
+        async Task ConnectAsIos(ulong address)
+        {
+            Disconnect();
+            _dev = await FromAddress(address);
+            if (_dev == null) throw new BandException(ErrorKind.NotConnected);
+            await LogAdapter();
+            LogState("mode1 start");
+            await NewSession();
+            LogState("mode1 session");
+            await OpenGatt();
+            await FinishConnect();
+        }
+
+        /// <summary>Режим 2: спарений — використовуємо наявне (GattSession першою); ні — стандартне PairAsync() (системне вікно),
+        /// потім заново BluetoothLEDevice і GattSession.</summary>
+        async Task ConnectPairIfNeeded(ulong address)
+        {
+            Disconnect();
+            _dev = await FromAddress(address);
+            if (_dev == null) throw new BandException(ErrorKind.NotConnected);
+            await LogAdapter();
+            LogState("mode2 start");
+            var pairing = _dev.DeviceInformation.Pairing;
+            if (pairing.IsPaired)
+            {
+                Info?.Invoke("connect mode 2: already paired, using the existing pairing");
+                await NewSession();
+            }
+            else
+            {
+                if (!pairing.CanPair) throw new InvalidOperationException("Pairing is not supported");
+                var sw = Stopwatch.StartNew();
+                var r = await pairing.PairAsync();
+                Info?.Invoke("connect timing pairing: " + sw.ElapsedMilliseconds + " ms");
+                Info?.Invoke("connect pair(default): " + r.Status + " used=" + r.ProtectionLevelUsed);
+                if (r.Status != DevicePairingResultStatus.Paired && r.Status != DevicePairingResultStatus.AlreadyPaired)
+                    throw new InvalidOperationException("Pairing: " + r.Status);
+                try { _dev.Dispose(); } catch (Exception) { }
+                _dev = await FromAddress(address);
+                if (_dev == null) throw new BandException(ErrorKind.NotConnected);
+                await NewSession();
+            }
+            LogState("mode2 ready");
+            await OpenGatt();
+            await FinishConnect();
+        }
+
+        /// <summary>Режим 3: поточне Custom ConfirmOnly (Encryption → EncryptionAndAuthentication), але GattSession (MaintainConnection)
+        /// створюється ДО probe і PairAsync; після Paired — заново BluetoothLEDevice і нова GattSession; перед OpenGatt пауза 1,5 с
+        /// і один Cached-запит, потім Uncached.</summary>
+        async Task ConnectExplicitOrdered(ulong address)
+        {
+            Disconnect();
+            _dev = await FromAddress(address);
+            if (_dev == null) throw new BandException(ErrorKind.NotConnected);
+            await LogAdapter();
+            LogState("mode3 start");
+            var pairing = _dev.DeviceInformation.Pairing;
+            Info?.Invoke("connect pairing: paired=" + pairing.IsPaired + " canPair=" + pairing.CanPair);
+            if (pairing.IsPaired)
+            {
+                var u = await pairing.UnpairAsync();
+                Info?.Invoke("connect unpair: " + u.Status);
+                try { _dev.Dispose(); } catch (Exception) { }
+                _dev = await FromAddress(address);
+                if (_dev == null) throw new BandException(ErrorKind.NotConnected);
+                pairing = _dev.DeviceInformation.Pairing;
+            }
+            await NewSession();                                   // GattSession ДО probe і PairAsync
+            LogState("mode3 session");
+            var probe = await _dev.GetGattServicesAsync(BluetoothCacheMode.Uncached);
+            Info?.Invoke("connect link: " + probe.Status + " protocolError=" + Pe(probe.ProtocolError) + " status=" + _dev.ConnectionStatus);
+            if (!pairing.CanPair) throw new InvalidOperationException("Pairing is not supported");
+            var sw = Stopwatch.StartNew();
+            await CustomPair(pairing);
+            Info?.Invoke("connect timing pairing: " + sw.ElapsedMilliseconds + " ms");
+            // після Paired — заново пристрій і нова GattSession
+            try { _dev.Dispose(); } catch (Exception) { }
+            _dev = await FromAddress(address);
+            if (_dev == null) throw new BandException(ErrorKind.NotConnected);
+            await NewSession();
+            LogState("mode3 after pairing");
+            await Task.Delay(1500);
+            await GattServicesLogged("cached", BluetoothCacheMode.Cached);
+            await OpenGatt();
+            await FinishConnect();
+        }
+
+        /// <summary>Один запит служб FE95 із таймаутом 20 с і повним логуванням (статус, ProtocolError, час, стан GattSession).</summary>
+        async Task<GattDeviceServicesResult> GattServicesLogged(string tag, BluetoothCacheMode mode)
+        {
+            Info?.Invoke("connect gatt request [" + tag + "]: gattSession=" + SessionText() + " link=" + _dev.ConnectionStatus);
+            var sw = Stopwatch.StartNew();
+            var op = _dev.GetGattServicesForUuidAsync(Service, mode).AsTask();
+            if (!await WithTimeout(op, 20000))
+            {
+                Info?.Invoke("connect gatt request [" + tag + "]: timeout 20000 ms, link=" + _dev.ConnectionStatus);
+                throw new BandException(ErrorKind.Timeout, "GetGattServicesForUuidAsync: no answer in 20 s");
+            }
+            var svc = await op;
+            Info?.Invoke("connect gatt request [" + tag + "]: status=" + svc.Status + " protocolError=" + Pe(svc.ProtocolError) + " time=" + sw.ElapsedMilliseconds + " ms link=" + _dev.ConnectionStatus);
+            return svc;
+        }
+
+        /// <summary>Custom-спарювання ConfirmOnly: Encryption → EncryptionAndAuthentication (як у поточному режимі).</summary>
+        async Task CustomPair(DeviceInformationPairing pairing)
+        {
+            var custom = pairing.Custom;
+            TypedEventHandler<DeviceInformationCustomPairing, DevicePairingRequestedEventArgs> h = (s, a) =>
+            {
+                Info?.Invoke("connect pair request: " + a.PairingKind);
+                a.Accept();
+            };
+            custom.PairingRequested += h;
+            try
+            {
+                foreach (var level in new[] { DevicePairingProtectionLevel.Encryption, DevicePairingProtectionLevel.EncryptionAndAuthentication })
+                {
+                    var r = await custom.PairAsync(DevicePairingKinds.ConfirmOnly, level);
+                    Info?.Invoke("connect pair(" + level + "): " + r.Status + " used=" + r.ProtectionLevelUsed);
+                    if (r.Status == DevicePairingResultStatus.Paired && r.ProtectionLevelUsed != DevicePairingProtectionLevel.None) return;
+                    if (r.Status == DevicePairingResultStatus.Paired && level == DevicePairingProtectionLevel.Encryption)
+                    {
+                        Info?.Invoke("connect pair: level None reported, continuing");
+                        return;
+                    }
+                    if (r.Status == DevicePairingResultStatus.Paired || r.Status == DevicePairingResultStatus.AlreadyPaired)
+                    {
+                        await pairing.UnpairAsync();
+                        await Task.Delay(500);
+                        continue;
+                    }
+                    throw new InvalidOperationException("Pairing: " + r.Status);
+                }
+            }
+            finally { custom.PairingRequested -= h; }
         }
 
         /// <summary>У журнал: що вміє Bluetooth-адаптер (для розбору збоїв: старі адаптери без LE Secure Connections)</summary>
@@ -123,37 +387,41 @@ namespace BandFace
             try
             {
                 var ad = await BluetoothAdapter.GetDefaultAsync();
-                if (ad != null) Info?.Invoke("connect adapter: LE=" + ad.IsLowEnergySupported + " central=" + ad.IsCentralRoleSupported + " secureConnections=" + ad.AreLowEnergySecureConnectionsSupported);
+                if (ad != null) Info?.Invoke("connect adapter: LE=" + ad.IsLowEnergySupported + " central=" + ad.IsCentralRoleSupported + " secureConnections=" + ad.AreLowEnergySecureConnectionsSupported
+                    + " classic=" + ad.IsClassicSupported + " peripheral=" + ad.IsPeripheralRoleSupported + " address=" + ad.BluetoothAddress.ToString("X"));
             }
             catch (Exception) { }
         }
 
         async Task OpenGatt()
         {
+            var total = Stopwatch.StartNew();
             if (_rx != null) { try { _rx.ValueChanged -= OnValue; } catch (Exception) { } }
             _rx = null; _tx = null;
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            var svc = await _dev.GetGattServicesForUuidAsync(Service, BluetoothCacheMode.Uncached);
-            sw.Stop();
+            var svc = await GattServicesLogged("uncached", BluetoothCacheMode.Uncached);
             // браслета просто немає поруч — це не привід чіпати спарювання
-            if (svc.Status != GattCommunicationStatus.Success)
-            {
-                // лише журнал: чому саме не вийшло (статус, протокольна помилка GATT, скільки тривав запит, стан з'єднання)
-                string pe = "-";
-                try { pe = svc.ProtocolError.HasValue ? "0x" + svc.ProtocolError.Value.ToString("X2") : "-"; } catch (Exception) { }
-                Info?.Invoke("connect gatt services: status=" + svc.Status + " protocolError=" + pe + " time=" + sw.ElapsedMilliseconds + " ms link=" + _dev.ConnectionStatus);
-            }
             if (svc.Status == GattCommunicationStatus.Unreachable) throw new BandException(ErrorKind.NotConnected, "unreachable");
             if (svc.Status != GattCommunicationStatus.Success || svc.Services.Count == 0) throw new BandException(ErrorKind.CharacteristicNotFound);
             var s = svc.Services[0];
+            Info?.Invoke("connect gatt request [characteristics]: gattSession=" + SessionText());
             var rx = await s.GetCharacteristicsForUuidAsync(RxUuid, BluetoothCacheMode.Uncached);
             var tx = await s.GetCharacteristicsForUuidAsync(TxUuid, BluetoothCacheMode.Uncached);
+            Info?.Invoke("connect gatt request [characteristics]: rx=" + rx.Status + "/" + Pe(rx.ProtocolError) + " tx=" + tx.Status + "/" + Pe(tx.ProtocolError));
             if (rx.Characteristics.Count == 0 || tx.Characteristics.Count == 0) throw new BandException(ErrorKind.CharacteristicNotFound);
             _rx = rx.Characteristics[0];
             _rx.ValueChanged += OnValue;
-            var st = await _rx.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
-            if (st != GattCommunicationStatus.Success) throw new InvalidOperationException("notify: " + st);   // зазвичай — застаріле спарювання
+            Info?.Invoke("connect gatt request [notify 0x5E]: gattSession=" + SessionText());
+            var w = await _rx.WriteClientCharacteristicConfigurationDescriptorWithResultAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
+            Info?.Invoke("connect gatt request [notify 0x5E]: status=" + w.Status + " protocolError=" + Pe(w.ProtocolError) + " link=" + _dev.ConnectionStatus);
+            if (w.Status != GattCommunicationStatus.Success) throw new InvalidOperationException("notify: " + w.Status + " protocolError=" + Pe(w.ProtocolError));   // зазвичай — застаріле спарювання
+            if (DevSettings.SubscribeBoth)
+            {
+                // режим B: як iOS — сповіщення й на 0x5F
+                var w2 = await tx.Characteristics[0].WriteClientCharacteristicConfigurationDescriptorWithResultAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
+                Info?.Invoke("connect gatt request [notify 0x5F]: status=" + w2.Status + " protocolError=" + Pe(w2.ProtocolError));
+            }
             _tx = tx.Characteristics[0];
+            Info?.Invoke("connect timing OpenGatt: " + total.ElapsedMilliseconds + " ms");
         }
 
         /// <summary>

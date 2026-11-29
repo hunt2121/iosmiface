@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,33 +30,64 @@ namespace BandFace.Protocol
         /// Для активного спершу вмикається інший; після встановлення новий вмикається сам.</summary>
         public bool ReplaceExisting;
 
+        // Експериментальні режими: за замовчуванням ВИМКНЕНО, поточна поведінка не змінюється.
+        /// <summary>F. Низька затримка: перед 4/4 надіслати 2/67 з цим значенням (0/1/2); відповідь браслета — в журнал. null — вимкнено.</summary>
+        public int? LowLatencyValue;
+        /// <summary>D. Швидкий старт: без пауз після автентифікації й перед встановленням, 2/2 і 2/1 без очікування відповіді.</summary>
+        public bool FastStart;
+        /// <summary>G. Одна сесія на сценарій: якщо сесія вже відкрита й автентифікована, open і authenticate пропускаються.</summary>
+        public bool ReuseOpenSession;
+        /// <summary>Підсумок (таймінги етапів) після успішного встановлення.</summary>
+        public Action<InstallTimings> OnSummary;
+
         enum Check { NeedsUpload, AlreadyInstalled, AlreadyActive }
 
         public async Task InstallAsync(FaceFile face, byte[] authKey, BandSession s, Action<InstallProgress> on, CancellationToken ct = default(CancellationToken))
         {
+            var clock = new PhaseLog();
+            bool reuse = ReuseOpenSession && s.State == SessionState.Authenticated;
             Action<Phase> ph = p => on?.Invoke(new InstallProgress { Phase = p });
             ph(Phase.Connecting);
-            await s.OpenAsync().ConfigureAwait(false);
+            if (!reuse) await clock.Measure("open", () => s.OpenAsync()).ConfigureAwait(false);
             try
             {
-                ph(Phase.Authenticating);
-                await s.AuthenticateAsync(authKey, PhoneModel, Region, PhoneInfo).ConfigureAwait(false);
-                foreach (var body in CommandsAfterAuth)
+                if (!reuse)
                 {
-                    try { await s.CommandAsync(body, 3000).ConfigureAwait(false); } catch (BandException) { }
+                    ph(Phase.Authenticating);
+                    await clock.Measure("auth", () => s.AuthenticateAsync(authKey, PhoneModel, Region, PhoneInfo)).ConfigureAwait(false);
+                    foreach (var body in CommandsAfterAuth)
+                    {
+                        try { await s.CommandAsync(body, 3000).ConfigureAwait(false); } catch (BandException) { }
+                    }
                 }
-                await Task.Delay(PauseAfterAuthMs, ct).ConfigureAwait(false);
-                try { await s.CommandAsync(Command.DeviceInfoRequest()).ConfigureAwait(false); } catch (BandException) { }
-                try { await s.CommandAsync(Command.BatteryRequest()).ConfigureAwait(false); } catch (BandException) { }
-                await Task.Delay(PauseBeforeInstallMs, ct).ConfigureAwait(false);
+                var info = Stopwatch.StartNew();
+                if (FastStart)
+                {
+                    // 2/2 і 2/1 — без пауз і без очікування відповідей
+                    try { await s.SendAsync(Command.DeviceInfoRequest()).ConfigureAwait(false); } catch (BandException) { }
+                    try { await s.SendAsync(Command.BatteryRequest()).ConfigureAwait(false); } catch (BandException) { }
+                }
+                else
+                {
+                    await Task.Delay(PauseAfterAuthMs, ct).ConfigureAwait(false);
+                    try { await s.CommandAsync(Command.DeviceInfoRequest()).ConfigureAwait(false); } catch (BandException) { }
+                    try { await s.CommandAsync(Command.BatteryRequest()).ConfigureAwait(false); } catch (BandException) { }
+                    await Task.Delay(PauseBeforeInstallMs, ct).ConfigureAwait(false);
+                }
+                clock.Add("2/2+2/1", info);
 
-                var check = await RequestInstall(face, s, ph).ConfigureAwait(false);
+                if (LowLatencyValue.HasValue) await clock.Measure("lowlat", () => ProbeLowLatency(LowLatencyValue.Value, s)).ConfigureAwait(false);
+
+                var check = await clock.Measure("4/4", () => RequestInstall(face, s, ph)).ConfigureAwait(false);
                 if (check == Check.NeedsUpload)
                 {
-                    await Upload(face, s, on, ct).ConfigureAwait(false);
-                    await s.WaitForAsync(Command.Watchface, 5, WaitForInstallStatusMs).ConfigureAwait(false);
-                    var st = s.InstallStatus;
-                    if (st.HasValue && st.Value != BandSession.InstalledStatus) throw new BandException(ErrorKind.InstallAborted, "", st.Value);
+                    await Upload(face, s, on, ct, clock).ConfigureAwait(false);
+                    await clock.Measure("4/5", async () =>
+                    {
+                        await s.WaitForAsync(Command.Watchface, 5, WaitForInstallStatusMs).ConfigureAwait(false);
+                        var st = s.InstallStatus;
+                        if (st.HasValue && st.Value != BandSession.InstalledStatus) throw new BandException(ErrorKind.InstallAborted, "", st.Value);
+                    }).ConfigureAwait(false);
                 }
                 else if (check == Check.AlreadyInstalled)
                 {
@@ -63,14 +95,31 @@ namespace BandFace.Protocol
                     await Activate(face, s).ConfigureAwait(false);
                 }
                 ph(Phase.Closing);
-                await s.CloseAsync().ConfigureAwait(false);
+                await clock.Measure("close", () => s.CloseAsync()).ConfigureAwait(false);
+                var timings = clock.Finish();
+                s.Note(timings.DetailLine());
+                OnSummary?.Invoke(timings);
                 on?.Invoke(new InstallProgress { Phase = Phase.Done, AlreadyInstalled = check != Check.NeedsUpload });
             }
             catch (Exception)
             {
                 await s.CloseAsync().ConfigureAwait(false);
+                s.Note("install failed: " + clock.Finish().DetailLine());
                 throw;
             }
+        }
+
+        /// <summary>Експеримент F: 2/67 перед 4/4; відповідь у журнал, помилки не критичні.</summary>
+        async Task ProbeLowLatency(int value, BandSession s)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var r = await s.CommandAsync(Command.LowLatency(value), 1500).ConfigureAwait(false);
+                s.Note("lowlat " + value + ": answered in " + sw.ElapsedMilliseconds + " ms, status " + (r.Root.Varint(100)?.ToString() ?? "-"));
+            }
+            catch (BandException e) when (e.Kind == ErrorKind.Timeout) { s.Note("lowlat " + value + ": no answer in 1500 ms"); }
+            catch (Exception e) { s.Note("lowlat " + value + ": " + e.Message); }
         }
 
         async Task<Check> RequestInstall(FaceFile face, BandSession s, Action<Phase> ph)
@@ -126,16 +175,16 @@ namespace BandFace.Protocol
             }
         }
 
-        async Task Upload(FaceFile face, BandSession s, Action<InstallProgress> on, CancellationToken ct)
+        async Task Upload(FaceFile face, BandSession s, Action<InstallProgress> on, CancellationToken ct, PhaseLog clock)
         {
             var md5 = face.Md5;
-            var resp = new UploadResponse(await s.CommandAsync(Command.UploadRequest(md5, face.Size)).ConfigureAwait(false));
+            var resp = new UploadResponse(await clock.Measure("22/0", () => s.CommandAsync(Command.UploadRequest(md5, face.Size))).ConfigureAwait(false));
             if (resp.Status != 0) throw new BandException(ErrorKind.UploadRejected, "", resp.Status);
             if (resp.ChunkSize <= 4) throw new BandException(ErrorKind.MalformedResponse, "chunk size");
             var parts = FileTransfer.Parts(face.Data, md5, resp.ResumePosition, resp.ChunkSize);
             on?.Invoke(new InstallProgress { Phase = Phase.Uploading, Sent = 0, Total = parts.Count });
-            await s.SendFilePartsAsync(parts, (sent, total) =>
-                on?.Invoke(new InstallProgress { Phase = Phase.Uploading, Sent = sent, Total = total }), ct).ConfigureAwait(false);
+            clock.Transfer = await clock.Measure("transfer", () => s.SendFilePartsAsync(parts, (sent, total) =>
+                on?.Invoke(new InstallProgress { Phase = Phase.Uploading, Sent = sent, Total = total }), ct)).ConfigureAwait(false);
         }
     }
 }
