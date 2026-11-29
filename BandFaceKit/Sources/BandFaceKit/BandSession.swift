@@ -137,6 +137,17 @@ public actor BandSession {
         throw BandError.sessionOpenFailed
     }
 
+    /// Лише відкриває сесію й надсилає перший крок автентифікації (ключ не потрібен: у ньому тільки випадковий нонс телефона).
+    /// Неспарений браслет у відповідь просить спарювання. Результат не важливий, помилки ігноруються; сесію закриває завжди.
+    public func kickPairing() async {
+        do { try await open() } catch { await close(); return }
+        log("pairing: step 1")
+        _ = try? await request(Command.authPhoneNonce(randomBytes(16)), encrypted: false, redactLog: true) {
+            $0.matches(Command.Kind.auth, 26)
+        }
+        await close()
+    }
+
     /// Закриває сесію. Помилки ігнорує: браслет може вже не відповідати.
     public func close() async {
         failAllWaiters(BandError.cancelled)

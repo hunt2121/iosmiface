@@ -151,7 +151,10 @@ struct ContentView: View {
         .onChange(of: purchases.owned) { _ in applyCatalog() }
         .onChange(of: ble.connectedID) { if $0 == nil { editorInstall.activeID = nil; editorInstall.onBand = [] } }
         .onChange(of: ble.servicesReady) { ready in
-            if ready && (tab == .store || tab == .editor) { Task { await syncDeviceFaces() } }
+            guard ready else { return }
+            if tab == .store || tab == .editor { Task { await syncDeviceFaces() } }
+            // на інших вкладках синхронізації немає, а неспарений браслет просить спарювання лише після першого кроку автентифікації
+            else if !busy && !syncing { Task { await FaceInstaller(ble: ble).kickPairing() } }
         }
         .onChange(of: scenePhase) { phase in
             // Відпускаємо браслет, щоб він вільно працював з Mi Fitness

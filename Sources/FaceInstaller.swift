@@ -84,6 +84,20 @@ final class FaceInstaller {
         return session
     }
 
+    /// Виклик запиту спарювання при підключенні: відкриває сесію й надсилає перший крок автентифікації (без ключа).
+    /// Якщо браслет не спарений, iOS покаже запит; якщо спарений, нічого не відбувається. Помилки ігноруються.
+    func kickPairing() async {
+        guard ble.connectedID != nil, ble.hasBandCharacteristics else { return }
+        let ble = self.ble
+        let session = makeSession()
+        defer {
+            ble.onData = nil
+            ble.onDisconnect = nil
+        }
+        guard await ble.subscribeBand() else { return }
+        await session.kickPairing()
+    }
+
     /// Циферблати й стан батареї за одну сесію.
     func bandState(authKey: [UInt8]) async throws -> (faces: [WatchfaceInfo], info: BandInfo) {
         try await run(authKey: authKey) { installer, session, key in
