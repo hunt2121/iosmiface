@@ -27,7 +27,7 @@ public final class FaceCompilerLog: @unchecked Sendable {
     public private(set) var lines: [(Level, String)] = []
     public var onLine: ((Level, String) -> Void)?
     public init() {}
-    func info(_ s: String) { lines.append((.info, s)); onLine?(.info, s) }
+    public func info(_ s: String) { lines.append((.info, s)); onLine?(.info, s) }
     func warn(_ s: String) { lines.append((.warning, s)); onLine?(.warning, s) }
     public var warnings: [String] { lines.filter { $0.0 == .warning }.map { $0.1 } }
 }

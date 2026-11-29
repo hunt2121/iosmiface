@@ -75,25 +75,46 @@ public enum Band10 {
         return out
     }
 
-    /// Перед збиранням для Band 10/11: Image / ImageArray не у форматі indexed8 стає indexed8 ЛИШЕ без втрат:
-    /// якщо в картинці (для масиву — в усіх його кадрах) не більше 256 різних RGBA, тож розгорнута палітра збігається з оригіналом
-    /// піксель у піксель. Інакше лишається оригінальний формат (наприклад ARGB, з RLE) — кольори не псуємо.
-    /// Змінює лише передане сховище. Повертає кількість перетворених ресурсів.
+    /// Звіт про перетворення в палітру
+    public struct FixReport: Sendable, CustomStringConvertible {
+        /// Скільки ресурсів (Image / ImageArray) перетворено в indexed8
+        public var converted = 0
+        /// Скільки з них мали понад 256 кольорів (було округлення кольорів)
+        public var rounded = 0
+        /// Найбільше відхилення каналу (R, G, B, A) серед усіх картинок; 0 — усе точно
+        public var maxDeviation = 0
+        public var description: String {
+            "Перетворено в палітру: \(converted) ресурсів, з округленням кольорів: \(rounded), макс. відхилення каналу: \(maxDeviation)"
+        }
+    }
+
+    /// Перед збиранням для Band 10/11: кожне Image / ImageArray не у форматі indexed8 стає indexed8
+    /// (кадри зменшуються до 256 кольорів алгоритмом to256; якщо кольорів ≤ 256 — результат точний). Змінює лише передане сховище.
     @discardableResult
-    public static func fixImages(_ st: MemoryStorage) -> Int {
+    public static func fixImages(_ st: MemoryStorage) -> Int { fixImagesReport(st).converted }
+
+    public static func fixImagesReport(_ st: MemoryStorage) -> FixReport {
+        var rep = FixReport()
         guard let xml = st.files["manifest.xml"], let root = try? XML.parse([UInt8](xml)),
-              let res = root.first("Resources") else { return 0 }
-        var fixed = 0
+              let res = root.first("Resources") else { return rep }
         for e in res.elements where (e.tag == "Image" || e.tag == "ImageArray") && e.string("format") != "indexed8" {
             let srcs = e.tag == "Image" ? [e.string("src")].compactMap { $0 } : e.all("Image").compactMap { $0.string("src") }
-            let imgs = srcs.compactMap { s in st.read(s).flatMap { ImageDecoder.decode([UInt8]($0)) } }
-            if imgs.isEmpty || imgs.count != srcs.count || imgs.contains(where: { FaceCatalog.colorCount($0.rgba) > 256 }) { continue }   // є втрата — лишаємо як є
-            for (s, img) in zip(srcs, imgs) { try? st.write(s, Data(PNG.encode(img.w, img.h, img.rgba))) }
+            var rounded = false
+            for s in srcs {
+                guard let d = st.read(s), let img = ImageDecoder.decode([UInt8](d)) else { continue }
+                let q = to256(img.rgba, img.w, img.h)
+                if FaceCatalog.colorCount(img.rgba) > 256 {
+                    rounded = true
+                    for i in 0..<img.rgba.count { rep.maxDeviation = max(rep.maxDeviation, abs(Int(img.rgba[i]) - Int(q[i]))) }
+                }
+                try? st.write(s, Data(PNG.encode(img.w, img.h, q)))
+            }
             e.set("format", "indexed8")
-            fixed += 1
+            rep.converted += 1
+            if rounded { rep.rounded += 1 }
         }
-        if fixed > 0 { st.files["manifest.xml"] = Data(XML.print(root)) }
-        return fixed
+        if rep.converted > 0 { st.files["manifest.xml"] = Data(XML.print(root)) }
+        return rep
     }
 
     /// Елементи, яких немає в жодному відомому циферблаті Band 10 (не перевірені на браслеті): тег → кількість.
