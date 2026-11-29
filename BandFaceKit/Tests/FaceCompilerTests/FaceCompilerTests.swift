@@ -199,8 +199,8 @@ final class FaceCompilerTests: XCTestCase {
         XCTAssertEqual(try WatchfaceCompiler.build(from: out), bin)
     }
 
-    /// Усі ARGB-зображення й масиви → палітра (to256): ≤256 кольорів — точно, інакше з округленням; звіт каже скільки й наскільки.
-    func testFixImagesReportsRounding() throws {
+    /// Усі ARGB-зображення й масиви → палітра (to256): ≤256 кольорів — точно, інакше з округленням.
+    func testFixImagesConvertsAll() throws {
         func img(_ colors: Int, _ seed: UInt32) -> Data {
             var px = [UInt8](repeating: 255, count: 40 * 40 * 4)
             var s = seed
@@ -221,10 +221,7 @@ final class FaceCompilerTests: XCTestCase {
         """
         let few = img(30, 1)
         let st = MemoryStorage(["manifest.xml": Data(m.utf8), "few.png": few, "many.png": img(1000, 2)])
-        let rep = Band10.fixImagesReport(st)
-        XCTAssertEqual(rep.converted, 3)                               // усі три ресурси — у палітру
-        XCTAssertEqual(rep.rounded, 1)                                 // округлення було лише в «many»
-        XCTAssertTrue((1...64).contains(rep.maxDeviation))
+        XCTAssertEqual(Band10.fixImages(st), 3)                        // усі три ресурси — у палітру
         XCTAssertEqual(PNG.decode([UInt8](try XCTUnwrap(st.files["few.png"])))?.rgba, PNG.decode([UInt8](few))?.rgba)   // ≤256 кольорів — точно
     }
 }

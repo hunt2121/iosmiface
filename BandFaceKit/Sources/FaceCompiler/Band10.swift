@@ -75,46 +75,25 @@ public enum Band10 {
         return out
     }
 
-    /// Звіт про перетворення в палітру
-    public struct FixReport: Sendable, CustomStringConvertible {
-        /// Скільки ресурсів (Image / ImageArray) перетворено в indexed8
-        public var converted = 0
-        /// Скільки з них мали понад 256 кольорів (було округлення кольорів)
-        public var rounded = 0
-        /// Найбільше відхилення каналу (R, G, B, A) серед усіх картинок; 0 — усе точно
-        public var maxDeviation = 0
-        public var description: String {
-            "Перетворено в палітру: \(converted) ресурсів, з округленням кольорів: \(rounded), макс. відхилення каналу: \(maxDeviation)"
-        }
-    }
-
     /// Перед збиранням для Band 10/11: кожне Image / ImageArray не у форматі indexed8 стає indexed8
     /// (кадри зменшуються до 256 кольорів алгоритмом to256; якщо кольорів ≤ 256 — результат точний). Змінює лише передане сховище.
+    /// Повертає кількість перетворених ресурсів.
     @discardableResult
-    public static func fixImages(_ st: MemoryStorage) -> Int { fixImagesReport(st).converted }
-
-    public static func fixImagesReport(_ st: MemoryStorage) -> FixReport {
-        var rep = FixReport()
+    public static func fixImages(_ st: MemoryStorage) -> Int {
         guard let xml = st.files["manifest.xml"], let root = try? XML.parse([UInt8](xml)),
-              let res = root.first("Resources") else { return rep }
+              let res = root.first("Resources") else { return 0 }
+        var fixed = 0
         for e in res.elements where (e.tag == "Image" || e.tag == "ImageArray") && e.string("format") != "indexed8" {
             let srcs = e.tag == "Image" ? [e.string("src")].compactMap { $0 } : e.all("Image").compactMap { $0.string("src") }
-            var rounded = false
             for s in srcs {
                 guard let d = st.read(s), let img = ImageDecoder.decode([UInt8](d)) else { continue }
-                let q = to256(img.rgba, img.w, img.h)
-                if FaceCatalog.colorCount(img.rgba) > 256 {
-                    rounded = true
-                    for i in 0..<img.rgba.count { rep.maxDeviation = max(rep.maxDeviation, abs(Int(img.rgba[i]) - Int(q[i]))) }
-                }
-                try? st.write(s, Data(PNG.encode(img.w, img.h, q)))
+                try? st.write(s, Data(PNG.encode(img.w, img.h, to256(img.rgba, img.w, img.h))))
             }
             e.set("format", "indexed8")
-            rep.converted += 1
-            if rounded { rep.rounded += 1 }
+            fixed += 1
         }
-        if rep.converted > 0 { st.files["manifest.xml"] = Data(XML.print(root)) }
-        return rep
+        if fixed > 0 { st.files["manifest.xml"] = Data(XML.print(root)) }
+        return fixed
     }
 
     /// Елементи, яких немає в жодному відомому циферблаті Band 10 (не перевірені на браслеті): тег → кількість.
