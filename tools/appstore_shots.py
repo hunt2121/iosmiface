@@ -131,6 +131,97 @@ def compose_v2(src, out, title, sub="", style="bold"):
         layer.alpha_composite(card, (pad, pad))
         layer = layer.rotate(-7, expand=True, resample=Image.BICUBIC)
         bg.paste(layer, ((W - layer.width) // 2 + 40, max(y + 20, 640)), layer)
+    elif style == "split":
+        bg = Image.new("RGB", (W, H), (244, 246, 252))
+        d = ImageDraw.Draw(bg, "RGBA")
+        d.polygon([(0, 0), (W, 0), (W, 1180), (0, 1500)], fill=(38, 99, 255))
+        d.polygon([(0, 1500), (W, 1180), (W, 1240), (0, 1560)], fill=(255, 200, 60))
+        ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 118), ImageFont.truetype(FONT.format("Medium"), 56)
+        y = 170
+        for line in wrap(d, title, ft, W - 200):
+            d.text((100, y), line, font=ft, fill="white"); y += 140
+        if sub:
+            for line in wrap(d, sub, fs, W - 240):
+                d.text((100, y + 10), line, font=fs, fill=(210, 224, 255)); y += 70
+        pw = 960; ph = round(pw * shot.height / shot.width)
+        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
+        x, top = (W - pw) // 2, max(y + 120, 700)
+        _shadow(bg, (x, top, x + pw, top + ph), 90, (10, 30, 110, 120), 50)
+        bg.paste(card, (x, top), card)
+    elif style == "noir":
+        bg = Image.new("RGB", (W, H), (10, 12, 20))
+        glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(glow).ellipse((-200, 1100, W + 200, 2600), fill=(38, 99, 255, 150))
+        bg.paste(glow.filter(ImageFilter.GaussianBlur(160)), (0, 0), glow.filter(ImageFilter.GaussianBlur(160)))
+        d = ImageDraw.Draw(bg)
+        ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 128), ImageFont.truetype(FONT.format("Medium"), 56)
+        y = 190
+        for i, line in enumerate(wrap(d, title, ft, W - 200)):
+            d.text((100, y), line, font=ft, fill=(255, 255, 255) if i == 0 else (96, 150, 255)); y += 150
+        if sub:
+            y += 8
+            for line in wrap(d, sub, fs, W - 240):
+                d.text((100, y), line, font=fs, fill=(150, 160, 186)); y += 70
+        pw = 1000; ph = round(pw * shot.height / shot.width)
+        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 100)
+        x, top = (W - pw) // 2, max(y + 110, 760)
+        bg.paste(card, (x, top), card)
+        ImageDraw.Draw(bg).rounded_rectangle((x, top, x + pw, top + ph), 100, outline=(70, 110, 220), width=4)
+    elif style == "editorial":
+        bg = Image.new("RGB", (W, H), (250, 244, 235))
+        d = ImageDraw.Draw(bg, "RGBA")
+        fserif = "/usr/share/fonts/truetype/crosextra/Caladea-Bold.ttf"
+        try: ft = ImageFont.truetype(fserif, 150)
+        except OSError: ft = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", 130)
+        fs = ImageFont.truetype(FONT.format("Medium"), 54)
+        y = 180
+        for line in wrap(d, title, ft, W - 200):
+            d.text((100, y), line, font=ft, fill=(34, 28, 24)); y += 170
+        if sub:
+            for line in wrap(d, sub, fs, W - 240):
+                d.text((100, y + 6), line, font=fs, fill=(130, 112, 98)); y += 68
+        d.line((100, y + 40, 360, y + 40), fill=(224, 104, 58), width=10)
+        pw = 960; ph = round(pw * shot.height / shot.width)
+        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 70)
+        x, top = W - pw - 100, max(y + 150, 780)
+        _shadow(bg, (x, top, x + pw, top + ph), 70, (90, 60, 30, 90), 45)
+        bg.paste(card, (x, top), card)
+    elif style == "giant":
+        bg = Image.new("RGB", (W, H), (38, 99, 255))
+        d = ImageDraw.Draw(bg, "RGBA")
+        big = ImageFont.truetype(FONT.format("Black"), 520)
+        word = title.split()[0].upper() if title else ""
+        d.text((W / 2, 40), word, font=big, fill=(255, 255, 255, 40), anchor="ma")
+        ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 110), ImageFont.truetype(FONT.format("Medium"), 56)
+        y = 640
+        for line in wrap(d, title, ft, W - 200):
+            d.text((W / 2, y), line, font=ft, fill="white", anchor="ma"); y += 130
+        if sub:
+            for line in wrap(d, sub, fs, W - 260):
+                d.text((W / 2, y + 6), line, font=fs, fill=(210, 224, 255), anchor="ma"); y += 70
+        pw = 940; ph = round(pw * shot.height / shot.width)
+        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
+        x, top = (W - pw) // 2, max(y + 90, 1180)
+        _shadow(bg, (x, top, x + pw, top + ph), 90, (5, 20, 90, 130), 50)
+        bg.paste(card, (x, top), card)
+    elif style == "duo":
+        bg = Image.new("RGB", (W, H), (255, 255, 255))
+        d = ImageDraw.Draw(bg, "RGBA")
+        d.rectangle((0, 0, W, 1250), fill=(16, 24, 48))
+        ft, fs = ImageFont.truetype(FONT.format("Bold"), 112), ImageFont.truetype(FONT.format("Medium"), 56)
+        y = 190
+        for line in wrap(d, title, ft, W - 200):
+            d.text((W / 2, y), line, font=ft, fill="white", anchor="ma"); y += 132
+        if sub:
+            for line in wrap(d, sub, fs, W - 260):
+                d.text((W / 2, y + 6), line, font=fs, fill=(140, 156, 196), anchor="ma"); y += 70
+        pw = 960; ph = round(pw * shot.height / shot.width)
+        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
+        x, top = (W - pw) // 2, max(y + 110, 700)
+        _shadow(bg, (x, top, x + pw, top + ph), 90, (10, 20, 60, 110), 50)
+        bg.paste(card, (x, top), card)
+        d = ImageDraw.Draw(bg)
+        d.rounded_rectangle((x, top, x + pw, top + ph), 90, outline=(220, 228, 245), width=3)
     else:  # card
         bg = Image.new("RGB", (W, H), (245, 246, 250))
         d = ImageDraw.Draw(bg, "RGBA")
@@ -157,7 +248,7 @@ def compose_v2(src, out, title, sub="", style="bold"):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 5 and sys.argv[5] in ("bold", "tilt", "card"):
+    if len(sys.argv) > 5 and sys.argv[5] in ("bold", "tilt", "card", "split", "noir", "editorial", "giant", "duo"):
         compose_v2(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]); sys.exit()
     if len(sys.argv) < 4:
         sys.exit(__doc__)
