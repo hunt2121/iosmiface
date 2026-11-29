@@ -15,7 +15,7 @@ namespace BandFace.Creator
     static class CardCache
     {
         /// <summary>Ревізія компілятора: змінюється, коли змінюється результат збирання (розмір .bin) — стара вага недійсна</summary>
-        const string CompilerRev = "c3";
+        const string CompilerRev = "c4";
         /// <summary>Ревізія рендерера: змінюється, коли змінюється малювання циферблата — старі мініатюри недійсні</summary>
         const string RendererRev = "r1";
         const int MaxSizes = 400;
