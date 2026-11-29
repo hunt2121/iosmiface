@@ -573,7 +573,7 @@
 ```
 
 ## Файл: FaceEditor/Editor/Views/Sheets.swift — FaceEditor/Editor/Views/Sheets.swift
-Статус: 🔓
+Статус: 🔒
 
 ```
 [var body] VStack(alignment: .leading, spacing: 16) {
@@ -608,22 +608,24 @@
 [var body] case .widget: Image(systemName: "plus.rectangle").font(.system(size: 24))
 [var body] case .slot: Image(systemName: "rectangle.dashed").font(.system(size: 24))
 [var body] case .other: Image(systemName: "square").font(.system(size: 24))
-[func row] HStack(spacing: 12) {
-[func row] VStack(alignment: .leading, spacing: 1) {
-[func row] if SampleData.titles[s] != nil { Text(verbatim: s).font(.caption2).foregroundStyle(.secondary) }
-[func row] Spacer()
-[func row] Text(verbatim: Self.example(s)).font(.caption.weight(.semibold)).monospacedDigit()
-[func row] .padding(.horizontal, 7).padding(.vertical, 2)
-[func row] .background(RoundedRectangle(cornerRadius: 5).fill(Color.editorTile))
-[func row] if s == current { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Color.accentColor) }
-[func row] .buttonStyle(.plain)
+[func metricRow] HStack(spacing: 12) {
+[func metricRow] VStack(alignment: .leading, spacing: 1) {
+[func metricRow] Text(verbatim: s).font(.caption2).foregroundStyle(.secondary)
+[func metricRow] HStack(spacing: 4) {
+[func metricRow] }.font(.caption2)
+[func metricRow] Spacer()
+[func metricRow] Text(verbatim: Self.example(s)).font(.caption.weight(.semibold)).monospacedDigit()
+[func metricRow] .padding(.horizontal, 7).padding(.vertical, 2)
+[func metricRow] .background(RoundedRectangle(cornerRadius: 5).fill(Color.editorTile))
+[func metricRow] if s == current { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Color.accentColor) }
+[func metricRow] .buttonStyle(.plain)
 [func groupChip] Text(verbatim: title).font(.subheadline.weight(on ? .semibold : .regular))
 [func groupChip] .padding(.horizontal, 12).padding(.vertical, 6)
 [func groupChip] .buttonStyle(.plain)
 [var body] HStack(spacing: 6) {
 [var body] .padding(.vertical, 2)
 [var body] .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-[var body] .font(.footnote).foregroundStyle(.secondary)
+[var body] Text(Self.groupTitle(g)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] .font(.system(size: 15, weight: .medium))
 [var body] .frame(width: 30, height: 30)
@@ -631,7 +633,8 @@
 [var body] HStack(spacing: 12) {
 [var body] VStack(alignment: .leading, spacing: 1) {
 [var body] Text(verbatim: SampleData.title(source)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-[var body] if SampleData.titles[source] != nil { Text(verbatim: source).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1) }
+[var body] if SampleData.title(source) != source { Text(verbatim: source).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1) }
+[var body] if MetricsCatalog.byName(source)?.unreliable == true { Text(loc("Дані не гарантовані")).font(.caption2).foregroundStyle(.orange).lineLimit(1) }
 [var body] Spacer(minLength: 6)
 [var body] Text(verbatim: DataSourcePicker.example(source)).font(.caption.weight(.semibold)).monospacedDigit()
 [var body] .padding(.horizontal, 7).padding(.vertical, 2)
