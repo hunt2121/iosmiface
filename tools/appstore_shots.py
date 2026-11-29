@@ -66,7 +66,99 @@ def compose(src, out, title, sub="", style="light"):
     bg.save(out, "PNG", optimize=True)
 
 
+def _rounded(img, r, top_only=False):
+    m = Image.new("L", img.size, 0)
+    d = ImageDraw.Draw(m)
+    d.rounded_rectangle((0, 0, img.width, img.height + (r * 2 if top_only else 0)), r, fill=255)
+    out = img.convert("RGBA"); out.putalpha(m)
+    return out
+
+
+def _shadow(canvas, box, r, color, blur, dy=40):
+    sh = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    x0, y0, x1, y1 = box
+    ImageDraw.Draw(sh).rounded_rectangle((x0, y0 + dy, x1, y1 + dy), r, fill=color)
+    sh = sh.filter(ImageFilter.GaussianBlur(blur))
+    canvas.paste(sh, (0, 0), sh)
+
+
+def compose_v2(src, out, title, sub="", style="bold"):
+    """Нові розкладки: bold (суцільний колір, великий підпис ліворуч, екран виходить знизу),
+    tilt (градієнт, нахилений екран), card (світле тло, картка з екраном)."""
+    bg = Image.new("RGB", (W, H))
+    shot = Image.open(src).convert("RGB")
+    if style == "bold":
+        bg = Image.new("RGB", (W, H), (38, 99, 255))
+        d = ImageDraw.Draw(bg, "RGBA")
+        d.ellipse((W - 520, -260, W + 360, 620), fill=(255, 255, 255, 34))
+        d.ellipse((-340, 1500, 560, 2400), fill=(255, 255, 255, 22))
+        ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
+        y = 190
+        for line in wrap(d, title, ft, W - 200):
+            d.text((100, y), line, font=ft, fill="white"); y += 150
+        if sub:
+            y += 10
+            for line in wrap(d, sub, fs, W - 240):
+                d.text((100, y), line, font=fs, fill=(205, 222, 255)); y += 74
+        pw = 1090; ph = round(pw * shot.height / shot.width)
+        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
+        x, top = (W - pw) // 2, max(y + 110, 760)
+        _shadow(bg, (x, top, x + pw, top + ph), 90, (5, 20, 90, 120), 50)
+        bg.paste(card, (x, top), card)
+    elif style == "tilt":
+        top_c, bot_c = (108, 74, 255), (255, 120, 150)
+        g = Image.new("RGB", (1, H))
+        for yy in range(H):
+            t = yy / (H - 1)
+            g.putpixel((0, yy), tuple(int(top_c[i] + (bot_c[i] - top_c[i]) * t) for i in range(3)))
+        bg = g.resize((W, H))
+        d = ImageDraw.Draw(bg)
+        ft, fs = ImageFont.truetype(FONT.format("Bold"), 112), ImageFont.truetype(FONT.format("Medium"), 56)
+        y = 190
+        for line in wrap(d, title, ft, W - 200):
+            d.text((W / 2, y), line, font=ft, fill="white", anchor="ma"); y += 132
+        if sub:
+            y += 8
+            for line in wrap(d, sub, fs, W - 260):
+                d.text((W / 2, y), line, font=fs, fill=(255, 238, 246), anchor="ma"); y += 70
+        pw = 900; ph = round(pw * shot.height / shot.width)
+        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 96)
+        pad = 60
+        layer = Image.new("RGBA", (pw + pad * 2, ph + pad * 2), (0, 0, 0, 0))
+        sh = Image.new("RGBA", layer.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).rounded_rectangle((pad, pad + 40, pad + pw, pad + ph + 40), 96, fill=(30, 10, 80, 140))
+        layer.alpha_composite(sh.filter(ImageFilter.GaussianBlur(45)))
+        layer.alpha_composite(card, (pad, pad))
+        layer = layer.rotate(-7, expand=True, resample=Image.BICUBIC)
+        bg.paste(layer, ((W - layer.width) // 2 + 40, max(y + 20, 640)), layer)
+    else:  # card
+        bg = Image.new("RGB", (W, H), (245, 246, 250))
+        d = ImageDraw.Draw(bg, "RGBA")
+        tag = "BANDFACE"
+        ftag = ImageFont.truetype(FONT.format("SemiBold"), 44)
+        tw = d.textlength(tag, font=ftag)
+        d.rounded_rectangle((100, 170, 100 + tw + 70, 250), 40, fill=(38, 99, 255, 255))
+        d.text((135, 183), tag, font=ftag, fill="white")
+        ft, fs = ImageFont.truetype(FONT.format("Bold"), 118), ImageFont.truetype(FONT.format("Medium"), 56)
+        y = 310
+        for line in wrap(d, title, ft, W - 200):
+            d.text((100, y), line, font=ft, fill=(16, 24, 48)); y += 140
+        if sub:
+            y += 6
+            for line in wrap(d, sub, fs, W - 240):
+                d.text((100, y), line, font=fs, fill=(104, 112, 134)); y += 70
+        cw = 1090; pw = cw - 80; ph = round(pw * shot.height / shot.width)
+        x, top = (W - cw) // 2, max(y + 100, 760)
+        _shadow(bg, (x, top, x + cw, top + ph + 120), 110, (20, 40, 100, 70), 60)
+        d.rounded_rectangle((x, top, x + cw, top + ph + 200), 110, fill=(255, 255, 255, 255))
+        inner = _rounded(shot.resize((pw, ph), Image.LANCZOS), 80)
+        bg.paste(inner, (x + 40, top + 40), inner)
+    bg.save(out, "PNG", optimize=True)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 5 and sys.argv[5] in ("bold", "tilt", "card"):
+        compose_v2(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]); sys.exit()
     if len(sys.argv) < 4:
         sys.exit(__doc__)
     compose(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "", sys.argv[5] if len(sys.argv) > 5 else "light")
