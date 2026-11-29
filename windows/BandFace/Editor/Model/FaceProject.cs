@@ -47,7 +47,9 @@ namespace BandFace.Creator
         public bool CanRedo => redo.Count > 0;
 
         /// <summary>Розпаковані картинки проєкту, спільні для всіх рендерів</summary>
-        public readonly ImageCache Images = new ImageCache();
+        public ImageCache Images { get; private set; } = new ImageCache();
+        /// <summary>Тимчасовий проєкт (превʼю XML) бере розпаковані картинки цього проєкту: файли ті самі, декодувати їх удруге не треба</summary>
+        public void ShareImages(FaceProject from) { Images = from.Images; }
         readonly HashSet<string> dirty = new HashSet<string>(), removed = new HashSet<string>();
         bool fullSave = true;
 

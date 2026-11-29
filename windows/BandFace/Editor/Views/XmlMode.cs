@@ -222,37 +222,41 @@ namespace BandFace.Creator
             if (xmlPreviewRoot != null && XmlShown) RenderXmlPreview(xmlPreviewRoot);
         }
 
-        /// <summary>Превʼю точно як у візуальному режимі: той самий масштаб «Вмістити», той самий піксель-в-піксель показ, ті самі показані віджети</summary>
-        void RenderXmlPreview(XNode root)
+        WorkTicket xmlTicket;
+        int xmlGen;
+
+        /// <summary>Превʼю точно як у візуальному режимі: той самий масштаб «Вмістити» (рівно під розмір панелі), ті самі показані віджети й колір.
+        /// Малюється у фоновому потоці на знімку проєкту з відредагованого тексту; розпаковані картинки — ті самі, що в редакторі.
+        /// Застарілий результат (новіша правка, інший циферблат, режим закрито) не показується.</summary>
+        async void RenderXmlPreview(XNode root)
         {
             xmlPreviewRoot = root;
+            var proj = project;
             try
             {
-                var dev = project.Meta.Device;
+                var dev = proj.Meta.Device;
                 double vw = XmlPreviewHost.ActualWidth - 6, vh = XmlPreviewHost.ActualHeight - 6;
                 if (vw <= 0 || vh <= 0) return;
                 double z = Math.Max(0.1, Math.Min(vw / dev.Width, vh / dev.Height));
-                BitmapSource img;
-                if (!XmlDirty)
-                {
-                    // текст не змінено — це той самий циферблат, що у візуальному режимі: малюємо його готовим рендерером (зображення вже декодовано)
-                    renderer.ColorVariant = variant;
-                    renderer.Overrides.Clear();
-                    img = renderer.Render(theme, z * Dpi).Image;
-                }
-                else
-                {
-                    var p = new FaceProject("xml", null, root, project.Files, project.Meta);
-                    WidgetSlots.CopyShown(project, p);
-                    var r = new FaceRenderer(p) { ColorVariant = variant };
-                    img = r.Render(Math.Min(theme, Math.Max(0, p.Themes.Count - 1)), z * Dpi).Image;
-                }
+                // знімок — у потоці інтерфейсу; малювання — у черзі FaceWorker
+                var snap = new FaceProject("xml", null, root, new System.Collections.Generic.Dictionary<string, byte[]>(proj.Files), proj.Meta.Copy());
+                snap.ShareImages(proj);
+                WidgetSlots.CopyShown(proj, snap);
+                int th = Math.Min(theme, Math.Max(0, snap.Themes.Count - 1));
+                int v = variant;
+                double scale = z * Dpi;
+                xmlTicket?.Cancel();
+                var ticket = xmlTicket = new WorkTicket();
+                int gen = ++xmlGen;
+                var img = await FaceWorker.Run(() => new FaceRenderer(snap) { ColorVariant = v }.Render(th, scale).Image, WorkClass.Compile, ticket);
+                if (ticket.Cancelled || gen != xmlGen || project != proj || !XmlShown) return;
                 double w = dev.Width * z, h = dev.Height * z, rad = dev.Corner * z;
                 XmlPreviewFace.Width = w; XmlPreviewFace.Height = h;
                 XmlPreview.Source = img;
                 XmlPreviewFace.Clip = new RectangleGeometry(new Rect(0, 0, w, h), rad, rad);
                 XmlPreviewRing.CornerRadius = new CornerRadius(rad + 3);
             }
+            catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 XmlStatus.Text = S.Get("buildFail", ex.Message);
