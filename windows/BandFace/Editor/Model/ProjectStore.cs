@@ -6,7 +6,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using BandFace.Faces;
 
 namespace BandFace.Creator
@@ -26,7 +28,15 @@ namespace BandFace.Creator
             }
         }
 
-        public ProjectStore() { Reload(); }
+        /// <summary>deferLoad — список читається у фоні (ReloadAsync), щоб запуск не чекав диска</summary>
+        public ProjectStore(bool deferLoad = false) { if (!deferLoad) Reload(); }
+
+        /// <summary>Номер останнього читання списку: застаріле читання (його перекрило нове) нічого не додає</summary>
+        volatile int loadGen;
+        /// <summary>Фонове читання додало проєкт у список: проєкт і його місце (потік інтерфейсу)</summary>
+        public event Action<FaceProject, int> Loaded;
+        /// <summary>Фонове читання списку закінчилось (потік інтерфейсу)</summary>
+        public event Action LoadFinished;
 
         static string ListFile => Path.Combine(Path.GetDirectoryName(Base), "projects.txt");
 
@@ -57,8 +67,43 @@ namespace BandFace.Creator
             SaveExternal(l);
         }
 
+        /// <summary>Те саме, що Reload(), але теки читаються у фоні, а проєкти з'являються в списку по мірі готовності
+        /// (порядок той самий: за датою зміни). Викликати з потоку інтерфейсу; ui — його Dispatcher.</summary>
+        public void ReloadAsync(Dispatcher ui)
+        {
+            int gen = ++loadGen;
+            Projects.Clear();
+            Task.Run(() =>
+            {
+                List<string> dirs;
+                try { dirs = Directory.GetDirectories(Base).Concat(External().Where(Directory.Exists)).ToList(); }
+                catch (Exception) { dirs = new List<string>(); }
+                foreach (var d in dirs)
+                {
+                    if (gen != loadGen) return;
+                    FaceProject p = null;
+                    try { p = FaceProject.Load(d); } catch (Exception) { }
+                    if (p == null) continue;
+                    ui.BeginInvoke(new Action(() => { if (gen == loadGen) AddLoaded(p); }), DispatcherPriority.Background);
+                }
+                ui.BeginInvoke(new Action(() => { if (gen == loadGen) LoadFinished?.Invoke(); }), DispatcherPriority.Background);
+            });
+        }
+
+        /// <summary>Проєкт з фонового читання: що додали чи видалили, поки йшло читання (новий чи імпортований циферблат), не губимо й не дублюємо</summary>
+        void AddLoaded(FaceProject p)
+        {
+            if (!Directory.Exists(p.Folder)) return;
+            if (Projects.Any(x => string.Equals(x.Folder, p.Folder, StringComparison.OrdinalIgnoreCase))) return;
+            int i = Projects.FindIndex(x => x.Meta.Modified < p.Meta.Modified);   // новіші — вище, рівні — після наявних
+            if (i < 0) i = Projects.Count;
+            Projects.Insert(i, p);
+            Loaded?.Invoke(p, i);
+        }
+
         public void Reload()
         {
+            loadGen++;   // фонове читання, що ще йде, більше нічого не додасть
             Projects.Clear();
             foreach (var d in Directory.GetDirectories(Base).Concat(External().Where(Directory.Exists)))
             {

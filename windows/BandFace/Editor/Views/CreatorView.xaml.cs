@@ -18,7 +18,9 @@ namespace BandFace.Creator
 {
     public partial class CreatorView : UserControl
     {
-        readonly ProjectStore store = new ProjectStore();
+        readonly ProjectStore store = new ProjectStore(deferLoad: true);
+        /// <summary>Список ще читається у фоні: порожній стан («немає циферблатів») поки не показуємо</summary>
+        bool listLoading = true;
         /// <summary>Проєкт, відкритий у редакторі (його файли з пам'яті не вивантажуються)</summary>
         FaceProject openProject;
         /// <summary>Мініатюри карток: ключ — проєкт і його версія (перемальовуються лише після змін)</summary>
@@ -71,7 +73,16 @@ namespace BandFace.Creator
             Editor.BackRequested += ShowList;
             Editor.InstallRequested += (bin, name) => InstallRequested?.Invoke(bin, name);
             Editor.CancelInstallRequested += () => CancelInstallRequested?.Invoke();
+            store.Loaded += (p, i) =>
+            {
+                // картка з'являється на своєму місці; якщо список і картки розійшлись (щось додали вручну) — перебудувати
+                if (ProjectsPanel.Children.Count != store.Projects.Count - 1) { RefreshProjects(); return; }
+                ProjectsPanel.Children.Insert(i, Card(p));
+                EmptyCard.Visibility = Visibility.Collapsed;
+            };
+            store.LoadFinished += () => { listLoading = false; EmptyCard.Visibility = store.Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed; };
             RefreshProjects();
+            store.ReloadAsync(Dispatcher);
             // ширина вікна змінилась — лише кількість колонок (картки не перебудовуємо)
             PageFaces.SizeChanged += (s, e) => { if (e.WidthChanged) ProjectsPanel.Columns = GridColumns(); };
         }
@@ -105,7 +116,7 @@ namespace BandFace.Creator
             PageFonts.Visibility = page == PageFonts ? Visibility.Visible : Visibility.Collapsed;
             if (page != Editor) { Editor.StopWatching(); openProject = null; }
             // теки проєктів могли змінити ззовні — список читається заново
-            if (page == PageFaces) { if (wasEditor) store.Reload(); RefreshProjects(); }
+            if (page == PageFaces) { if (wasEditor) { store.Reload(); listLoading = false; } RefreshProjects(); }
             if (page == PageFonts) RefreshFonts();
             if (page == Editor) Editor.Focus();
             if (wasEditor != EditorShown) EditorShownChanged?.Invoke(EditorShown);
@@ -150,7 +161,7 @@ namespace BandFace.Creator
             ProjectsPanel.Children.Clear();
             ProjectsPanel.Columns = GridColumns();
             foreach (var p in store.Projects) ProjectsPanel.Children.Add(Card(p));
-            EmptyCard.Visibility = store.Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            EmptyCard.Visibility = !listLoading && store.Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>Колонок карток — як у магазині (StoreView.RenderList): картка не вужча за 218 px, від 2 до 6 в ряд</summary>
