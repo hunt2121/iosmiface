@@ -102,7 +102,8 @@ public struct WatchfaceInstaller: Sendable {
         onPhase: (@Sendable (InstallPhase) -> Void)? = nil
     ) async throws {
         let clock = PhaseLog()
-        let reuse = reuseOpenSession && (await session.state) == .authenticated
+        var reuse = false
+        if reuseOpenSession { reuse = (await session.state) == .authenticated }
         onPhase?(.connecting)
         if !reuse { try await clock.measure("open") { try await session.open() } }
         do {
