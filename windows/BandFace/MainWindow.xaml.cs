@@ -512,7 +512,10 @@ namespace BandFace
         {
             // як в iOS: «Скасувати» під час підключення
             _cancelConnect = true;
-            _ble.Disconnect();
+            // не блокуємо інтерфейс: спершу переривається очікування підключення, а закриття пристрою Windows — у фоні
+            _ble.CancelConnect();
+            var ble = _ble;
+            Task.Run(() => { try { ble.Disconnect(); } catch (Exception) { } });
             _connecting = false;
             SetStatus("", false);
             AddLog("connect: cancelled by user");
@@ -533,7 +536,7 @@ namespace BandFace
             try
             {
                 await _ble.ConnectAsync(address, reuse ?? auto, !auto);
-                if (_cancelConnect) { _ble.Disconnect(); return false; }
+                if (_cancelConnect) { var ble = _ble; _ = Task.Run(() => { try { ble.Disconnect(); } catch (Exception) { } }); return false; }
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 Storage.SaveText("band", address.ToString("X") + "|" + name);
                 Storage.SaveText("auto", "1");

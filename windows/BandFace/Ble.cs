@@ -73,6 +73,31 @@ namespace BandFace
         /// Після збою пристрій може забути спарювання, і тоді Windows зі старим не з'єднається, хоча браслет поруч.</param>
         public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false)
         {
+            // «Скасувати» під час підключення: чекаємо не саме підключення, а його або сигнал скасування.
+            // Операції WinRT (спарювання, GATT) скасувати не можна: покинуту спробу довершуємо у фоні й прибираємо за нею.
+            int gen = Interlocked.Increment(ref _connectGen);
+            var abort = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _abort = abort;
+            var run = ConnectCore(address, reusePairing, repairIfUnreachable);
+            var done = await Task.WhenAny(run, abort.Task).ConfigureAwait(true);
+            if (done == run) { await run; return; }
+            var observed = run.ContinueWith(t =>
+            {
+                var ignore = t.Exception;                                       // помилку покинутої спроби не показуємо
+                if (_connectGen == gen) { try { Disconnect(); } catch (Exception) { } }
+            }, TaskScheduler.Default);
+            Info?.Invoke("connect: cancelled");
+            throw new OperationCanceledException("connect cancelled");
+        }
+
+        int _connectGen;
+        TaskCompletionSource<bool> _abort;
+
+        /// <summary>Перериває очікування підключення (кнопка «Скасувати»); викликається з потоку інтерфейсу й не блокує його.</summary>
+        public void CancelConnect() { _abort?.TrySetResult(true); }
+
+        async Task ConnectCore(ulong address, bool reusePairing, bool repairIfUnreachable)
+        {
             int mode = DevSettings.PairMode;
             var total = Stopwatch.StartNew();
             LogEnvironment();
