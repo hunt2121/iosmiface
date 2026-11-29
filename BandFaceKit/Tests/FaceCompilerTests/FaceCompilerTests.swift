@@ -177,4 +177,25 @@ final class FaceCompilerTests: XCTestCase {
         XCTAssertNil(MetricsCatalog.unknownIdHex("timeHour"))
         XCTAssertEqual(try WatchfaceCompiler.build(from: out), bin)
     }
+
+    /// Кути з десятими («-130.9») і параметр поза 30...1000 переживають імпорт → збирання без змін
+    func testPointerAnglesWithTenthsAndParamAreKept() throws {
+        let png = Data(PNG.encode(8, 8, [UInt8](repeating: 200, count: 8 * 8 * 4)))
+        let m = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Watchface id="123456789" name="P"><Resources>
+        <Image name="h" src="a.png" compressMethod="RLEReversed" format="indexed8" recolorEnable="false"/>
+        <DataItemPointer name="p" source="timeHour" ref="@h" param="0" renderRule="alwaysShow" pivotX="43" pivotY="43" angleStart="-130.9" angleRange="261.4"/>
+        </Resources>
+        <Theme type="normal" name="x" bgColor="#000000"><Layout ref="@p" x="0" y="0"/></Theme></Watchface>
+        """
+        let bin = try WatchfaceCompiler.build(from: MemoryStorage(["manifest.xml": Data(m.utf8), "a.png": png]))
+        let out = MemoryStorage()
+        try WatchfaceCompiler.unpack(bin, to: out)
+        let text = String(decoding: try XCTUnwrap(out.files["manifest.xml"]), as: UTF8.self)
+        XCTAssertTrue(text.contains("angleStart=\"-130.9\""))
+        XCTAssertTrue(text.contains("angleRange=\"261.4\""))
+        XCTAssertTrue(text.contains("param=\"0\""))
+        XCTAssertEqual(try WatchfaceCompiler.build(from: out), bin)
+    }
 }

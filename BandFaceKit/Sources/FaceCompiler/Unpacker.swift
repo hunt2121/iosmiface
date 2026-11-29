@@ -190,7 +190,8 @@ final class UnpackItem {
     }
     func ref(_ rid: UInt32) throws -> String { try face.refName(rid, theme: theme) }
 
-    static func d10(_ v: Int16) -> Int { Int(v) / 10 }
+    /// Десяті частки градуса: ціле, або з однією цифрою після крапки (щоб збирання без змін давало ті самі байти)
+    static func d10(_ v: Int16) -> String { Int(v) % 10 == 0 ? String(Int(v) / 10) : String(format: "%.1f", Double(v) / 10) }
 
     func parse() throws {
         switch type {
@@ -350,11 +351,11 @@ final class UnpackItem {
             if (w1 >> 6) & 3 == 0 {
                 e.set("style", "normal").set("lineSpace", int: Int(Int8(bitPattern: d.u8(0x14))))
                 e.set("w", uint: (d.u32(0x14) >> 8) & 0x3FF).set("h", uint: (d.u32(0x14) >> 18) & 0x3FF)
-                e.set("rotation", int: UnpackItem.d10(d.i16(0x18)))
+                e.set("rotation", UnpackItem.d10(d.i16(0x18)))
             } else {
                 e.set("style", "arc").set("radius", uint: d.u32(0x14) & 0x3FF)
                 e.set("veritcalAlign", [1: "center", 2: "bottom"][Int((d.u32(0x14) >> 10) & 3)] ?? "top")
-                e.set("startAngle", int: UnpackItem.d10(d.i16(0x18))).set("span", int: UnpackItem.d10(d.i16(0x1A)))
+                e.set("startAngle", UnpackItem.d10(d.i16(0x18))).set("span", UnpackItem.d10(d.i16(0x1A)))
             }
             let len = Int(d.u8(0x2C)), ns = Int((d.u32(0x2C) >> 8) & 0xF)
             e.set("string", d.slice(0x30, len))
@@ -363,12 +364,12 @@ final class UnpackItem {
             let e = parent.add("DataItemImageNumber").set("name", nm).set("source", Lookup.sourceName(src))
             e.set("ref", try ref(d.u32(8))).set("totalDigits", int: total).set("decimalDigits", int: dec)
             e.set("align", align == 0 ? "right" : (align == 2 ? "center" : "left")).set("leadingZero", bool: lz).set("trailingZero", bool: tz)
-            e.set("renderRule", rrName(rr)).set("rotation", int: UnpackItem.d10(d.i16(14)))
+            e.set("renderRule", rrName(rr)).set("rotation", UnpackItem.d10(d.i16(14)))
             e.set("decimalOffsetX", int: Int(Int8(bitPattern: d.u8(12)))).set("space", int: Int(Int8(bitPattern: d.u8(13))))
             if d.u32(16) != 0 { e.set("unitIcon", try ref(d.u32(16))) }
         case 2:
             let e = parent.add("DataItemImageValues").set("name", nm).set("source", Lookup.sourceName(src))
-            e.set("ref", try ref(d.u32(8))).set("renderRule", rrName(rr)).set("rotation", int: UnpackItem.d10(d.i16(14)))
+            e.set("ref", try ref(d.u32(8))).set("renderRule", rrName(rr)).set("rotation", UnpackItem.d10(d.i16(14)))
             // байт прапорців @13 лишаємо як в оригіналі, якщо він відрізняється від звичайного (2 / 6 — є значення, 0 — немає)
             let nvals = max(0, (n - 16) / 4)
             let dflt = nvals == 0 ? 0 : (face.newFlavor ? 6 : 2)
@@ -379,14 +380,15 @@ final class UnpackItem {
             e.set("ref", try ref(d.u32(8))).set("param", uint: UInt32(param)).set("renderRule", rrName(rr))
             vals(e, unsigned: false, 12)
             e.set("pivotX", int: Int(d.i16(20))).set("pivotY", int: Int(d.i16(22)))
-            e.set("angleStart", int: UnpackItem.d10(d.i16(24))).set("angleRange", int: UnpackItem.d10(d.i16(26)))
+            e.set("angleStart", UnpackItem.d10(d.i16(24))).set("angleRange", UnpackItem.d10(d.i16(26)))
         case 4:
             let e = parent.add("DataItemArcProgressBar").set("name", nm).set("source", Lookup.sourceName(src))
             e.set("ref", try ref(d.u32(8)))
             if d.u32(12) != 0 { e.set("bg", try ref(d.u32(12))) }
             e.set("endingStyle", d.u32(16) & 1 != 0 ? "round" : "normal").set("renderRule", rrName(rr))
+            if param != 1000 { e.set("param", uint: UInt32(param)) }
             vals(e, unsigned: true, 20)
-            e.set("angleStart", int: UnpackItem.d10(d.i16(32))).set("angleRange", int: UnpackItem.d10(d.i16(34)))
+            e.set("angleStart", UnpackItem.d10(d.i16(32))).set("angleRange", UnpackItem.d10(d.i16(34)))
             e.set("pivotX", int: Int(d.i16(28))).set("pivotY", int: Int(d.i16(30)))
             e.set("barRadius", int: Int(d.i16(36))).set("barWidth", int: Int(d.i16(38)))
             if n > 0x28, d.u32(40) != 0 { e.set("indicatorImage", try ref(d.u32(40))).set("indicatorRadius", int: Int(d.i16(44))) }
@@ -396,6 +398,7 @@ final class UnpackItem {
             // exe друкує bg з неініціалізованого поля (фактично ніколи); порт — якщо задано
             if d.u32(12) != 0, !face.options.exeQuirks { e.set("bg", try ref(d.u32(12))) }
             e.set("renderRule", rrName(rr))
+            if param != 1000 { e.set("param", uint: UInt32(param)) }
             vals(e, unsigned: true, 20)
             e.set("startX", int: Int(d.i16(28))).set("startY", int: Int(d.i16(30))).set("endX", int: Int(d.i16(32))).set("endY", int: Int(d.i16(34)))
             e.set("barWidth", int: Int(d.i16(38)))

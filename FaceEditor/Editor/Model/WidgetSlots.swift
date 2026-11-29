@@ -396,10 +396,20 @@ enum WidgetSlots {
     private static let screenMargin: CGFloat = 0
     private static let previewScale: CGFloat = 0.634 // як в офіційних: 112×74 → 71×47
 
+    /// Віджет має мініатюру/рамку не нашого виробництва (з імпортованого .bin: імена не wpreview_ / weditbox_), а рамку слота
+    /// автор не міняв — не перемальовуємо: розміри й номери картинок імпорту мусять лишитися (Lua-циферблати)
+    private static func hasImportedPreviews(_ p: FaceProject, _ slot: XNode, _ w: XNode) -> Bool {
+        let pv = w.string("preview"), eb = w.string("editbox")
+        let foreign = (pv.map { $0.count > 1 && !$0.hasPrefix("@wpreview_") } ?? false)
+            || (eb.map { $0.count > 1 && !$0.hasPrefix("@weditbox_") } ?? false)
+        return foreign && p.meta.slotFrames[slot.string("name") ?? ""] == nil
+    }
+
     static func refreshPreviews(_ p: FaceProject) {
         let r = FaceRenderer(p)
         for slot in p.resources.elements where slot.tag == "Slot" {
             for w in widgets(p, slot) where w.has("w") && w.has("h") {
+                if hasImportedPreviews(p, slot, w) { continue }     // мініатюри й рамки з імпортованого файла лишаються як є
                 let W = CGFloat(w.int("w")), H = CGFloat(w.int("h"))
                 let pw = max(8, Int((W * previewScale).rounded())), ph = max(8, Int((H * previewScale).rounded()))
                 let img = AssetFactory.render(pw, ph) { c in

@@ -20,6 +20,11 @@ public final class XNode {
     public func has(_ k: String) -> Bool { raw(k) != nil }
     /// IntAttribute(name, default)
     public func int(_ k: String, _ d: Int32 = 0) -> Int32 { toInt(raw(k)) ?? d }
+    /// Градуси з десятими («-130.9») у десятих частках градуса (як зберігає .bin); ціле — ×10 (як було)
+    public func tenths(_ k: String, _ d: Int32 = 0) -> Int32 {
+        if let r = raw(k), r.contains(0x2E), let v = Double(str(r).trimmingCharacters(in: .whitespaces)) { return Int32((v * 10).rounded()) }
+        return int(k, d) &* 10
+    }
     /// BoolAttribute(name, default)
     public func bool(_ k: String, _ d: Bool = false) -> Bool { toBool(raw(k)) ?? d }
     public var elements: [XNode] { kids.filter { !$0.isComment } }

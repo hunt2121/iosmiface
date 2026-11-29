@@ -263,11 +263,11 @@ final class BuildItem {
             if let m = e.string("longMode") { longMode = ["wrap": 0, "scroll": 2, "scroll_circular": 3, "clip": 4][m] ?? 1 } else { longMode = 1 }
             if let st = e.string("style") { arc = st != "normal" } else { arc = false }
             if !arc {
-                lineSpace = e.int("lineSpace"); tw = e.int("w"); th = e.int("h"); rot = e.int("rotation") &* 10
+                lineSpace = e.int("lineSpace"); tw = e.int("w"); th = e.int("h"); rot = e.tenths("rotation")
             } else {
                 radius = e.int("radius")
                 if let va = e.string("verticalAlign") { valign = ["top": 0, "center": 1, "bottom": 2][va] ?? 0 } else { valign = 0 }
-                a0 = e.int("startAngle") &* 10; a1 = e.int("span") &* 10
+                a0 = e.tenths("startAngle"); a1 = e.tenths("span")
             }
             string = try required("string")
             contents = try e.all("Content").map { try Lookup.sourceId($0.raw("source")) }
@@ -276,11 +276,11 @@ final class BuildItem {
             total = e.int("totalDigits"); dec = e.int("decimalDigits")
             if let a = e.string("align") { dalign = ["left": 1, "center": 2, "right": 0][a] ?? 1 } else { dalign = 1 }
             lz = e.bool("leadingZero"); tz = e.bool("trailingZero")
-            decoff = e.int("decimalOffsetX"); space = e.int("space"); rot = e.int("rotation") &* 10
+            decoff = e.int("decimalOffsetX"); space = e.int("space"); rot = e.tenths("rotation")
             unit = e.raw("unitIcon") ?? []
         case 2:
             guard let r = e.raw("ref") else { throw FaceCompilerError("Error on line \(e.line): field ref is required!") }
-            ref = r; rot = e.int("rotation") &* 10
+            ref = r; rot = e.tenths("rotation")
             vals = e.all("Param").map { $0.int("value") }
             if e.has("valFlags") { valFlags = Int(e.int("valFlags")) & 0xFF }
         default:
@@ -288,13 +288,13 @@ final class BuildItem {
             ref = try required("ref")
             vs = try val("valueStart"); vr = try val("valueRange")
             if k == 3 {
-                px = e.int("pivotX"); py = e.int("pivotY"); a0 = e.int("angleStart") &* 10; a1 = e.int("angleRange") &* 10
+                px = e.int("pivotX"); py = e.int("pivotY"); a0 = e.tenths("angleStart"); a1 = e.tenths("angleRange")
             } else {
                 bgRef = e.raw("bg") ?? []
                 round = e.string("endingStyle") != "normal"
                 ind = e.raw("indicatorImage") ?? []
                 if k == 4 {
-                    a0 = e.int("angleStart") &* 10; a1 = e.int("angleRange") &* 10; px = e.int("pivotX"); py = e.int("pivotY")
+                    a0 = e.tenths("angleStart"); a1 = e.tenths("angleRange"); px = e.int("pivotX"); py = e.int("pivotY")
                     rad = e.int("barRadius"); bw = e.int("barWidth"); indr = e.int("indicatorRadius")
                 } else {
                     sx = e.int("startX"); sy = e.int("startY"); ex = e.int("endX"); ey = e.int("endY")
@@ -426,7 +426,8 @@ final class BuildItem {
         var o = ByteWriter()
         func head(_ b2: Int, _ b3: Int, _ param: Int) { o.u16(Int(src)); o.u8(b2); o.u8(b3); o.u16(rr); o.u16(param) }
         func v(_ x: (Bool, Int32)) { if x.0 { o.u32(Int(UInt32(bitPattern: x.1) & 0xFFFF)) } else { o.u32(Int(UInt32(bitPattern: x.1 << 8))) } }
-        let clamp = min(max(Int(UInt16(truncatingIfNeeded: param)), 30), 1000)
+        // у файлах інших авторів параметр буває 0..29 — зберігаємо як є; понад 1000 — обмежуємо, як exe
+        let clamp = e.has("param") && param >= 0 && param <= 1000 ? Int(param) : min(max(Int(UInt16(truncatingIfNeeded: param)), 30), 1000)
         switch kind {
         case 0:
             let w0 = (Int(fontSize) & 0xFF) | ((Int(fontId) << 8) & 0x3F00) | ((Int(fontWeight) << 14) & 0x3C000) | ((Int(letterSpace) << 18) & 0x3FC_0000)

@@ -180,7 +180,15 @@ public final class FaceBuilder {
                 ti.tables[0].append(it)
                 try walk(ti, it)
             }
-            ti.tables[5] += lists[5] ?? []
+            // ресурси розпакованого циферблата лишаються в темі, з якої вони прийшли (ім'я «Тип_тема_номер»), навіть без посилань:
+            // їх вибирає браслет (варіанти x000/x080/x100) — «невикористані» не видаляємо
+            let isAodTheme = get32(ti.entry, 0x9C) & 3 != 0
+            for ty in 2..<10 {
+                for x in lists[ty] ?? [] {
+                    let mine = ty == 5 ? (x.nameTheme == nil ? !isAodTheme : x.nameTheme == t) : x.nameTheme == t
+                    if mine && !ti.tables[ty].contains(where: { $0 === x }) { ti.tables[ty].append(x) }
+                }
+            }
             // записи таблиць — у порядку маніфесту (розпакувальник пише їх у порядку таблиць оригіналу)
             for ty in 0..<10 {
                 ti.tables[ty] = ti.tables[ty].enumerated().sorted {
