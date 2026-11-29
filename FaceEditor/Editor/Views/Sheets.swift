@@ -368,23 +368,76 @@ struct DataSourcePicker: View {
         return "\(v)"
     }
 
-    private func row(_ s: String) -> some View {
-        Button { onPick(s); if !keepOpen { dismiss() } } label: {
+    @State private var showUnknown = false
+    @State private var showUnsupported = false
+    @State private var askUnknown = false
+    /// метрика, що чекає підтвердження («не перевірено» / «не підтримується»)
+    @State private var pending: Metric?
+
+    private func pick(_ s: String) { onPick(s); if !keepOpen { dismiss() } }
+
+    private static func groupTitle(_ g: String) -> String {
+        switch g {
+        case "time": return loc("Час і дата")
+        case "health": return loc("Здоров'я")
+        case "weather": return loc("Погода")
+        case "system": return loc("Система")
+        default: return loc("Застосунки")
+        }
+    }
+
+    private func sectionTitle(_ c: MetricCategory, total: Int) -> String {
+        switch c {
+        case .supported: return loc("Підтримуються")
+        case .luaOnly: return loc("Лише для Lua-циферблатів") + " (\(total))"
+        case .unknown: return loc("Невідомі / експериментальні")
+        default: return loc("Не підтримуються Band 10")
+        }
+    }
+
+    private func statusText(_ c: MetricCategory) -> String {
+        switch c {
+        case .supported: return loc("підтримується")
+        case .luaOnly: return loc("лише Lua")
+        case .unknown: return loc("невідома")
+        default: return loc("не підтримується")
+        }
+    }
+
+    /// Рядок метрики; status — розділ-статус у результатах пошуку
+    private func metricRow(_ m: Metric, status: String?) -> some View {
+        let s = m.name
+        let can = MetricsCatalog.pickable(m)
+        return Button {
+            if MetricsCatalog.needsWarning(m) { pending = m } else { pick(s) }
+        } label: {
             HStack(spacing: 12) {
                 SourceTile(source: s)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(SampleData.title(s)).foregroundStyle(.primary)
-                    if SampleData.titles[s] != nil { Text(verbatim: s).font(.caption2).foregroundStyle(.secondary) }
+                    Text(verbatim: s).font(.caption2).foregroundStyle(.secondary)
+                    if status != nil || m.unreliable {
+                        HStack(spacing: 4) {
+                            if let status { Text(verbatim: status).foregroundStyle(.secondary) }
+                            if m.unreliable { Text(loc("Дані не гарантовані")).foregroundStyle(.orange) }
+                        }.font(.caption2)
+                    }
                 }
                 Spacer()
-                Text(verbatim: Self.example(s)).font(.caption.weight(.semibold)).monospacedDigit()
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.editorTile))
+                if can {
+                    Text(verbatim: Self.example(s)).font(.caption.weight(.semibold)).monospacedDigit()
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.editorTile))
+                }
                 if s == current { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Color.accentColor) }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // роздільник — від лівого краю вмісту, а не від тексту після значка
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+        .disabled(!can)
+        .opacity(can ? 1 : 0.5)
         .accessibilityLabel(Text(SampleData.title(s)))
     }
 
@@ -400,38 +453,61 @@ struct DataSourcePicker: View {
     }
 
     var body: some View {
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let sections = MetricsCatalog.sections(query: query, showUnknown: showUnknown, showUnsupported: showUnsupported, group: group)
         List {
             // перемикачі груп
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         groupChip("", loc("Усе"))
-                        ForEach(SampleData.groups) { g in groupChip(g.id, loc(g.title)) }
+                        ForEach(MetricsCatalog.groups, id: \.self) { g in groupChip(g, Self.groupTitle(g)) }
                     }
                     .padding(.vertical, 2)
                 }
             }
             .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-            if group.isEmpty, let k = kind, let rec = Self.recommended[k] {
-                let items = rec.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) || SampleData.title($0).localizedCaseInsensitiveContains(query) }
-                if !items.isEmpty { Section(loc("Найчастіше")) { ForEach(items, id: \.self) { row($0) } } }
-            }
-            ForEach(SampleData.groups.filter { group.isEmpty || $0.id == group }) { g in
-                let items = g.sources.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) || SampleData.title($0).localizedCaseInsensitiveContains(query) }
-                if !items.isEmpty {
-                    Section(loc(g.title)) {
-                        ForEach(items, id: \.self) { row($0) }
-                    }
-                }
-            }
+            // невідомі й непідтримувані сховані, поки їх не ввімкнуть
             Section {
-                Text("Загалом \(FaceCatalog.sources.count) джерел: час, дата, здоров'я, погода, система та інші.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                Toggle(loc("Показати невідомі / експериментальні"), isOn: Binding(
+                    get: { showUnknown },
+                    set: { on in if on { askUnknown = true } else { showUnknown = false } }))
+                Toggle(loc("Показати не підтримувані Band 10"), isOn: $showUnsupported)
+            }
+            if group.isEmpty, !searching, let k = kind, let rec = Self.recommended[k] {
+                let items = rec.compactMap { MetricsCatalog.byName($0) }.filter { $0.category == .supported }
+                if !items.isEmpty { Section(loc("Найчастіше")) { ForEach(items, id: \.name) { metricRow($0, status: nil) } } }
+            }
+            ForEach(sections, id: \.category) { sec in
+                Section {
+                    // усередині розділу — за групами (час і дата, здоров'я, погода, система, застосунки)
+                    ForEach(MetricsCatalog.groups, id: \.self) { g in
+                        let items = sec.items.filter { $0.group == g }
+                        if !items.isEmpty {
+                            Text(Self.groupTitle(g)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                .listRowSeparator(.hidden)
+                            ForEach(items, id: \.name) { metricRow($0, status: searching ? statusText(sec.category) : nil) }
+                        }
+                    }
+                } header: {
+                    Text(sectionTitle(sec.category, total: sec.total))
+                }
             }
         }
         .searchable(text: $query, prompt: "Пошук")
         .navigationTitle("Що показувати")
         .navigationBarTitleDisplayMode(.inline)
+        .alert(loc("Не перевірено на Band 10. Увімкнути невідомі метрики?"), isPresented: $askUnknown) {
+            Button(loc("Увімкнути")) { showUnknown = true }
+            Button(loc("Скасувати"), role: .cancel) {}
+        }
+        .alert(pending?.category == .unknown
+               ? loc("Не перевірено на Band 10. Усе одно вибрати?")
+               : loc("Band 10 не підтримує цю метрику: на браслеті вона може не працювати. Усе одно вибрати?"),
+               isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
+            Button(loc("Вибрати")) { if let m = pending { pick(m.name) }; pending = nil }
+            Button(loc("Скасувати"), role: .cancel) { pending = nil }
+        }
     }
 }
 
@@ -439,7 +515,7 @@ struct DataSourcePicker: View {
 struct SourceTile: View {
     let source: String
     var body: some View {
-        Image(systemName: SampleData.symbol(SampleData.groupOf(source)))
+        Image(systemName: SampleData.metricSymbol(source))
             .font(.system(size: 15, weight: .medium))
             .foregroundStyle(Color.accentColor)
             .frame(width: 30, height: 30)
@@ -457,7 +533,8 @@ struct SourceButton: View {
                 SourceTile(source: source)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: SampleData.title(source)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                    if SampleData.titles[source] != nil { Text(verbatim: source).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1) }
+                    if SampleData.title(source) != source { Text(verbatim: source).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1) }
+                    if MetricsCatalog.byName(source)?.unreliable == true { Text(loc("Дані не гарантовані")).font(.caption2).foregroundStyle(.orange).lineLimit(1) }
                 }
                 Spacer(minLength: 6)
                 Text(verbatim: DataSourcePicker.example(source)).font(.caption.weight(.semibold)).monospacedDigit()

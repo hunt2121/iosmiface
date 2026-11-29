@@ -573,7 +573,7 @@
 ```
 
 ## Файл: FaceEditor/Editor/Views/Sheets.swift — FaceEditor/Editor/Views/Sheets.swift
-Статус: 🔒
+Статус: 🔓
 
 ```
 [var body] VStack(alignment: .leading, spacing: 16) {

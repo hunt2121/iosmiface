@@ -105,6 +105,25 @@ enum SampleData {
         return "other"
     }
 
+    /// Значок метрики (SF Symbols): за назвою, інакше значок групи
+    static func metricSymbol(_ source: String) -> String {
+        let l = source.lowercased()
+        let table: [(String, String)] = [
+            ("bluetooth", "wave.3.right"), ("wifi", "wifi"), ("screenlock", "lock"), ("altitude", "mountain.2"),
+            ("charge", "bolt"), ("disturb", "moon"), ("battery", "battery.75"), ("volume", "speaker.wave.2"),
+            ("compass", "location.north"), ("alarm", "alarm"),
+            ("heartrate", "heart"), ("pressure", "gauge"), ("stress", "waveform.path.ecg"), ("oxygen", "lungs"),
+            ("sleep", "bed.double"), ("step", "figure.walk"), ("calorie", "flame"), ("stand", "figure.stand"),
+            ("exercise", "figure.run"), ("sport", "figure.run"), ("sugar", "drop"),
+            ("chanceofrain", "cloud.rain"), ("humidity", "humidity"), ("wind", "wind"), ("airquality", "aqi.medium"),
+            ("temperature", "thermometer.medium"), ("weather", "cloud"),
+            ("week", "calendar"), ("lunar", "moon.stars"),
+        ]
+        for (k, v) in table where l.contains(k) { return v }
+        if l.hasPrefix("time") || l.hasPrefix("dualtime") { return "clock" }
+        return symbol(groupOf(source))
+    }
+
     /// Значок групи (SF Symbols)
     static func symbol(_ group: String) -> String {
         switch group {
