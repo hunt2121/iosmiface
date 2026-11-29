@@ -6,6 +6,7 @@ using System;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using BandFace.Faces;
 using ICSharpCode.AvalonEdit;
@@ -208,7 +209,9 @@ namespace BandFace.Creator
             XmlStatus.Text = XmlDirty ? S.Get("xmlOkDirty") : S.Get("xmlOk");
             XmlStatus.Foreground = (Brush)FindResource(XmlDirty ? "Text" : "Sub");
             XmlStatus.Tag = 0;
-            RenderXmlPreview(root);
+            // превʼю потрібне лише на екрані XML; у візуальному режимі не малюємо (кожна правка не перемальовує його вдруге)
+            xmlPreviewRoot = root;
+            if (XmlShown) RenderXmlPreview(root);
             return true;
         }
 
@@ -225,14 +228,25 @@ namespace BandFace.Creator
             xmlPreviewRoot = root;
             try
             {
-                var p = new FaceProject("xml", null, root, project.Files, project.Meta);
-                WidgetSlots.CopyShown(project, p);
                 var dev = project.Meta.Device;
                 double vw = XmlPreviewHost.ActualWidth - 6, vh = XmlPreviewHost.ActualHeight - 6;
                 if (vw <= 0 || vh <= 0) return;
                 double z = Math.Max(0.1, Math.Min(vw / dev.Width, vh / dev.Height));
-                var r = new FaceRenderer(p) { ColorVariant = variant };
-                var img = r.Render(Math.Min(theme, Math.Max(0, p.Themes.Count - 1)), z * Dpi).Image;
+                BitmapSource img;
+                if (!XmlDirty)
+                {
+                    // текст не змінено — це той самий циферблат, що у візуальному режимі: малюємо його готовим рендерером (зображення вже декодовано)
+                    renderer.ColorVariant = variant;
+                    renderer.Overrides.Clear();
+                    img = renderer.Render(theme, z * Dpi).Image;
+                }
+                else
+                {
+                    var p = new FaceProject("xml", null, root, project.Files, project.Meta);
+                    WidgetSlots.CopyShown(project, p);
+                    var r = new FaceRenderer(p) { ColorVariant = variant };
+                    img = r.Render(Math.Min(theme, Math.Max(0, p.Themes.Count - 1)), z * Dpi).Image;
+                }
                 double w = dev.Width * z, h = dev.Height * z, rad = dev.Corner * z;
                 XmlPreviewFace.Width = w; XmlPreviewFace.Height = h;
                 XmlPreview.Source = img;

@@ -118,6 +118,7 @@ namespace BandFace.Creator
             theme = 0; variant = 0; selected = null; fit = false; zoom = 1; // відкривається в 100%; «Вмістити» — кнопкою
             // новий проєкт відкривається у візуальному режимі
             xmlBase = null;
+            xmlPreviewRoot = null; XmlPreview.Source = null;   // превʼю попереднього циферблата не показуємо
             VisualMode.IsChecked = true; XmlMode.IsChecked = false;
             XmlView.Visibility = Visibility.Collapsed; VisualView.Visibility = Visibility.Visible;
             if (p.Themes.Count == 0) p.Edit(x => x.Root.Add("Theme").Set("type", "normal").Set("name", "").Set("bgColor", "#000000"));
