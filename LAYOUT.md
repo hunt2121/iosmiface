@@ -1262,3 +1262,9 @@
 [var body] .font(large ? .footnote : .caption2)
 ```
 
+## Файл: Sources/DevTuningView.swift — Sources/DevTuningView.swift
+Статус: 🔒
+
+```
+[var body] Text(summary).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+```

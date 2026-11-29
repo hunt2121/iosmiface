@@ -301,6 +301,8 @@ struct ContentView: View {
                 case .log:
                     Form {
                         logSection
+                        // Експериментальні режими протоколу (за замовчуванням вимкнені) — лише в режимі розробника
+                        if verboseLog { DevTuningSection() }
                     }
                     .navigationTitle("Журнал")
                     .navigationBarTitleDisplayMode(.inline)

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Експериментальні режими протоколу (налаштування розробника): A, B, C, D + підсумок останнього встановлення.
 /// Значення зберігаються в UserDefaults (ключі `dev.*`), читає їх `DevTuning` у FaceInstaller.swift.
-/// За замовчуванням усе вимкнено. Не підключено: потрібен 🔓 для ContentView.swift (див. README).
+/// За замовчуванням усе вимкнено. Показується в «Журналі», коли ввімкнено «Режим розробника».
 struct DevTuningSection: View {
     @AppStorage("dev.lowLatency") private var lowLatency = -1      // -1 вимкнено, 0/1/2 — значення 2/67
     @AppStorage("dev.fileWindow") private var fileWindow = 12      // 12 / 18 / 24
