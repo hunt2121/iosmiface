@@ -198,4 +198,37 @@ final class FaceCompilerTests: XCTestCase {
         XCTAssertTrue(text.contains("param=\"0\""))
         XCTAssertEqual(try WatchfaceCompiler.build(from: out), bin)
     }
+
+    /// ARGB → палітра лише коли без втрат: ≤256 кольорів → indexed8 з тими самими пікселями; >256 → лишається як є;
+    /// масив — лише якщо так для всіх кадрів.
+    func testFixImagesConvertsOnlyLossless() throws {
+        func img(_ colors: Int, _ seed: UInt32) -> Data {
+            var px = [UInt8](repeating: 255, count: 40 * 40 * 4)
+            var s = seed
+            for i in 0..<(40 * 40) {
+                s = s &* 1664525 &+ 1013904223
+                let c = Int(s >> 16) % colors
+                px[i * 4] = UInt8(truncatingIfNeeded: c * 7); px[i * 4 + 1] = UInt8(truncatingIfNeeded: c >> 4); px[i * 4 + 2] = UInt8(truncatingIfNeeded: c * 3)
+            }
+            return Data(PNG.encode(40, 40, px))
+        }
+        let m = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Watchface id="123456789" name="F"><Resources>
+        <Image name="few" src="few.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
+        <Image name="many" src="many.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
+        <ImageArray name="arrOk" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"><Image src="few.png"/><Image src="few.png"/></ImageArray>
+        <ImageArray name="arrMixed" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"><Image src="few.png"/><Image src="many.png"/></ImageArray>
+        </Resources><Theme type="normal" name="x" bgColor="#000000"><Layout ref="@few" x="0" y="0"/></Theme></Watchface>
+        """
+        let many = img(1000, 2), few = img(30, 1)
+        let st = MemoryStorage(["manifest.xml": Data(m.utf8), "few.png": few, "many.png": many])
+        XCTAssertEqual(Band10.fixImages(st), 2)                        // few і arrOk
+        let root = try XCTUnwrap(XML.parse([UInt8](try XCTUnwrap(st.files["manifest.xml"]))))
+        func fmt(_ n: String) -> String? { root.first("Resources")?.elements.first { $0.string("name") == n }?.string("format") }
+        XCTAssertEqual(fmt("few"), "indexed8"); XCTAssertEqual(fmt("arrOk"), "indexed8")
+        XCTAssertEqual(fmt("many"), "RGBA32"); XCTAssertEqual(fmt("arrMixed"), "RGBA32")   // втрата — лишаємо оригінал
+        XCTAssertEqual(st.files["many.png"], many)
+        XCTAssertEqual(PNG.decode([UInt8](try XCTUnwrap(st.files["few.png"])))?.rgba, PNG.decode([UInt8](few))?.rgba)
+    }
 }

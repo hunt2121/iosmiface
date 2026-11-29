@@ -75,8 +75,10 @@ public enum Band10 {
         return out
     }
 
-    /// Перед збиранням для Band 10/11: кожне Image / ImageArray не у форматі indexed8 стає indexed8
-    /// (картинки зменшуються до 256 кольорів). Змінює лише передане сховище. Повертає кількість виправлених ресурсів.
+    /// Перед збиранням для Band 10/11: Image / ImageArray не у форматі indexed8 стає indexed8 ЛИШЕ без втрат:
+    /// якщо в картинці (для масиву — в усіх його кадрах) не більше 256 різних RGBA, тож розгорнута палітра збігається з оригіналом
+    /// піксель у піксель. Інакше лишається оригінальний формат (наприклад ARGB, з RLE) — кольори не псуємо.
+    /// Змінює лише передане сховище. Повертає кількість перетворених ресурсів.
     @discardableResult
     public static func fixImages(_ st: MemoryStorage) -> Int {
         guard let xml = st.files["manifest.xml"], let root = try? XML.parse([UInt8](xml)),
@@ -84,10 +86,9 @@ public enum Band10 {
         var fixed = 0
         for e in res.elements where (e.tag == "Image" || e.tag == "ImageArray") && e.string("format") != "indexed8" {
             let srcs = e.tag == "Image" ? [e.string("src")].compactMap { $0 } : e.all("Image").compactMap { $0.string("src") }
-            for s in srcs {
-                guard let d = st.read(s), let img = ImageDecoder.decode([UInt8](d)) else { continue }
-                try? st.write(s, Data(PNG.encode(img.w, img.h, to256(img.rgba, img.w, img.h))))
-            }
+            let imgs = srcs.compactMap { s in st.read(s).flatMap { ImageDecoder.decode([UInt8]($0)) } }
+            if imgs.isEmpty || imgs.count != srcs.count || imgs.contains(where: { FaceCatalog.colorCount($0.rgba) > 256 }) { continue }   // є втрата — лишаємо як є
+            for (s, img) in zip(srcs, imgs) { try? st.write(s, Data(PNG.encode(img.w, img.h, img.rgba))) }
             e.set("format", "indexed8")
             fixed += 1
         }
