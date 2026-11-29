@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
@@ -27,12 +26,6 @@ namespace BandFace.Protocol
         public int SessionCloseTimeoutMs = 1000;
         public int CommandTimeoutMs = 10000;
         public Action<string> Log;
-        /// <summary>Діагностика (відповідь на відкриття, таймінги, статистика передачі): лише журнал, завжди; null — іде в Log.</summary>
-        public Action<string> Diag;
-        /// <summary>Режим C: підтвердження браслету надсилати послідовно однією чергою, а не через Task.Run на кожне.</summary>
-        public bool SequentialAck;
-        /// <summary>Виклики навколо передачі файлу: перечитати MaxPduSize (режим A) і записати стан з'єднання в журнал.</summary>
-        public Action BeforeFileTransfer, AfterFileTransfer;
     }
 
     public enum SessionState { Idle, Opening, Open, Authenticated, Closed }
@@ -69,11 +62,7 @@ namespace BandFace.Protocol
             t.Start();
         }
 
-        public void Dispose()
-        {
-            _input.CompleteAdding();
-            try { _ackQueue?.CompleteAdding(); } catch (Exception) { }
-        }
+        public void Dispose() => _input.CompleteAdding();
 
         /// <summary>Передайте сюди кожне сповіщення з характеристики 0x5E у порядку надходження.</summary>
         public void Receive(byte[] data)
@@ -83,12 +72,6 @@ namespace BandFace.Protocol
 
         void Log(string s) => _cfg.Log?.Invoke(s);
 
-        /// <summary>Запис діагностики (таймінги етапів тощо): завжди в журнал.</summary>
-        public void Note(string s) { var d = _cfg.Diag ?? _cfg.Log; d?.Invoke(s); }
-
-        /// <summary>Параметри з останньої відповіді браслета на відкриття сесії.</summary>
-        public OpenResponseInfo OpenInfo { get; private set; }
-
         void Pump()
         {
             foreach (var chunk in _input.GetConsumingEnumerable())
@@ -97,16 +80,10 @@ namespace BandFace.Protocol
             }
         }
 
-        /// <summary>true — задача завершилась до тайм-ауту. Таймер скасовується одразу після успіху (без таймерів-«сиріт»).</summary>
         static async Task<bool> WithTimeout(Task t, int ms)
         {
-            using (var cts = new CancellationTokenSource())
-            {
-                var delay = Task.Delay(ms, cts.Token);
-                var done = await Task.WhenAny(t, delay).ConfigureAwait(false);
-                if (done == t) { cts.Cancel(); return true; }
-                return false;
-            }
+            var done = await Task.WhenAny(t, Task.Delay(ms)).ConfigureAwait(false);
+            return done == t;
         }
 
         // ---- Сесія
@@ -114,28 +91,19 @@ namespace BandFace.Protocol
         public async Task OpenAsync()
         {
             State = SessionState.Opening;
-            int attempts = Math.Max(_cfg.SessionOpenAttempts, 1);
-            var all = Stopwatch.StartNew();
-            for (int a = 0; a < attempts; a++)
+            for (int a = 0; a < Math.Max(_cfg.SessionOpenAttempts, 1); a++)
             {
                 lock (_gate) { _parser.Reset(); _unacked.Clear(); _phoneSeq = 0; _expectedBand = -1; _keys = null; }
                 var control = _cfg.OpenParameters != null ? new SessionControl(SessionControl.OpenRequest, _cfg.OpenParameters) : SessionControl.DefaultOpen();
-                var sw = Stopwatch.StartNew();
                 try
                 {
-                    var response = await SessionExchange(control, SessionControl.OpenResponse, _cfg.SessionOpenTimeoutMs).ConfigureAwait(false);
+                    await SessionExchange(control, SessionControl.OpenResponse, _cfg.SessionOpenTimeoutMs).ConfigureAwait(false);
                     State = SessionState.Open;
-                    OpenInfo = new OpenResponseInfo(response);
                     Log("session: open");
-                    Note("session: open, attempt " + (a + 1) + "/" + attempts + ": response in " + sw.ElapsedMilliseconds + " ms; " + OpenInfo);
                     return;
                 }
-                catch (BandException e) when (e.Kind == ErrorKind.Timeout)
-                {
-                    Note("session: open, attempt " + (a + 1) + "/" + attempts + ": no response in " + sw.ElapsedMilliseconds + " ms");
-                }
+                catch (BandException e) when (e.Kind == ErrorKind.Timeout) { }
             }
-            Note("session: open failed after " + attempts + " attempts, " + all.ElapsedMilliseconds + " ms");
             State = SessionState.Idle;
             throw new BandException(ErrorKind.SessionOpenFailed);
         }
@@ -299,18 +267,12 @@ namespace BandFace.Protocol
 
         // ---- Файл
 
-        List<int> _ackIntervals = new List<int>();
-        Stopwatch _ackClock;
-        int _resends;
-
-        public async Task<FileTransferStats> SendFilePartsAsync(List<byte[]> parts, Action<int, int> progress, CancellationToken ct = default(CancellationToken))
+        public async Task SendFilePartsAsync(List<byte[]> parts, Action<int, int> progress, CancellationToken ct = default(CancellationToken))
         {
             if (State != SessionState.Authenticated) throw new BandException(ErrorKind.NotAuthenticated);
             Log("file: sending " + parts.Count + " parts");
-            try { _cfg.BeforeFileTransfer?.Invoke(); } catch (Exception ex) { Log("before transfer: " + ex.Message); }
-            lock (_gate) { _unacked.Clear(); _unsolicited.Clear(); InstallStatus = null; _ackIntervals = new List<int>(); _ackClock = Stopwatch.StartNew(); _resends = 0; }
+            lock (_gate) { _unacked.Clear(); _unsolicited.Clear(); InstallStatus = null; }
             while (_ackSignal.CurrentCount > 0) _ackSignal.Wait(0);
-            var sw = Stopwatch.StartNew();
             for (int i = 0; i < parts.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -321,11 +283,6 @@ namespace BandFace.Protocol
             Log("file: all parts sent, waiting for the band to confirm");
             await WaitAcks(1).ConfigureAwait(false);
             Log("file: all parts confirmed");
-            var stats = new FileTransferStats { Parts = parts.Count, Bytes = parts.Sum(x => x.Length), ChunkSize = parts.Count > 0 ? parts[0].Length : 0, DurationMs = (int)sw.ElapsedMilliseconds };
-            lock (_gate) { stats.Resends = _resends; stats.AckIntervalsMs = _ackIntervals.ToList(); _ackClock = null; }
-            Note(stats.ToString());
-            try { _cfg.AfterFileTransfer?.Invoke(); } catch (Exception ex) { Log("after transfer: " + ex.Message); }
-            return stats;
         }
 
         async Task WaitAcks(int limit)
@@ -344,7 +301,6 @@ namespace BandFace.Protocol
                 resends++;
                 if (resends > _cfg.FileResendAttempts || first == null) throw new BandException(ErrorKind.Timeout);
                 List<Sent> copy; lock (_gate) copy = _unacked.ToList();
-                lock (_gate) _resends++;
                 Log("file: no ack, resending " + copy.Count + " parts from " + first.Seq);
                 foreach (var f in copy) await _transport.WriteAsync(f.Bytes).ConfigureAwait(false);
             }
@@ -367,11 +323,7 @@ namespace BandFace.Protocol
                         {
                             int before = _unacked.Count;
                             _unacked.RemoveAll(u => ((f.Sequence - u.Seq) & 0xFF) < 128);
-                            if (_unacked.Count != before)
-                            {
-                                if (_ackClock != null) { _ackIntervals.Add((int)_ackClock.ElapsedMilliseconds); _ackClock.Restart(); }
-                                _ackSignal.Release();
-                            }
+                            if (_unacked.Count != before) _ackSignal.Release();
                         }
                         break;
                     case FrameType.Data: HandleData(f); break;
@@ -392,41 +344,11 @@ namespace BandFace.Protocol
             tcs?.TrySetResult(c);
         }
 
-        BlockingCollection<byte[]> _ackQueue;
-
-        /// <summary>Підтвердження кадру браслета. Типово — окрема задача на кожне; режим C — одна послідовна черга.</summary>
-        void SendAck(byte[] ack)
-        {
-            if (!_cfg.SequentialAck)
-            {
-                var _ = Task.Run(async () => { try { await _transport.WriteAsync(ack).ConfigureAwait(false); } catch (Exception) { } });
-                return;
-            }
-            BlockingCollection<byte[]> q;
-            lock (_gate)
-            {
-                if (_ackQueue == null)
-                {
-                    var created = new BlockingCollection<byte[]>();
-                    _ackQueue = created;
-                    var pump = Task.Run(async () =>
-                    {
-                        foreach (var a in created.GetConsumingEnumerable())
-                        {
-                            try { await _transport.WriteAsync(a).ConfigureAwait(false); } catch (Exception) { }
-                        }
-                    });
-                }
-                q = _ackQueue;
-            }
-            try { q.Add(ack); } catch (InvalidOperationException) { }
-        }
-
         void HandleData(Frame f)
         {
             var ack = Frame.Ack(f.Sequence).Encoded();
             Log("→ ack " + f.Sequence);
-            SendAck(ack);
+            var _ = Task.Run(async () => { try { await _transport.WriteAsync(ack).ConfigureAwait(false); } catch (Exception) { } });
 
             SessionKeys keys;
             lock (_gate)

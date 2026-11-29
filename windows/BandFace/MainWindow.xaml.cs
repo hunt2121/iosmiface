@@ -40,7 +40,6 @@ namespace BandFace
             InitializeComponent();
             _dev = Storage.LoadDev();
             DevSwitch.IsChecked = _dev;
-            BuildDevPanel();
             KeyBox.Text = Storage.LoadKey();
             var v = Assembly.GetExecutingAssembly().GetName().Version;
             _version = v.Major + "." + v.Minor + "." + v.Build;
@@ -160,14 +159,6 @@ namespace BandFace
             return new SessionConfig
             {
                 Log = m => Dispatcher.BeginInvoke(new Action(() => AddLog(m))),
-                // діагностика (відповідь на відкриття, таймінги, передача файлу) — завжди й лише в журнал
-                Diag = m => Dispatcher.BeginInvoke(new Action(() => AddLog(m, true))),
-                // режими розробника (за замовчуванням вимкнені): C — послідовні підтвердження, E — вікно передачі,
-                // A — перечитати MaxPduSize перед передачею; стан з'єднання до й після передачі — завжди в журнал
-                SequentialAck = DevSettings.SequentialAck,
-                FileWindow = DevSettings.FileWindow,
-                BeforeFileTransfer = () => { if (DevSettings.RefreshPdu) _ble.RefreshPdu(); _ble.LogState("before transfer"); },
-                AfterFileTransfer = () => _ble.LogState("after transfer"),
                 // Band 10 підтверджує 6 частин раз на ~3–4 с незалежно від адаптера (журнал: пакет 514 байтів, ~8 КБ/с) —
                 // з тайм-аутом 3 с ми надсилали частини повторно й лише гальмували передачу. 10 с — лише затримка
                 // відновлення, якщо частина справді загубилася.
@@ -195,7 +186,6 @@ namespace BandFace
             if (key == null || key.Length != 16 || !_ble.IsConnected) return;
             SetStatus(S.Get("phPair"), false);
             await _bandGate.WaitAsync();
-            await CloseKeptAsync();
             var session = new BandSession(_ble, NewConfig());
             _session = session;
             try
@@ -295,7 +285,6 @@ namespace BandFace
             DropText2.Text = S.Get("dropZoneSub");
             DropText.Text = S.Get("dropHint");
             Title = "BandFace";
-            ApplyDevTexts();
         }
 
         // ---------- Вкладки й бічне меню ----------
@@ -512,10 +501,7 @@ namespace BandFace
         {
             // як в iOS: «Скасувати» під час підключення
             _cancelConnect = true;
-            // не блокуємо інтерфейс: спершу переривається очікування підключення, а закриття пристрою Windows — у фоні
-            _ble.CancelConnect();
-            var ble = _ble;
-            Task.Run(() => { try { ble.Disconnect(); } catch (Exception) { } });
+            _ble.Disconnect();
             _connecting = false;
             SetStatus("", false);
             AddLog("connect: cancelled by user");
@@ -536,7 +522,7 @@ namespace BandFace
             try
             {
                 await _ble.ConnectAsync(address, reuse ?? auto, !auto);
-                if (_cancelConnect) { var ble = _ble; _ = Task.Run(() => { try { ble.Disconnect(); } catch (Exception) { } }); return false; }
+                if (_cancelConnect) { _ble.Disconnect(); return false; }
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 Storage.SaveText("band", address.ToString("X") + "|" + name);
                 Storage.SaveText("auto", "1");
@@ -778,21 +764,16 @@ namespace BandFace
             if (key == null || key.Length != 16 || !_ble.IsConnected || _connecting || _busy) return;
             if (!force && (DateTime.Now - _lastFaceSync).TotalSeconds < 20) return;
             if (!await _bandGate.WaitAsync(0)) return;
-            await CloseKeptAsync();
             var session = new BandSession(_ble, NewConfig());
             _session = session;
-            bool keptOpen = false;
-            var phases = new PhaseLog();
             try
             {
-                await phases.Measure("open", () => session.OpenAsync());
-                await phases.Measure("auth", () => session.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region())));
+                await session.OpenAsync();
+                await session.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
                 try { await session.CommandAsync(Command.AfterAuthMiFitness, 3000); } catch (BandException) { }
-                var list = WatchfaceEntry.List(await phases.Measure("4/0", () => session.CommandAsync(Command.WatchfaceListRequest())));
+                var list = WatchfaceEntry.List(await session.CommandAsync(Command.WatchfaceListRequest()));
                 var active = list.FirstOrDefault(x => x.IsActive)?.Id;
-                if (DevSettings.OneSession) { KeepOpen(session); keptOpen = true; }   // режим G: сесію лишаємо для встановлення
-                else await phases.Measure("close", () => session.CloseAsync());
-                session.Note("state " + phases.Finish().DetailLine() + (keptOpen ? " (session kept open)" : ""));
+                try { await session.CloseAsync(); } catch (Exception) { }
                 _lastFaceSync = DateTime.Now;
                 EditorTab.SetActiveFace(active);
                 EditorTab.SetInstalledFaces(list.Select(x => x.Id));
@@ -800,38 +781,17 @@ namespace BandFace
                 SetActiveId(active);
             }
             catch (Exception ex) { AddLog("faces sync: " + ex.Message); }
-            finally
-            {
-                if (!keptOpen) { try { session.Dispose(); } catch (Exception) { } _session = null; }
-                _bandGate.Release();
-            }
+            finally { try { session.Dispose(); } catch (Exception) { } _session = null; _bandGate.Release(); }
         }
 
         async Task<bool> InstallOnceAsync(byte[] key, Action<string> stage, Action<double, string> upload)
         {
             await _bandGate.WaitAsync();
-            // режим G: сесія після оновлення стану ще відкрита — використовуємо її (без повторних open/auth)
-            BandSession reused = null;
-            if (DevSettings.OneSession && _kept != null && _kept.State == SessionState.Authenticated)
-            {
-                reused = _kept; _kept = null; _keptToken++;
-                AddLog("install: reusing the open session (mode G)");
-            }
-            else await CloseKeptAsync();
-            _session = reused ?? new BandSession(_ble, NewConfig());
+            _session = new BandSession(_ble, NewConfig());
             try
             {
                 // параметри входу точно як у Mi Fitness / iOS-версії (з іншими Band 10 розриває з'єднання після входу)
                 var inst = new WatchfaceInstaller { PhoneInfo = Command.PhoneInfoMiFitness(Region()), ReplaceExisting = _replaceExisting };
-                inst.FastStart = DevSettings.FastStart;
-                inst.LowLatencyValue = DevSettings.LowLatency >= 0 ? DevSettings.LowLatency : (int?)null;
-                inst.ReuseOpenSession = reused != null;
-                inst.OnSummary = t =>
-                {
-                    var line = "[" + DevSettings.Describe() + "] " + t.SummaryLine(_ble.LastConnectMs);
-                    DevSettings.LastSummary = line;
-                    Dispatcher.BeginInvoke(new Action(() => { AddLog("install summary: " + line); UpdateDevSummary(); }));
-                };
                 inst.CommandsAfterAuth.Add(Command.AfterAuthMiFitness);
                 bool already = false;
                 await inst.InstallAsync(_face, key, _session, p => Dispatcher.BeginInvoke(new Action(() =>
@@ -1151,9 +1111,9 @@ namespace BandFace
         /// <summary>Запис у журнал з будь-якого потоку</summary>
         void AddLogSafe(string m) => Dispatcher.BeginInvoke(new Action(() => AddLog(m)));
 
-        void AddLog(string m, bool force = false)
+        void AddLog(string m)
         {
-            if (!force && !_dev && !m.StartsWith("connected") && !m.StartsWith("install") && !m.StartsWith("connect") && !m.StartsWith("disc") && !m.StartsWith("BandFace")) return;
+            if (!_dev && !m.StartsWith("connected") && !m.StartsWith("install") && !m.StartsWith("connect") && !m.StartsWith("disc") && !m.StartsWith("BandFace")) return;
             string line = DateTime.Now.ToString("HH:mm:ss") + " " + m;
             _log.AppendLine(line);
             Storage.AppendLog(DateTime.Now.ToString("yyyy-MM-dd ") + line);
@@ -1161,7 +1121,7 @@ namespace BandFace
             if (PageLog.Visibility == Visibility.Visible) LogText.Text = _log.ToString();
         }
 
-        void Dev_Click(object sender, RoutedEventArgs e) { _dev = DevSwitch.IsChecked == true; Storage.SaveDev(_dev); DevPanel.Visibility = _dev ? Visibility.Visible : Visibility.Collapsed; }
+        void Dev_Click(object sender, RoutedEventArgs e) { _dev = DevSwitch.IsChecked == true; Storage.SaveDev(_dev); }
         void Copy_Click(object sender, RoutedEventArgs e) { try { Clipboard.SetText(_log.Length == 0 ? S.Get("logEmpty") : _log.ToString()); } catch (Exception) { } }
         void Clear_Click(object sender, RoutedEventArgs e) { _log.Clear(); LogText.Text = ""; }
 
