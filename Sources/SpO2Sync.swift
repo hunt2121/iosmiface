@@ -69,6 +69,8 @@ final class MassCollector: @unchecked Sendable {
 enum SpO2FileOutcome {
     case saved(count: Int, values: [Int])
     case notSaved(String)
+    /// Файл розібрано, але час записів не встановлено: у Health не пишемо.
+    case unverified(String)
 }
 
 /// Вимірювання, які застосунок бачить на браслеті (для показу на сторінці SpO2).
@@ -157,14 +159,13 @@ final class SpO2Sync: ObservableObject {
 
     private func syncFiles(session: BandSession, collector: MassCollector) async throws -> Int {
         let all = try await session.listSpO2DataIDs()
-        // Поминутні записи не качаємо: час їхніх записів не встановлено, у Health їх не пишемо, а браслет
-        // віддавав би їх щоразу (це найдовша частина синхронізації)
-        let ids = all.filter(\.isManualMeasure)
-        ble.addLog("SpO2: ID у списках: \(all.count), разових вимірювань: \(ids.count)")
+        // За журналом реального браслета вимірювання приходять як поминутні записи (dailyType 0), тож качаємо їх теж
+        let ids = all
+        ble.addLog("SpO2: ID у списках: \(all.count)")
         found = all.map { id in
             FoundMeasurement(
                 id: id.hex, date: Date(timeIntervalSince1970: TimeInterval(id.timestamp)), isManual: id.isManualMeasure,
-                status: id.isManualMeasure ? .waiting : .skipped(String(localized: "поминутний запис, час не встановлено")))
+                status: .waiting)
         }
         for id in all {
             ble.addLog("SpO2: ID \(id.hex) час=\(id.timestamp) версія=\(id.version) тип=\(id.dailyType) файл=\(id.fileType)")
@@ -192,6 +193,9 @@ final class SpO2Sync: ObservableObject {
                 _ = try? await session.command(FitnessCommands.confirm(id), timeout: .seconds(5))
                 ble.addLog("SpO2: \(id.hex) підтверджено (записано \(n))")
                 verifiedConfirm = true
+            case .unverified(let values):
+                setStatus(id, .skipped(values.isEmpty ? String(localized: "SpO2 не знайдено") : values + " %"))
+                ble.addLog("SpO2: \(id.hex) не записано в Health: час записів не встановлено")
             case .notSaved(let reason):
                 setStatus(id, .failed(reason))
                 ble.addLog("SpO2: \(id.hex) не підтверджено — \(reason)")
@@ -239,9 +243,11 @@ final class SpO2Sync: ObservableObject {
         do {
             let parsed = try SpO2FileParser.parse(file)
             guard parsed.timesVerified else {
-                // Час поминутних записів не встановлено: у Health не пишемо, браслету не підтверджуємо
-                ble.addLog("SpO2: \(id.hex): час записів не встановлено, пропущено; файл: \(file.hexString)")
-                return .notSaved(String(localized: "час записів не встановлено"))
+                // Час поминутних записів не встановлено: у Health не пишемо, браслету не підтверджуємо,
+                // але значення показуємо й пишемо файл у журнал, щоб встановити, як рахується час
+                let values = parsed.samples.map { String($0.percent) }.joined(separator: ", ")
+                ble.addLog("SpO2: \(id.hex): час записів не встановлено, значення: [\(values)], файл: \(file.hexString)")
+                return .unverified(values)
             }
             let count = try await health.write(parsed)
             return .saved(count: count, values: parsed.samples.map(\.percent))
