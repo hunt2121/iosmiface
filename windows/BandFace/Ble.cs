@@ -83,6 +83,13 @@ namespace BandFace
             if (!ready)
             {
                 await EnsurePaired(address);
+                // лише журнал: стан одразу після спарювання (для розбору «unreachable»)
+                try
+                {
+                    var pr = _dev?.DeviceInformation.Pairing;
+                    Info?.Invoke("connect after pairing: link=" + _dev?.ConnectionStatus + " paired=" + pr?.IsPaired + " protection=" + pr?.ProtectionLevel);
+                }
+                catch (Exception) { }
                 // Одразу після нового спарювання Windows іноді ще не готовий (E_UNEXPECTED) — одна повторна спроба
                 try { await OpenGatt(); }
                 catch (Exception ex) when (!(ex is BandException))
@@ -90,23 +97,6 @@ namespace BandFace
                     Info?.Invoke("connect gatt: " + ex.Message + " — retrying");
                     await Task.Delay(1500);
                     await OpenGatt();
-                }
-                catch (BandException be) when (be.Kind == ErrorKind.NotConnected)
-                {
-                    // Браслет міг скинути зв'язок одразу після спарювання. Чекаємо, поки він знову стане досяжним (до ~9 с);
-                    // не вийшло — та сама помилка, що й раніше. Лише цей шлях (щойно після нового спарювання): інші не змінено.
-                    Info?.Invoke("connect gatt: unreachable right after pairing (link=" + _dev?.ConnectionStatus + ") — waiting for the band");
-                    bool back = false;
-                    for (int attempt = 1; attempt <= 6 && !back; attempt++)
-                    {
-                        await Task.Delay(1500);
-                        try { await OpenGatt(); back = true; Info?.Invoke("connect gatt: reachable on retry " + attempt); }
-                        catch (BandException b2) when (b2.Kind == ErrorKind.NotConnected)
-                        {
-                            Info?.Invoke("connect gatt retry " + attempt + ": unreachable (link=" + _dev?.ConnectionStatus + ")");
-                        }
-                    }
-                    if (!back) throw;
                 }
             }
             try
@@ -142,8 +132,17 @@ namespace BandFace
         {
             if (_rx != null) { try { _rx.ValueChanged -= OnValue; } catch (Exception) { } }
             _rx = null; _tx = null;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var svc = await _dev.GetGattServicesForUuidAsync(Service, BluetoothCacheMode.Uncached);
+            sw.Stop();
             // браслета просто немає поруч — це не привід чіпати спарювання
+            if (svc.Status != GattCommunicationStatus.Success)
+            {
+                // лише журнал: чому саме не вийшло (статус, протокольна помилка GATT, скільки тривав запит, стан з'єднання)
+                string pe = "-";
+                try { pe = svc.ProtocolError.HasValue ? "0x" + svc.ProtocolError.Value.ToString("X2") : "-"; } catch (Exception) { }
+                Info?.Invoke("connect gatt services: status=" + svc.Status + " protocolError=" + pe + " time=" + sw.ElapsedMilliseconds + " ms link=" + _dev.ConnectionStatus);
+            }
             if (svc.Status == GattCommunicationStatus.Unreachable) throw new BandException(ErrorKind.NotConnected, "unreachable");
             if (svc.Status != GattCommunicationStatus.Success || svc.Services.Count == 0) throw new BandException(ErrorKind.CharacteristicNotFound);
             var s = svc.Services[0];
