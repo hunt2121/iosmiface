@@ -648,4 +648,35 @@ public class FaceKitTests
         Assert.Equal(few0.Px, Png.Decode(st.Files["few.png"]).Px);        // ≤256 кольорів — точно
         Assert.Contains("з округленням кольорів: 1", rep.ToString());
     }
+
+    /// <summary>To256 після оптимізації пам'яті дає ті самі байти, що й до неї (контрольні суми знято зі старої реалізації).</summary>
+    [Theory]
+    [InlineData(120, 120, 1u, "0C5235127D3936C4")]
+    [InlineData(200, 150, 2u, "912F1257E26AB961")]
+    [InlineData(64, 64, 3u, "38B26BEDF0F6A3F4")]
+    public void To256OutputIsUnchanged(int w, int h, uint seed, string hash)
+    {
+        var px = new byte[w * h * 4]; uint s = seed;
+        for (int i = 0; i < w * h; i++)
+        {
+            for (int k = 0; k < 4; k++) { s = unchecked(s * 1664525u + 1013904223u); px[i * 4 + k] = (byte)(s >> 24); }
+            if (i % 7 == 0) px[i * 4 + 3] = (byte)(px[i * 4 + 3] % 8);
+        }
+        var q = Band10.To256(new RgbaImage(w, h, px));
+        Assert.StartsWith(hash, System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(q.Px)));
+    }
+
+    /// <summary>SimpleNext (локально): час To256 для всіх зображень із понад 256 кольорами; тест лише вимірює й перевіряє, що вкладається в 5 с.</summary>
+    [Fact]
+    public void To256SimpleNextTiming()
+    {
+        var path = Path.Combine(KitDir(), "inputs", "SimpleNext_v3.3.face");
+        if (!File.Exists(path)) return;
+        var st = new MemoryStorage(); WatchfaceCompiler.Unpack(File.ReadAllBytes(path), st);
+        var imgs = st.Files.Where(k => k.Key.EndsWith(".png")).Select(k => Png.Decode(k.Value)).Where(i => i != null && FaceCatalog.ColorCount(i.Px) > 256).ToList();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var i in imgs) Band10.To256(i);
+        System.Console.WriteLine("SimpleNext: To256 для " + imgs.Count + " зображень: " + sw.ElapsedMilliseconds + " мс");
+        Assert.True(sw.ElapsedMilliseconds < 5000);
+    }
 }

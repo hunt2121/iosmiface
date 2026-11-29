@@ -13,25 +13,35 @@ namespace BandFace.Faces
     public static class Band10
     {
         /// <summary>Картинка, що вміщається в indexed8 (≤ 256 різних RGBA). Якщо вже вміщається — та сама.
-        /// Медіанний поділ у просторі R5 G5 B5 A3; майже прозорі пікселі (альфа &lt; 8) — один прозорий колір.</summary>
+        /// Медіанний поділ у просторі R5 G5 B5 A3; майже прозорі пікселі (альфа &lt; 8) — один прозорий колір.
+        /// Пам'ять — лише по зайнятих комірках простору (раніше 6 масивів по 262 144 на кожен виклик); результат той самий.</summary>
         public static RgbaImage To256(RgbaImage img)
         {
             var px = img.Px;
             int n = img.W * img.H;
             if (n == 0 || FaceCatalog.ColorCount(px) <= 256) return img;
-            const int Bins = 1 << 18;
-            var count = new long[Bins];
-            var sr = new long[Bins]; var sg = new long[Bins]; var sb = new long[Bins]; var sa = new long[Bins];
+            // зайняті комірки: компактний індекс; ключ комірки, кількість і суми каналів
+            var slot = new Dictionary<int, int>(4096);
+            var keyOf = new List<int>(); var count = new List<long>();
+            var sr = new List<long>(); var sg = new List<long>(); var sb = new List<long>(); var sa = new List<long>();
+            var cell = new int[n];                    // комірка кожного пікселя (-1 — прозорий)
             bool clear = false;
             for (int i = 0; i < n; i++)
             {
                 int o = i * 4, a = px[o + 3];
-                if (a < 8) { clear = true; continue; }
+                if (a < 8) { clear = true; cell[i] = -1; continue; }
                 int k = Key(px, o);
-                count[k]++; sr[k] += px[o]; sg[k] += px[o + 1]; sb[k] += px[o + 2]; sa[k] += a;
+                if (!slot.TryGetValue(k, out int c))
+                {
+                    c = keyOf.Count; slot[k] = c;
+                    keyOf.Add(k); count.Add(0); sr.Add(0); sg.Add(0); sb.Add(0); sa.Add(0);
+                }
+                count[c]++; sr[c] += px[o]; sg[c] += px[o + 1]; sb[c] += px[o + 2]; sa[c] += a;
+                cell[i] = c;
             }
-            var all = new List<int>();
-            for (int k = 0; k < Bins; k++) if (count[k] > 0) all.Add(k);
+            // перший поділ — усі зайняті комірки за зростанням ключа (як при обході всього простору)
+            var all = Enumerable.Range(0, keyOf.Count).ToList();
+            all.Sort((x, y) => keyOf[x].CompareTo(keyOf[y]));
             var boxes = new List<List<int>> { all };
             int colors = clear ? 255 : 256;
             while (boxes.Count < colors)
@@ -44,17 +54,18 @@ namespace BandFace.Faces
                     if (box.Count <= 1) continue;
                     int[] lo = { 99, 99, 99, 99 }, hi = { -1, -1, -1, -1 };
                     long w = 0;
-                    foreach (var k in box)
+                    foreach (var c in box)
                     {
-                        for (int c = 0; c < 4; c++) { int v = Ch(k, c); if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; }
-                        w += count[k];
+                        int k = keyOf[c];
+                        for (int q = 0; q < 4; q++) { int v = Ch(k, q); if (v < lo[q]) lo[q] = v; if (v > hi[q]) hi[q] = v; }
+                        w += count[c];
                     }
                     int ch = 0, span = -1;
-                    for (int c = 0; c < 4; c++)
+                    for (int q = 0; q < 4; q++)
                     {
                         // альфа має 8 рівнів проти 32 у кольорів — зважуємо, щоб її різниця важила так само
-                        int s = (hi[c] - lo[c]) * (c == 3 ? 4 : 1);
-                        if (s > span) { span = s; ch = c; }
+                        int s = (hi[q] - lo[q]) * (q == 3 ? 4 : 1);
+                        if (s > span) { span = s; ch = q; }
                     }
                     long score = span * w;
                     if (score > bestScore) { bestScore = score; best = i; bestCh = ch; }
@@ -62,9 +73,9 @@ namespace BandFace.Faces
                 if (best < 0) break;
                 int bc = bestCh;
                 var sorted = boxes[best];
-                sorted.Sort((x, y) => Ch(x, bc).CompareTo(Ch(y, bc)));
+                sorted.Sort((x, y) => Ch(keyOf[x], bc).CompareTo(Ch(keyOf[y], bc)));
                 long total = 0;
-                foreach (var k in sorted) total += count[k];
+                foreach (var c in sorted) total += count[c];
                 long acc = 0;
                 int cut = 1;
                 for (int j = 0; j < sorted.Count; j++)
@@ -76,22 +87,21 @@ namespace BandFace.Faces
                 boxes.Add(sorted.GetRange(cut, sorted.Count - cut));
             }
             // середній колір кожного поділу
-            var map = new int[Bins];
+            var map = new int[keyOf.Count];
             var pal = new byte[boxes.Count * 4];
             for (int i = 0; i < boxes.Count; i++)
             {
                 long r = 0, g = 0, b = 0, a = 0, w = 0;
-                foreach (var k in boxes[i]) { r += sr[k]; g += sg[k]; b += sb[k]; a += sa[k]; w += count[k]; map[k] = i; }
+                foreach (var c in boxes[i]) { r += sr[c]; g += sg[c]; b += sb[c]; a += sa[c]; w += count[c]; map[c] = i; }
                 w = Math.Max(w, 1);
                 pal[i * 4] = (byte)(r / w); pal[i * 4 + 1] = (byte)(g / w); pal[i * 4 + 2] = (byte)(b / w); pal[i * 4 + 3] = (byte)(a / w);
             }
             var outPx = new byte[px.Length];
             for (int i = 0; i < n; i++)
             {
-                int o = i * 4;
-                if (px[o + 3] < 8) continue;   // прозорий: 0,0,0,0
-                int c = map[Key(px, o)] * 4;
-                outPx[o] = pal[c]; outPx[o + 1] = pal[c + 1]; outPx[o + 2] = pal[c + 2]; outPx[o + 3] = pal[c + 3];
+                if (cell[i] < 0) continue;     // прозорий: 0,0,0,0
+                int o = i * 4, q = map[cell[i]] * 4;
+                outPx[o] = pal[q]; outPx[o + 1] = pal[q + 1]; outPx[o + 2] = pal[q + 2]; outPx[o + 3] = pal[q + 3];
             }
             return new RgbaImage(img.W, img.H, outPx);
         }
