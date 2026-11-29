@@ -59,9 +59,10 @@ public struct SpO2Settings: Equatable, Sendable {
         self.init(zxa: zxa)
     }
 
-    /// Допустимі режими: «цілодобово» лише коли браслет це підтримує.
+    /// Режими, які є на браслеті (перевірено автором): вимкнено й цілодобово. Базового режиму в браслеті немає,
+    /// тож його не пропонуємо; «цілодобово» — лише коли браслет це підтримує (zxa.1).
     public var availableModes: [Mode] {
-        supportsAllDay ? [.off, .basic, .allDay] : [.off, .basic]
+        supportsAllDay ? [.off, .allDay] : [.off]
     }
 
     // MARK: - Запит

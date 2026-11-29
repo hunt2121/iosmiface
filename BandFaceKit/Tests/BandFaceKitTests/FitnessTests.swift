@@ -26,7 +26,7 @@ final class FitnessTests: XCTestCase {
         XCTAssertEqual(s.period, 30)
         XCTAssertEqual(s.alertEnabled, true)
         XCTAssertEqual(s.alertThreshold, 85)
-        XCTAssertEqual(s.availableModes, [.off, .basic, .allDay])
+        XCTAssertEqual(s.availableModes, [.off, .allDay])
     }
 
     func testWriteChangesOnlyOneField() throws {
@@ -54,7 +54,7 @@ final class FitnessTests: XCTestCase {
         XCTAssertThrowsError(try s.writeRequest(.mode(.allDay))) {
             XCTAssertEqual($0 as? SpO2Settings.ChangeError, .allDayNotSupported)
         }
-        XCTAssertEqual(s.availableModes, [.off, .basic])
+        XCTAssertEqual(s.availableModes, [.off])
     }
 
     func testRejectsBadValues() {
