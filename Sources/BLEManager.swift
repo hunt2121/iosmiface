@@ -261,9 +261,6 @@ extension BLEManager: CBPeripheralDelegate {
         if pendingServiceDiscovery <= 0 {
             servicesReady = true
             debug("Виявлення сервісів завершено")
-            // підписка на 5E/5F одразу після підключення: саме вона змушує неспарений браслет просити спарювання
-            // (раніше вона йшла лише при встановленні або синхронізації, і до цього запиту не було)
-            Task { @MainActor in _ = await self.subscribeBand() }
         }
     }
 

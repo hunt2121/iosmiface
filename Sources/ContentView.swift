@@ -31,6 +31,8 @@ struct ContentView: View {
     /// Покупки платних циферблатів (App Store)
     @StateObject private var purchases = StorePurchases()
     @State private var syncing = false
+    /// Дані браслета (батарея, циферблати) прочитано в цьому запуску застосунку
+    @State private var launchSynced = false
     @State private var lastSync = Date.distantPast
     /// ID циферблата, який зараз на екрані браслета (з останньої перевірки)
     @State private var activeFaceID: String?
@@ -151,11 +153,9 @@ struct ContentView: View {
         .onChange(of: purchases.owned) { _ in applyCatalog() }
         .onChange(of: ble.connectedID) { if $0 == nil { editorInstall.activeID = nil; editorInstall.onBand = [] } }
         .onChange(of: ble.servicesReady) { ready in
-            guard ready else { return }
-            // З ключем: повна автентифікація при підключенні (для неспареного браслета вона ж викликає спарювання і завершує його);
-            // без ключа: лише перший крок автентифікації, щоб браслет попросив спарювання
-            if keyValid { Task { await syncDeviceFaces(retryOnce: true) } }
-            else if !busy && !syncing { Task { await FaceInstaller(ble: ble).kickPairing() } }
+            // Один раз на запуск: батарея, список циферблатів і активний циферблат; для неспареного браслета ця ж автентифікація викликає спарювання.
+            // Після згортання й нового відкриття застосунку дані вже на екрані, тож заново не читаємо
+            if ready && !launchSynced { Task { await syncDeviceFaces(force: true, retryOnce: true) } }
         }
         .onChange(of: scenePhase) { phase in
             // Відпускаємо браслет, щоб він вільно працював з Mi Fitness
@@ -352,11 +352,12 @@ struct ContentView: View {
         defer { syncing = false }
         var result = try? await FaceInstaller(ble: ble).bandState(authKey: key)
         if result == nil, retryOnce, ble.connectedID != nil {
-            // після спарювання браслет може закрити сесію: ще одна спроба
+            // після спарювання браслет закриває сесію: ще одна спроба
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             result = try? await FaceInstaller(ble: ble).bandState(authKey: key)
         }
         guard let state = result else { return }
+        launchSynced = true
         bandInfo = state.info
         ble.debug("Батарея: \(state.info.battery.map { "\($0)%" } ?? "?"), заряджається: \(state.info.charging.map { $0 ? "так" : "ні" } ?? "?"), остання зарядка: \(state.info.lastCharge.map { "\($0)" } ?? "?")")
         applyDeviceList(state.faces)
