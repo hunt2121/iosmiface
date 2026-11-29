@@ -427,6 +427,7 @@ namespace BandFace
         }
 
         bool _scanning, _cancelConnect;
+        int _connectGen;   // номер спроби: стара (скасована) спроба не чіпає стан нової
         string _connectingName;
         readonly Dictionary<ulong, TextBlock> _rssi = new Dictionary<ulong, TextBlock>();
 
@@ -501,7 +502,9 @@ namespace BandFace
         {
             // як в iOS: «Скасувати» під час підключення
             _cancelConnect = true;
-            _ble.Disconnect();
+            _connectGen++;
+            _ble.CancelConnect();
+            _ble.Disconnect();   // Dispose іде у фоні — UI не чекає на Windows
             _connecting = false;
             SetStatus("", false);
             AddLog("connect: cancelled by user");
@@ -514,6 +517,7 @@ namespace BandFace
         {
             if (_connecting) return false;
             _connecting = true; _cancelConnect = false; _connectingName = name;
+            int my = ++_connectGen;
             _ble.StopScan(); _scanning = false;
             DeviceList.Children.Clear();
             RefreshBand();
@@ -522,7 +526,7 @@ namespace BandFace
             try
             {
                 await _ble.ConnectAsync(address, reuse ?? auto, !auto);
-                if (_cancelConnect) { _ble.Disconnect(); return false; }
+                if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 Storage.SaveText("band", address.ToString("X") + "|" + name);
                 Storage.SaveText("auto", "1");
@@ -534,11 +538,12 @@ namespace BandFace
             }
             catch (Exception ex)
             {
+                if (my != _connectGen) { AddLog("connect: previous attempt ended (" + ex.GetType().Name + ")"); return false; }
                 AddLog("connect: " + ex.Message);
                 if (_cancelConnect || auto) SetStatus("", false);   // скасовано або пристрою поруч немає — просто «Не підключено»
                 else SetStatus(Describe(ex), true);
             }
-            finally { _connecting = false; RefreshBand(); }
+            finally { if (my == _connectGen) { _connecting = false; RefreshBand(); } }
             return ok;
         }
 

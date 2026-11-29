@@ -32,6 +32,8 @@ namespace BandFace
         BluetoothLEAdvertisementWatcher _watcher;
         readonly SemaphoreSlim _writeLock = new SemaphoreSlim(1, 1);
         int _chunk = 20;
+        int _gen;            // номер спроби підключення: нова спроба або «Скасувати» робить стару недійсною
+        Task _active;        // остання спроба (щоб нова не йшла паралельно зі старою)
 
         public event Action<byte[]> Data;
         public event Action Disconnected;
@@ -69,20 +71,46 @@ namespace BandFace
         /// Після збою пристрій може забути спарювання, і тоді Windows зі старим не з'єднається, хоча браслет поруч.</param>
         public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false)
         {
+            int gen = Interlocked.Increment(ref _gen);
+            var prev = _active;
+            if (prev != null && !prev.IsCompleted)
+            {
+                // Windows не вміє перервати виклик спарювання/GATT: стара спроба доробляє у фоні й після цього нічого не робить.
+                // Нову запускаємо після неї (не довше 10 с), щоб вони не змагались за один пристрій.
+                Info?.Invoke("connect: waiting for the previous attempt");
+                await Task.WhenAny(prev, Task.Delay(10000));
+                Chk(gen);
+            }
+            var t = ConnectCore(address, reusePairing, repairIfUnreachable, gen);
+            _active = t.ContinueWith(_ => { }, TaskContinuationOptions.ExecuteSynchronously);
+            await t;
+        }
+
+        /// <summary>«Скасувати»: поточна спроба стає недійсною й нічого більше не робить (спарювання, GATT, статус).</summary>
+        public void CancelConnect() { Interlocked.Increment(ref _gen); }
+
+        void Chk(int gen) { if (gen != Volatile.Read(ref _gen)) throw new OperationCanceledException(); }
+
+        async Task ConnectCore(ulong address, bool reusePairing, bool repairIfUnreachable, int gen)
+        {
             Disconnect();
-            _dev = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+            var d0 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+            if (gen != Volatile.Read(ref _gen)) { try { d0?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
+            _dev = d0;
             if (_dev == null) throw new BandException(ErrorKind.NotConnected);
             await LogAdapter();
+            Chk(gen);
             bool ready = false;
             if (reusePairing && _dev.DeviceInformation.Pairing.IsPaired)
             {
-                try { await OpenGatt(); ready = true; Info?.Invoke("connect: using existing pairing"); }
+                try { await OpenGatt(gen); ready = true; Info?.Invoke("connect: using existing pairing"); }
                 catch (BandException be) when (be.Kind == ErrorKind.NotConnected && !repairIfUnreachable) { throw; }
-                catch (Exception ex) { Info?.Invoke("connect existing pairing: " + ex.Message + " — pairing again"); }
+                catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect existing pairing: " + ex.Message + " — pairing again"); }
             }
             if (!ready)
             {
-                await EnsurePaired(address);
+                await EnsurePaired(address, gen);
+                Chk(gen);
                 // лише журнал: стан одразу після спарювання (для розбору «unreachable»)
                 try
                 {
@@ -91,23 +119,31 @@ namespace BandFace
                 }
                 catch (Exception) { }
                 // Одразу після нового спарювання Windows іноді ще не готовий (E_UNEXPECTED) — одна повторна спроба
-                try { await OpenGatt(); }
-                catch (Exception ex) when (!(ex is BandException))
+                try { await OpenGatt(gen); }
+                catch (Exception ex) when (!(ex is BandException) && !(ex is OperationCanceledException))
                 {
                     Info?.Invoke("connect gatt: " + ex.Message + " — retrying");
                     await Task.Delay(1500);
-                    await OpenGatt();
+                    Chk(gen);
+                    await OpenGatt(gen);
                 }
             }
             try
             {
                 // одна GattSession на все з'єднання: якщо її загубити, Windows сам розриває «непотрібне» з'єднання
-                if (_session == null) _session = await GattSession.FromDeviceIdAsync(_dev.BluetoothDeviceId);
+                if (_session == null)
+                {
+                    var gs = await GattSession.FromDeviceIdAsync(_dev.BluetoothDeviceId);
+                    if (gen != Volatile.Read(ref _gen)) { try { gs.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
+                    _session = gs;
+                }
                 _session.MaintainConnection = true;
                 _chunk = Math.Max(_session.MaxPduSize - 3, 20);
                 _session.MaxPduSizeChanged += (gs, o) => { _chunk = Math.Max(gs.MaxPduSize - 3, 20); Info?.Invoke("connect packet: " + _chunk + " bytes"); };
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception) { _chunk = 20; }
+            Chk(gen);
             Info?.Invoke("connect packet: " + _chunk + " bytes");
             _dev.ConnectionStatusChanged += (d, o) =>
             {
@@ -128,13 +164,15 @@ namespace BandFace
             catch (Exception) { }
         }
 
-        async Task OpenGatt()
+        async Task OpenGatt(int gen)
         {
+            Chk(gen);
             if (_rx != null) { try { _rx.ValueChanged -= OnValue; } catch (Exception) { } }
             _rx = null; _tx = null;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var svc = await _dev.GetGattServicesForUuidAsync(Service, BluetoothCacheMode.Uncached);
             sw.Stop();
+            Chk(gen);
             // браслета просто немає поруч — це не привід чіпати спарювання
             if (svc.Status != GattCommunicationStatus.Success)
             {
@@ -148,10 +186,12 @@ namespace BandFace
             var s = svc.Services[0];
             var rx = await s.GetCharacteristicsForUuidAsync(RxUuid, BluetoothCacheMode.Uncached);
             var tx = await s.GetCharacteristicsForUuidAsync(TxUuid, BluetoothCacheMode.Uncached);
+            Chk(gen);
             if (rx.Characteristics.Count == 0 || tx.Characteristics.Count == 0) throw new BandException(ErrorKind.CharacteristicNotFound);
             _rx = rx.Characteristics[0];
             _rx.ValueChanged += OnValue;
             var st = await _rx.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
+            Chk(gen);
             if (st != GattCommunicationStatus.Success) throw new InvalidOperationException("notify: " + st);   // зазвичай — застаріле спарювання
             _tx = tx.Characteristics[0];
         }
@@ -160,24 +200,32 @@ namespace BandFace
         /// Зв'язування на рівні BLE (LE Secure Connections, Just Works) — те саме, що робить Mi Fitness.
         /// Браслет у цей момент показує запит «підключити новий пристрій».
         /// </summary>
-        async Task EnsurePaired(ulong address)
+        async Task EnsurePaired(ulong address, int gen)
         {
+            Chk(gen);
             var pairing = _dev.DeviceInformation.Pairing;
             Info?.Invoke("connect pairing: paired=" + pairing.IsPaired + " canPair=" + pairing.CanPair);
             if (pairing.IsPaired)
             {
                 // Застаріле зв'язування (браслет міг бути скинутий) — забуваємо його й зв'язуємо наново
                 var u = await pairing.UnpairAsync();
+                Chk(gen);
                 Info?.Invoke("connect unpair: " + u.Status);
                 try { _dev.Dispose(); } catch (Exception) { }
-                _dev = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+                var d1 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+                if (gen != Volatile.Read(ref _gen)) { try { d1?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
+                _dev = d1;
                 if (_dev == null) throw new BandException(ErrorKind.NotConnected);
                 pairing = _dev.DeviceInformation.Pairing;
             }
             // Спершу відкриваємо справжнє GATT-з'єднання: зв'язування має відбутися на живому каналі
             var probe = await _dev.GetGattServicesAsync(BluetoothCacheMode.Uncached);
+            Chk(gen);
             Info?.Invoke("connect link: " + probe.Status + " status=" + _dev.ConnectionStatus);
-            try { _session = await GattSession.FromDeviceIdAsync(_dev.BluetoothDeviceId); _session.MaintainConnection = true; } catch (Exception) { }
+            GattSession gs0 = null;
+            try { gs0 = await GattSession.FromDeviceIdAsync(_dev.BluetoothDeviceId); gs0.MaintainConnection = true; } catch (Exception) { }
+            if (gen != Volatile.Read(ref _gen)) { try { gs0?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
+            if (gs0 != null) _session = gs0;
             if (!pairing.CanPair) throw new InvalidOperationException("Pairing is not supported");
             var custom = pairing.Custom;
             TypedEventHandler<DeviceInformationCustomPairing, DevicePairingRequestedEventArgs> h = (s, a) =>
@@ -191,6 +239,7 @@ namespace BandFace
                 foreach (var level in new[] { DevicePairingProtectionLevel.Encryption, DevicePairingProtectionLevel.EncryptionAndAuthentication })
                 {
                     var r = await custom.PairAsync(DevicePairingKinds.ConfirmOnly, level);
+                    Chk(gen);
                     Info?.Invoke("connect pair(" + level + "): " + r.Status + " used=" + r.ProtectionLevelUsed);
                     if (r.Status == DevicePairingResultStatus.Paired && r.ProtectionLevelUsed != DevicePairingProtectionLevel.None) return;
                     // Старі адаптери (Bluetooth 4.0) звітують «зв'язано, рівень None», а суворіший рівень не вміють узагалі.
@@ -205,6 +254,7 @@ namespace BandFace
                         // «зв'язано» без шифрування — скидаємо й пробуємо суворіший рівень
                         await pairing.UnpairAsync();
                         await Task.Delay(500);
+                        Chk(gen);
                         continue;
                     }
                     throw new InvalidOperationException("Pairing: " + r.Status);
@@ -223,10 +273,16 @@ namespace BandFace
 
         public void Disconnect()
         {
-            try { if (_rx != null) _rx.ValueChanged -= OnValue; } catch (Exception) { }
-            try { _session?.Dispose(); } catch (Exception) { }
-            try { _dev?.Dispose(); } catch (Exception) { }
+            // Поля обнуляємо одразу, а Dispose (його WinRT може чекати на незавершену операцію й вішати UI) — у фоні.
+            var rx = _rx; var ses = _session; var dev = _dev;
             _session = null; _dev = null; _rx = null; _tx = null; ConnectedName = null;
+            if (rx == null && ses == null && dev == null) return;
+            Task.Run(() =>
+            {
+                try { if (rx != null) rx.ValueChanged -= OnValue; } catch (Exception) { }
+                try { ses?.Dispose(); } catch (Exception) { }
+                try { dev?.Dispose(); } catch (Exception) { }
+            });
         }
 
         public async Task WriteAsync(byte[] frame)
