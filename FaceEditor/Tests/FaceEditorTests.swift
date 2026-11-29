@@ -100,7 +100,7 @@ final class FaceEditorTests: XCTestCase {
         let store = ProjectStore()
         let u = try XCTUnwrap(Bundle(for: FaceEditorTests.self).url(forResource: "BigWatch_UA", withExtension: "bin"))
         let data = try Data(contentsOf: u)
-        let shots = try XCTUnwrap(FacePreviews.get(for: data))
+        let shots = try XCTUnwrap(DispatchQueue.global().sync { FacePreviews.get(for: data) })   // малювання не на головному потоці
         XCTAssertNotNil(shots.alwaysOn)
         XCTAssertNil(shots.gif)
         let h = try XCTUnwrap(shots.main.cgImage?.height)
@@ -109,7 +109,7 @@ final class FaceEditorTests: XCTestCase {
         XCTAssertTrue(FacePreviews.cached(for: data)?.main === shots.main)
         // анімація WhatTime — GIF до 500 КБ
         let wt = try Data(contentsOf: XCTUnwrap(Bundle(for: FaceEditorTests.self).url(forResource: "WhatTime_UA", withExtension: "bin")))
-        let gif = try XCTUnwrap(FacePreviews.get(for: wt)?.gif)
+        let gif = try XCTUnwrap(DispatchQueue.global().sync { FacePreviews.get(for: wt) }?.gif)
         XCTAssertLessThan(gif.count, 500_000)
 
         // новий циферблат: превʼю 134×328 з'являється при збиранні

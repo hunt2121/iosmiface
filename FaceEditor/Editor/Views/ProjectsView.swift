@@ -220,7 +220,7 @@ struct ProjectsView: View {
             if sizes[k] == nil {
                 if let n = FaceSizes.get(k) {
                     sizes[k] = n                         // з минулих запусків — без повного збирання
-                } else if let n = await Task.detached(priority: .utility, operation: { (try? p.compile())?.0.count }).value {
+                } else if let n = await p.compiledSize() {          // копія проєкту збирається у фоні, живий проєкт не змінюється
                     sizes[k] = n
                     FaceSizes.set(k, n)
                 }

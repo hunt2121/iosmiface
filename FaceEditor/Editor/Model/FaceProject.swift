@@ -525,6 +525,17 @@ final class FaceProject: ObservableObject, Identifiable {
         init(storage: MemoryStorage, log: FaceCompilerLog) { self.storage = storage; self.log = log }
     }
 
+    /// Розмір готового .bin для картки списку. Збирання змінює дерево й файли (превʼю, кольорові варіанти), тож рахується
+    /// на незалежній копії у фоні: живий проєкт не чіпається (запис у нього — лише з головного потоку, і тут його немає).
+    /// Викликати з головного потоку (копіюється дерево маніфесту).
+    func compiledSize() async -> Int? {
+        let rootCopy = root.copy(), metaCopy = meta, pid = id, dir = folder
+        return await Task.detached(priority: .utility) { [self] in
+            let snapshot = FaceProject(id: pid, folder: dir, root: rootCopy, files: self.files, meta: metaCopy)
+            return (try? snapshot.compile())?.0.count
+        }.value
+    }
+
     /// Підготовка до збирання: превʼю, кольорові варіанти, фон, обрізання фонів. Повертає сховище для компілятора.
     private func prepareStorage() -> (MemoryStorage, FaceCompilerLog) {
         let log = FaceCompilerLog()

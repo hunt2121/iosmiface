@@ -16,61 +16,72 @@ public enum Band10 {
 
     /// RGBA w×h, що вміщається в indexed8 (≤ 256 різних RGBA). Якщо вже вміщається — ті самі пікселі.
     /// Медіанний поділ у просторі R5 G5 B5 A3; майже прозорі пікселі (альфа < 8) — один прозорий колір.
+    /// Пам'ять — лише по зайнятих комірках простору (раніше 6 масивів по 262 144 Int на кожен виклик); результат той самий.
     public static func to256(_ px: [UInt8], _ w: Int, _ h: Int) -> [UInt8] {
         let n = w * h
         guard n > 0, FaceCatalog.colorCount(px) > 256 else { return px }
-        let bins = 1 << 18
-        var count = [Int](repeating: 0, count: bins)
-        var sr = count, sg = count, sb = count, sa = count
+        // зайняті комірки: компактний індекс; ключ комірки, кількість і суми каналів
+        var slot = [Int: Int32](minimumCapacity: 4096)
+        var keyOf: [Int] = [], count: [Int] = [], sr: [Int] = [], sg: [Int] = [], sb: [Int] = [], sa: [Int] = []
+        var cell = [Int32](repeating: -1, count: n)          // комірка кожного пікселя (-1 — прозорий)
         var clear = false
         for i in 0..<n {
             let o = i * 4, a = Int(px[o + 3])
             if a < 8 { clear = true; continue }
             let k = key(px, o)
-            count[k] += 1; sr[k] += Int(px[o]); sg[k] += Int(px[o + 1]); sb[k] += Int(px[o + 2]); sa[k] += a
+            var c: Int32
+            if let e = slot[k] { c = e } else {
+                c = Int32(keyOf.count); slot[k] = c
+                keyOf.append(k); count.append(0); sr.append(0); sg.append(0); sb.append(0); sa.append(0)
+            }
+            let ci = Int(c)
+            count[ci] += 1; sr[ci] += Int(px[o]); sg[ci] += Int(px[o + 1]); sb[ci] += Int(px[o + 2]); sa[ci] += a
+            cell[i] = c
         }
-        var boxes: [[Int]] = [(0..<bins).filter { count[$0] > 0 }]
+        // перший поділ — усі зайняті комірки за зростанням ключа (як при обході всього простору)
+        var boxes: [[Int]] = [Array(keyOf.indices).sorted { keyOf[$0] < keyOf[$1] }]
         let colors = clear ? 255 : 256
         while boxes.count < colors {
             var best = -1, bestScore = 0, bestCh = 0
             for (i, box) in boxes.enumerated() where box.count > 1 {
                 var lo = [99, 99, 99, 99], hi = [-1, -1, -1, -1], weight = 0
-                for k in box {
-                    for c in 0..<4 { let v = ch(k, c); if v < lo[c] { lo[c] = v }; if v > hi[c] { hi[c] = v } }
-                    weight += count[k]
+                for c in box {
+                    let k = keyOf[c]
+                    for q in 0..<4 { let v = ch(k, q); if v < lo[q] { lo[q] = v }; if v > hi[q] { hi[q] = v } }
+                    weight += count[c]
                 }
                 var c0 = 0, span = -1
                 // альфа має 8 рівнів проти 32 у кольорів — зважуємо, щоб її різниця важила так само
-                for c in 0..<4 { let s = (hi[c] - lo[c]) * (c == 3 ? 4 : 1); if s > span { span = s; c0 = c } }
+                for q in 0..<4 { let s = (hi[q] - lo[q]) * (q == 3 ? 4 : 1); if s > span { span = s; c0 = q } }
                 let score = span * weight
                 if score > bestScore { bestScore = score; best = i; bestCh = c0 }
             }
             guard best >= 0 else { break }
             let bc = bestCh
-            let sorted = boxes[best].sorted { ch($0, bc) < ch($1, bc) }
+            let sorted = boxes[best].sorted { ch(keyOf[$0], bc) < ch(keyOf[$1], bc) }
             let total = sorted.reduce(0) { $0 + count[$1] }
             var acc = 0, cut = 1
-            for (j, k) in sorted.enumerated() {
-                acc += count[k]
+            for (j, c) in sorted.enumerated() {
+                acc += count[c]
                 if acc * 2 >= total { cut = max(1, min(sorted.count - 1, j + 1)); break }
             }
             boxes[best] = Array(sorted[..<cut])
             boxes.append(Array(sorted[cut...]))
         }
-        var map = [Int](repeating: 0, count: bins)
+        var map = [Int](repeating: 0, count: keyOf.count)
         var pal = [UInt8](repeating: 0, count: boxes.count * 4)
         for (i, box) in boxes.enumerated() {
             var r = 0, g = 0, b = 0, a = 0, weight = 0
-            for k in box { r += sr[k]; g += sg[k]; b += sb[k]; a += sa[k]; weight += count[k]; map[k] = i }
+            for c in box { r += sr[c]; g += sg[c]; b += sb[c]; a += sa[c]; weight += count[c]; map[c] = i }
             weight = max(weight, 1)
             pal[i * 4] = UInt8(r / weight); pal[i * 4 + 1] = UInt8(g / weight); pal[i * 4 + 2] = UInt8(b / weight); pal[i * 4 + 3] = UInt8(a / weight)
         }
         var out = [UInt8](repeating: 0, count: px.count)
         for i in 0..<n {
-            let o = i * 4
-            if px[o + 3] < 8 { continue }   // прозорий: 0,0,0,0
-            let c = map[key(px, o)] * 4
-            out[o] = pal[c]; out[o + 1] = pal[c + 1]; out[o + 2] = pal[c + 2]; out[o + 3] = pal[c + 3]
+            let c = Int(cell[i])
+            if c < 0 { continue }   // прозорий: 0,0,0,0
+            let o = i * 4, q = map[c] * 4
+            out[o] = pal[q]; out[o + 1] = pal[q + 1]; out[o + 2] = pal[q + 2]; out[o + 3] = pal[q + 3]
         }
         return out
     }

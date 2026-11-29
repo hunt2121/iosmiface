@@ -224,4 +224,78 @@ final class FaceCompilerTests: XCTestCase {
         XCTAssertEqual(Band10.fixImages(st), 3)                        // усі три ресурси — у палітру
         XCTAssertEqual(PNG.decode([UInt8](try XCTUnwrap(st.files["few.png"])))?.rgba, PNG.decode([UInt8](few))?.rgba)   // ≤256 кольорів — точно
     }
+
+    // MARK: to256 після оптимізації пам'яті
+
+    /// Стара реалізація (6 масивів по 262 144 Int на виклик) — еталон: нова мусить давати ті самі байти
+        func to256Reference(_ px: [UInt8], _ w: Int, _ h: Int) -> [UInt8] {
+            let n = w * h
+            guard n > 0, FaceCatalog.colorCount(px) > 256 else { return px }
+            let bins = 1 << 18
+            var count = [Int](repeating: 0, count: bins)
+            var sr = count, sg = count, sb = count, sa = count
+            var clear = false
+            for i in 0..<n {
+                let o = i * 4, a = Int(px[o + 3])
+                if a < 8 { clear = true; continue }
+                let k = Band10.key(px, o)
+                count[k] += 1; sr[k] += Int(px[o]); sg[k] += Int(px[o + 1]); sb[k] += Int(px[o + 2]); sa[k] += a
+            }
+            var boxes: [[Int]] = [(0..<bins).filter { count[$0] > 0 }]
+            let colors = clear ? 255 : 256
+            while boxes.count < colors {
+                var best = -1, bestScore = 0, bestCh = 0
+                for (i, box) in boxes.enumerated() where box.count > 1 {
+                    var lo = [99, 99, 99, 99], hi = [-1, -1, -1, -1], weight = 0
+                    for k in box {
+                        for c in 0..<4 { let v = Band10.ch(k, c); if v < lo[c] { lo[c] = v }; if v > hi[c] { hi[c] = v } }
+                        weight += count[k]
+                    }
+                    var c0 = 0, span = -1
+                    // альфа має 8 рівнів проти 32 у кольорів — зважуємо, щоб її різниця важила так само
+                    for c in 0..<4 { let s = (hi[c] - lo[c]) * (c == 3 ? 4 : 1); if s > span { span = s; c0 = c } }
+                    let score = span * weight
+                    if score > bestScore { bestScore = score; best = i; bestCh = c0 }
+                }
+                guard best >= 0 else { break }
+                let bc = bestCh
+                let sorted = boxes[best].sorted { Band10.ch($0, bc) < Band10.ch($1, bc) }
+                let total = sorted.reduce(0) { $0 + count[$1] }
+                var acc = 0, cut = 1
+                for (j, k) in sorted.enumerated() {
+                    acc += count[k]
+                    if acc * 2 >= total { cut = max(1, min(sorted.count - 1, j + 1)); break }
+                }
+                boxes[best] = Array(sorted[..<cut])
+                boxes.append(Array(sorted[cut...]))
+            }
+            var map = [Int](repeating: 0, count: bins)
+            var pal = [UInt8](repeating: 0, count: boxes.count * 4)
+            for (i, box) in boxes.enumerated() {
+                var r = 0, g = 0, b = 0, a = 0, weight = 0
+                for k in box { r += sr[k]; g += sg[k]; b += sb[k]; a += sa[k]; weight += count[k]; map[k] = i }
+                weight = max(weight, 1)
+                pal[i * 4] = UInt8(r / weight); pal[i * 4 + 1] = UInt8(g / weight); pal[i * 4 + 2] = UInt8(b / weight); pal[i * 4 + 3] = UInt8(a / weight)
+            }
+            var out = [UInt8](repeating: 0, count: px.count)
+            for i in 0..<n {
+                let o = i * 4
+                if px[o + 3] < 8 { continue }   // прозорий: 0,0,0,0
+                let c = map[Band10.key(px, o)] * 4
+                out[o] = pal[c]; out[o + 1] = pal[c + 1]; out[o + 2] = pal[c + 2]; out[o + 3] = pal[c + 3]
+            }
+            return out
+        }
+
+    func testTo256MatchesReferenceByteForByte() {
+        for (w, h, seed) in [(120, 120, UInt32(1)), (200, 150, 2), (64, 64, 3), (37, 91, 4)] {
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            var s = seed
+            for i in 0..<(w * h) {
+                for k in 0..<4 { s = s &* 1664525 &+ 1013904223; px[i * 4 + k] = UInt8(s >> 24) }
+                if i % 7 == 0 { px[i * 4 + 3] %= 8 }                  // трохи майже прозорих пікселів
+            }
+            XCTAssertEqual(Band10.to256(px, w, h), to256Reference(px, w, h), "\(w)x\(h)")
+        }
+    }
 }

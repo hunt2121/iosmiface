@@ -48,6 +48,15 @@ enum FacePreviews {
     /// Малювання по черзі: два розділи, що одночасно просять той самий циферблат, не малюють його двічі
     private static let queue = DispatchQueue(label: "FacePreviews", qos: .userInitiated)
 
+    /// Усі виклики, що чекають на чергу малювання, — лише поза головним потоком (малювання довге: головний потік стояв би).
+    /// Перевірено: усі виклики йдуть з Task.detached. У збірці для розробки порушення зупиняє застосунок.
+    @inline(__always) private static func offMain<T>(_ work: () -> T) -> T {
+        #if DEBUG
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        #endif
+        return queue.sync(execute: work)
+    }
+
     private static func key(_ data: Data) -> String {
         SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined() + "-" + version
     }
@@ -62,7 +71,7 @@ enum FacePreviews {
     static func get(for data: Data) -> Shots? {
         let k = key(data)
         if let s = memory.object(forKey: k as NSString) { return s }
-        return queue.sync { () -> Shots? in
+        return offMain { () -> Shots? in
             if let s = load(k) { return s }
             if FileManager.default.fileExists(atPath: url(k, "none").path) { return nil }
             guard let s = render(data) else {
@@ -149,7 +158,7 @@ enum FacePreviews {
 
     /// Стилі й кольори вибраного файла (не з головного потоку)
     static func looks(for data: Data) -> Looks? {
-        queue.sync { () -> Looks? in
+        offMain { () -> Looks? in
             guard let project = lookProject(data)?.0 else { return nil }
             // стилі — ті самі, що в редакторі (styleThemes: без AOD, старі файли теж); порожні не показуємо
             let styles = project.styleThemes.filter { !project.layouts($0).isEmpty }.map { (project.theme($0)?.string("name") ?? "", $0) }
@@ -165,7 +174,7 @@ enum FacePreviews {
     static func look(for data: Data, theme: Int, color: Int) -> UIImage? {
         let k = "\(key(data))-\(theme)-\(color)" as NSString
         if let i = lookImages.object(forKey: k) { return i }
-        return queue.sync { () -> UIImage? in
+        return offMain { () -> UIImage? in
             guard let renderer = lookProject(data)?.1 else { return nil }
             renderer.colorVariant = color
             defer { renderer.colorVariant = 0 }
@@ -253,7 +262,7 @@ enum FacePreviews {
     static func thumbnail(_ p: FaceProject) -> UIImage? {
         if let t = cachedThumbnail(p) { return t }
         let k = key(p)
-        return queue.sync { () -> UIImage? in
+        return offMain { () -> UIImage? in
             if let t = cachedThumbnail(p) { return t }
             dropOld(p)
             guard let px = pixels(FaceRenderer(p), 0) else { return nil }
@@ -271,7 +280,7 @@ enum FacePreviews {
         let k = key(p)
         if let d = try? Data(contentsOf: url(k, "anim.gif")) { return d }
         if FileManager.default.fileExists(atPath: url(k, "noanim").path) { return nil }
-        return queue.sync { () -> Data? in
+        return offMain { () -> Data? in
             if let d = try? Data(contentsOf: url(k, "anim.gif")) { return d }
             let gif = animation(p, FaceRenderer(p))
             if let gif { try? gif.write(to: url(k, "anim.gif")) }
