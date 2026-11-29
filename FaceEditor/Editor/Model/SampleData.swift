@@ -88,7 +88,16 @@ enum SampleData {
         "weatherCurrentTemperature": "Температура", "weatherCurrentWeather": "Погода",
     ]
 
-    static func title(_ source: String) -> String { titles[source].map(loc) ?? source }
+    static func title(_ source: String) -> String {
+        let isUk = (Bundle.main.preferredLocalizations.first ?? "uk").hasPrefix("uk")
+        if let m = MetricsCatalog.byName(source) {
+            if isUk { return m.description }                        // опис із довідника метрик
+            return titles[source].map(loc) ?? m.description
+        }
+        if let t = titles[source] { return loc(t) }
+        if let u = MetricsCatalog.unknownIdHex(source) { return String(format: loc("Невідома метрика %@"), u) }   // невідомий ID зберігається як є
+        return source
+    }
 
     /// Група джерела за префіксом (time, date, health…; інакше other)
     static func groupOf(_ s: String) -> String {

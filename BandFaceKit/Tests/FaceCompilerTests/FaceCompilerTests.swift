@@ -112,4 +112,69 @@ final class FaceCompilerTests: XCTestCase {
         let one = try bin(false), two = try bin(true)
         XCTAssertLessThan(two.count - one.count, 1000)
     }
+
+    // MARK: Метрики
+
+    func testMetricsCountsAndTable() {
+        func n(_ c: MetricCategory) -> Int { MetricsCatalog.all.filter { $0.category == c }.count }
+        XCTAssertEqual(MetricsCatalog.all.count, 205)
+        XCTAssertEqual(n(.supported), 138); XCTAssertEqual(n(.luaOnly), 16); XCTAssertEqual(n(.unknown), 13)
+        XCTAssertEqual(n(.unsupported), 30); XCTAssertEqual(n(.tableError), 8)
+        XCTAssertFalse(MetricsCatalog.search("").contains { $0.category == .tableError })
+        let table = Dictionary(FaceTables.sources.map { ($0.0, $0.1) }, uniquingKeysWith: { a, _ in a })
+        for m in MetricsCatalog.all {
+            if m.category == .tableError { XCTAssertNil(table[m.name], m.name) }
+            else if m.name != "healthCalorie" { XCTAssertEqual(table[m.name], m.id, m.name) }
+        }
+        XCTAssertEqual(table["miscdateYestarday"], 0x1328); XCTAssertEqual(table["miscdateTomorrow"], 0x1330)
+        XCTAssertTrue(MetricsCatalog.byName("healthBloodSugarValue")!.unreliable)
+        XCTAssertFalse(MetricsCatalog.byName("timeHour")!.unreliable)
+    }
+
+    func testMetricsSearchAndSections() {
+        XCTAssertTrue(MetricsCatalog.search("пульс").contains { $0.name.hasPrefix("healthHeartRate") })
+        XCTAssertTrue(MetricsCatalog.search("0x1108").contains { $0.name == "timeHour" })
+        XCTAssertTrue(MetricsCatalog.search("1108").contains { $0.name == "timeHour" })
+        let w = MetricsCatalog.search("WEATHER")
+        XCTAssertFalse(w.isEmpty)
+        XCTAssertTrue(w.allSatisfy { $0.name.lowercased().contains("weather") || $0.group == "weather" })
+        XCTAssertTrue(w.contains { $0.category == .luaOnly })
+        let d = MetricsCatalog.sections(query: "", showUnknown: false, showUnsupported: false)
+        XCTAssertEqual(d.first { $0.category == .supported }?.items.count, 138)
+        XCTAssertEqual(d.first { $0.category == .luaOnly }?.items.count, 0)
+        XCTAssertEqual(d.first { $0.category == .luaOnly }?.total, 16)
+        XCTAssertEqual(d.first { $0.category == .unknown }?.items.count, 0)
+        let all = MetricsCatalog.sections(query: "", showUnknown: true, showUnsupported: true)
+        XCTAssertEqual(all.first { $0.category == .unknown }?.items.count, 13)
+        XCTAssertEqual(all.first { $0.category == .unsupported }?.items.count, 30)
+        XCTAssertTrue(MetricsCatalog.sections(query: "24H", showUnknown: false, showUnsupported: false)
+            .contains { $0.category == .unsupported && $0.items.contains { $0.name == "timeHour24H" } })
+    }
+
+    /// Метрики з розділу «не підтримуються» й невідомий ID: імпорт зберігає ID, збирання назад — байт у байт.
+    func testImportKeepsUnsupportedAndUnknownMetricIds() throws {
+        let px = [UInt8](repeating: 200, count: 8 * 8 * 4)
+        let png = Data(PNG.encode(8, 8, px))
+        func item(_ n: String, _ src: String) -> String {
+            "<DataItemImageNumber name=\"\(n)\" source=\"\(src)\" ref=\"@d\" totalDigits=\"2\" decimalDigits=\"0\" align=\"left\" leadingZero=\"false\" trailingZero=\"false\" renderRule=\"alwaysShow\" rotation=\"0\" decimalOffsetX=\"0\" space=\"0\"/>"
+        }
+        let m = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Watchface id="123456789" name="M"><Resources>
+        <ImageArray name="d" compressMethod="RLEReversed" format="indexed8" recolorEnable="false"><Image src="a.png"/><Image src="a.png"/></ImageArray>
+        \(item("n1", "timeHour24H"))
+        \(item("n2", "1241"))
+        </Resources>
+        <Theme type="normal" name="x" bgColor="#000000"><Layout ref="@n1" x="0" y="0"/><Layout ref="@n2" x="0" y="20"/></Theme></Watchface>
+        """
+        let bin = try WatchfaceCompiler.build(from: MemoryStorage(["manifest.xml": Data(m.utf8), "a.png": png]))
+        let out = MemoryStorage()
+        try WatchfaceCompiler.unpack(bin, to: out)
+        let text = String(decoding: try XCTUnwrap(out.files["manifest.xml"]), as: UTF8.self)
+        XCTAssertTrue(text.contains("source=\"timeHour24H\""))
+        XCTAssertTrue(text.contains("source=\"1241\""))
+        XCTAssertEqual(MetricsCatalog.unknownIdHex("1241"), "0x1241")
+        XCTAssertNil(MetricsCatalog.unknownIdHex("timeHour"))
+        XCTAssertEqual(try WatchfaceCompiler.build(from: out), bin)
+    }
 }

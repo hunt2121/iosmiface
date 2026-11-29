@@ -21,6 +21,16 @@ public struct Metric: Sendable {
     public var idHex: String { "0x" + hexUpper(UInt32(id), width: 4) }
 }
 
+
+/// Розділ списку вибору метрик
+public struct MetricSection: Sendable {
+    public let category: MetricCategory
+    /// Метрики, що показуються (у порядку груп time, health, weather, system, app)
+    public var items: [Metric] = []
+    /// Скільки метрик у розділі всього (для підпису, коли елементи сховані)
+    public let total: Int
+}
+
 public enum MetricsCatalog {
     private static func m(_ name: String, _ id: UInt16, _ c: MetricCategory, _ group: String, _ desc: String, _ note: String) -> FaceCompiler.Metric {
         FaceCompiler.Metric(name: name, id: id, category: c, group: group, description: desc, note: note)
@@ -263,6 +273,32 @@ public enum MetricsCatalog {
         case "app": return "застосунки додатки"
         default: return g
         }
+    }
+
+
+    /// Метрику можна вибрати для нового елемента (Lua — ні)
+    public static func pickable(_ m: Metric) -> Bool { m.category == .supported || m.category == .unknown || m.category == .unsupported }
+
+    /// Перед вибором потрібне попередження («Не перевірено на Band 10» / «Не підтримується»)
+    public static func needsWarning(_ m: Metric) -> Bool { m.category == .unknown || m.category == .unsupported }
+
+    /// Розділи списку вибору. Без пошуку: «підтримуються» відкрито; Lua — лише підпис (елементи не показуються);
+    /// невідомі й непідтримувані — лише коли ввімкнені. З пошуком: усі розділи, де є збіги (щоб було видно, чому метрика недоступна).
+    public static func sections(query: String, showUnknown: Bool, showUnsupported: Bool, group: String = "") -> [MetricSection] {
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let found = search(query).filter { group.isEmpty || $0.group == group }
+        var res: [MetricSection] = []
+        for c in [MetricCategory.supported, .luaOnly, .unknown, .unsupported] {
+            let items = found.filter { $0.category == c }.enumerated()
+                .sorted { (groups.firstIndex(of: $0.element.group) ?? 99, $0.offset) < (groups.firstIndex(of: $1.element.group) ?? 99, $1.offset) }
+                .map { $0.element }
+            var sec = MetricSection(category: c, total: inCategory(c).count)
+            let show = searching || c == .supported || c == .luaOnly || (c == .unknown && showUnknown) || (c == .unsupported && showUnsupported)
+            if show && (c != .luaOnly || searching) { sec.items = items }
+            if searching && sec.items.isEmpty { continue }     // розділи без збігів ховаються
+            res.append(sec)
+        }
+        return res
     }
 
     public static func inCategory(_ c: MetricCategory) -> [FaceCompiler.Metric] { all.filter { $0.category == c } }
