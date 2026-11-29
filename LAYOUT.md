@@ -1262,3 +1262,25 @@
 [var body] .font(large ? .footnote : .caption2)
 ```
 
+## Файл: Sources/SpO2Sync.swift — Sources/SpO2Sync.swift
+Статус: 🔒
+
+```
+
+```
+
+## Файл: Sources/SpO2SyncView.swift — Sources/SpO2SyncView.swift
+Статус: 🔒
+
+```
+[var body] Spacer()
+[var body] ProgressView().padding(.trailing, 6)
+[var body] Spacer()
+[var body] VStack(alignment: .leading, spacing: 6) {
+[var body] Text("Файлів: \(p.done) з \(p.total)").font(.footnote).foregroundStyle(.secondary)
+[var body] .navigationBarTitleDisplayMode(.inline)
+[var body] .navigationBarTitleDisplayMode(.inline)
+[func row] HStack(alignment: .firstTextBaseline) {
+[func row] Spacer(minLength: 12)
+[func row] Text(value).foregroundStyle(color).multilineTextAlignment(.trailing)
+```

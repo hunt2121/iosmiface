@@ -35,6 +35,8 @@ targets:
         NSBluetoothAlwaysUsageDescription: "Bluetooth потрібен, щоб знайти пристрій Xiaomi та встановити циферблат."
         # «Зберегти зображення» для знімка циферблата
         NSPhotoLibraryAddUsageDescription: "Щоб зберегти знімок циферблата у Фото."
+        # Експериментальна функція «SpO2 і Apple Health»: лише запис вимірювань, читати Health застосунок не просить
+        NSHealthUpdateUsageDescription: "BandFace записує в Apple Health рівень кисню в крові (SpO2), виміряний браслетом."
         UILaunchScreen: {}
         # Лише звільнене шифрування (HTTPS, стандартний AES для зв'язку з браслетом) — App Store не питає щоразу
         ITSAppUsesNonExemptEncryption: false
@@ -56,6 +58,11 @@ targets:
         # проєкти редактора (Documents/FaceProjects) видно й можна змінювати в застосунку «Файли»
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+    entitlements:
+      path: Sources/BandFace.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bandface.app

@@ -1,0 +1,298 @@
+import Foundation
+import HealthKit
+import BandFaceKit
+
+/// Запис SpO2 в Apple Health. Лише запис: дублікати відсікає сама система за `HKMetadataKeySyncIdentifier`
+/// (Data ID + час вимірювання), читати дані Health не потрібно.
+struct HealthSpO2Writer {
+    private let store = HKHealthStore()
+    private let type = HKQuantityType(.oxygenSaturation)
+
+    var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
+
+    /// Стан дозволу на запис (читання Apple не розкриває, а запис — так).
+    var canWrite: Bool { store.authorizationStatus(for: type) == .sharingAuthorized }
+
+    func requestAccess() async throws {
+        try await store.requestAuthorization(toShare: [type], read: [])
+    }
+
+    /// Записує вимірювання; повертає, скільки записано.
+    func write(_ file: SpO2File) async throws -> Int {
+        let samples = file.samples.map { s -> HKQuantitySample in
+            let date = Date(timeIntervalSince1970: TimeInterval(s.time))
+            return HKQuantitySample(
+                type: type,
+                quantity: HKQuantity(unit: .percent(), doubleValue: Double(s.percent) / 100),
+                start: date, end: date,
+                metadata: [
+                    HKMetadataKeySyncIdentifier: "bandface.spo2." + file.dedupeKey(s),
+                    HKMetadataKeySyncVersion: 1,
+                ])
+        }
+        guard !samples.isEmpty else { return 0 }
+        try await store.save(samples)
+        return samples.count
+    }
+}
+
+/// Збирає сегменти файлу MASS з потоку бібліотеки (колбек приходить не з головного потоку).
+final class MassCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var assembler = MassAssembler()
+    private var rawParts: [[UInt8]] = []
+    private var failure: MassAssembler.Failure?
+
+    func reset() {
+        lock.withLock { assembler = MassAssembler(); rawParts = []; failure = nil }
+    }
+
+    func add(_ part: [UInt8]) {
+        lock.withLock {
+            rawParts.append(part)
+            do { try assembler.add(part) } catch let error as MassAssembler.Failure { failure = error } catch {}
+        }
+    }
+
+    var isComplete: Bool { lock.withLock { assembler.isComplete } }
+    var partCount: Int { lock.withLock { rawParts.count } }
+    var rawHex: String { lock.withLock { rawParts.flatMap { $0 }.hexString } }
+    func finish() throws -> [UInt8] {
+        try lock.withLock {
+            if let failure { throw failure }
+            return try assembler.finish()
+        }
+    }
+}
+
+/// Результат одного ID під час синхронізації.
+enum SpO2FileOutcome {
+    case saved(Int)
+    case notSaved(String)
+}
+
+/// Налаштування SpO2 на браслеті й синхронізація вимірювань у Apple Health.
+/// Одна операція — одна сесія з браслетом (як у FaceInstaller).
+@MainActor
+final class SpO2Sync: ObservableObject {
+    enum Phase: Equatable {
+        case idle
+        case working(String)
+    }
+
+    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var settings: SpO2Settings?
+    @Published private(set) var progress: (done: Int, total: Int)?
+    @Published private(set) var lastError: String?
+    @Published private(set) var healthAllowed = false
+    @Published private(set) var lastSync: Date?
+    @Published private(set) var lastCount = 0
+    var isBusy: Bool { phase != .idle }
+
+    private let ble: BLEManager
+    private let health = HealthSpO2Writer()
+
+    init(ble: BLEManager) {
+        self.ble = ble
+        healthAllowed = health.canWrite
+        let t = UserDefaults.standard.double(forKey: "spo2LastSync")
+        lastSync = t > 0 ? Date(timeIntervalSince1970: t) : nil
+        lastCount = UserDefaults.standard.integer(forKey: "spo2LastCount")
+    }
+
+    // MARK: - Налаштування на браслеті
+
+    func loadSettings(authKey: [UInt8]) async {
+        await perform(String(localized: "Читання налаштувань…")) {
+            self.settings = try await self.withSession(authKey) { session in
+                try await session.readSpO2Settings()
+            }
+        }
+    }
+
+    /// Читає конфіг, змінює одне поле, пише весь конфіг і перечитує: показуємо те, що справді стоїть на браслеті.
+    func change(_ change: SpO2Settings.Change, authKey: [UInt8]) async {
+        await perform(String(localized: "Запис налаштувань…")) {
+            self.settings = try await self.withSession(authKey) { session in
+                try await session.changeSpO2(change)
+            }
+        }
+    }
+
+    // MARK: - Синхронізація
+
+    func sync(authKey: [UInt8]) async {
+        await perform(String(localized: "Синхронізація…")) {
+            guard self.health.isAvailable else { throw SpO2Failure.healthUnavailable }
+            try await self.health.requestAccess()
+            self.healthAllowed = self.health.canWrite
+            guard self.healthAllowed else { throw SpO2Failure.healthDenied }
+
+            let collector = MassCollector()
+            let saved = try await self.withSession(authKey, collector: collector) { session in
+                try await self.syncFiles(session: session, collector: collector)
+            }
+            self.lastCount = saved
+            self.lastSync = Date()
+            UserDefaults.standard.set(saved, forKey: "spo2LastCount")
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "spo2LastSync")
+        }
+    }
+
+    private func syncFiles(session: BandSession, collector: MassCollector) async throws -> Int {
+        let ids = try await session.listSpO2DataIDs()
+        ble.addLog("SpO2: ID у списках: \(ids.count)")
+        progress = (0, ids.count)
+        var saved = 0
+        var verifiedConfirm = false
+        for (index, id) in ids.enumerated() {
+            let outcome = await fetchAndStore(id, session: session, collector: collector)
+            switch outcome {
+            case .saved(let n):
+                saved += n
+                // (8,5) лише після розбору й запису в Health, лише для цього ID
+                _ = try? await session.command(FitnessCommands.confirm(id), timeout: .seconds(5))
+                ble.addLog("SpO2: \(id.hex) підтверджено (записано \(n))")
+                verifiedConfirm = true
+            case .notSaved(let reason):
+                ble.addLog("SpO2: \(id.hex) не підтверджено — \(reason)")
+            }
+            progress = (index + 1, ids.count)
+        }
+        if verifiedConfirm {
+            // Після підтвердження дивимось, чи браслет і далі віддає ці ID
+            let after = (try? await session.listSpO2DataIDs()) ?? []
+            let still = ids.filter { after.contains($0) }.count
+            ble.addLog("SpO2: після підтвердження браслет віддав знову \(still) з \(ids.count) ID")
+        }
+        return saved
+    }
+
+    private func fetchAndStore(_ id: FitnessDataID, session: BandSession, collector: MassCollector) async -> SpO2FileOutcome {
+        collector.reset()
+        // Відповідь (8,4) може й не прийти окремою командою: файл іде каналом MASS
+        _ = try? await session.command(FitnessCommands.requestOne(id), timeout: .seconds(5))
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !collector.isComplete && ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        guard collector.isComplete else {
+            ble.addLog("SpO2: файл \(id.hex) не отримано (сегментів: \(collector.partCount)); сирі дані: \(collector.rawHex)")
+            return .notSaved(String(localized: "файл не отримано"))
+        }
+        let file: [UInt8]
+        do { file = try collector.finish() } catch {
+            ble.addLog("SpO2: файл \(id.hex): \(error); сирі дані: \(collector.rawHex)")
+            return .notSaved(String(localized: "файл пошкоджено"))
+        }
+        do {
+            let parsed = try SpO2FileParser.parse(file)
+            guard parsed.timesVerified else {
+                // Час поминутних записів не встановлено: у Health не пишемо, браслету не підтверджуємо
+                ble.addLog("SpO2: \(id.hex): час записів не встановлено, пропущено; файл: \(file.hexString)")
+                return .notSaved(String(localized: "час записів не встановлено"))
+            }
+            let count = try await health.write(parsed)
+            return .saved(count)
+        } catch {
+            ble.addLog("SpO2: файл \(id.hex) не розібрано: \(error); файл: \(file.hexString)")
+            return .notSaved(String(localized: "файл не розібрано"))
+        }
+    }
+
+    // MARK: - Сесія
+
+    private func perform(_ title: String, _ body: @escaping () async throws -> Void) async {
+        guard !isBusy else { return }
+        phase = .working(title)
+        lastError = nil
+        progress = nil
+        defer { phase = .idle; progress = nil }
+        do { try await body() } catch {
+            lastError = Self.describe(error)
+            ble.addLog("SpO2: \(lastError ?? "")")
+        }
+    }
+
+    private static func describe(_ error: Error) -> String {
+        switch error {
+        case SpO2Failure.healthUnavailable: return String(localized: "Apple Health недоступне на цьому пристрої")
+        case SpO2Failure.healthDenied: return String(localized: "Немає дозволу на запис у Apple Health")
+        case BandError.timeout: return String(localized: "Пристрій не відповів")
+        case BandError.notConnected: return String(localized: "Пристрій не підключено")
+        case let e as SpO2Settings.ChangeError:
+            switch e {
+            case .allDayNotSupported: return String(localized: "Пристрій не підтримує цілодобовий режим")
+            default: return String(localized: "Недопустиме значення")
+            }
+        default: return error.localizedDescription
+        }
+    }
+
+    private func withSession<T>(_ authKey: [UInt8], collector: MassCollector? = nil,
+                                _ body: (BandSession) async throws -> T) async throws -> T {
+        guard ble.connectedID != nil else { throw BandError.notConnected }
+        guard ble.hasBandCharacteristics else { throw BandError.characteristicNotFound }
+        guard authKey.count == 16 else { throw BandError.invalidAuthKey }
+        let ble = self.ble
+        var configuration = BandSession.Configuration()
+        // Усі вхідні кадри каналів, відмінних від команд, і команди (22,*) — у журнал сирими
+        configuration.log = { text in
+            if text.contains("channel") || text.contains("cmd 22/") {
+                DispatchQueue.main.async { ble.addLog(text) }
+            }
+        }
+        configuration.onFilePart = { part in collector?.add(part) }
+        configuration.openParameters = [
+            (key: 1, value: [0x01, 0x00, 0x00]),
+            (key: 7, value: [0x1B, 0x02, 0x00]),
+            (key: 2, value: [0xFF, 0xFF]),
+            (key: 5, value: [0x01]),
+            (key: 6, value: Array("iPhone".utf8)),
+            (key: 3, value: [0x10, 0x00]),
+            (key: 4, value: [0x98, 0x3A]),
+        ]
+        let session = BandSession(transport: ble, configuration: configuration)
+        ble.onData = { uuid, data in
+            if uuid == BandGATT.rx { session.receive(data) }
+        }
+        ble.onDisconnect = { Task { await session.connectionLost() } }
+        defer { ble.onData = nil; ble.onDisconnect = nil }
+        guard await ble.subscribeBand() else { throw BandError.characteristicNotFound }
+
+        try await session.open()
+        do {
+            try await session.authenticate(authKey: authKey, phoneInfo: Self.phoneInfo())
+            // Перша команда після автентифікації — як у Mi Fitness (див. FaceInstaller)
+            _ = try? await session.command(Self.commandAfterAuth, timeout: .seconds(3))
+            try await Task.sleep(for: .milliseconds(500))
+            let result = try await body(session)
+            await session.close()
+            return result
+        } catch {
+            await session.close()
+            throw error
+        }
+    }
+}
+
+extension SpO2Sync {
+    /// 2/92: 4.59.1 = 2, як у FaceInstaller
+    fileprivate static let commandAfterAuth: [UInt8] = [0x08, 0x02, 0x10, 0x5C, 0x22, 0x05, 0xDA, 0x03, 0x02, 0x08, 0x02]
+
+    /// Дані про телефон як у Mi Fitness (див. FaceInstaller)
+    fileprivate static func phoneInfo() -> [UInt8] {
+        var w = ProtoWriter()
+        w.varint(1, UInt64(1))
+        w.float(2, 27.2)
+        w.string(3, "Unknown")
+        w.varint(4, UInt64(25_183_776))
+        w.string(5, Locale.current.region?.identifier ?? "UA")
+        return w.output
+    }
+}
+
+enum SpO2Failure: Error {
+    case healthUnavailable
+    case healthDenied
+}
