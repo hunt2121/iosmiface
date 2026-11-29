@@ -243,8 +243,9 @@ final class FitnessTests: XCTestCase {
 
     // MARK: Кроки й пульс
 
-    private func record(steps: Int = 0, hr: Int = 0, spo2: Int = 0, hrv: Int = 0) -> [UInt8] {
-        [UInt8(steps & 0xFF), UInt8((steps >> 8) & 0xFF), 0, 0xE0, 0, 0, UInt8(hr), 0x64, 0xE4, 0, UInt8(spo2), UInt8(hrv), 0, 0, 0, 0]
+    private func record(steps: Int = 0, hr: Int = 0, spo2: Int = 0, hrv: Int = 0, cal: Int = 0, dist: Int = 0) -> [UInt8] {
+        [UInt8(steps & 0xFF), UInt8((steps >> 8) & 0xFF), UInt8(cal), 0xE0, UInt8(dist & 0xFF), UInt8((dist >> 8) & 0xFF),
+         UInt8(hr), 0x64, 0xE4, 0, UInt8(spo2), UInt8(hrv), 0, 0, 0, 0]
     }
 
     func testStepsAndHeartRate() throws {
@@ -258,6 +259,18 @@ final class FitnessTests: XCTestCase {
             MinuteRecord(time: 6120, steps: 20, heartRate: nil),   // пульс 20 поза 30…200
         ])
         XCTAssertEqual(parsed.samples, [SpO2Sample(time: 6120, percent: 97)])
+    }
+
+    func testDistanceAndCalories() throws {
+        let id = dataID(time: 6000, version: 4, typeByte: 0)
+        let map: [UInt8] = [0xFF, 0xFF, 0xF8, 0xCF, 0xFF, 0xFF]
+        // як у файлі браслета: 11 кроків → 7 м; 20 кроків → 12 м і 1 ккал; біти активності (6–7) не входять у калорії
+        let body = record(steps: 11, dist: 7) + record(steps: 20, cal: 0xC0 | 1, dist: 12)
+        let parsed = try SpO2FileParser.parse(fileHeader(id) + map + body)
+        XCTAssertEqual(parsed.minutes, [
+            MinuteRecord(time: 6000, steps: 11, heartRate: nil, hrv: nil, calories: 0, distance: 7),
+            MinuteRecord(time: 6060, steps: 20, heartRate: nil, hrv: nil, calories: 1, distance: 12),
+        ])
     }
 
     func testHRVField() throws {

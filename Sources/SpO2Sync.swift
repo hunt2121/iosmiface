@@ -11,6 +11,8 @@ struct HealthSpO2Writer {
     private let heartType = HKQuantityType(.heartRate)
     private let hrvType = HKQuantityType(.heartRateVariabilitySDNN)
     private let restingType = HKQuantityType(.restingHeartRate)
+    private let distanceType = HKQuantityType(.distanceWalkingRunning)
+    private let energyType = HKQuantityType(.activeEnergyBurned)
 
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -18,7 +20,7 @@ struct HealthSpO2Writer {
     var canWrite: Bool { store.authorizationStatus(for: spo2Type) == .sharingAuthorized }
 
     func requestAccess() async throws {
-        try await store.requestAuthorization(toShare: [spo2Type, stepsType, heartType, hrvType, restingType], read: [])
+        try await store.requestAuthorization(toShare: [spo2Type, stepsType, heartType, hrvType, restingType, distanceType, energyType], read: [])
     }
 
     /// Пульс спокою за добу зі звіту. Звіт перезаписується браслетом протягом доби, тож версія = поточний час:
@@ -40,6 +42,8 @@ struct HealthSpO2Writer {
         var steps = 0
         var heartRate = 0
         var hrv = 0
+        var distance = 0
+        var energy = 0
     }
 
     /// Записує вимірювання з файла. SpO2 обов'язковий (помилка — наверх); кроки й пульс записуються, якщо дозволено.
@@ -93,6 +97,19 @@ struct HealthSpO2Writer {
                 metadata: [HKMetadataKeySyncIdentifier: "bandface.hrv.\(m.time / 60)", HKMetadataKeySyncVersion: version])
         }
         if !hrv.isEmpty, (try? await store.save(hrv)) != nil { written.hrv = hrv.count }
+
+        // Дистанція (м) і активні калорії (ккал) за хвилину: одиниці припущені, тест звіряє суму зі звітом за день
+        func interval(_ type: HKQuantityType, _ unit: HKUnit, _ key: String, _ m: MinuteRecord, _ value: Int) -> HKQuantitySample {
+            let start = Date(timeIntervalSince1970: TimeInterval(m.time))
+            return HKQuantitySample(
+                type: type, quantity: HKQuantity(unit: unit, doubleValue: Double(value)),
+                start: start, end: start.addingTimeInterval(60),
+                metadata: [HKMetadataKeySyncIdentifier: "bandface.\(key).\(m.time / 60)", HKMetadataKeySyncVersion: version])
+        }
+        let distance = file.minutes.filter { $0.distance > 0 }.map { interval(distanceType, .meter(), "dist", $0, $0.distance) }
+        if !distance.isEmpty, (try? await store.save(distance)) != nil { written.distance = distance.count }
+        let energy = file.minutes.filter { $0.calories > 0 }.map { interval(energyType, .kilocalorie(), "kcal", $0, $0.calories) }
+        if !energy.isEmpty, (try? await store.save(energy)) != nil { written.energy = energy.count }
         return written
     }
 }
@@ -355,7 +372,7 @@ final class SpO2Sync: ObservableObject {
                 return .unverified(values)
             }
             let written = try await health.write(parsed)
-            ble.addLog("SpO2: \(id.hex) записано в Health: SpO2 \(written.spo2), кроків (хвилин) \(written.steps), пульсу \(written.heartRate), HRV \(written.hrv)")
+            ble.addLog("SpO2: \(id.hex) записано в Health: SpO2 \(written.spo2), кроків (хвилин) \(written.steps), пульсу \(written.heartRate), HRV \(written.hrv), дистанції \(written.distance), калорій \(written.energy)")
             return .saved(count: written.spo2, values: parsed.samples.map(\.percent), latest: parsed.samples.map(\.time).max())
         } catch {
             ble.addLog("SpO2: файл \(id.hex) не розібрано: \(error); файл: \(file.hexString)")
