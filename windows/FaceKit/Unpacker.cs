@@ -199,7 +199,8 @@ namespace BandFace.Faces
         public string Name => ShortName + "_" + theme + "_" + Num.HexUpper(Id & 0xFF07FFFF);
         string FileName(string nm = null) => nm != null && Id == 0 ? nm : ShortName + "_" + theme + "_" + Num.HexUpper(Id);
         string Ref(uint rid) => face.RefName(rid, theme);
-        static int D10(short v) => v / 10;
+        /// <summary>Десяті частки градуса: ціле, або з однією цифрою після крапки (щоб збирання без змін давало ті самі байти)</summary>
+        static string D10(short v) => v % 10 == 0 ? (v / 10).ToString() : (v / 10.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 
         void Parse()
         {
@@ -464,6 +465,7 @@ namespace BandFace.Faces
                     e.Set("ref", Ref(d.U32(8)));
                     if (d.U32(12) != 0) e.Set("bg", Ref(d.U32(12)));
                     e.Set("endingStyle", (d.U32(16) & 1) != 0 ? "round" : "normal").Set("renderRule", RrName(rr));
+                    if (param != 1000) e.SetU("param", param);
                     Vals(e, true, 20);
                     e.Set("angleStart", D10(d.I16(32))).Set("angleRange", D10(d.I16(34)));
                     e.Set("pivotX", (int)d.I16(28)).Set("pivotY", (int)d.I16(30));
@@ -478,6 +480,7 @@ namespace BandFace.Faces
                     // exe друкує bg з неініціалізованого поля (фактично ніколи); порт — якщо задано
                     if (d.U32(12) != 0 && !face.Options.ExeQuirks) e.Set("bg", Ref(d.U32(12)));
                     e.Set("renderRule", RrName(rr));
+                    if (param != 1000) e.SetU("param", param);
                     Vals(e, true, 20);
                     e.Set("startX", (int)d.I16(28)).Set("startY", (int)d.I16(30)).Set("endX", (int)d.I16(32)).Set("endY", (int)d.I16(34));
                     e.Set("barWidth", (int)d.I16(38));

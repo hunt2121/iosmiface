@@ -30,6 +30,14 @@ namespace BandFace.Faces
         public bool Has(string k) => Raw(k) != null;
         /// <summary>IntAttribute(name, default)</summary>
         public int Int(string k, int d = 0) => Num.ToInt(Raw(k)) ?? d;
+        /// <summary>Градуси з десятими («-130.9») у десятих частках градуса (як зберігає .bin); ціле — ×10 (як було)</summary>
+        public int Tenths(string k, int d = 0)
+        {
+            var r = Raw(k);
+            if (r != null && Array.IndexOf(r, (byte)'.') >= 0 && double.TryParse(Bytes.Str(r).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v))
+                return (int)Math.Round(v * 10);
+            return unchecked(Int(k, d) * 10);
+        }
         /// <summary>BoolAttribute(name, default)</summary>
         public bool Bool(string k, bool d = false) => Num.ToBool(Raw(k)) ?? d;
         public IEnumerable<XNode> Elements => Kids.Where(k => !k.IsComment);

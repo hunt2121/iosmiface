@@ -504,6 +504,16 @@ namespace BandFace.Creator
 
         const double PreviewScale = 0.634; // як в офіційних: віджет 112×74 → мініатюра 71×47
 
+        /// <summary>Віджет має мініатюру/рамку не нашого виробництва (з імпортованого .bin: імена не wpreview_ / weditbox_), а рамку слота
+        /// автор не міняв — не перемальовуємо: розміри й номери картинок імпорту мусять лишитися (Lua-циферблати)</summary>
+        static bool HasImportedPreviews(FaceProject p, XNode slot, XNode w)
+        {
+            var pv = w.Str("preview"); var eb = w.Str("editbox");
+            bool foreign = (pv != null && pv.Length > 1 && !pv.StartsWith("@wpreview_", StringComparison.Ordinal))
+                        || (eb != null && eb.Length > 1 && !eb.StartsWith("@weditbox_", StringComparison.Ordinal));
+            return foreign && !p.Meta.SlotFrames.ContainsKey(slot.Str("name") ?? "");
+        }
+
         /// <summary>Для кожного віджета слота — preview (віджет зменшений на чорному) і editbox (помаранчева рамка)</summary>
         public static void RefreshPreviews(FaceProject p)
         {
@@ -512,6 +522,7 @@ namespace BandFace.Creator
                 foreach (var w in Widgets(p, slot))
                 {
                     if (!w.Has("w") || !w.Has("h")) continue;
+                    if (HasImportedPreviews(p, slot, w)) continue;     // мініатюри й рамки з імпортованого файла лишаються як є
                     int W = w.Int("w"), H = w.Int("h");
                     int pw = Math.Max(8, (int)Math.Round(W * PreviewScale)), ph = Math.Max(8, (int)Math.Round(H * PreviewScale));
                     var img = Imaging.Render(pw, ph, dc =>

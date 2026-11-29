@@ -221,8 +221,19 @@ namespace BandFace.Faces
                     ti.Tables[0].Add(it);
                     Walk(ti, it);
                 }
-                var files = ListOf(5);
-                if (files != null) ti.Tables[5].AddRange(files);
+                // ресурси розпакованого циферблата лишаються в темі, з якої вони прийшли (ім'я «Тип_тема_номер»), навіть без посилань:
+                // їх вибирає браслет (варіанти x000/x080/x100) — «невикористані» не видаляємо
+                bool isAodTheme = (Get32(ti.Entry, 0x9C) & 3) != 0;
+                for (int ty = 2; ty < 10; ty++)
+                {
+                    var l = ListOf(ty);
+                    if (l == null) continue;
+                    foreach (var x in l)
+                    {
+                        bool mine = ty == 5 ? (x.NameTheme == null ? !isAodTheme : x.NameTheme == t) : x.NameTheme == t;
+                        if (mine && !ti.Tables[ty].Contains(x)) ti.Tables[ty].Add(x);
+                    }
+                }
                 // записи таблиць — у порядку маніфесту (розпакувальник пише їх у порядку таблиць оригіналу)
                 for (int ty = 0; ty < 10; ty++)
                 {

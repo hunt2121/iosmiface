@@ -321,13 +321,13 @@ namespace BandFace.Faces
                     longMode = m == null ? 1 : m == "wrap" ? 0 : m == "scroll" ? 2 : m == "scroll_circular" ? 3 : m == "clip" ? 4 : 1;
                     var st = E.Str("style");
                     arc = st != null && st != "normal";
-                    if (!arc) { lineSpace = E.Int("lineSpace"); tw = E.Int("w"); th = E.Int("h"); rot = unchecked(E.Int("rotation") * 10); }
+                    if (!arc) { lineSpace = E.Int("lineSpace"); tw = E.Int("w"); th = E.Int("h"); rot = E.Tenths("rotation"); }
                     else
                     {
                         radius = E.Int("radius");
                         var va = E.Str("verticalAlign");
                         valign = va == null ? 0 : va == "top" ? 0 : va == "center" ? 1 : va == "bottom" ? 2 : 0;
-                        a0 = unchecked(E.Int("startAngle") * 10); a1 = unchecked(E.Int("span") * 10);
+                        a0 = E.Tenths("startAngle"); a1 = E.Tenths("span");
                     }
                     text = Required("string");
                     contents = E.All("Content").Select(c => Lookup.SourceId(c.Raw("source"))).ToList();
@@ -340,7 +340,7 @@ namespace BandFace.Faces
                     var a = E.Str("align");
                     dalign = a == null ? 1 : a == "left" ? 1 : a == "center" ? 2 : a == "right" ? 0 : 1;
                     lz = E.Bool("leadingZero"); tz = E.Bool("trailingZero");
-                    decoff = E.Int("decimalOffsetX"); space = E.Int("space"); rot = unchecked(E.Int("rotation") * 10);
+                    decoff = E.Int("decimalOffsetX"); space = E.Int("space"); rot = E.Tenths("rotation");
                     unit = E.Raw("unitIcon") ?? new byte[0];
                     break;
                 }
@@ -348,7 +348,7 @@ namespace BandFace.Faces
                 {
                     var r = E.Raw("ref");
                     if (r == null) throw new FaceCompilerException("Error on line " + E.Line + ": field ref is required!");
-                    refName = r; rot = unchecked(E.Int("rotation") * 10);
+                    refName = r; rot = E.Tenths("rotation");
                     vals = E.All("Param").Select(p => p.Int("value")).ToList();
                     if (E.Has("valFlags")) valFlags = E.Int("valFlags") & 0xFF;
                     break;
@@ -359,7 +359,7 @@ namespace BandFace.Faces
                     Val("valueStart", out vsSrc, out vs); Val("valueRange", out vrSrc, out vr);
                     if (kind == 3)
                     {
-                        px = E.Int("pivotX"); py = E.Int("pivotY"); a0 = unchecked(E.Int("angleStart") * 10); a1 = unchecked(E.Int("angleRange") * 10);
+                        px = E.Int("pivotX"); py = E.Int("pivotY"); a0 = E.Tenths("angleStart"); a1 = E.Tenths("angleRange");
                     }
                     else
                     {
@@ -368,7 +368,7 @@ namespace BandFace.Faces
                         ind = E.Raw("indicatorImage") ?? new byte[0];
                         if (kind == 4)
                         {
-                            a0 = unchecked(E.Int("angleStart") * 10); a1 = unchecked(E.Int("angleRange") * 10); px = E.Int("pivotX"); py = E.Int("pivotY");
+                            a0 = E.Tenths("angleStart"); a1 = E.Tenths("angleRange"); px = E.Int("pivotX"); py = E.Int("pivotY");
                             rad = E.Int("barRadius"); bw = E.Int("barWidth"); indr = E.Int("indicatorRadius");
                         }
                         else
@@ -542,7 +542,8 @@ namespace BandFace.Faces
             var o = new ByteWriter();
             void Head(int b2, int b3, int prm) { o.U16(src); o.U8(b2); o.U8(b3); o.U16(rr); o.U16(prm); }
             void V(bool isSrc, int x0) { if (isSrc) o.U32((uint)x0 & 0xFFFF); else o.U32(unchecked((uint)(x0 << 8))); }
-            int clamp = Bytes.Clamp((ushort)param, 30, 1000);
+            // у файлах інших авторів параметр буває 0..29 — зберігаємо як є; понад 1000 — обмежуємо, як exe
+            int clamp = E.Has("param") && param >= 0 && param <= 1000 ? param : Bytes.Clamp((ushort)param, 30, 1000);
             switch (kind)
             {
                 case 0:

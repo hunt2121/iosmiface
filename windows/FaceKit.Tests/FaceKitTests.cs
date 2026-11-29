@@ -545,4 +545,71 @@ public class FaceKitTests
             Assert.Equal(RleReference(data, E), Rle.Compress(data, E));
         }
     }
+
+    static Dictionary<(int, int), List<(uint id, byte[] data)>> Records(byte[] b)
+    {
+        uint U(int o) => System.BitConverter.ToUInt32(b, o);
+        var res = new Dictionary<(int, int), List<(uint, byte[])>>();
+        int nc = (int)U(0x18), nt = b[0x1C], off = 0xA8 + 4 * nc;
+        for (int t = 0; t < nt; t++)
+        {
+            int cg = (int)((U(off + 0x9C) >> 2) & 0xFF);
+            for (int ty = 0; ty < 10; ty++)
+            {
+                var l = new List<(uint, byte[])>();
+                int c = (int)U(off + 8 + 8 * ty), o = (int)U(off + 12 + 8 * ty);
+                for (int i = 0; i < c; i++) { int ro = (int)U(o + 16 * i + 8), rl = (int)U(o + 16 * i + 12); l.Add((U(o + 16 * i), b.Skip(ro).Take(rl).ToArray())); }
+                res[(t, ty)] = l;
+            }
+            off += 0xA0 + 4 * cg;
+        }
+        return res;
+    }
+
+    /// <summary>Lua-циферблат MultiTool-V5 (локально): без змін після імпорту — ті самі розміри картинок, записи віджетів, номери й байти файлів;
+    /// файлів в AOD немає, дублів File немає, «невикористані» картинки лишаються.</summary>
+    [Fact]
+    public void LuaFaceRoundTripKeepsIdsSizesAndFiles()
+    {
+        var path = FacePath("MultiTool-V5.bin");
+        if (!File.Exists(path)) return;
+        var src = File.ReadAllBytes(path);
+        var bin = RoundTrip(src);
+        var a = Records(src); var b = Records(bin);
+        foreach (var k in a.Keys)
+        {
+            Assert.Equal(a[k].Select(x => x.id), b[k].Select(x => x.id));                       // ті самі номери й кількість, без дублів
+            if (k.Item2 == 2)                                                                  // розміри зображень
+                for (int i = 0; i < a[k].Count; i++)
+                    Assert.Equal(new[] { a[k][i].data[4], a[k][i].data[5], a[k][i].data[6], a[k][i].data[7] }, new[] { b[k][i].data[4], b[k][i].data[5], b[k][i].data[6], b[k][i].data[7] });
+            else if (k.Item2 != 3)                                                             // решта — байти як в оригіналі (різниця лише в RLE-блоках картинок)
+                for (int i = 0; i < a[k].Count; i++) Assert.Equal(a[k][i].data, b[k][i].data);
+        }
+        Assert.Empty(b[(1, 5)]);                                                                // AOD без файлів
+        Assert.Equal(31, b[(0, 5)].Count);
+        Assert.Equal(a[(0, 5)].Select(x => x.id).Distinct().Count(), b[(0, 5)].Select(x => x.id).Distinct().Count());
+        Assert.True(bin.Length <= src.Length);
+    }
+
+    /// <summary>Кути з десятими («-130.9») і параметр поза 30..1000 переживають імпорт → збирання без змін</summary>
+    [Fact]
+    public void PointerAnglesWithTenthsAndParamAreKept()
+    {
+        var px = new byte[8 * 8 * 4]; for (int i = 0; i < px.Length; i += 4) { px[i] = (byte)(i % 200); px[i + 3] = 255; }
+        string M = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Watchface id=""123456789"" name=""P"">
+    <Resources>
+        <Image name=""h"" src=""a.png"" compressMethod=""RLEReversed"" format=""indexed8"" recolorEnable=""false""/>
+        <DataItemPointer name=""p"" source=""timeHour"" ref=""@h"" param=""0"" renderRule=""alwaysShow"" pivotX=""43"" pivotY=""43"" angleStart=""-130.9"" angleRange=""261.4""/>
+    </Resources>
+    <Theme type=""normal"" name=""x"" bgColor=""#000000""><Layout ref=""@p"" x=""0"" y=""0""/></Theme>
+</Watchface>";
+        var bin = WatchfaceCompiler.Build(new MemoryStorage(new Dictionary<string, byte[]> { ["manifest.xml"] = U(M), ["a.png"] = Png.Encode(8, 8, px) }));
+        var st = new MemoryStorage(); WatchfaceCompiler.Unpack(bin, st);
+        var m = System.Text.Encoding.UTF8.GetString(st.Files["manifest.xml"]);
+        Assert.Contains("angleStart=\"-130.9\"", m);
+        Assert.Contains("angleRange=\"261.4\"", m);
+        Assert.Contains("param=\"0\"", m);
+        Assert.Equal(bin, WatchfaceCompiler.Build(st));
+    }
 }
