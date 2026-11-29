@@ -24,7 +24,7 @@ namespace BandFace
                 WidgetSlots.RefreshPreviews(p);           // мініатюри й рамки віджетів слота, як при «Зберегти .bin»
                 var r = p.Compile();
                 File.WriteAllBytes(outBin, r.Item1);
-                File.WriteAllLines(outBin + ".log", r.Item2.DefaultIfEmpty("no warnings"));
+                File.WriteAllLines(outBin + ".log", r.Item2.DefaultIfEmpty("no warnings").Concat(new[] { p.LastColorReport }));
                 var u = FaceProject.Unpack(r.Item1);
                 var q = new FaceProject("check", null, u.Item1, u.Item2, new ProjectMeta());
                 for (int t = 0; t < q.Themes.Count; t++)

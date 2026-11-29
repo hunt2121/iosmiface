@@ -323,6 +323,9 @@ namespace BandFace.Creator
             return new MemoryStorage(all);
         }
 
+        /// <summary>Звіт про перетворення картинок у палітру під час останнього збирання</summary>
+        public string LastColorReport { get; private set; } = "";
+
         /// <summary>Збирає .bin. Повертає дані й попередження компілятора. Після змін превʼю для браслета малюється заново.</summary>
         public Tuple<byte[], List<string>> Compile()
         {
@@ -336,7 +339,9 @@ namespace BandFace.Creator
             if (ColorVariants.IsEnabled(this)) AddBackgroundFill(st);
             CropBackgrounds(st);
             // Band 10/11 знає лише indexed8: картинки інших форматів (фото, циферблати від інших браслетів) — у 256 кольорів (Б-1)
-            Band10.FixImages(st);
+            var fix = Band10.FixImagesReport(st);
+            LastColorReport = fix.ToString();             // звіт збирання: скільки ресурсів у палітру, чи було округлення (макс. відхилення каналу)
+            log.Info(LastColorReport);
             var data = WatchfaceCompiler.Build(st, null, log);
             return Tuple.Create(data, log.Warnings.ToList());
         }

@@ -99,30 +99,54 @@ namespace BandFace.Faces
         static int Key(byte[] p, int o) => (p[o] >> 3) << 13 | (p[o + 1] >> 3) << 8 | (p[o + 2] >> 3) << 3 | p[o + 3] >> 5;
         static int Ch(int k, int c) => c == 0 ? k >> 13 : c == 1 ? (k >> 8) & 31 : c == 2 ? (k >> 3) & 31 : k & 7;
 
-        /// <summary>Перед збиранням для Band 10/11: Image / ImageArray не у форматі indexed8 стає indexed8 ЛИШЕ без втрат:
-        /// якщо в картинці (для масиву — в усіх його кадрах) не більше 256 різних RGBA, тож розгорнута палітра збігається з оригіналом
-        /// піксель у піксель. Інакше лишається оригінальний формат (наприклад ARGB, з RLE) — кольори не псуємо.
-        /// Змінює лише передане сховище. Повертає кількість перетворених ресурсів.</summary>
-        public static int FixImages(MemoryStorage st)
+        /// <summary>Звіт про перетворення в палітру</summary>
+        public sealed class FixReport
         {
-            if (!st.Files.TryGetValue("manifest.xml", out var xml)) return 0;
+            /// <summary>Скільки ресурсів (Image / ImageArray) перетворено в indexed8</summary>
+            public int Converted;
+            /// <summary>Скільки з них мали понад 256 кольорів (було округлення кольорів)</summary>
+            public int Rounded;
+            /// <summary>Найбільше відхилення каналу (R, G, B, A) серед усіх картинок; 0 — усе точно</summary>
+            public int MaxDeviation;
+            public override string ToString() => "Перетворено в палітру: " + Converted + " ресурсів, з округленням кольорів: " + Rounded + ", макс. відхилення каналу: " + MaxDeviation;
+        }
+
+        /// <summary>Перед збиранням для Band 10/11: кожне Image / ImageArray не у форматі indexed8 стає indexed8
+        /// (кадри зменшуються до 256 кольорів алгоритмом To256; якщо кольорів ≤ 256 — результат точний). Змінює лише передане сховище.</summary>
+        public static int FixImages(MemoryStorage st) => FixImagesReport(st).Converted;
+
+        public static FixReport FixImagesReport(MemoryStorage st)
+        {
+            var rep = new FixReport();
+            if (!st.Files.TryGetValue("manifest.xml", out var xml)) return rep;
             var root = Xml.Parse(xml);
             var res = root?.First("Resources");
-            if (res == null) return 0;
-            int fixedCount = 0;
+            if (res == null) return rep;
             foreach (var e in res.Elements)
             {
                 if (e.Tag != "Image" && e.Tag != "ImageArray") continue;
                 if (e.Str("format") == "indexed8") continue;
-                var srcs = (e.Tag == "Image" ? new List<string> { e.Str("src") } : e.All("Image").Select(i => i.Str("src")).ToList()).Where(x => x != null).ToList();
-                var imgs = srcs.Select(x => { var d = st.Read(x); return d == null ? null : ImageDecoder.Decode(d); }).ToList();
-                if (imgs.Count == 0 || imgs.Any(i => i == null || FaceCatalog.ColorCount(i.Px) > 256)) continue;   // є втрата — лишаємо як є
-                for (int k = 0; k < srcs.Count; k++) st.Write(srcs[k], Png.Encode(imgs[k].W, imgs[k].H, imgs[k].Px));
+                var srcs = e.Tag == "Image" ? new List<string> { e.Str("src") } : e.All("Image").Select(i => i.Str("src")).ToList();
+                bool rounded = false;
+                foreach (var s in srcs.Where(x => x != null))
+                {
+                    var d = st.Read(s);
+                    var img = d == null ? null : ImageDecoder.Decode(d);
+                    if (img == null) continue;
+                    var q = To256(img);
+                    if (!ReferenceEquals(q, img))
+                    {
+                        rounded = true;
+                        for (int i = 0; i < img.Px.Length; i++) rep.MaxDeviation = Math.Max(rep.MaxDeviation, Math.Abs(img.Px[i] - q.Px[i]));
+                    }
+                    st.Write(s, Png.Encode(img.W, img.H, q.Px));
+                }
                 e.Set("format", "indexed8");
-                fixedCount++;
+                rep.Converted++;
+                if (rounded) rep.Rounded++;
             }
-            if (fixedCount > 0) st.Files["manifest.xml"] = Xml.Print(root);
-            return fixedCount;
+            if (rep.Converted > 0) st.Files["manifest.xml"] = Xml.Print(root);
+            return rep;
         }
 
         /// <summary>Елементи, яких немає в жодному відомому циферблаті Band 10 (не перевірені на браслеті): назва тегу → кількість.</summary>

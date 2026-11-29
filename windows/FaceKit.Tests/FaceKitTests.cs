@@ -304,7 +304,8 @@ public class FaceKitTests
         var root = Xml.Parse(a.Files["manifest.xml"]);
         foreach (var t in root.All("Theme")) t.Remove("preview");
         var st = new MemoryStorage(new Dictionary<string, byte[]>(a.Files)); st.Files["manifest.xml"] = Xml.Print(root);
-        Band10.FixImages(st);                         // як у редакторі: палітра лише без втрат
+        var rep = Band10.FixImagesReport(st);         // як у редакторі: усе в палітру (to256)
+        System.Console.WriteLine(file + ": " + rep);
         var bin = WatchfaceCompiler.Build(st);
         try { Directory.CreateDirectory("/tmp/kit_out"); File.WriteAllBytes("/tmp/kit_out/" + file + ".out", bin); } catch { }
         System.Console.WriteLine(file + ": " + src.Length + " -> " + bin.Length + " (еталон " + expected + ")");
@@ -319,7 +320,14 @@ public class FaceKitTests
         foreach (var kv in a.Files)
         {
             if (kv.Key == "manifest.xml" || !b.Files.TryGetValue(kv.Key, out var other)) continue;
-            Assert.Equal(kv.Value, other);   // пікселі / дані файлів ті самі
+            if (!kv.Value.SequenceEqual(other))                                        // лише округлення кольорів палітри
+            {
+                var pa = Png.Decode(kv.Value); var pb = Png.Decode(other);
+                Assert.NotNull(pa); Assert.NotNull(pb);
+                Assert.Equal(pa.W, pb.W); Assert.Equal(pa.H, pb.H);
+                int dev = 0; for (int q = 0; q < pa.Px.Length; q++) dev = System.Math.Max(dev, System.Math.Abs(pa.Px[q] - pb.Px[q]));
+                Assert.True(dev <= rep.MaxDeviation, kv.Key + ": відхилення " + dev + " > " + rep.MaxDeviation);
+            }
             common++;
         }
         Assert.True(common > 0);
@@ -615,10 +623,9 @@ public class FaceKitTests
         Assert.Equal(bin, WatchfaceCompiler.Build(st));
     }
 
-    /// <summary>ARGB → палітра лише коли без втрат: ≤256 кольорів → indexed8 з тими самими пікселями; >256 → лишається як є;
-    /// масив — лише якщо так для всіх кадрів.</summary>
+    /// <summary>Усі ARGB-зображення й масиви → палітра (to256): ≤256 кольорів — точно, інакше з округленням; звіт каже скільки й наскільки.</summary>
     [Fact]
-    public void FixImagesConvertsOnlyLossless()
+    public void FixImagesReportsRounding()
     {
         byte[] Img(int colors, int seed)
         {
@@ -631,16 +638,14 @@ public class FaceKitTests
 <Image name=""few"" src=""few.png"" compressMethod=""RLEReversed"" format=""RGBA32"" recolorEnable=""false""/>
 <Image name=""many"" src=""many.png"" compressMethod=""RLEReversed"" format=""RGBA32"" recolorEnable=""false""/>
 <ImageArray name=""arrOk"" compressMethod=""RLEReversed"" format=""RGBA32"" recolorEnable=""false""><Image src=""few.png""/><Image src=""few.png""/></ImageArray>
-<ImageArray name=""arrMixed"" compressMethod=""RLEReversed"" format=""RGBA32"" recolorEnable=""false""><Image src=""few.png""/><Image src=""many.png""/></ImageArray>
 </Resources><Theme type=""normal"" name=""x"" bgColor=""#000000""><Layout ref=""@few"" x=""0"" y=""0""/></Theme></Watchface>";
         var st = new MemoryStorage(new Dictionary<string, byte[]> { ["manifest.xml"] = U(M), ["few.png"] = Img(30, 1), ["many.png"] = Img(1000, 2) });
-        var many0 = st.Files["many.png"]; var few0 = Png.Decode(st.Files["few.png"]);
-        Assert.Equal(2, Band10.FixImages(st));                         // few і arrOk
-        var root = Xml.Parse(st.Files["manifest.xml"]);
-        string F(string n) => root.First("Resources").Elements.First(e => e.Str("name") == n).Str("format");
-        Assert.Equal("indexed8", F("few")); Assert.Equal("indexed8", F("arrOk"));
-        Assert.Equal("RGBA32", F("many")); Assert.Equal("RGBA32", F("arrMixed"));     // втрата — лишаємо оригінал
-        Assert.Equal(many0, st.Files["many.png"]);                                    // файл не чіпали
-        Assert.Equal(few0.Px, Png.Decode(st.Files["few.png"]).Px);                    // пікселі ті самі
+        var few0 = Png.Decode(st.Files["few.png"]);
+        var rep = Band10.FixImagesReport(st);
+        Assert.Equal(3, rep.Converted);                                   // усі три ресурси — у палітру
+        Assert.Equal(1, rep.Rounded);                                     // округлення було лише в «many»
+        Assert.InRange(rep.MaxDeviation, 1, 64);
+        Assert.Equal(few0.Px, Png.Decode(st.Files["few.png"]).Px);        // ≤256 кольорів — точно
+        Assert.Contains("з округленням кольорів: 1", rep.ToString());
     }
 }

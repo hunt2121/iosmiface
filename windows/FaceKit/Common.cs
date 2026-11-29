@@ -30,7 +30,7 @@ namespace BandFace.Faces
     {
         public readonly List<KeyValuePair<bool, string>> Lines = new List<KeyValuePair<bool, string>>();   // true — попередження
         public Action<bool, string> OnLine;
-        internal void Info(string s) { Lines.Add(new KeyValuePair<bool, string>(false, s)); OnLine?.Invoke(false, s); }
+        public void Info(string s) { Lines.Add(new KeyValuePair<bool, string>(false, s)); OnLine?.Invoke(false, s); }
         internal void Warn(string s) { Lines.Add(new KeyValuePair<bool, string>(true, s)); OnLine?.Invoke(true, s); }
         public IEnumerable<string> Warnings => Lines.Where(l => l.Key).Select(l => l.Value);
     }
