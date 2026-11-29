@@ -268,6 +268,51 @@ namespace BandFace.Store
                 sp.Children.Add(grid);
             }
             _listScroll.Content = sp;
+            _listSig = HostSignature();
+            StartDeferredLoads();
+        }
+
+        /// <summary>Усе, від чого залежить малювання списку на боці браслета й встановлення (прогрес установлення сюди не входить:
+        /// у списку його не видно, він лише на сторінці циферблата)</summary>
+        string HostSignature() => Host == null ? "-" : Host.Busy + "|" + Host.CanOperate + "|" + Host.ActiveId + "|" + Host.BandModel + "|" + string.Join(",", Host.InstalledIds);
+        string _listSig;
+
+        // MARK: Превʼю карток: спершу ті, що на екрані, решта — за порядком у списку
+
+        sealed class PreviewLoad { public Image Img; public string Path; }
+        readonly List<PreviewLoad> _deferred = new List<PreviewLoad>();
+        int _loadGen;
+
+        bool InView(FrameworkElement el)
+        {
+            try
+            {
+                var r = el.TransformToAncestor(_listScroll).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+                return r.Bottom > 0 && r.Top < _listScroll.ViewportHeight;
+            }
+            catch (Exception) { return true; }
+        }
+
+        /// <summary>Превʼю карток списку підвантажуються по черзі (не більше 4 одночасно): що на екрані — першим, далі за порядком у списку;
+        /// якщо прокрутили — наступним береться те, що тепер на екрані. Список перебудували — стара черга припиняється.</summary>
+        void StartDeferredLoads()
+        {
+            var items = _deferred.ToList();
+            _deferred.Clear();
+            int gen = ++_loadGen;
+            if (items.Count == 0) return;
+            Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                var inflight = new List<Task>();
+                while (items.Count > 0 && gen == _loadGen)
+                {
+                    while (inflight.Count >= 4) { var d = await Task.WhenAny(inflight); inflight.Remove(d); }
+                    if (gen != _loadGen) break;
+                    var next = Creator.WorkOrder.VisibleFirst(items, it => InView(it.Img))[0];
+                    items.Remove(next);
+                    inflight.Add(LoadImage(next.Img, next.Path));
+                }
+            }), System.Windows.Threading.DispatcherPriority.Background);
         }
 
         FrameworkElement Card(StoreEntry e)
@@ -275,7 +320,7 @@ namespace BandFace.Store
             var v = Variant(e);
             var look = StoreVariants.Look(v, 0, 0);
             var sp = new StackPanel();
-            sp.Children.Add(Capsule(look?.Main, 144, 354, IsActive(e)));
+            sp.Children.Add(Capsule(look?.Main, 144, 354, IsActive(e), defer: true));
 
             // назва й кружечки кольорів праворуч
             var name = new DockPanel { Margin = new Thickness(0, 14, 0, 0), LastChildFill = true };
@@ -724,7 +769,8 @@ namespace BandFace.Store
                 Render();
                 return;
             }
-            var err = await Host.InstallAsync(face, name, u => { _progress = u; Render(); });
+            // на сторінці циферблата — прогрес; у списку прогресу немає, тож його перебудовують лише коли змінилося те, від чого залежать картки (браслет зайнятий тощо)
+            var err = await Host.InstallAsync(face, name, u => { _progress = u; if (_open != null || HostSignature() != _listSig) Render(); });
             _progress = null;
             if (err == null) StoreClient.SetInstalled(v.FaceId, e.Version);
             else
@@ -839,10 +885,12 @@ namespace BandFace.Store
         }
 
         /// <summary>Капсула превʼю, як на вкладці «Циферблати»: сіре обведення 3 px, зелене — циферблат на екрані браслета</summary>
-        FrameworkElement Capsule(string path, double w, double h, bool active)
+        FrameworkElement Capsule(string path, double w, double h, bool active, bool defer = false)
         {
             var capsule = BandFace.PreviewCapsule.Make(w, h, active, out var img);
-            _ = LoadImage(img, path);
+            // картки списку: невантажені превʼю чекають черги (спершу ті, що на екрані); вже завантажені показуються одразу, як і раніше
+            if (defer && !string.IsNullOrEmpty(path) && !Images.ContainsKey(path)) _deferred.Add(new PreviewLoad { Img = img, Path = path });
+            else _ = LoadImage(img, path);
             return capsule;
         }
 
