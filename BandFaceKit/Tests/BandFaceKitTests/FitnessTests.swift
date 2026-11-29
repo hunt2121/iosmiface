@@ -281,4 +281,25 @@ final class FitnessTests: XCTestCase {
         let parsed = try SpO2FileParser.parse(file)
         XCTAssertEqual(parsed.minutes, [MinuteRecord(time: 1_795_958_100 + 180, steps: 0, heartRate: 84)])
     }
+
+    func testRealDailyReport() throws {
+        // файл звіту за 29.11 із журналу Band 10 (v5): 65 байтів
+        let file = bytes("E0 4E 0B 6B 08 05 01 00 DF FC F8 9C 57 0A 00 00 E1 00 00 3D 6B 81 13 0C 6B 38 84 A0 0B 6B "
+            + "49 20 23 1E 04 FE 00 E1 00 00 00 00 63 5D 21 0C 6B 5F AD 28 0C 6B 60 00 00 00 00 00 02 00 00 16 00 01 07")
+        XCTAssertEqual(file.count, 65)
+        let report = try DailyReport(file: file)
+        XCTAssertEqual(report.restingHeartRate, 61)
+        XCTAssertEqual(report.values["steps"], 2647)
+        XCTAssertEqual(report.values["maxHr"], 107)
+        XCTAssertEqual(report.values["minHr"], 56)
+        XCTAssertEqual(report.values["avgHr"], 73)
+        XCTAssertEqual(report.values["avgStress"], 32)
+        XCTAssertEqual(report.values["maxSpo2"], 99)
+        XCTAssertEqual(report.values["minSpo2"], 95)
+        XCTAssertEqual(report.values["avgSpo2"], 96)
+        XCTAssertNil(report.values["curHr"])   // біт валідності 0
+        XCTAssertEqual(report.dayStart, 1_795_903_200)
+        XCTAssertThrowsError(try DailyReport(file: Array(file.dropLast())))   // довжина не збігається
+    }
 }
+

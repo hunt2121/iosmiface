@@ -37,8 +37,8 @@ targets:
         NSPhotoLibraryAddUsageDescription: "Щоб зберегти знімок циферблата у Фото."
         # Експериментальна функція «SpO2 і Apple Health»: записує SpO2, кроки й пульс у Health.
         # Apple вимагає NSHealthShareUsageDescription разом з entitlement HealthKit, навіть якщо читання не використовується
-        NSHealthUpdateUsageDescription: "BandFace записує в Apple Health рівень кисню в крові (SpO2), кроки, пульс і HRV, виміряні браслетом."
-        NSHealthShareUsageDescription: "BandFace не читає дані Apple Health. Доступ потрібен лише для запису рівня кисню (SpO2), кроків, пульсу і HRV, виміряних браслетом."
+        NSHealthUpdateUsageDescription: "BandFace записує в Apple Health рівень кисню в крові (SpO2), кроки, пульс, пульс спокою і HRV, виміряні браслетом."
+        NSHealthShareUsageDescription: "BandFace не читає дані Apple Health. Доступ потрібен лише для запису рівня кисню (SpO2), кроків, пульсу, пульсу спокою і HRV, виміряних браслетом."
         UILaunchScreen: {}
         # Лише звільнене шифрування (HTTPS, стандартний AES для зв'язку з браслетом) — App Store не питає щоразу
         ITSAppUsesNonExemptEncryption: false

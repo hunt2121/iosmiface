@@ -38,6 +38,9 @@ public struct FitnessDataID: Equatable, Hashable, Sendable {
     public var isManualMeasure: Bool { !isSport && dailyType == DailyType.manualMeasure.rawValue }
     public var isDailyRecord: Bool { !isSport && dailyType == DailyType.dailyActivityData.rawValue && fileType == 0 }
 
+    /// Звіт за день (dailyType 0, REPORT): підсумки доби, які рахує браслет.
+    public var isDailyReport: Bool { !isSport && dailyType == 0 && fileType == 1 }
+
     /// Сон: нічний (dailyType 3) або денний (2). Поки лише збираємо сирі файли для розбору.
     public var isSleep: Bool { !isSport && (dailyType == 2 || dailyType == 3) }
 
@@ -336,3 +339,57 @@ public enum SpO2FileParser {
         return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: true, minutes: minutes)
     }
 }
+
+// MARK: - Звіт за день
+
+/// Звіт за день (dailyType 0, fileType REPORT). Файл: Data ID (7) + 0x00 + карта валідності (по біту на поле, старший
+/// розряд першим) + значення ВСІХ полів версії підряд (little-endian); біт 0 означає лише «значення недійсне»,
+/// байти поля все одно є. Перевірено на реальному файлі v5: довжина збігається до байта.
+public struct DailyReport: Equatable, Sendable {
+    public let id: FitnessDataID
+    /// Дійсні значення за назвою поля (кроки, пульс, стрес, SpO2 тощо).
+    public let values: [String: Int]
+
+    public var restingHeartRate: Int? { values["restHr"].flatMap { (30...120).contains($0) ? $0 : nil } }
+    /// Початок доби (час із Data ID, UTC).
+    public var dayStart: UInt32 { id.timestamp }
+
+    private static let fields: [(name: String, size: Int, since: Int)] = [
+        ("steps", 4, 1), ("calories", 2, 1), ("curHr", 1, 1), ("restHr", 1, 1), ("maxHr", 1, 1), ("maxHrTime", 4, 1),
+        ("minHr", 1, 1), ("minHrTime", 4, 1), ("avgHr", 1, 1), ("avgStress", 1, 1), ("maxStress", 1, 1),
+        ("minStress", 1, 1), ("validStand", 3, 1), ("totalCalories", 2, 2), ("recoveryTime", 2, 2),
+        ("curSpo2", 1, 3), ("maxSpo2", 1, 3), ("maxSpo2Time", 4, 3), ("minSpo2", 1, 3), ("minSpo2Time", 4, 3),
+        ("avgSpo2", 1, 3), ("dayTrainingLoad", 2, 4), ("weekTrainingLoad", 2, 4), ("trainingLoadLevel", 1, 4),
+        ("lowVitality", 1, 5), ("mediumVitality", 1, 5), ("highVitality", 1, 5), ("total7daysVitality", 2, 5),
+        ("suggestActivityType", 1, 5), ("suggestActivityDuration", 1, 5),
+        ("physicalFitnessStatus", 2, 6), ("physicalFitnessLevel", 2, 6), ("fatigueLevel", 2, 6),
+        ("physicalStatusStress", 2, 6),
+    ]
+
+    public init(file: [UInt8]) throws {
+        guard file.count >= FitnessDataID.length + 1, let id = FitnessDataID(Array(file[0..<FitnessDataID.length])) else {
+            throw SpO2FileParser.Failure.tooShort
+        }
+        guard id.isDailyReport else { throw SpO2FileParser.Failure.notSpO2Source }
+        let applicable = Self.fields.filter { $0.since <= id.version }
+        guard !applicable.isEmpty else { throw SpO2FileParser.Failure.unsupportedVersion(id.version) }
+        let mapLength = (applicable.count + 7) / 8
+        let dataLength = applicable.reduce(0) { $0 + $1.size }
+        let start = FitnessDataID.length + 1
+        guard file.count == start + mapLength + dataLength else {
+            throw SpO2FileParser.Failure.inconsistent("report \(file.count) B, expected \(start + mapLength + dataLength) B")
+        }
+        let map = Array(file[start..<start + mapLength])
+        var position = start + mapLength
+        var values: [String: Int] = [:]
+        for (index, field) in applicable.enumerated() {
+            var value = 0
+            for k in 0..<field.size { value |= Int(file[position + k]) << (8 * k) }
+            position += field.size
+            if map[index / 8] & (0x80 >> UInt8(index % 8)) != 0 { values[field.name] = value }
+        }
+        self.id = id
+        self.values = values
+    }
+}
+

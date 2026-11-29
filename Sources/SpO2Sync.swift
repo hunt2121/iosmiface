@@ -10,6 +10,7 @@ struct HealthSpO2Writer {
     private let stepsType = HKQuantityType(.stepCount)
     private let heartType = HKQuantityType(.heartRate)
     private let hrvType = HKQuantityType(.heartRateVariabilitySDNN)
+    private let restingType = HKQuantityType(.restingHeartRate)
 
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -17,7 +18,21 @@ struct HealthSpO2Writer {
     var canWrite: Bool { store.authorizationStatus(for: spo2Type) == .sharingAuthorized }
 
     func requestAccess() async throws {
-        try await store.requestAuthorization(toShare: [spo2Type, stepsType, heartType, hrvType], read: [])
+        try await store.requestAuthorization(toShare: [spo2Type, stepsType, heartType, hrvType, restingType], read: [])
+    }
+
+    /// Пульс спокою за добу зі звіту. Звіт перезаписується браслетом протягом доби, тож версія = поточний час:
+    /// новіше значення замінює попереднє.
+    func writeRestingHeartRate(_ bpm: Int, dayStart: UInt32) async -> Bool {
+        let start = Date(timeIntervalSince1970: TimeInterval(dayStart))
+        let end = min(Date(), start.addingTimeInterval(86_400))
+        let sample = HKQuantitySample(
+            type: restingType,
+            quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()), doubleValue: Double(bpm)),
+            start: start, end: max(end, start),
+            metadata: [HKMetadataKeySyncIdentifier: "bandface.restinghr.\(dayStart / 60)",
+                       HKMetadataKeySyncVersion: Int(Date().timeIntervalSince1970)])
+        return (try? await store.save(sample)) != nil
     }
 
     struct Written {
@@ -269,6 +284,16 @@ final class SpO2Sync: ObservableObject {
         let other = everything.filter { !$0.carriesSpO2 && !$0.isSleep }
         for id in sleep + other.suffix(10) {
             let result = await download(id, session: session, collector: collector)
+            if let file = result.file, id.isDailyReport, let report = try? DailyReport(file: file) {
+                // Звіт за день: пульс спокою в Health; сам звіт браслету не підтверджуємо
+                let pairs = report.values.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+                var line = "SpO2: звіт за день \(id.hex): " + pairs.joined(separator: " ")
+                if let bpm = report.restingHeartRate {
+                    let ok = await health.writeRestingHeartRate(bpm, dayStart: report.dayStart)
+                    line += "; пульс спокою \(bpm) \(ok ? "записано" : "не записано")"
+                }
+                ble.addLog(line)
+            }
             if let file = result.file, id.isSleep, sleep.suffix(3).contains(id) {
                 ble.addLog("SpO2: сон \(id.hex) час=\(id.timestamp) файл (\(file.count) байтів): \(file.hexString)")
             }
