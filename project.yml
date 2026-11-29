@@ -35,8 +35,10 @@ targets:
         NSBluetoothAlwaysUsageDescription: "Bluetooth потрібен, щоб знайти пристрій Xiaomi та встановити циферблат."
         # «Зберегти зображення» для знімка циферблата
         NSPhotoLibraryAddUsageDescription: "Щоб зберегти знімок циферблата у Фото."
-        # Експериментальна функція «SpO2 і Apple Health»: лише запис вимірювань, читати Health застосунок не просить
+        # Експериментальна функція «SpO2 і Apple Health»: записує вимірювання в Health.
+        # Apple вимагає NSHealthShareUsageDescription разом з entitlement HealthKit, навіть якщо читання не використовується
         NSHealthUpdateUsageDescription: "BandFace записує в Apple Health рівень кисню в крові (SpO2), виміряний браслетом."
+        NSHealthShareUsageDescription: "BandFace не читає дані Apple Health. Доступ потрібен лише для запису рівня кисню (SpO2), виміряного браслетом."
         UILaunchScreen: {}
         # Лише звільнене шифрування (HTTPS, стандартний AES для зв'язку з браслетом) — App Store не питає щоразу
         ITSAppUsesNonExemptEncryption: false
