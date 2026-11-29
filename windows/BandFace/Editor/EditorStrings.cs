@@ -8,6 +8,7 @@ namespace BandFace.Creator
     static class S
     {
         static readonly string Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        public static bool IsUk => Index == 0;
         static int Index => Lang == "en" ? 1 : Lang == "ru" ? 2 : 0;
 
         static readonly Dictionary<string, string[]> T = new Dictionary<string, string[]>
@@ -680,6 +681,22 @@ namespace BandFace.Creator
             ["badgeCircle"] = new[] { "Коло", "Circle", "Круг" },
             ["badgeCapsule"] = new[] { "Капсула", "Capsule", "Капсула" },
             ["fontArtButton"] = new[] { "Намалювати шрифтом…", "Draw with a font…", "Нарисовать шрифтом…" },
+            ["metSupported"] = new[] { "Підтримуються", "Supported", "Поддерживаются" },
+            ["metLua"] = new[] { "Лише для Lua-циферблатів", "Lua watchfaces only", "Только для Lua-циферблатов" },
+            ["metLuaCount"] = new[] { "Лише для Lua-циферблатів ({0})", "Lua watchfaces only ({0})", "Только для Lua-циферблатов ({0})" },
+            ["metUnknown"] = new[] { "Невідомі / експериментальні", "Unknown / experimental", "Неизвестные / экспериментальные" },
+            ["metUnsupported"] = new[] { "Не підтримуються Band 10", "Not supported by Band 10", "Не поддерживаются Band 10" },
+            ["metShowUnknown"] = new[] { "Показати невідомі / експериментальні", "Show unknown / experimental", "Показать неизвестные / экспериментальные" },
+            ["metShowUnsupported"] = new[] { "Показати не підтримувані Band 10", "Show metrics not supported by Band 10", "Показать не поддерживаемые Band 10" },
+            ["metWarnUnknown"] = new[] { "Не перевірено на Band 10. Увімкнути невідомі метрики?", "Not verified on Band 10. Enable unknown metrics?", "Не проверено на Band 10. Включить неизвестные метрики?" },
+            ["metPickUnknown"] = new[] { "Не перевірено на Band 10. Усе одно вибрати?", "Not verified on Band 10. Choose anyway?", "Не проверено на Band 10. Всё равно выбрать?" },
+            ["metPickUnsupported"] = new[] { "Band 10 не підтримує цю метрику: на браслеті вона може не працювати. Усе одно вибрати?", "Band 10 does not support this metric: it may not work on the band. Choose anyway?", "Band 10 не поддерживает эту метрику: на браслете она может не работать. Всё равно выбрать?" },
+            ["metUnreliable"] = new[] { "Дані не гарантовані", "Data not guaranteed", "Данные не гарантированы" },
+            ["metUnknownTitle"] = new[] { "Невідома метрика {0}", "Unknown metric {0}", "Неизвестная метрика {0}" },
+            ["metStatus_Supported"] = new[] { "підтримується", "supported", "поддерживается" },
+            ["metStatus_LuaOnly"] = new[] { "лише Lua", "Lua only", "только Lua" },
+            ["metStatus_Unknown"] = new[] { "невідома", "unknown", "неизвестная" },
+            ["metStatus_Unsupported"] = new[] { "не підтримується", "not supported", "не поддерживается" },
             ["idInvalid"] = new[] { "ID — від 7 до 15 цифр, перша не 0.", "The ID is 7 to 15 digits, not starting with 0.", "ID — от 7 до 15 цифр, первая не 0." },
         };
 

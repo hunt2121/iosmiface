@@ -23,6 +23,17 @@ namespace BandFace.Faces
         public string IdHex => "0x" + Id.ToString("X4");
     }
 
+
+    /// <summary>Розділ списку вибору метрик</summary>
+    public sealed class MetricSection
+    {
+        public MetricCategory Category;
+        /// <summary>Метрики, що показуються (у порядку груп time, health, weather, system, app)</summary>
+        public List<Metric> Items = new List<Metric>();
+        /// <summary>Скільки метрик у розділі всього (для підпису, коли елементи сховані)</summary>
+        public int Total;
+    }
+
     public static class MetricsCatalog
     {
         static Metric M(string name, int id, MetricCategory c, string group, string desc, string note) =>
@@ -271,6 +282,34 @@ namespace BandFace.Faces
                 case "app": return "застосунки додатки";
                 default: return g;
             }
+        }
+
+
+        /// <summary>Метрику можна вибрати для нового елемента (Lua — ні)</summary>
+        public static bool Pickable(Metric m) => m.Category == MetricCategory.Supported || m.Category == MetricCategory.Unknown || m.Category == MetricCategory.Unsupported;
+
+        /// <summary>Перед вибором потрібне попередження («Не перевірено на Band 10» / «Не підтримується»)</summary>
+        public static bool NeedsWarning(Metric m) => m.Category == MetricCategory.Unknown || m.Category == MetricCategory.Unsupported;
+
+        /// <summary>Розділи списку вибору. Без пошуку: «підтримуються» відкрито; Lua — лише підпис (елементи не показуються);
+        /// невідомі й непідтримувані — лише коли ввімкнені. З пошуком: усі розділи, де є збіги (щоб було видно, чому метрика недоступна).</summary>
+        public static List<MetricSection> Sections(string query, bool showUnknown, bool showUnsupported, string group = "")
+        {
+            bool searching = !string.IsNullOrWhiteSpace(query);
+            var found = Search(query).Where(m => group.Length == 0 || m.Group == group).ToList();
+            var order = Groups.ToList();
+            var res = new List<MetricSection>();
+            foreach (var c in new[] { MetricCategory.Supported, MetricCategory.LuaOnly, MetricCategory.Unknown, MetricCategory.Unsupported })
+            {
+                var items = found.Where(m => m.Category == c).OrderBy(m => order.IndexOf(m.Group)).ToList();
+                var sec = new MetricSection { Category = c, Total = In(c).Count() };
+                bool show = searching || c == MetricCategory.Supported || c == MetricCategory.LuaOnly
+                            || (c == MetricCategory.Unknown && showUnknown) || (c == MetricCategory.Unsupported && showUnsupported);
+                if (show && (c != MetricCategory.LuaOnly || searching)) sec.Items = items;
+                if (searching && sec.Items.Count == 0) continue;     // розділи без збігів ховаються
+                res.Add(sec);
+            }
+            return res;
         }
 
         /// <summary>Метрики за категорією, без хибних</summary>

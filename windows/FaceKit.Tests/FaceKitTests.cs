@@ -483,4 +483,26 @@ public class FaceKitTests
         for (int i = 0; i + 2 < bin.Length; i++) { int v = bin[i] | bin[i + 1] << 8; if (v == 0x1130 || v == 0x1241) ids.Add(v); }
         Assert.Contains(0x1130, ids); Assert.Contains(0x1241, ids);
     }
+
+    [Fact]
+    public void MetricSectionsRules()
+    {
+        // за замовчуванням: «підтримуються» відкрито (138), Lua — лише підпис, невідомі й непідтримувані сховані
+        var d = MetricsCatalog.Sections("", false, false);
+        Assert.Equal(138, d.First(x => x.Category == MetricCategory.Supported).Items.Count);
+        var lua = d.First(x => x.Category == MetricCategory.LuaOnly);
+        Assert.Empty(lua.Items); Assert.Equal(16, lua.Total);
+        Assert.Empty(d.First(x => x.Category == MetricCategory.Unknown).Items);
+        Assert.Empty(d.First(x => x.Category == MetricCategory.Unsupported).Items);
+        var all = MetricsCatalog.Sections("", true, true);
+        Assert.Equal(13, all.First(x => x.Category == MetricCategory.Unknown).Items.Count);
+        Assert.Equal(30, all.First(x => x.Category == MetricCategory.Unsupported).Items.Count);
+        Assert.All(all.SelectMany(x => x.Items).Where(m => m.Category == MetricCategory.LuaOnly), m => Assert.False(MetricsCatalog.Pickable(m)));
+        // пошук іде по всіх розділах і ховає порожні
+        var s = MetricsCatalog.Sections("24H", false, false);
+        Assert.Contains(s, x => x.Category == MetricCategory.Unsupported && x.Items.Any(m => m.Name == "timeHour24H"));
+        Assert.DoesNotContain(s, x => x.Items.Count == 0);
+        Assert.True(MetricsCatalog.NeedsWarning(MetricsCatalog.ByName("timeHour24H")));
+        Assert.False(MetricsCatalog.NeedsWarning(MetricsCatalog.ByName("timeHour")));
+    }
 }

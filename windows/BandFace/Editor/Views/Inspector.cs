@@ -477,7 +477,7 @@ namespace BandFace.Creator
             Add(note);
         }
 
-        internal static FrameworkElement SourceRow(string src, bool chevron)
+        internal static FrameworkElement SourceRow(string src, bool chevron, string status = null)
         {
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -496,6 +496,17 @@ namespace BandFace.Creator
                 var id = new TextBlock { Text = src, FontSize = 11, FontFamily = new FontFamily("Cascadia Mono, Consolas"), TextTrimming = TextTrimming.CharacterEllipsis };
                 id.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
                 texts.Children.Add(id);
+            }
+            // розділ-статус (у результатах пошуку) і попередження для тиску й цукру
+            var met = MetricsCatalog.ByName(src);
+            var notes = new List<string>();
+            if (status != null) notes.Add(status);
+            if (met != null && met.Unreliable) notes.Add(S.Get("metUnreliable"));
+            if (notes.Count > 0)
+            {
+                var st = new TextBlock { Text = string.Join(" · ", notes), FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+                st.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
+                texts.Children.Add(st);
             }
             Grid.SetColumn(texts, 1); g.Children.Add(texts);
             if (chevron)

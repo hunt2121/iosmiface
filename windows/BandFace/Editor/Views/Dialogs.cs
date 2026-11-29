@@ -25,6 +25,7 @@ namespace BandFace.Creator
         string result;
         /// <summary>Вибрана група ("" — усі)</summary>
         string group = "";
+        bool showUnknown, showUnsupported;
 
         SourcePicker(string current)
         {
@@ -49,8 +50,18 @@ namespace BandFace.Creator
                 chips.Children.Add(c);
             }
             Chip("", S.Get("grpAll"));
-            foreach (var g in SampleData.Groups()) Chip(g.Id, g.Title);
+            foreach (var g in MetricsCatalog.Groups) Chip(g, S.Get("grp_" + g));
             top.Children.Add(chips);
+            // невідомі й непідтримувані метрики сховані, поки їх не ввімкнуть
+            var cbUnknown = new CheckBox { Content = S.Get("metShowUnknown"), Margin = new Thickness(0, 0, 0, 4) };
+            var cbUnsupported = new CheckBox { Content = S.Get("metShowUnsupported"), Margin = new Thickness(0, 0, 0, 4) };
+            cbUnknown.Click += (s, e) =>
+            {
+                if (cbUnknown.IsChecked == true && MessageBox.Show(this, S.Get("metWarnUnknown"), S.Get("pickSource"), MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) cbUnknown.IsChecked = false;
+                showUnknown = cbUnknown.IsChecked == true; Fill();
+            };
+            cbUnsupported.Click += (s, e) => { showUnsupported = cbUnsupported.IsChecked == true; Fill(); };
+            top.Children.Add(cbUnknown); top.Children.Add(cbUnsupported);
             top.Children.Add(new TextBlock { Text = S.Get("sourcesCount", FaceCatalog.Sources.Select(x => x.Item1).Distinct().Count()), FontSize = 12, Margin = new Thickness(0, 6, 0, 8) });
             root.Children.Add(top);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
@@ -77,23 +88,32 @@ namespace BandFace.Creator
         {
             list.Items.Clear();
             var q = search.Text.Trim();
+            bool searching = q.Length > 0;
             ListBoxItem sel = null;
-            foreach (var g in SampleData.Groups())
+            void Header(string text, bool sub)
             {
-                if (group.Length > 0 && g.Id != group) continue;
-                var items = g.Sources.Where(x => q.Length == 0 || x.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
-                                                 || SampleData.Title(x).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0).ToList();
-                if (items.Count == 0) continue;
-                list.Items.Add(new ListBoxItem
+                var h = new TextBlock { Text = sub ? text : text.ToUpper(), FontSize = sub ? 11 : 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, sub ? 4 : 10, 0, 2) };
+                h.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
+                list.Items.Add(new ListBoxItem { Content = h, IsEnabled = false, Focusable = false });
+            }
+            foreach (var sec in MetricsCatalog.Sections(q, showUnknown, showUnsupported, group))
+            {
+                var titleKey = sec.Category == MetricCategory.Supported ? "metSupported" : sec.Category == MetricCategory.LuaOnly ? "metLua"
+                             : sec.Category == MetricCategory.Unknown ? "metUnknown" : "metUnsupported";
+                if (sec.Category == MetricCategory.LuaOnly && sec.Items.Count == 0)
                 {
-                    Content = new TextBlock { Text = g.Title.ToUpper(), FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 2) },
-                    IsEnabled = false, Focusable = false,
-                });
-                foreach (var x in items)
+                    Header(S.Get("metLuaCount", sec.Total), false);          // лише підпис: Lua-метрики бінарним циферблатам не доступні
+                    continue;
+                }
+                Header(S.Get(titleKey), false);
+                string lastGroup = null;
+                foreach (var m in sec.Items)
                 {
-                    var it = new ListBoxItem { Content = EditorView.SourceRow(x, false), Tag = x };
+                    if (m.Group != lastGroup && !searching) { Header(S.Get("grp_" + m.Group), true); }
+                    lastGroup = m.Group;
+                    var it = new ListBoxItem { Content = EditorView.SourceRow(m.Name, false, searching ? S.Get("metStatus_" + m.Category) : null), Tag = m.Name, IsEnabled = MetricsCatalog.Pickable(m) };
                     list.Items.Add(it);
-                    if (x == current) sel = it;
+                    if (m.Name == current) sel = it;
                 }
             }
             if (sel != null) { list.SelectedItem = sel; list.ScrollIntoView(sel); }
@@ -102,6 +122,12 @@ namespace BandFace.Creator
         void Accept()
         {
             if (!((list.SelectedItem as ListBoxItem)?.Tag is string s)) return;
+            var m = MetricsCatalog.ByName(s);
+            if (m != null && MetricsCatalog.NeedsWarning(m))
+            {
+                var msg = S.Get(m.Category == MetricCategory.Unknown ? "metPickUnknown" : "metPickUnsupported");
+                if (MessageBox.Show(this, msg, S.Get("pickSource"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            }
             result = s;
             DialogResult = true;
         }

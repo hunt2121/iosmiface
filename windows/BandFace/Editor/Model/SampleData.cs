@@ -85,8 +85,16 @@ namespace BandFace.Creator
         }
 
         /// <summary>Зрозуміла назва джерела (ключ рядка src_…), інакше — як є</summary>
-        public static string Title(string source) => S.Has("src_" + source) ? S.Get("src_" + source) : source;
-        public static bool HasTitle(string source) => S.Has("src_" + source);
+        public static string Title(string source)
+        {
+            var m = MetricsCatalog.ByName(source);
+            if (m != null && S.IsUk) return m.Description;                 // опис із довідника метрик
+            if (S.Has("src_" + source)) return S.Get("src_" + source);
+            if (m != null) return m.Description;
+            var u = MetricsCatalog.UnknownIdHex(source);                   // невідомий ID зберігається як є
+            return u != null ? S.Get("metUnknownTitle", u) : source;
+        }
+        public static bool HasTitle(string source) => S.Has("src_" + source) || MetricsCatalog.ByName(source) != null;
 
         static readonly string[] GroupPrefixes = { "time", "date", "health", "weather", "system", "app", "dualtime" };
 

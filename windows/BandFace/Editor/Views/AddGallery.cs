@@ -200,6 +200,9 @@ namespace BandFace.Creator
             }
             var src = SelectedSource;
             if (src == null) return;
+            var met = MetricsCatalog.ByName(src);
+            if (met != null && MetricsCatalog.NeedsWarning(met)
+                && MessageBox.Show(this, S.Get(met.Category == MetricCategory.Unknown ? "metPickUnknown" : "metPickUnsupported"), S.Get("pickSource"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             result = new Choice { Kind = item.Kind, Source = src };
             DialogResult = true;
         }
@@ -364,11 +367,12 @@ namespace BandFace.Creator
             var q = search.Text.Trim();
             var keep = SelectedSource ?? item?.DefaultSource;
             sources.Items.Clear();
-            var all = FaceCatalog.Sources.Select(x => x.Item1).Distinct().ToList();
-            bool Match(string x) => q.Length == 0 || x.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
-                                    || SampleData.Title(x).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0;
+            // у списку нових елементів — лише підтримувані метрики; з пошуком — усі розділи (видно, чому метрика недоступна)
+            var hits = new HashSet<string>(MetricsCatalog.Search(q).Select(m => m.Name));
+            var all = FaceCatalog.Sources.Select(x => x.Item1).Distinct().Where(x => MetricsCatalog.ByName(x)?.Category == MetricCategory.Supported).ToList();
+            bool Match(string x) => hits.Contains(x);
             ListBoxItem sel = null;
-            void Group(string titleKey, IEnumerable<string> list)
+            void Group(string titleKey, IEnumerable<string> list, MetricCategory? other = null)
             {
                 var items = list.Where(Match).ToList();
                 if (items.Count == 0) return;
@@ -389,7 +393,14 @@ namespace BandFace.Creator
                     ex.SetResourceReference(Border.BackgroundProperty, "ChipBg");
                     Grid.SetColumn(ex, 1);
                     g.Children.Add(ex);
-                    var li = new ListBoxItem { Content = g, Tag = x, ToolTip = S.Get("exampleValue", Example(x)) };
+                    var mt = MetricsCatalog.ByName(x);
+                    if (other != null || (mt != null && mt.Unreliable))
+                    {
+                        var note = string.Join(" · ", new[] { other != null ? S.Get("metStatus_" + other) : null, mt != null && mt.Unreliable ? S.Get("metUnreliable") : null }.Where(z => z != null));
+                        var nt = new TextBlock { Text = note, FontSize = 11 }; nt.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
+                        sp.Children.Add(nt);
+                    }
+                    var li = new ListBoxItem { Content = g, Tag = x, ToolTip = S.Get("exampleValue", Example(x)), IsEnabled = mt == null || MetricsCatalog.Pickable(mt) };
                     sources.Items.Add(li);
                     if (sel == null && x == keep) sel = li;
                 }
@@ -397,7 +408,15 @@ namespace BandFace.Creator
             if (item != null && Recommended.TryGetValue(item.Kind, out var rec)) Group("grp_recommended", rec.Where(all.Contains));
             foreach (var g in new[] { "time", "date", "activity", "body", "weather", "other" })
                 Group("grp2_" + g, all.Where(x => GroupOf(x) == g));
-            if (sel == null) sel = sources.Items.Cast<ListBoxItem>().FirstOrDefault(i => i.IsEnabled);
+            if (q.Length > 0)
+            {
+                foreach (var c in new[] { MetricCategory.LuaOnly, MetricCategory.Unknown, MetricCategory.Unsupported })
+                {
+                    var names = MetricsCatalog.In(c).Select(m => m.Name).ToList();
+                    Group(c == MetricCategory.LuaOnly ? "metLua" : c == MetricCategory.Unknown ? "metUnknown" : "metUnsupported", names, c);
+                }
+            }
+            if (sel == null) sel = sources.Items.Cast<ListBoxItem>().FirstOrDefault(i => i.IsEnabled && i.Tag is string);
             if (sel != null) { sources.SelectedItem = sel; sources.ScrollIntoView(sel); }
             UpdatePreview();
         }
