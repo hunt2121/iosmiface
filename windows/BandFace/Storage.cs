@@ -34,6 +34,23 @@ namespace BandFace
 
         public static string LogPath => PathOf("log.txt");
 
+        /// <summary>Усі підсумки встановлень (з режимами) — один файл для порівняння запусків.</summary>
+        public static string SummariesPath => PathOf("summaries.txt");
+
+        public static void AppendSummary(string line)
+        {
+            try { File.AppendAllText(PathOf("summaries.txt"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + line + Environment.NewLine, Encoding.UTF8); }
+            catch (Exception) { }
+        }
+
+        public static string ReadSummaries()
+        {
+            try { var p = PathOf("summaries.txt"); return File.Exists(p) ? File.ReadAllText(p) : ""; } catch (Exception) { return ""; }
+        }
+
+        /// <summary>Папка з файлами журналу, підсумків і звіту.</summary>
+        public static string ReportPath(string name) => PathOf(name);
+
         /// <summary>Журнал дописується у файл, щоб його можна було надіслати й після закриття програми.</summary>
         public static void AppendLog(string line)
         {
