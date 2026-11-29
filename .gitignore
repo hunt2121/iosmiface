@@ -10,3 +10,4 @@ __pycache__/
 # чужі циферблати для локальної перевірки — не комітити (репозиторій публічний)
 windows/FaceKit.Tests/Faces/CHRONO_V1.bin
 windows/FaceKit.Tests/Faces/ULTRA-v1.bin
+windows/FaceKit.Tests/Faces/kit/
