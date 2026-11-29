@@ -145,6 +145,9 @@ final class SpO2Sync: ObservableObject {
         // віддавав би їх щоразу (це найдовша частина синхронізації)
         let ids = all.filter(\.isManualMeasure)
         ble.addLog("SpO2: ID у списках: \(all.count), разових вимірювань: \(ids.count)")
+        for id in all {
+            ble.addLog("SpO2: ID \(id.hex) час=\(id.timestamp) версія=\(id.version) тип=\(id.dailyType) файл=\(id.fileType)")
+        }
         progress = (0, ids.count)
         var saved = 0
         var verifiedConfirm = false
@@ -269,9 +272,9 @@ final class SpO2Sync: ObservableObject {
         guard authKey.count == 16 else { throw BandError.invalidAuthKey }
         let ble = self.ble
         var configuration = BandSession.Configuration()
-        // Усі вхідні кадри каналів, відмінних від команд, і команди (22,*) — у журнал сирими
+        // Усі вхідні кадри каналів, відмінних від команд, і команди (8,*) та (22,*) — у журнал сирими
         configuration.log = { text in
-            if text.contains("channel") || text.contains("cmd 22/") {
+            if text.contains("channel") || text.contains("cmd 22/") || text.contains("cmd 8/") {
                 DispatchQueue.main.async { ble.addLog(text) }
             }
         }
