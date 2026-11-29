@@ -240,4 +240,34 @@ final class FitnessTests: XCTestCase {
         // той самий ключ, що в разового вимірювання тієї ж хвилини
         XCTAssertEqual(parsed.dedupeKey(parsed.samples[0]), "\(0x6B0C2574 / 60)")
     }
+
+    // MARK: Кроки й пульс
+
+    private func record(steps: Int = 0, hr: Int = 0, spo2: Int = 0) -> [UInt8] {
+        [UInt8(steps & 0xFF), UInt8((steps >> 8) & 0xFF), 0, 0xE0, 0, 0, UInt8(hr), 0x64, 0xE4, 0, UInt8(spo2), 0, 0, 0, 0, 0]
+    }
+
+    func testStepsAndHeartRate() throws {
+        let id = dataID(time: 6000, version: 4, typeByte: 0)
+        let map: [UInt8] = [0xFF, 0xFF, 0xF8, 0xCF, 0xFF, 0xFF]
+        // біт 14 (includeAbHr) не входить у кроки: 0x4000 | 11 → 11
+        let body = record(steps: 0x4000 | 11, hr: 84) + record() + record(steps: 20, spo2: 97) + record(hr: 20)
+        let parsed = try SpO2FileParser.parse(fileHeader(id) + map + body)
+        XCTAssertEqual(parsed.minutes, [
+            MinuteRecord(time: 6000, steps: 11, heartRate: 84),
+            MinuteRecord(time: 6120, steps: 20, heartRate: nil),   // пульс 20 поза 30…200
+        ])
+        XCTAssertEqual(parsed.samples, [SpO2Sample(time: 6120, percent: 97)])
+    }
+
+    func testRealFileHeartRateOnly() throws {
+        // той самий файл від 13:15 UTC: пульс 0x54 = 84 лише в четвертому записі (13:18)
+        let file = bytes("54 25 0C 6B 08 04 00 00 FF FF F8 CF FF FF "
+            + "00 00 01 E0 00 00 00 64 E4 04 62 00 00 00 00 00 "
+            + "00 00 00 E0 00 00 00 64 E4 00 00 00 00 00 00 00 "
+            + "00 00 00 E0 00 00 00 64 E4 00 00 00 00 00 00 00 "
+            + "00 00 00 E0 00 00 54 64 E4 00 00 00 00 00 00 00")
+        let parsed = try SpO2FileParser.parse(file)
+        XCTAssertEqual(parsed.minutes, [MinuteRecord(time: 1_795_958_100 + 180, steps: 0, heartRate: 84)])
+    }
 }

@@ -2,27 +2,36 @@ import Foundation
 import HealthKit
 import BandFaceKit
 
-/// Запис SpO2 в Apple Health. Лише запис: дублікати відсікає сама система за `HKMetadataKeySyncIdentifier`
-/// (Data ID + час вимірювання), читати дані Health не потрібно.
+/// Запис в Apple Health: SpO2, кроки й пульс. Лише запис: дублікати відсікає сама система за
+/// `HKMetadataKeySyncIdentifier` (хвилина вимірювання), читати дані Health не потрібно.
 struct HealthSpO2Writer {
     private let store = HKHealthStore()
-    private let type = HKQuantityType(.oxygenSaturation)
+    private let spo2Type = HKQuantityType(.oxygenSaturation)
+    private let stepsType = HKQuantityType(.stepCount)
+    private let heartType = HKQuantityType(.heartRate)
 
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
-    /// Стан дозволу на запис (читання Apple не розкриває, а запис — так).
-    var canWrite: Bool { store.authorizationStatus(for: type) == .sharingAuthorized }
+    /// Стан дозволу на запис SpO2 (обов'язковий; кроки й пульс — за згодою користувача).
+    var canWrite: Bool { store.authorizationStatus(for: spo2Type) == .sharingAuthorized }
 
     func requestAccess() async throws {
-        try await store.requestAuthorization(toShare: [type], read: [])
+        try await store.requestAuthorization(toShare: [spo2Type, stepsType, heartType], read: [])
     }
 
-    /// Записує вимірювання; повертає, скільки записано.
-    func write(_ file: SpO2File) async throws -> Int {
-        let samples = file.samples.map { s -> HKQuantitySample in
+    struct Written {
+        var spo2 = 0
+        var steps = 0
+        var heartRate = 0
+    }
+
+    /// Записує вимірювання з файла. SpO2 обов'язковий (помилка — наверх); кроки й пульс записуються, якщо дозволено.
+    func write(_ file: SpO2File) async throws -> Written {
+        var written = Written()
+        let spo2 = file.samples.map { s -> HKQuantitySample in
             let date = Date(timeIntervalSince1970: TimeInterval(s.time))
             return HKQuantitySample(
-                type: type,
+                type: spo2Type,
                 quantity: HKQuantity(unit: .percent(), doubleValue: Double(s.percent) / 100),
                 start: date, end: date,
                 metadata: [
@@ -31,9 +40,31 @@ struct HealthSpO2Writer {
                     HKMetadataKeySyncVersion: file.isManual ? 2 : 1,
                 ])
         }
-        guard !samples.isEmpty else { return 0 }
-        try await store.save(samples)
-        return samples.count
+        if !spo2.isEmpty { try await store.save(spo2); written.spo2 = spo2.count }
+
+        // Файли перекриваються на одну хвилину; пізніший файл (більший час у ID) має новіше значення, тож версія = час ID
+        let version = Int(file.id.timestamp)
+        let steps = file.minutes.filter { $0.steps > 0 }.map { m -> HKQuantitySample in
+            let start = Date(timeIntervalSince1970: TimeInterval(m.time))
+            return HKQuantitySample(
+                type: stepsType,
+                quantity: HKQuantity(unit: .count(), doubleValue: Double(m.steps)),
+                start: start, end: start.addingTimeInterval(60),
+                metadata: [HKMetadataKeySyncIdentifier: "bandface.steps.\(m.time / 60)", HKMetadataKeySyncVersion: version])
+        }
+        if !steps.isEmpty, (try? await store.save(steps)) != nil { written.steps = steps.count }
+
+        let rate = file.minutes.compactMap { m -> HKQuantitySample? in
+            guard let bpm = m.heartRate else { return nil }
+            let date = Date(timeIntervalSince1970: TimeInterval(m.time))
+            return HKQuantitySample(
+                type: heartType,
+                quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()), doubleValue: Double(bpm)),
+                start: date, end: date,
+                metadata: [HKMetadataKeySyncIdentifier: "bandface.hr.\(m.time / 60)", HKMetadataKeySyncVersion: version])
+        }
+        if !rate.isEmpty, (try? await store.save(rate)) != nil { written.heartRate = rate.count }
+        return written
     }
 }
 
@@ -245,8 +276,9 @@ final class SpO2Sync: ObservableObject {
                 ble.addLog("SpO2: \(id.hex): час записів не встановлено, значення: [\(values)], файл: \(file.hexString)")
                 return .unverified(values)
             }
-            let count = try await health.write(parsed)
-            return .saved(count: count, values: parsed.samples.map(\.percent), latest: parsed.samples.map(\.time).max())
+            let written = try await health.write(parsed)
+            ble.addLog("SpO2: \(id.hex) записано в Health: SpO2 \(written.spo2), кроків (хвилин) \(written.steps), пульсу \(written.heartRate)")
+            return .saved(count: written.spo2, values: parsed.samples.map(\.percent), latest: parsed.samples.map(\.time).max())
         } catch {
             ble.addLog("SpO2: файл \(id.hex) не розібрано: \(error); файл: \(file.hexString)")
             return .notSaved(String(localized: "файл не розібрано"))

@@ -149,13 +149,33 @@ public struct SpO2Sample: Equatable, Hashable, Sendable {
     public let percent: Int
 }
 
+/// Кроки й пульс однієї хвилини з поминутного запису.
+public struct MinuteRecord: Equatable, Hashable, Sendable {
+    /// UTC, секунди (початок хвилини)
+    public let time: UInt32
+    /// Кроки за хвилину (0 — немає)
+    public let steps: Int
+    /// Пульс, уд/хв (nil — немає або поза 30…200)
+    public let heartRate: Int?
+}
+
 public struct SpO2File: Equatable, Sendable {
     public let id: FitnessDataID
     public let samples: [SpO2Sample]
+    /// Хвилини з кроками й/або пульсом (лише поминутні записи)
+    public let minutes: [MinuteRecord]
     /// Значення, відкинуті як 0 («немає») або поза 70…100.
     public let skipped: Int
     /// Час записів підтверджено за журналом реального браслета (див. `parseDailyRecord`).
     public let timesVerified: Bool
+
+    init(id: FitnessDataID, samples: [SpO2Sample], skipped: Int, timesVerified: Bool, minutes: [MinuteRecord] = []) {
+        self.id = id
+        self.samples = samples
+        self.skipped = skipped
+        self.timesVerified = timesVerified
+        self.minutes = minutes
+    }
 
     public var isManual: Bool { id.isManualMeasure }
 
@@ -176,6 +196,7 @@ public enum SpO2FileParser {
     public static let validRange = 70...100
     /// Крок між поминутними записами, с.
     static let recordInterval: UInt32 = 60
+    static let heartRateRange = 30...200
 
     public static func parse(_ file: [UInt8]) throws -> SpO2File {
         guard file.count >= FitnessDataID.length, let id = FitnessDataID(Array(file[0..<FitnessDataID.length])) else {
@@ -266,16 +287,18 @@ public enum SpO2FileParser {
 
         var recordLength = 0
         var hrPreAbnormalPresent = false
-        var spo2Offset: Int?
+        var offsets: [Int: Int] = [:]
         for (index, field) in fieldSizes.prefix(fieldCount).enumerated() {
             let byte = map[index / 2]
             let nibble = index % 2 == 0 ? byte >> 4 : byte & 0x0F
             guard nibble & 8 != 0 else { continue } // exist
             guard let size = field.size else { hrPreAbnormalPresent = true; continue }
-            if field.number == 8 { spo2Offset = recordLength }
+            offsets[field.number] = recordLength
             recordLength += size
         }
-        guard let spo2Offset else {
+        // Поля: 1 — кроки (u16, біти 0…13), 5 — пульс (u8), 8 — SpO2 (u8)
+        let stepsOffset = offsets[1], hrOffset = offsets[5], spo2Offset = offsets[8]
+        if stepsOffset == nil && hrOffset == nil && spo2Offset == nil {
             return SpO2File(id: id, samples: [], skipped: 0, timesVerified: true)
         }
         guard recordLength > 0, body.count % recordLength == 0 else {
@@ -284,17 +307,26 @@ public enum SpO2FileParser {
         }
 
         var samples: [SpO2Sample] = []
+        var minutes: [MinuteRecord] = []
         var skipped = 0
         for (n, start) in stride(from: 0, to: body.count, by: recordLength).enumerated() {
-            let value = Int(body[start + spo2Offset])
-            if validRange.contains(value) {
-                // Запис n = час у Data ID + n·60 с. Підтверджено журналом: файл від 13:15 UTC має SpO2 98 у першому
-                // записі, що збігається з разовим вимірюванням 13:15; розмір файла = кількість хвилин до наступного ID.
-                samples.append(SpO2Sample(time: id.timestamp &+ UInt32(n) &* recordInterval, percent: value))
-            } else {
-                skipped += 1
+            // Запис n = час у Data ID + n·60 с. Підтверджено журналом: файл від 13:15 UTC має SpO2 98 у першому
+            // записі, що збігається з разовим вимірюванням 13:15; розмір файла = кількість хвилин до наступного ID.
+            let time = id.timestamp &+ UInt32(n) &* recordInterval
+            if let o = spo2Offset {
+                let value = Int(body[start + o])
+                if validRange.contains(value) {
+                    samples.append(SpO2Sample(time: time, percent: value))
+                } else {
+                    skipped += 1
+                }
+            }
+            let steps = stepsOffset.map { Int(body.le16(at: start + $0)) & 0x3FFF } ?? 0
+            let rate = hrOffset.map { Int(body[start + $0]) }.flatMap { heartRateRange.contains($0) ? $0 : nil }
+            if steps > 0 || rate != nil {
+                minutes.append(MinuteRecord(time: time, steps: steps, heartRate: rate))
             }
         }
-        return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: true)
+        return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: true, minutes: minutes)
     }
 }
