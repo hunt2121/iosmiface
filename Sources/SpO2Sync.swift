@@ -67,7 +67,7 @@ final class MassCollector: @unchecked Sendable {
 
 /// Результат одного ID під час синхронізації.
 enum SpO2FileOutcome {
-    case saved(count: Int, values: [Int])
+    case saved(count: Int, values: [Int], latest: UInt32?)
     case notSaved(String)
     /// Файл розібрано, але час записів не встановлено: у Health не пишемо.
     case unverified(String)
@@ -82,7 +82,7 @@ struct FoundMeasurement: Identifiable, Equatable {
         case failed(String)
     }
     let id: String
-    let date: Date
+    var date: Date
     let isManual: Bool
     var status: Status
 }
@@ -173,22 +173,16 @@ final class SpO2Sync: ObservableObject {
         progress = (0, ids.count)
         var saved = 0
         var verifiedConfirm = false
-        var done = Self.savedIDs()
         for (index, id) in ids.enumerated() {
-            if done.contains(id.hex) {
-                setStatus(id, .saved(values: []))
-                // Уже записано раніше, а браслет досі віддає його: лише підтверджуємо, без завантаження
-                _ = try? await session.command(FitnessCommands.confirm(id), timeout: .seconds(3))
-                progress = (index + 1, ids.count)
-                continue
-            }
             let outcome = await fetchAndStore(id, session: session, collector: collector)
             switch outcome {
-            case .saved(let n, let values):
+            case .saved(let n, let values, let latest):
                 setStatus(id, .saved(values: values))
+                // файл разових вимірювань — за добу (час у ID — початок доби); показуємо час останнього вимірювання
+                if let latest, let i = found.firstIndex(where: { $0.id == id.hex }) {
+                    found[i].date = Date(timeIntervalSince1970: TimeInterval(latest))
+                }
                 saved += n
-                done.insert(id.hex)
-                Self.rememberSaved(done)
                 // (8,5) лише після розбору й запису в Health, лише для цього ID
                 _ = try? await session.command(FitnessCommands.confirm(id), timeout: .seconds(5))
                 ble.addLog("SpO2: \(id.hex) підтверджено (записано \(n))")
@@ -250,24 +244,11 @@ final class SpO2Sync: ObservableObject {
                 return .unverified(values)
             }
             let count = try await health.write(parsed)
-            return .saved(count: count, values: parsed.samples.map(\.percent))
+            return .saved(count: count, values: parsed.samples.map(\.percent), latest: parsed.samples.map(\.time).max())
         } catch {
             ble.addLog("SpO2: файл \(id.hex) не розібрано: \(error); файл: \(file.hexString)")
             return .notSaved(String(localized: "файл не розібрано"))
         }
-    }
-
-    // MARK: - Уже записані ID
-
-    private static let savedKey = "spo2SavedIDs"
-
-    private static func savedIDs() -> Set<String> {
-        Set(UserDefaults.standard.stringArray(forKey: savedKey) ?? [])
-    }
-
-    private static func rememberSaved(_ ids: Set<String>) {
-        // не більше 500 записів, щоб список не ріс безмежно
-        UserDefaults.standard.set(Array(ids.sorted().suffix(500)), forKey: savedKey)
     }
 
     // MARK: - Сесія
