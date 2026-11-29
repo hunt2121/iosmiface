@@ -99,8 +99,10 @@ namespace BandFace.Faces
         static int Key(byte[] p, int o) => (p[o] >> 3) << 13 | (p[o + 1] >> 3) << 8 | (p[o + 2] >> 3) << 3 | p[o + 3] >> 5;
         static int Ch(int k, int c) => c == 0 ? k >> 13 : c == 1 ? (k >> 8) & 31 : c == 2 ? (k >> 3) & 31 : k & 7;
 
-        /// <summary>Перед збиранням для Band 10/11: кожне Image / ImageArray не у форматі indexed8 стає indexed8
-        /// (картинки зменшуються до 256 кольорів). Змінює лише передане сховище. Повертає кількість виправлених ресурсів.</summary>
+        /// <summary>Перед збиранням для Band 10/11: Image / ImageArray не у форматі indexed8 стає indexed8 ЛИШЕ без втрат:
+        /// якщо в картинці (для масиву — в усіх його кадрах) не більше 256 різних RGBA, тож розгорнута палітра збігається з оригіналом
+        /// піксель у піксель. Інакше лишається оригінальний формат (наприклад ARGB, з RLE) — кольори не псуємо.
+        /// Змінює лише передане сховище. Повертає кількість перетворених ресурсів.</summary>
         public static int FixImages(MemoryStorage st)
         {
             if (!st.Files.TryGetValue("manifest.xml", out var xml)) return 0;
@@ -112,14 +114,10 @@ namespace BandFace.Faces
             {
                 if (e.Tag != "Image" && e.Tag != "ImageArray") continue;
                 if (e.Str("format") == "indexed8") continue;
-                var srcs = e.Tag == "Image" ? new List<string> { e.Str("src") } : e.All("Image").Select(i => i.Str("src")).ToList();
-                foreach (var s in srcs.Where(x => x != null))
-                {
-                    var d = st.Read(s);
-                    var img = d == null ? null : ImageDecoder.Decode(d);
-                    if (img == null) continue;
-                    st.Write(s, Png.Encode(img.W, img.H, To256(img).Px));
-                }
+                var srcs = (e.Tag == "Image" ? new List<string> { e.Str("src") } : e.All("Image").Select(i => i.Str("src")).ToList()).Where(x => x != null).ToList();
+                var imgs = srcs.Select(x => { var d = st.Read(x); return d == null ? null : ImageDecoder.Decode(d); }).ToList();
+                if (imgs.Count == 0 || imgs.Any(i => i == null || FaceCatalog.ColorCount(i.Px) > 256)) continue;   // є втрата — лишаємо як є
+                for (int k = 0; k < srcs.Count; k++) st.Write(srcs[k], Png.Encode(imgs[k].W, imgs[k].H, imgs[k].Px));
                 e.Set("format", "indexed8");
                 fixedCount++;
             }

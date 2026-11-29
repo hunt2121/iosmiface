@@ -108,13 +108,13 @@ public class FaceKitTests
         Assert.True(System.Math.Abs(q.Px[(100 * w + 100) * 4] - 100) <= 48);   // колір приблизно той самий
     }
 
-    /// <summary>RGB565A8 перед збиранням стає indexed8, і .bin збирається (раніше такий фон ламав Band 10)</summary>
+    /// <summary>RGB565A8 із ≤256 кольорів перед збиранням без втрат стає indexed8, і .bin збирається (раніше такий фон ламав Band 10)</summary>
     [Fact]
     public void FixImagesMakesIndexed8()
     {
         int w = 64, h = 64;
         var px = new byte[w * h * 4];
-        for (int i = 0; i < w * h; i++) { px[i * 4] = (byte)(i * 7); px[i * 4 + 1] = (byte)(i / 3); px[i * 4 + 2] = (byte)i; px[i * 4 + 3] = 255; }
+        for (int i = 0; i < w * h; i++) { int c = i % 40; px[i * 4] = (byte)(c * 6); px[i * 4 + 1] = (byte)(c * 3); px[i * 4 + 2] = (byte)c; px[i * 4 + 3] = 255; }
         var manifest = @"<?xml version=""1.0"" encoding=""UTF-8""?>
 <Watchface id=""123456789"" name=""Bg"">
     <Resources>
@@ -304,6 +304,7 @@ public class FaceKitTests
         var root = Xml.Parse(a.Files["manifest.xml"]);
         foreach (var t in root.All("Theme")) t.Remove("preview");
         var st = new MemoryStorage(new Dictionary<string, byte[]>(a.Files)); st.Files["manifest.xml"] = Xml.Print(root);
+        Band10.FixImages(st);                         // як у редакторі: палітра лише без втрат
         var bin = WatchfaceCompiler.Build(st);
         try { Directory.CreateDirectory("/tmp/kit_out"); File.WriteAllBytes("/tmp/kit_out/" + file + ".out", bin); } catch { }
         System.Console.WriteLine(file + ": " + src.Length + " -> " + bin.Length + " (еталон " + expected + ")");
@@ -612,5 +613,34 @@ public class FaceKitTests
         Assert.Contains("angleRange=\"261.4\"", m);
         Assert.Contains("param=\"0\"", m);
         Assert.Equal(bin, WatchfaceCompiler.Build(st));
+    }
+
+    /// <summary>ARGB → палітра лише коли без втрат: ≤256 кольорів → indexed8 з тими самими пікселями; >256 → лишається як є;
+    /// масив — лише якщо так для всіх кадрів.</summary>
+    [Fact]
+    public void FixImagesConvertsOnlyLossless()
+    {
+        byte[] Img(int colors, int seed)
+        {
+            var px = new byte[40 * 40 * 4]; var rnd = new System.Random(seed);
+            for (int i = 0; i < 40 * 40; i++) { int c = rnd.Next(colors); px[i * 4] = (byte)(c * 7); px[i * 4 + 1] = (byte)(c >> 4); px[i * 4 + 2] = (byte)(c * 3); px[i * 4 + 3] = 255; }
+            return Png.Encode(40, 40, px);
+        }
+        string M = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Watchface id=""123456789"" name=""F""><Resources>
+<Image name=""few"" src=""few.png"" compressMethod=""RLEReversed"" format=""RGBA32"" recolorEnable=""false""/>
+<Image name=""many"" src=""many.png"" compressMethod=""RLEReversed"" format=""RGBA32"" recolorEnable=""false""/>
+<ImageArray name=""arrOk"" compressMethod=""RLEReversed"" format=""RGBA32"" recolorEnable=""false""><Image src=""few.png""/><Image src=""few.png""/></ImageArray>
+<ImageArray name=""arrMixed"" compressMethod=""RLEReversed"" format=""RGBA32"" recolorEnable=""false""><Image src=""few.png""/><Image src=""many.png""/></ImageArray>
+</Resources><Theme type=""normal"" name=""x"" bgColor=""#000000""><Layout ref=""@few"" x=""0"" y=""0""/></Theme></Watchface>";
+        var st = new MemoryStorage(new Dictionary<string, byte[]> { ["manifest.xml"] = U(M), ["few.png"] = Img(30, 1), ["many.png"] = Img(1000, 2) });
+        var many0 = st.Files["many.png"]; var few0 = Png.Decode(st.Files["few.png"]);
+        Assert.Equal(2, Band10.FixImages(st));                         // few і arrOk
+        var root = Xml.Parse(st.Files["manifest.xml"]);
+        string F(string n) => root.First("Resources").Elements.First(e => e.Str("name") == n).Str("format");
+        Assert.Equal("indexed8", F("few")); Assert.Equal("indexed8", F("arrOk"));
+        Assert.Equal("RGBA32", F("many")); Assert.Equal("RGBA32", F("arrMixed"));     // втрата — лишаємо оригінал
+        Assert.Equal(many0, st.Files["many.png"]);                                    // файл не чіпали
+        Assert.Equal(few0.Px, Png.Decode(st.Files["few.png"]).Px);                    // пікселі ті самі
     }
 }
