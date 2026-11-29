@@ -152,8 +152,9 @@ struct ContentView: View {
         .onChange(of: ble.connectedID) { if $0 == nil { editorInstall.activeID = nil; editorInstall.onBand = [] } }
         .onChange(of: ble.servicesReady) { ready in
             guard ready else { return }
-            if tab == .store || tab == .editor { Task { await syncDeviceFaces() } }
-            // на інших вкладках синхронізації немає, а неспарений браслет просить спарювання лише після першого кроку автентифікації
+            // З ключем: повна автентифікація при підключенні (для неспареного браслета вона ж викликає спарювання і завершує його);
+            // без ключа: лише перший крок автентифікації, щоб браслет попросив спарювання
+            if keyValid { Task { await syncDeviceFaces(retryOnce: true) } }
             else if !busy && !syncing { Task { await FaceInstaller(ble: ble).kickPairing() } }
         }
         .onChange(of: scenePhase) { phase in
@@ -343,13 +344,19 @@ struct ContentView: View {
     /// Звіряє циферблати магазину з тими, що зараз є на браслеті (за ID): видалений на браслеті
     /// знову отримує кнопку «Встановити», а встановлений поза застосунком позначається як наявний.
     @MainActor
-    private func syncDeviceFaces(force: Bool = false) async {
+    private func syncDeviceFaces(force: Bool = false, retryOnce: Bool = false) async {
         guard keyValid, ble.connectedID != nil, ble.servicesReady, !busy, !syncing,
               let key = Hex.decode(authKey), key.count == 16 else { return }
         if !force && Date().timeIntervalSince(lastSync) < 20 { return }
         syncing = true
         defer { syncing = false }
-        guard let state = try? await FaceInstaller(ble: ble).bandState(authKey: key) else { return }
+        var result = try? await FaceInstaller(ble: ble).bandState(authKey: key)
+        if result == nil, retryOnce, ble.connectedID != nil {
+            // після спарювання браслет може закрити сесію: ще одна спроба
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            result = try? await FaceInstaller(ble: ble).bandState(authKey: key)
+        }
+        guard let state = result else { return }
         bandInfo = state.info
         ble.debug("Батарея: \(state.info.battery.map { "\($0)%" } ?? "?"), заряджається: \(state.info.charging.map { $0 ? "так" : "ні" } ?? "?"), остання зарядка: \(state.info.lastCharge.map { "\($0)" } ?? "?")")
         applyDeviceList(state.faces)

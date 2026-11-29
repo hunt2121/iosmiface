@@ -30,6 +30,9 @@ public actor BandSession {
         public var onOtherApp: (@Sendable (String) -> Void)?
         public var sessionCloseTimeout: Duration = .seconds(1)
         public var commandTimeout: Duration = .seconds(10)
+        /// Перший крок автентифікації: у неспареного браслета відповідь приходить лише після підтвердження спарювання
+        /// (запит на iPhone і браслеті), а користувач відповідає не миттєво.
+        public var authFirstStepTimeout: Duration = .seconds(30)
         /// Журнал. Ключі й вміст команд автентифікації в нього не потрапляють.
         public var log: (@Sendable (String) -> Void)?
 
@@ -142,7 +145,7 @@ public actor BandSession {
     public func kickPairing() async {
         do { try await open() } catch { await close(); return }
         log("pairing: step 1")
-        _ = try? await request(Command.authPhoneNonce(randomBytes(16)), encrypted: false, redactLog: true) {
+        _ = try? await request(Command.authPhoneNonce(randomBytes(16)), encrypted: false, timeout: configuration.authFirstStepTimeout, redactLog: true) {
             $0.matches(Command.Kind.auth, 26)
         }
         await close()
@@ -226,6 +229,7 @@ public actor BandSession {
         let step2 = try await request(
             Command.authPhoneNonce(phoneNonce),
             encrypted: false,
+            timeout: configuration.authFirstStepTimeout,
             redactLog: true
         ) { $0.matches(Command.Kind.auth, 26) }
 
