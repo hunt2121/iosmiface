@@ -1,1 +1,1 @@
-BandFace: Smart Band WatchFace
+BandFace - Циферблати
