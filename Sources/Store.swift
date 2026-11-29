@@ -242,8 +242,6 @@ struct StoreView: View, Equatable {
             .navigationTitle(filter == "all" ? String(localized: "Магазин")
                              : filterOptions.first { $0.0 == filter }?.1 ?? String(localized: "Магазин"))
             .inlineLargeTitle()
-            // Під заголовком — поточне сортування («Спочатку нові», «Більше переглядів»…), з iOS 26
-            .modifier(NavigationSubtitle(text: (StoreSort(rawValue: sortKey) ?? .date).direction(reversed: StoreSort(rawValue: sortKey) == nil ? false : sortReversed)))
             .navigationDestination(for: String.self) { id in
                 if let item = faces.first(where: { $0.storeKey == id }) {
                     StoreDetailView(item: item,
@@ -827,18 +825,6 @@ private struct FilterSortMenuButton: UIViewRepresentable {
             UIMenu(title: String(localized: "Категорія"), options: .displayInline, children: categories),
             UIMenu(title: String(localized: "Сортувати"), options: .displayInline, children: sorts)
         ])
-    }
-}
-
-/// Підзаголовок під великим заголовком (системний, з iOS 26)
-private struct NavigationSubtitle: ViewModifier {
-    let text: String
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *), !text.isEmpty {
-            content.navigationSubtitle(text)
-        } else {
-            content
-        }
     }
 }
 

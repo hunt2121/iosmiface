@@ -1012,7 +1012,7 @@
 ```
 
 ## Файл: Sources/Store.swift — BandFace: Магазин, сторінка циферблата
-Статус: 🔒
+Статус: 🔓
 
 ```
 [var body] Image("TabWatch").resizable().scaledToFit()
