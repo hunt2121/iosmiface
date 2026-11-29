@@ -32,6 +32,8 @@ public actor BandSession {
         public var commandTimeout: Duration = .seconds(10)
         /// Журнал. Ключі й вміст команд автентифікації в нього не потрапляють.
         public var log: (@Sendable (String) -> Void)?
+        /// Діагностика (відповідь на відкриття, таймінги, статистика передачі): лише журнал, завжди; nil — іде в `log`.
+        public var diagnostics: (@Sendable (String) -> Void)?
 
         public init() {}
     }
@@ -73,6 +75,8 @@ public actor BandSession {
     /// 4/5 зі статусом 3 — циферблат прийнято; 1 бачили, коли браслет перервав прийом.
     public static let installedStatus: UInt64 = 3
     private var waiters: [UUID: Waiter] = [:]
+    /// Таймери тайм-ауту команд (за id очікування); скасовуються, коли відповідь прийшла.
+    private var timers: [UUID: Task<Void, Never>] = [:]
     private var sessionWaiter: (code: UInt8, continuation: CheckedContinuation<SessionControl, Error>)?
 
     private let inputStream: AsyncStream<[UInt8]>
@@ -101,6 +105,16 @@ public actor BandSession {
         configuration.log?(message())
     }
 
+    private func diag(_ message: @autoclosure () -> String) {
+        if let diagnostics = configuration.diagnostics { diagnostics(message()) } else { configuration.log?(message()) }
+    }
+
+    /// Запис діагностики від високорівневих сценаріїв (таймінги етапів).
+    public func note(_ message: String) { diag(message) }
+
+    /// Параметри з останньої відповіді браслета на відкриття сесії.
+    public private(set) var openInfo: OpenResponseInfo?
+
     private func startPumpIfNeeded() {
         guard pumpTask == nil else { return }
         let stream = inputStream
@@ -117,22 +131,30 @@ public actor BandSession {
     public func open() async throws {
         startPumpIfNeeded()
         state = .opening
-        for _ in 1...max(configuration.sessionOpenAttempts, 1) {
+        let attempts = max(configuration.sessionOpenAttempts, 1)
+        let began = ContinuousClock.now
+        for attempt in 1...attempts {
             resetCounters()
+            let attemptStart = ContinuousClock.now
             do {
-                _ = try await sessionExchange(
+                let response = try await sessionExchange(
                     configuration.openParameters.map { SessionControl(code: .openRequest, parameters: $0) }
                         ?? SessionControl.openRequest,
                     expecting: SessionControl.Code.openResponse.rawValue,
                     timeout: configuration.sessionOpenTimeout
                 )
                 state = .open
+                let info = OpenResponseInfo(response)
+                openInfo = info
                 log("session: open")
+                diag("session: open, attempt \(attempt)/\(attempts): response in \((ContinuousClock.now - attemptStart).milliseconds) ms; \(info)")
                 return
             } catch BandError.timeout {
+                diag("session: open, attempt \(attempt)/\(attempts): no response in \((ContinuousClock.now - attemptStart).milliseconds) ms")
                 continue
             }
         }
+        diag("session: open failed after \(attempts) attempts, \((ContinuousClock.now - began).milliseconds) ms")
         state = .idle
         throw BandError.sessionOpenFailed
     }
@@ -174,7 +196,12 @@ public actor BandSession {
         keys = nil
     }
 
+    /// Таймер очікування відповіді на кадр керування сесією; скасовується, щойно відповідь прийшла.
+    private var sessionTimer: Task<Void, Never>?
+
     private func sessionExchange(_ control: SessionControl, expecting code: UInt8, timeout: Duration) async throws -> SessionControl {
+        sessionTimer?.cancel()
+        sessionTimer = nil
         if let old = sessionWaiter {
             sessionWaiter = nil
             old.continuation.resume(throwing: BandError.cancelled)
@@ -182,14 +209,15 @@ public actor BandSession {
         return try await withCheckedThrowingContinuation { continuation in
             sessionWaiter = (code: code, continuation: continuation)
             let frame = Frame(type: .session, sequence: 0, payload: control.payload).encoded()
-            Task {
+            sessionTimer = Task {
                 do {
                     try await self.transport.write(frame)
                 } catch {
                     self.failSessionWaiter(code: code, error: error)
                     return
                 }
-                try? await Task.sleep(for: timeout)
+                // Скасований таймер (відповідь уже є) не має зривати наступне очікування
+                do { try await Task.sleep(for: timeout) } catch { return }
                 self.failSessionWaiter(code: code, error: BandError.timeout)
             }
         }
@@ -272,6 +300,13 @@ public actor BandSession {
         return try await request(body, timeout: timeout) { $0.type == type && $0.subtype == subtype }
     }
 
+    /// Зашифрована команда без очікування відповіді (відповідь, якщо прийде, піде як вхідна команда без очікувача).
+    public func sendWithoutReply(_ body: [UInt8]) async throws {
+        guard let keys else { throw BandError.notAuthenticated }
+        log("→ cmd \((try? Command(body: body))?.name ?? "?") (no reply awaited) \(body.hexString)")
+        try await writeData(DataPacket(channel: .protobuf, opcode: .encrypted, body: keys.encryptCommand(body)))
+    }
+
     private func sendRegistered(id: UUID, body: [UInt8], encrypted: Bool, timeout: Duration, redactLog: Bool) async {
         guard waiters[id] != nil else { return }
         let header = (try? Command(body: body))?.name ?? "?"
@@ -289,13 +324,16 @@ public actor BandSession {
             fail(id, error)
             return
         }
-        Task {
-            try? await Task.sleep(for: timeout)
+        // відповідь могла прийти, поки йшов запис: тоді таймер не потрібен
+        guard waiters[id] != nil else { return }
+        timers[id] = Task {
+            do { try await Task.sleep(for: timeout) } catch { return }
             self.fail(id, BandError.timeout)
         }
     }
 
     private func fail(_ id: UUID, _ error: Error) {
+        timers.removeValue(forKey: id)?.cancel()
         guard let waiter = waiters.removeValue(forKey: id) else { return }
         waiter.continuation.resume(throwing: error)
     }
@@ -303,6 +341,8 @@ public actor BandSession {
     private func failAllWaiters(_ error: Error) {
         let all = waiters
         waiters.removeAll()
+        for timer in timers.values { timer.cancel() }
+        timers.removeAll()
         for waiter in all.values { waiter.continuation.resume(throwing: error) }
     }
 
@@ -317,12 +357,17 @@ public actor BandSession {
     // MARK: - Файл
 
     /// Надсилає частини файлу каналом 2 відкритим текстом. Браслет підтверджує їх сам.
-    public func sendFileParts(_ parts: [[UInt8]], progress: (@Sendable (Int, Int) -> Void)? = nil) async throws {
+    @discardableResult
+    public func sendFileParts(_ parts: [[UInt8]], progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> FileTransferStats {
         guard state == .authenticated else { throw BandError.notAuthenticated }
         log("file: sending \(parts.count) parts")
         unackedFileFrames.removeAll()
         unsolicitedSeen.removeAll()
         installStatus = nil
+        fileAckIntervals = []
+        fileResends = 0
+        let transferStart = ContinuousClock.now
+        lastFileAck = transferStart
         for (index, part) in parts.enumerated() {
             try Task.checkCancellation()
             // Не випереджаємо браслет більше ніж на вікно: інакше він губить частини
@@ -334,7 +379,17 @@ public actor BandSession {
         // Браслет має підтвердити всі частини; після цього він сам вмикає циферблат і надсилає 4/5
         try await waitForFileAcks(below: 1)
         log("file: all parts confirmed")
+        let stats = FileTransferStats(
+            parts: parts.count, bytes: parts.reduce(0) { $0 + $1.count }, chunkSize: parts.first?.count ?? 0,
+            durationMs: (ContinuousClock.now - transferStart).milliseconds, resends: fileResends,
+            ackIntervalsMs: fileAckIntervals)
+        diag(stats.description)
+        return stats
     }
+
+    private var fileAckIntervals: [Int] = []
+    private var lastFileAck: ContinuousClock.Instant?
+    private var fileResends = 0
 
     /// Чекає, поки непідтверджених частин стане менше `limit`.
     /// Якщо підтверджень немає `fileAckTimeout`, надсилає непідтверджені частини повторно.
@@ -353,6 +408,7 @@ public actor BandSession {
             guard resends <= configuration.fileResendAttempts, let first = unackedFileFrames.first else {
                 throw BandError.timeout
             }
+            fileResends += 1
             log("file: no ack, resending \(unackedFileFrames.count) parts from \(first.sequence)")
             for frame in unackedFileFrames { try await transport.write(frame.bytes) }
         }
@@ -363,20 +419,25 @@ public actor BandSession {
         let id = UUID()
         return await withCheckedContinuation { continuation in
             ackWaiters[id] = continuation
-            Task {
-                try? await Task.sleep(for: timeout)
+            ackTimers[id] = Task {
+                do { try await Task.sleep(for: timeout) } catch { return }
                 self.resumeAckWaiter(id, false)
             }
         }
     }
 
+    private var ackTimers: [UUID: Task<Void, Never>] = [:]
+
     private func resumeAckWaiter(_ id: UUID, _ value: Bool) {
+        ackTimers.removeValue(forKey: id)?.cancel()
         ackWaiters.removeValue(forKey: id)?.resume(returning: value)
     }
 
     private func resumeAckWaiters(_ value: Bool) {
         let all = ackWaiters
         ackWaiters.removeAll()
+        for timer in ackTimers.values { timer.cancel() }
+        ackTimers.removeAll()
         for waiter in all.values { waiter.resume(returning: value) }
     }
 
@@ -384,7 +445,12 @@ public actor BandSession {
     private func handleBandAck(_ sequence: UInt8) {
         let before = unackedFileFrames.count
         unackedFileFrames.removeAll { sequence &- $0.sequence < 128 }
-        if unackedFileFrames.count != before { resumeAckWaiters(true) }
+        if unackedFileFrames.count != before {
+            let now = ContinuousClock.now
+            if let last = lastFileAck { fileAckIntervals.append((now - last).milliseconds) }
+            lastFileAck = now
+            resumeAckWaiters(true)
+        }
     }
 
     // MARK: - Вхідні кадри
@@ -415,6 +481,8 @@ public actor BandSession {
             return
         }
         sessionWaiter = nil
+        sessionTimer?.cancel()
+        sessionTimer = nil
         waiter.continuation.resume(returning: control)
     }
 
@@ -460,6 +528,7 @@ public actor BandSession {
 
         if let entry = waiters.first(where: { $0.value.matches(command) }) {
             waiters.removeValue(forKey: entry.key)
+            timers.removeValue(forKey: entry.key)?.cancel()
             entry.value.continuation.resume(returning: command)
             return
         }
