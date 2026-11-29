@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Перевірки моделі редактора (FaceProject: ліниве читання файлів, збирання на копії, черга збирання) на справжньому WPF.
+       Код редактора береться з програми (без вікон і представлень) — як FaceKit у FaceKit.Tests. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <LangVersion>9.0</LangVersion>
+    <RootNamespace>BandFace.EditorTests</RootNamespace>
+    <NoWarn>CS0618;CS0649;CS0169;CS0414</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\BandFace\Editor\**\*.cs" Exclude="..\BandFace\Editor\Views\**" Link="Editor\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\FaceKit\*.cs" Link="FaceKit\%(Filename)%(Extension)" />
+    <None Include="..\FaceKit.Tests\Faces\*.bin" Link="Faces\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>

@@ -80,6 +80,13 @@ jobs:
         working-directory: windows
         run: |
           dotnet test FaceKit.Tests/FaceKit.Tests.csproj -c Release 2>&1 | tee facekit.log || { grep -E "error [A-Z]+[0-9]+|\[FAIL\]|Assert|Expected|Actual" facekit.log | sort -u | head -25 | sed 's/^/::warning::/'; exit 1; }
+      - name: Editor tests
+        continue-on-error: true
+        shell: bash
+        working-directory: windows
+        run: |
+          dotnet test BandFace.EditorTests/BandFace.EditorTests.csproj -c Release --logger "console;verbosity=detailed" 2>&1 | tee editor.log || { grep -E "error [A-Z]+[0-9]+|\[FAIL\]|Assert|Expected|Actual" editor.log | sort -u | head -25 | sed 's/^/::warning::/'; exit 1; }
+          grep -E "LIST of|COMPILE \(|PROFILE of" editor.log | sed 's/^/::notice::/'
       - name: Build
         shell: bash
         working-directory: windows
