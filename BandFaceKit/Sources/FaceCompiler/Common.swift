@@ -196,6 +196,7 @@ enum Lookup {
     static let sourceByName: [String: UInt16] = {
         var m: [String: UInt16] = [:]
         for (n, v) in FaceTables.sources where m[n] == nil { m[n] = v }
+        if m["healthCalorie"] == nil { m["healthCalorie"] = 0x2308 }   // аліас healthCalorieValue: лише назва → id
         return m
     }()
     /// id -> назва: перша за алфавітним порядком std::map (побайтове порівняння)
