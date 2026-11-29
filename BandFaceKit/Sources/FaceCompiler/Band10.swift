@@ -58,7 +58,8 @@ public enum Band10 {
             }
             guard best >= 0 else { break }
             let bc = bestCh
-            let sorted = boxes[best].sorted { ch(keyOf[$0], bc) < ch(keyOf[$1], bc) }
+            // стабільне сортування за каналом: за рівності лишається попередній порядок (так само в C#)
+            let sorted = boxes[best].enumerated().sorted { (ch(keyOf[$0.element], bc), $0.offset) < (ch(keyOf[$1.element], bc), $1.offset) }.map { $0.element }
             let total = sorted.reduce(0) { $0 + count[$1] }
             var acc = 0, cut = 1
             for (j, c) in sorted.enumerated() {
