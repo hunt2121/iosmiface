@@ -254,6 +254,11 @@ final class FaceProject: ObservableObject, Identifiable {
         set { filesLock.lock(); filesPending = false; storedFiles = newValue; filesLock.unlock() }
     }
     private var storedFiles: [String: Data]
+    /// Файли, якщо вони вже прочитані з диска (знімок під замком); nil — ще на диску. Не читає диск.
+    var loadedFiles: [String: Data]? {
+        filesLock.lock(); defer { filesLock.unlock() }
+        return filesPending ? nil : storedFiles
+    }
     private var filesPending = false
     private let filesLock = NSRecursiveLock()
     @Published var meta: ProjectMeta
@@ -530,9 +535,11 @@ final class FaceProject: ObservableObject, Identifiable {
     /// на незалежній копії у фоні: живий проєкт не чіпається (запис у нього — лише з головного потоку, і тут його немає).
     /// Викликати з головного потоку (копіюється дерево маніфесту).
     func compiledSize() async -> Int? {
-        let rootCopy = root.copy(), metaCopy = meta, pid = id, dir = folder
+        // файли копіюємо тут (головний потік), якщо вони вже в пам'яті — це дешево (значення не дублюються до зміни);
+        // якщо ще на диску — читаємо у фоні, щоб не підвішувати список
+        let rootCopy = root.copy(), metaCopy = meta, pid = id, dir = folder, loaded = loadedFiles
         return await Task.detached(priority: .utility) { [self] in
-            let snapshot = FaceProject(id: pid, folder: dir, root: rootCopy, files: self.files, meta: metaCopy)
+            let snapshot = FaceProject(id: pid, folder: dir, root: rootCopy, files: loaded ?? self.files, meta: metaCopy)
             return (try? snapshot.compile())?.0.count
         }.value
     }
