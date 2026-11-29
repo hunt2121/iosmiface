@@ -1,4 +1,4 @@
-BandFace устанавливает циферблаты на Xiaomi Smart Band 10 прямо с iPhone — по Bluetooth, без компьютера и без Android-телефона.
+BandFace устанавливает циферблаты на Xiaomi Smart Band 10 и 11 прямо с iPhone — по Bluetooth, без компьютера и без Android-телефона.
 
 ВОЗМОЖНОСТИ
 • Установка одним касанием: выберите файл циферблата (.bin или .face) и нажмите «Установить». Браслет получит файл и сам включит новый циферблат.
@@ -15,6 +15,6 @@ BandFace устанавливает циферблаты на Xiaomi Smart Band 
 
 ТРЕБОВАНИЯ
 • iPhone с iOS 16 или новее
-• Xiaomi Smart Band 10, привязанный к Mi Fitness на этом же iPhone
+• Xiaomi Smart Band 10 или 11, привязанный к Mi Fitness на этом же iPhone
 
 BandFace — независимое приложение, не связанное с Xiaomi. Xiaomi и Mi Fitness — товарные знаки их владельцев.

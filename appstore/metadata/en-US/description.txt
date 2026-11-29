@@ -1,4 +1,4 @@
-BandFace installs watch faces on the Xiaomi Smart Band 10 straight from your iPhone, over Bluetooth, with no computer and no Android phone.
+BandFace installs watch faces on the Xiaomi Smart Band 10 and 11 straight from your iPhone, over Bluetooth, with no computer and no Android phone.
 
 FEATURES
 • One-tap install: pick a watch face file (.bin or .face) and tap Install. The band receives the file and switches to the new face on its own.
@@ -15,6 +15,6 @@ No accounts and no analytics. The network is only used by the store, and nothing
 
 REQUIREMENTS
 • iPhone with iOS 16 or later
-• Xiaomi Smart Band 10 paired with Mi Fitness on the same iPhone
+• Xiaomi Smart Band 10 or 11 paired with Mi Fitness on the same iPhone
 
 BandFace is an independent app and is not affiliated with Xiaomi. Xiaomi and Mi Fitness are trademarks of their respective owners.

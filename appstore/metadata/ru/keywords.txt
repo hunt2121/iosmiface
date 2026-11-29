@@ -1,1 +1,1 @@
-циферблат,браслет,band 10,часы,редактор,bluetooth,фитнес,smart band,watch face
+циферблат,браслет,band 10,band 11,часы,редактор,bluetooth,фитнес,smart band
