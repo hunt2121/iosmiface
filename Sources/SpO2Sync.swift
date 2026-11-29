@@ -27,7 +27,8 @@ struct HealthSpO2Writer {
                 start: date, end: date,
                 metadata: [
                     HKMetadataKeySyncIdentifier: "bandface.spo2." + file.dedupeKey(s),
-                    HKMetadataKeySyncVersion: 1,
+                    // разове вимірювання (точний час) замінює запис тієї ж хвилини з поминутного файла
+                    HKMetadataKeySyncVersion: file.isManual ? 2 : 1,
                 ])
         }
         guard !samples.isEmpty else { return 0 }
@@ -177,7 +178,7 @@ final class SpO2Sync: ObservableObject {
             let outcome = await fetchAndStore(id, session: session, collector: collector)
             switch outcome {
             case .saved(let n, let values, let latest):
-                setStatus(id, .saved(values: values))
+                setStatus(id, values.isEmpty ? .skipped(String(localized: "SpO2 не знайдено")) : .saved(values: values))
                 // файл разових вимірювань — за добу (час у ID — початок доби); показуємо час останнього вимірювання
                 if let latest, let i = found.firstIndex(where: { $0.id == id.hex }) {
                     found[i].date = Date(timeIntervalSince1970: TimeInterval(latest))

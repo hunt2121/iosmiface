@@ -154,11 +154,14 @@ public struct SpO2File: Equatable, Sendable {
     public let samples: [SpO2Sample]
     /// Значення, відкинуті як 0 («немає») або поза 70…100.
     public let skipped: Int
-    /// false: час відліку записів невстановлений (поминутний запис), його не можна писати в Health без рішення автора.
+    /// Час записів підтверджено за журналом реального браслета (див. `parseDailyRecord`).
     public let timesVerified: Bool
 
-    /// Ключ для відсікання дублікатів: Data ID + час.
-    public func dedupeKey(_ sample: SpO2Sample) -> String { "\(id.hex)@\(sample.time)" }
+    public var isManual: Bool { id.isManualMeasure }
+
+    /// Ключ для відсікання дублікатів: хвилина вимірювання. Файли поминутних записів перекриваються на одну
+    /// хвилину, а разове вимірювання дублює запис тієї ж хвилини, тому ключ не залежить від Data ID.
+    public func dedupeKey(_ sample: SpO2Sample) -> String { "\(sample.time / 60)" }
 }
 
 public enum SpO2FileParser {
@@ -179,8 +182,9 @@ public enum SpO2FileParser {
             throw Failure.tooShort
         }
         guard id.carriesSpO2 else { throw Failure.notSpO2Source }
-        // Data ID (7) + серверний ID (6) + 0x00; далі карта валідності й тіло.
-        let headerEnd = FitnessDataID.length + 6 + 1
+        // За журналом реального браслета: Data ID (7) + 0x00; далі карта валідності й тіло.
+        // (Серверний ID з опису — це перші 6 байтів самого Data ID, окремо в файлі його немає.)
+        let headerEnd = FitnessDataID.length + 1
         guard file.count >= headerEnd else { throw Failure.tooShort }
         let rest = Array(file[headerEnd...])
         return id.isManualMeasure ? try parseManual(id, rest) : try parseDailyRecord(id, rest)
@@ -242,7 +246,8 @@ public enum SpO2FileParser {
 
     // MARK: Поминутний запис (dailyType 0, RECORD)
 
-    /// Розмір поля в записі (байти) за версією ≥3; hrPreAbnormal (№10) має динамічний розмір — невстановлений.
+    /// Розмір поля в записі (байти) за версією ≥3. hrPreAbnormal (№10) має динамічний розмір: у файлах реального
+    /// браслета його ознака «є», але запис завжди 16 байтів, тож розмір нульовий; це перевіряємо кратністю тіла.
     private static let fieldSizes: [(number: Int, size: Int?)] = [
         (1, 2), (2, 1), (3, 1), (4, 2), (5, 1), (6, 1), (7, 2), (8, 1), (9, 1), (10, nil), (11, 2), (12, 2),
     ]
@@ -260,22 +265,22 @@ public enum SpO2FileParser {
         let body = Array(rest[mapLength...])
 
         var recordLength = 0
+        var hrPreAbnormalPresent = false
         var spo2Offset: Int?
         for (index, field) in fieldSizes.prefix(fieldCount).enumerated() {
             let byte = map[index / 2]
             let nibble = index % 2 == 0 ? byte >> 4 : byte & 0x0F
             guard nibble & 8 != 0 else { continue } // exist
-            guard let size = field.size else {
-                throw Failure.inconsistent("hrPreAbnormal present, its size is not established")
-            }
+            guard let size = field.size else { hrPreAbnormalPresent = true; continue }
             if field.number == 8 { spo2Offset = recordLength }
             recordLength += size
         }
         guard let spo2Offset else {
-            return SpO2File(id: id, samples: [], skipped: 0, timesVerified: false)
+            return SpO2File(id: id, samples: [], skipped: 0, timesVerified: true)
         }
         guard recordLength > 0, body.count % recordLength == 0 else {
-            throw Failure.inconsistent("body \(body.count) B is not a multiple of record \(recordLength) B")
+            throw Failure.inconsistent("body \(body.count) B is not a multiple of record \(recordLength) B"
+                + (hrPreAbnormalPresent ? " (hrPreAbnormal present)" : ""))
         }
 
         var samples: [SpO2Sample] = []
@@ -283,12 +288,13 @@ public enum SpO2FileParser {
         for (n, start) in stride(from: 0, to: body.count, by: recordLength).enumerated() {
             let value = Int(body[start + spo2Offset])
             if validRange.contains(value) {
-                // ДОПУЩЕННЯ: запис n відповідає часу Data ID + n·60 с (в описі час запису не встановлено).
+                // Запис n = час у Data ID + n·60 с. Підтверджено журналом: файл від 13:15 UTC має SpO2 98 у першому
+                // записі, що збігається з разовим вимірюванням 13:15; розмір файла = кількість хвилин до наступного ID.
                 samples.append(SpO2Sample(time: id.timestamp &+ UInt32(n) &* recordInterval, percent: value))
             } else {
                 skipped += 1
             }
         }
-        return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: false)
+        return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: true)
     }
 }

@@ -149,7 +149,7 @@ final class FitnessTests: XCTestCase {
     // MARK: Розбір файлів
 
     private func fileHeader(_ id: FitnessDataID) -> [UInt8] {
-        id.bytes + [1, 2, 3, 4, 5, 6] + [0]   // серверний ID (6) + 0x00
+        id.bytes + [0]   // Data ID (7) + 0x00
     }
 
     func testManualMeasureV2() throws {
@@ -196,19 +196,48 @@ final class FitnessTests: XCTestCase {
         let parsed = try SpO2FileParser.parse(fileHeader(id) + map + rec1 + rec2 + rec3)
         XCTAssertEqual(parsed.samples, [SpO2Sample(time: 6000, percent: 97), SpO2Sample(time: 6120, percent: 94)])
         XCTAssertEqual(parsed.skipped, 1)
-        XCTAssertFalse(parsed.timesVerified) // час запису не встановлено
+        XCTAssertTrue(parsed.timesVerified)
     }
 
     func testDailyRecordLengthMismatchWritesNothing() {
         let id = dataID(time: 6000, version: 3, typeByte: 0)
         let map: [UInt8] = [0x88, 0x00, 0x00, 0x08, 0x00]
         XCTAssertThrowsError(try SpO2FileParser.parse(fileHeader(id) + map + [10, 0, 5, 97, 11])) // 5 байтів не кратні 4
-        let withHrPre: [UInt8] = [0x80, 0x00, 0x00, 0x08, 0x08]   // поле 10 присутнє — розмір невідомий
-        XCTAssertThrowsError(try SpO2FileParser.parse(fileHeader(id) + withHrPre + [1, 2, 3]))
+        // поле 10 присутнє: запис = 3 байти (поля 1 і 8), тіло з 4 байтів не кратне
+        let withHrPre: [UInt8] = [0x80, 0x00, 0x00, 0x08, 0x08]
+        XCTAssertThrowsError(try SpO2FileParser.parse(fileHeader(id) + withHrPre + [1, 2, 3, 4]))
     }
 
     func testOtherDataTypesAreNotSpO2Sources() {
         let sleep = dataID(time: 1, version: 3, typeByte: 3 << 2)
         XCTAssertThrowsError(try SpO2FileParser.parse(fileHeader(sleep) + [0]))
+    }
+
+    // MARK: Файли реального браслета (журнал Band 10, розшифровані)
+
+    private func bytes(_ hex: String) -> [UInt8] { Hex.decode(hex.replacingOccurrences(of: " ", with: ""))! }
+
+    func testRealManualMeasureFile() throws {
+        let file = bytes("E0 4E 0B 6B 08 02 18 00 5D 21 0C 6B 12 63 74 25 0C 6B 12 62 DF 2B 0C 6B 12 63")
+        let parsed = try SpO2FileParser.parse(file)
+        XCTAssertEqual(parsed.samples.map(\.percent), [99, 98, 99])
+        XCTAssertEqual(parsed.samples.map(\.time), [0x6B0C215D, 0x6B0C2574, 0x6B0C2BDF])
+        XCTAssertTrue(parsed.isManual)
+    }
+
+    func testRealDailyRecordFile() throws {
+        // файл від 13:15 UTC: 4 записи по 16 байтів, у першому SpO2 = 0x62 = 98
+        let file = bytes("54 25 0C 6B 08 04 00 00 FF FF F8 CF FF FF "
+            + "00 00 01 E0 00 00 00 64 E4 04 62 00 00 00 00 00 "
+            + "00 00 00 E0 00 00 00 64 E4 00 00 00 00 00 00 00 "
+            + "00 00 00 E0 00 00 00 64 E4 00 00 00 00 00 00 00 "
+            + "00 00 00 E0 00 00 54 64 E4 00 00 00 00 00 00 00")
+        let parsed = try SpO2FileParser.parse(file)
+        XCTAssertEqual(parsed.samples, [SpO2Sample(time: 1_795_958_100, percent: 98)])
+        XCTAssertEqual(parsed.skipped, 3)
+        XCTAssertTrue(parsed.timesVerified)
+        XCTAssertFalse(parsed.isManual)
+        // той самий ключ, що в разового вимірювання тієї ж хвилини
+        XCTAssertEqual(parsed.dedupeKey(parsed.samples[0]), "\(0x6B0C2574 / 60)")
     }
 }
