@@ -212,18 +212,32 @@ namespace BandFace.Creator
             return true;
         }
 
+        XNode xmlPreviewRoot;
+
+        void XmlPreviewHost_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (xmlPreviewRoot != null && XmlShown) RenderXmlPreview(xmlPreviewRoot);
+        }
+
+        /// <summary>Превʼю точно як у візуальному режимі: той самий масштаб «Вмістити», той самий піксель-в-піксель показ, ті самі показані віджети</summary>
         void RenderXmlPreview(XNode root)
         {
+            xmlPreviewRoot = root;
             try
             {
                 var p = new FaceProject("xml", null, root, project.Files, project.Meta);
-                // малюємо з запасом, а Viewbox вписує в панель будь-якого розміру
+                WidgetSlots.CopyShown(project, p);
                 var dev = project.Meta.Device;
+                double vw = XmlPreviewHost.ActualWidth - 6, vh = XmlPreviewHost.ActualHeight - 6;
+                if (vw <= 0 || vh <= 0) return;
+                double z = Math.Max(0.1, Math.Min(vw / dev.Width, vh / dev.Height));
                 var r = new FaceRenderer(p) { ColorVariant = variant };
-                XmlPreview.Width = dev.Width; XmlPreview.Height = dev.Height;
-                Sharp.Show(XmlPreview, r.Render(Math.Min(theme, Math.Max(0, p.Themes.Count - 1)), 2 * Dpi).Image);
-                XmlPreview.Clip = new RectangleGeometry(new Rect(0, 0, dev.Width, dev.Height), dev.Corner, dev.Corner);
-                XmlPreviewRing.CornerRadius = new CornerRadius(dev.Corner + 3);
+                var img = r.Render(Math.Min(theme, Math.Max(0, p.Themes.Count - 1)), z * Dpi).Image;
+                double w = dev.Width * z, h = dev.Height * z, rad = dev.Corner * z;
+                XmlPreviewFace.Width = w; XmlPreviewFace.Height = h;
+                XmlPreview.Source = img;
+                XmlPreviewFace.Clip = new RectangleGeometry(new Rect(0, 0, w, h), rad, rad);
+                XmlPreviewRing.CornerRadius = new CornerRadius(rad + 3);
             }
             catch (Exception ex)
             {
