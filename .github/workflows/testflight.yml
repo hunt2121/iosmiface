@@ -78,20 +78,6 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD_NUM" \
             archive
 
-      # Архів без підпису не містить entitlements, тож exportArchive підписав би застосунок без HealthKit
-      # («Missing com.apple.developer.healthkit entitlement»). Ad-hoc підпис лише вшиває entitlements у файл;
-      # справжній сертифікат дистрибуції ставить exportArchive нижче.
-      - name: Embed entitlements
-        run: |
-          APP=build/BandFace.xcarchive/Products/Applications/BandFace.app
-          test -f Sources/BandFace.entitlements
-          codesign --force --sign - --entitlements Sources/BandFace.entitlements "$APP"
-          # рівно ті ключі, які Xcode записує для можливості HealthKit
-          ENT=$(codesign -d --entitlements - "$APP" 2>&1)
-          echo "$ENT"
-          echo "$ENT" | grep -q 'com.apple.developer.healthkit'
-          echo "$ENT" | grep -q 'com.apple.developer.healthkit.access'
-
       - name: Upload to App Store Connect
         run: |
           cat > ExportOptions.plist <<EOF

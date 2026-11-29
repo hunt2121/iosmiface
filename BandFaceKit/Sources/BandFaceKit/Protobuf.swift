@@ -57,21 +57,6 @@ public struct ProtoWriter: Sendable {
         output.appendLE32(value.bitPattern)
     }
 
-    /// Записує поле як є (для read-modify-write: невідомі поля повертаються без змін).
-    public mutating func field(_ f: ProtoField) {
-        switch f.value {
-        case .varint(let v): varint(f.number, v)
-        case .lengthDelimited(let b): bytes(f.number, b)
-        case .fixed32(let v):
-            tag(f.number, 5)
-            output.appendLE32(v)
-        case .fixed64(let v):
-            tag(f.number, 1)
-            output.appendLE32(UInt32(truncatingIfNeeded: v))
-            output.appendLE32(UInt32(truncatingIfNeeded: v >> 32))
-        }
-    }
-
     public mutating func message(_ field: Int, _ build: (inout ProtoWriter) -> Void) {
         var nested = ProtoWriter()
         build(&nested)

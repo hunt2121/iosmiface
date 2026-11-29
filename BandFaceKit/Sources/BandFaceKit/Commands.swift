@@ -19,7 +19,6 @@ public struct Command: Sendable, Equatable {
         public static let system: UInt64 = 2
         public static let watchface: UInt64 = 4
         public static let dataUpload: UInt64 = 22
-        public static let fitness: UInt64 = 8
     }
 
     public enum Field {
@@ -29,8 +28,6 @@ public struct Command: Sendable, Equatable {
         public static let system = 4
         public static let watchface = 6
         public static let dataUpload = 24
-        /// Корисне навантаження команд типу 8 (повідомлення «qya»).
-        public static let fitness = 10
         public static let status = 100
     }
 

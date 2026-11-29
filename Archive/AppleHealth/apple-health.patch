@@ -1,0 +1,1903 @@
+diff --git a/.github/workflows/testflight.yml b/.github/workflows/testflight.yml
+index 662829b..3d3d44b 100644
+--- a/.github/workflows/testflight.yml
++++ b/.github/workflows/testflight.yml
+@@ -78,6 +78,20 @@ jobs:
+             CURRENT_PROJECT_VERSION="$BUILD_NUM" \
+             archive
+ 
++      # Архів без підпису не містить entitlements, тож exportArchive підписав би застосунок без HealthKit
++      # («Missing com.apple.developer.healthkit entitlement»). Ad-hoc підпис лише вшиває entitlements у файл;
++      # справжній сертифікат дистрибуції ставить exportArchive нижче.
++      - name: Embed entitlements
++        run: |
++          APP=build/BandFace.xcarchive/Products/Applications/BandFace.app
++          test -f Sources/BandFace.entitlements
++          codesign --force --sign - --entitlements Sources/BandFace.entitlements "$APP"
++          # рівно ті ключі, які Xcode записує для можливості HealthKit
++          ENT=$(codesign -d --entitlements - "$APP" 2>&1)
++          echo "$ENT"
++          echo "$ENT" | grep -q 'com.apple.developer.healthkit'
++          echo "$ENT" | grep -q 'com.apple.developer.healthkit.access'
++
+       - name: Upload to App Store Connect
+         run: |
+           cat > ExportOptions.plist <<EOF
+diff --git a/BandFaceKit/Sources/BandFaceKit/BandSession+Fitness.swift b/BandFaceKit/Sources/BandFaceKit/BandSession+Fitness.swift
+new file mode 100644
+index 0000000..9da385f
+--- /dev/null
++++ b/BandFaceKit/Sources/BandFaceKit/BandSession+Fitness.swift
+@@ -0,0 +1,39 @@
++// SPDX-License-Identifier: MIT
++//
++// Високорівневі виклики SpO2 і даних здоров'я поверх BandSession.
++
++import Foundation
++
++extension BandSession {
++    /// (8,8): прочитати налаштування SpO2.
++    public func readSpO2Settings() async throws -> SpO2Settings {
++        let response = try await command(SpO2Settings.readRequest())
++        guard let settings = SpO2Settings(response: response) else {
++            throw BandError.malformedResponse("8/8 without zxa")
++        }
++        return settings
++    }
++
++    /// Читає конфіг, змінює одне поле, надсилає весь конфіг (8,9) і перечитує (8,8):
++    /// повертає те, що справді стоїть на браслеті.
++    public func changeSpO2(_ change: SpO2Settings.Change) async throws -> SpO2Settings {
++        let current = try await readSpO2Settings()
++        let body = try current.writeRequest(change)
++        _ = try await command(body)
++        return try await readSpO2Settings()
++    }
++
++    /// (8,1) + (8,2): усі ID даних здоров'я, що віддав браслет, без повторів.
++    public func listAllDataIDs() async throws -> [FitnessDataID] {
++        let today = try await command(FitnessCommands.todayIDs())
++        let history = try await command(FitnessCommands.historyIDs())
++        var seen = Set<FitnessDataID>()
++        return (FitnessCommands.parseIDList(today) + FitnessCommands.parseIDList(history))
++            .filter { seen.insert($0).inserted }
++    }
++
++    /// ID, з яких читаємо SpO2 (разові вимірювання й поминутні записи).
++    public func listSpO2DataIDs() async throws -> [FitnessDataID] {
++        try await listAllDataIDs().filter(\.carriesSpO2)
++    }
++}
+diff --git a/BandFaceKit/Sources/BandFaceKit/BandSession.swift b/BandFaceKit/Sources/BandFaceKit/BandSession.swift
+index 0e3c290..8a7d6ac 100644
+--- a/BandFaceKit/Sources/BandFaceKit/BandSession.swift
++++ b/BandFaceKit/Sources/BandFaceKit/BandSession.swift
+@@ -32,6 +32,8 @@ public actor BandSession {
+         public var commandTimeout: Duration = .seconds(10)
+         /// Журнал. Ключі й вміст команд автентифікації в нього не потрапляють.
+         public var log: (@Sendable (String) -> Void)?
++        /// Вхідні сегменти каналу файлів (браслет → телефон), як є: u16 seq, u16 total, дані.
++        public var onFilePart: (@Sendable ([UInt8]) -> Void)?
+ 
+         public init() {}
+     }
+@@ -432,7 +434,13 @@ public actor BandSession {
+ 
+         guard let packet = DataPacket(payload: frame.payload) else { return }
+         guard packet.channel == DataChannel.protobuf.rawValue else {
+-            log("← data \(frame.sequence) channel \(packet.channel), \(packet.body.count) bytes")
++            // Дані каналу файлів (2) і MASS (5) шифруються так само, як команди (AES-CTR, IV = ключ)
++            var payload = packet.body
++            if packet.opcode == DataOpcode.encrypted.rawValue, let keys { payload = keys.decryptCommand(packet.body) }
++            log("← data \(frame.sequence) channel \(packet.channel), opcode \(packet.opcode), \(packet.body.count) bytes \(packet.body.hexString) | decrypted \(payload.hexString)")
++            if packet.channel == DataChannel.file.rawValue || packet.channel == DataChannel.mass.rawValue {
++                configuration.onFilePart?(payload)
++            }
+             return
+         }
+ 
+diff --git a/BandFaceKit/Sources/BandFaceKit/Commands.swift b/BandFaceKit/Sources/BandFaceKit/Commands.swift
+index 8354746..01ef603 100644
+--- a/BandFaceKit/Sources/BandFaceKit/Commands.swift
++++ b/BandFaceKit/Sources/BandFaceKit/Commands.swift
+@@ -19,6 +19,7 @@ public struct Command: Sendable, Equatable {
+         public static let system: UInt64 = 2
+         public static let watchface: UInt64 = 4
+         public static let dataUpload: UInt64 = 22
++        public static let fitness: UInt64 = 8
+     }
+ 
+     public enum Field {
+@@ -28,6 +29,8 @@ public struct Command: Sendable, Equatable {
+         public static let system = 4
+         public static let watchface = 6
+         public static let dataUpload = 24
++        /// Корисне навантаження команд типу 8 (повідомлення «qya»).
++        public static let fitness = 10
+         public static let status = 100
+     }
+ 
+diff --git a/BandFaceKit/Sources/BandFaceKit/FitnessData.swift b/BandFaceKit/Sources/BandFaceKit/FitnessData.swift
+new file mode 100644
+index 0000000..c52f3ac
+--- /dev/null
++++ b/BandFaceKit/Sources/BandFaceKit/FitnessData.swift
+@@ -0,0 +1,410 @@
++// SPDX-License-Identifier: MIT
++//
++// Дані здоров'я (тип 8): ідентифікатори даних (Data ID), списки й запити файлів, збирання файлу з
++// сегментів MASS і розбір SpO2 з файлів «разові вимірювання» та «поминутний запис».
++//
++// Усе за текстовим описом протоколу. Те, що в описі не встановлено, тут не вгадується: файл, який не
++// збігається з описом, повертає помилку, а сирі байти залишаються для журналу.
++
++import Foundation
++
++// MARK: - Data ID
++
++/// 7 байтів, little-endian: u32 час UTC, i8 пояс (кроки по 15 хв), u8 версія, байт типу.
++public struct FitnessDataID: Equatable, Hashable, Sendable {
++    public static let length = 7
++
++    public enum DailyType: Int, Sendable {
++        case dailyActivityData = 0, manualMeasure = 6
++    }
++
++    public let bytes: [UInt8]
++
++    public init?(_ bytes: [UInt8]) {
++        guard bytes.count == Self.length else { return nil }
++        self.bytes = bytes
++    }
++
++    public var timestamp: UInt32 { bytes.le32(at: 0) }
++    public var timeZoneSteps: Int { Int(Int8(bitPattern: bytes[4])) }
++    public var version: Int { Int(bytes[5]) }
++    /// Біт 7 байта 6: 0 = daily, 1 = sport.
++    public var isSport: Bool { bytes[6] & 0x80 != 0 }
++    /// Біти 2–6 байта 6.
++    public var dailyType: Int { Int((bytes[6] >> 2) & 0x1F) }
++    /// Біти 0–1: 0 RECORD, 1 REPORT, 2 GPS, 3 RECOVER_RATE.
++    public var fileType: Int { Int(bytes[6] & 0x03) }
++
++    public var isManualMeasure: Bool { !isSport && dailyType == DailyType.manualMeasure.rawValue }
++    public var isDailyRecord: Bool { !isSport && dailyType == DailyType.dailyActivityData.rawValue && fileType == 0 }
++
++    /// Звіт за день (dailyType 0, REPORT): підсумки доби, які рахує браслет.
++    public var isDailyReport: Bool { !isSport && dailyType == 0 && fileType == 1 }
++
++    /// Сон: нічний (dailyType 3) або денний (2). Поки лише збираємо сирі файли для розбору.
++    public var isSleep: Bool { !isSport && (dailyType == 2 || dailyType == 3) }
++
++    /// Лише ті ID, з яких ми читаємо SpO2.
++    public var carriesSpO2: Bool { isManualMeasure || isDailyRecord }
++
++    public var hex: String { bytes.hexString }
++}
++
++// MARK: - Команди й списки
++
++public enum FitnessCommands {
++    /// (8,1): ID за сьогодні. qya.5 = r1b {1: причина}; 0 — фонова автосинхронізація.
++    public static func todayIDs(reason: UInt64 = 0) -> [UInt8] {
++        Command.build(Command.Kind.fitness, 1) { w in
++            w.message(Command.Field.fitness) { q in q.message(5) { $0.varint(1, reason) } }
++        }
++    }
++
++    /// (8,2): ID за історію, без навантаження.
++    public static func historyIDs() -> [UInt8] { Command.build(Command.Kind.fitness, 2) }
++
++    // ДОПУЩЕННЯ (в описі не встановлено, у якому полі qya лежать самі ID у запитах 3, 4, 5):
++    // дзеркально до відповіді — одне ID в qya.3, пакет ID в qya.2. Місце для зміни лише тут.
++    static let singleIDField = 3
++    static let manyIDsField = 2
++
++    /// (8,4): один ID (7 байтів).
++    public static func requestOne(_ id: FitnessDataID) -> [UInt8] {
++        Command.build(Command.Kind.fitness, 4) { w in
++            w.message(Command.Field.fitness) { $0.bytes(singleIDField, id.bytes) }
++        }
++    }
++
++    /// (8,3): пакет N×7 байтів.
++    public static func requestMany(_ ids: [FitnessDataID]) -> [UInt8] {
++        Command.build(Command.Kind.fitness, 3) { w in
++            w.message(Command.Field.fitness) { $0.bytes(manyIDsField, ids.flatMap(\.bytes)) }
++        }
++    }
++
++    /// (8,5): підтвердження одного ID. Надсилати лише після успішного розбору й запису в Health.
++    public static func confirm(_ id: FitnessDataID) -> [UInt8] {
++        Command.build(Command.Kind.fitness, 5) { w in
++            w.message(Command.Field.fitness) { $0.bytes(singleIDField, id.bytes) }
++        }
++    }
++
++    /// Відповідь (8,1)/(8,2): qya.2 = N×7 байтів, qya.3 = один ID; інше — немає даних. Інших полів не читаємо.
++    public static func parseIDList(_ command: Command) -> [FitnessDataID] {
++        guard let qya = command.root.message(Command.Field.fitness) else { return [] }
++        if let packed = qya.bytes(2), !packed.isEmpty, packed.count % FitnessDataID.length == 0 {
++            return stride(from: 0, to: packed.count, by: FitnessDataID.length).compactMap {
++                FitnessDataID(Array(packed[$0..<$0 + FitnessDataID.length]))
++            }
++        }
++        if let one = qya.bytes(3), let id = FitnessDataID(one) { return [id] }
++        return []
++    }
++}
++
++// MARK: - MASS: збирання файлу
++
++/// Сегмент: u16 seq, u16 total, дані. Після збирання останні 4 байти = CRC-32 решти.
++public struct MassAssembler: Sendable {
++    public enum Failure: Error, Equatable, Sendable {
++        case badSegment
++        case inconsistentTotal
++        case incomplete
++        case crcMismatch
++    }
++
++    private var parts: [Int: [UInt8]] = [:]
++    private var total: Int?
++
++    public init() {}
++
++    public var isComplete: Bool {
++        guard let total else { return false }
++        return parts.count == total
++    }
++
++    public mutating func add(_ segment: [UInt8]) throws {
++        guard segment.count >= 4 else { throw Failure.badSegment }
++        let seq = Int(segment.le16(at: 0))
++        let count = Int(segment.le16(at: 2))
++        guard count > 0, seq <= count else { throw Failure.badSegment }
++        if let total, total != count { throw Failure.inconsistentTotal }
++        total = count
++        parts[seq] = Array(segment[4...])
++    }
++
++    /// Склеює сегменти за номером і перевіряє CRC-32; повертає файл без CRC.
++    public func finish() throws -> [UInt8] {
++        guard let total, parts.count == total else { throw Failure.incomplete }
++        // Нумерація з 0 або з 1: потрібен суцільний діапазон довжиною total.
++        let keys = parts.keys.sorted()
++        guard keys == Array(0..<total) || keys == Array(1...total) else { throw Failure.incomplete }
++        let joined = keys.flatMap { parts[$0]! }
++        guard joined.count >= 4 else { throw Failure.crcMismatch }
++        let body = Array(joined.dropLast(4))
++        guard joined.le32(at: joined.count - 4) == Checksum.crc32(body) else { throw Failure.crcMismatch }
++        return body
++    }
++}
++
++// MARK: - Розбір файлу
++
++public struct SpO2Sample: Equatable, Hashable, Sendable {
++    /// UTC, секунди.
++    public let time: UInt32
++    public let percent: Int
++}
++
++/// Кроки й пульс однієї хвилини з поминутного запису.
++public struct MinuteRecord: Equatable, Hashable, Sendable {
++    /// UTC, секунди (початок хвилини)
++    public let time: UInt32
++    /// Кроки за хвилину (0 — немає)
++    public let steps: Int
++    /// Пульс, уд/хв (nil — немає або поза 30…200)
++    public let heartRate: Int?
++    /// Стрес браслета (поле 9 запису, 1…100; більше значення — гірше; nil — немає). У Health його писати не можна: це не HRV
++    public var stress: Int? = nil
++    /// Калорії за хвилину (поле 2, біти 0…5; кілокалорії — одиниці припущені, звіряти зі звітом за день)
++    public var calories: Int = 0
++    /// Дистанція за хвилину (поле 4, u16; метри — за відношенням до кроків ~0,6 м/крок)
++    public var distance: Int = 0
++}
++
++public struct SpO2File: Equatable, Sendable {
++    public let id: FitnessDataID
++    public let samples: [SpO2Sample]
++    /// Хвилини з кроками й/або пульсом (лише поминутні записи)
++    public let minutes: [MinuteRecord]
++    /// Значення, відкинуті як 0 («немає») або поза 70…100.
++    public let skipped: Int
++    /// Час записів підтверджено за журналом реального браслета (див. `parseDailyRecord`).
++    public let timesVerified: Bool
++
++    init(id: FitnessDataID, samples: [SpO2Sample], skipped: Int, timesVerified: Bool, minutes: [MinuteRecord] = []) {
++        self.id = id
++        self.samples = samples
++        self.skipped = skipped
++        self.timesVerified = timesVerified
++        self.minutes = minutes
++    }
++
++    public var isManual: Bool { id.isManualMeasure }
++
++    /// Ключ для відсікання дублікатів: хвилина вимірювання. Файли поминутних записів перекриваються на одну
++    /// хвилину, а разове вимірювання дублює запис тієї ж хвилини, тому ключ не залежить від Data ID.
++    public func dedupeKey(_ sample: SpO2Sample) -> String { "\(sample.time / 60)" }
++}
++
++public enum SpO2FileParser {
++    public enum Failure: Error, Equatable, Sendable {
++        case tooShort
++        case notSpO2Source
++        case unsupportedVersion(Int)
++        /// Довжини не збігаються з описом: нічого не писати, зберегти сирий файл.
++        case inconsistent(String)
++    }
++
++    public static let validRange = 70...100
++    /// Крок між поминутними записами, с.
++    static let recordInterval: UInt32 = 60
++    static let heartRateRange = 30...200
++
++    public static func parse(_ file: [UInt8]) throws -> SpO2File {
++        guard file.count >= FitnessDataID.length, let id = FitnessDataID(Array(file[0..<FitnessDataID.length])) else {
++            throw Failure.tooShort
++        }
++        guard id.carriesSpO2 else { throw Failure.notSpO2Source }
++        // За журналом реального браслета: Data ID (7) + 0x00; далі карта валідності й тіло.
++        // (Серверний ID з опису — це перші 6 байтів самого Data ID, окремо в файлі його немає.)
++        let headerEnd = FitnessDataID.length + 1
++        guard file.count >= headerEnd else { throw Failure.tooShort }
++        let rest = Array(file[headerEnd...])
++        return id.isManualMeasure ? try parseManual(id, rest) : try parseDailyRecord(id, rest)
++    }
++
++    // MARK: Разові вимірювання (dailyType 6)
++
++    private static func parseManual(_ id: FitnessDataID, _ rest: [UInt8]) throws -> SpO2File {
++        // Карта: v1 = 1 байт (пропускаємо), v≥2 = 0.
++        guard id.version >= 1 else { throw Failure.unsupportedVersion(id.version) }
++        let mapLength = id.version == 1 ? 1 : 0
++        guard rest.count >= mapLength else { throw Failure.tooShort }
++        let body = Array(rest[mapLength...])
++
++        var samples: [SpO2Sample] = []
++        var minutes: [MinuteRecord] = []
++        var skipped = 0
++        var position = 0
++        while position + 5 <= body.count {
++            let time = body.le32(at: position)
++            let typeByte = body[position + 4]
++            let type: Int
++            let length: Int
++            if id.version == 1 {
++                type = Int(typeByte)
++                switch type {
++                case 1, 2, 3: length = 1      // пульс, SpO2, стрес
++                case 4: length = 4            // температура: u16 + u16
++                case 5: length = 6            // тиск: u16, u16, u8, u8
++                default: throw Failure.inconsistent("v1: unknown measurement type \(type) at \(position)")
++                }
++            } else {
++                type = Int(typeByte & 0x0F)
++                length = Int(typeByte >> 4)
++            }
++            let valueStart = position + 5
++            guard length > 0, valueStart + length <= body.count else {
++                throw Failure.inconsistent("record at \(position) runs past the end")
++            }
++            if type == 2 {
++                let value: Int?
++                switch length {
++                case 1: value = Int(body[valueStart])
++                case 2: value = Int(body.le16(at: valueStart))
++                default: value = nil // сирі байти: невідомий вміст
++                }
++                if let value, validRange.contains(value) {
++                    samples.append(SpO2Sample(time: time, percent: value))
++                } else {
++                    skipped += 1
++                }
++            } else if type == 1, length == 1, heartRateRange.contains(Int(body[valueStart])) {
++                // разовий пульс (1 байт, уд/хв)
++                minutes.append(MinuteRecord(time: time, steps: 0, heartRate: Int(body[valueStart])))
++            } else if type == 3, length == 1, (1...100).contains(Int(body[valueStart])) {
++                // разове вимірювання стресу (1 байт, 1…100; збігається з полем стресу поминутного запису)
++                minutes.append(MinuteRecord(time: time, steps: 0, heartRate: nil, stress: Int(body[valueStart])))
++            }
++            position = valueStart + length
++        }
++        guard position == body.count else {
++            throw Failure.inconsistent("\(body.count - position) trailing bytes")
++        }
++        return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: true, minutes: minutes)
++    }
++
++    // MARK: Поминутний запис (dailyType 0, RECORD)
++
++    /// Розмір поля в записі (байти) за версією ≥3. hrPreAbnormal (№10) має динамічний розмір: у файлах реального
++    /// браслета його ознака «є», але запис завжди 16 байтів, тож розмір нульовий; це перевіряємо кратністю тіла.
++    private static let fieldSizes: [(number: Int, size: Int?)] = [
++        (1, 2), (2, 1), (3, 1), (4, 2), (5, 1), (6, 1), (7, 2), (8, 1), (9, 1), (10, nil), (11, 2), (12, 2),
++    ]
++
++    private static func parseDailyRecord(_ id: FitnessDataID, _ rest: [UInt8]) throws -> SpO2File {
++        let fieldCount: Int
++        switch id.version {
++        case 3: fieldCount = 10
++        case 4: fieldCount = 12
++        default: throw Failure.unsupportedVersion(id.version)
++        }
++        let mapLength = (fieldCount + 1) / 2   // v3 = 5, v4 = 6
++        guard rest.count >= mapLength else { throw Failure.tooShort }
++        let map = Array(rest[0..<mapLength])
++        let body = Array(rest[mapLength...])
++
++        var recordLength = 0
++        var hrPreAbnormalPresent = false
++        var offsets: [Int: Int] = [:]
++        for (index, field) in fieldSizes.prefix(fieldCount).enumerated() {
++            let byte = map[index / 2]
++            let nibble = index % 2 == 0 ? byte >> 4 : byte & 0x0F
++            guard nibble & 8 != 0 else { continue } // exist
++            guard let size = field.size else { hrPreAbnormalPresent = true; continue }
++            offsets[field.number] = recordLength
++            recordLength += size
++        }
++        // Поля: 1 — кроки (u16, біти 0…13), 5 — пульс (u8), 8 — SpO2 (u8), 9 — стрес (u8, 1…100)
++        let stepsOffset = offsets[1], hrOffset = offsets[5], spo2Offset = offsets[8], stressOffset = offsets[9]
++        let caloriesOffset = offsets[2], distanceOffset = offsets[4]
++        if stepsOffset == nil && hrOffset == nil && spo2Offset == nil && stressOffset == nil {
++            return SpO2File(id: id, samples: [], skipped: 0, timesVerified: true)
++        }
++        guard recordLength > 0, body.count % recordLength == 0 else {
++            throw Failure.inconsistent("body \(body.count) B is not a multiple of record \(recordLength) B"
++                + (hrPreAbnormalPresent ? " (hrPreAbnormal present)" : ""))
++        }
++
++        var samples: [SpO2Sample] = []
++        var minutes: [MinuteRecord] = []
++        var skipped = 0
++        for (n, start) in stride(from: 0, to: body.count, by: recordLength).enumerated() {
++            // Запис n = час у Data ID + n·60 с. Підтверджено журналом: файл від 13:15 UTC має SpO2 98 у першому
++            // записі, що збігається з разовим вимірюванням 13:15; розмір файла = кількість хвилин до наступного ID.
++            let time = id.timestamp &+ UInt32(n) &* recordInterval
++            if let o = spo2Offset {
++                let value = Int(body[start + o])
++                if validRange.contains(value) {
++                    samples.append(SpO2Sample(time: time, percent: value))
++                } else {
++                    skipped += 1
++                }
++            }
++            let steps = stepsOffset.map { Int(body.le16(at: start + $0)) & 0x3FFF } ?? 0
++            let rate = hrOffset.map { Int(body[start + $0]) }.flatMap { heartRateRange.contains($0) ? $0 : nil }
++            let stress = stressOffset.map { Int(body[start + $0]) }.flatMap { (1...100).contains($0) ? $0 : nil }
++            let calories = caloriesOffset.map { Int(body[start + $0]) & 0x3F } ?? 0
++            let distance = distanceOffset.map { Int(body.le16(at: start + $0)) } ?? 0
++            if steps > 0 || rate != nil || stress != nil || calories > 0 || distance > 0 {
++                minutes.append(MinuteRecord(time: time, steps: steps, heartRate: rate, stress: stress,
++                                            calories: calories, distance: distance))
++            }
++        }
++        return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: true, minutes: minutes)
++    }
++}
++
++// MARK: - Звіт за день
++
++/// Звіт за день (dailyType 0, fileType REPORT). Файл: Data ID (7) + 0x00 + карта валідності (по біту на поле, старший
++/// розряд першим) + значення ВСІХ полів версії підряд (little-endian); біт 0 означає лише «значення недійсне»,
++/// байти поля все одно є. Перевірено на реальному файлі v5: довжина збігається до байта.
++public struct DailyReport: Equatable, Sendable {
++    public let id: FitnessDataID
++    /// Дійсні значення за назвою поля (кроки, пульс, стрес, SpO2 тощо).
++    public let values: [String: Int]
++
++    public var restingHeartRate: Int? { values["restHr"].flatMap { (30...120).contains($0) ? $0 : nil } }
++    /// Початок доби (час із Data ID, UTC).
++    public var dayStart: UInt32 { id.timestamp }
++
++    private static let fields: [(name: String, size: Int, since: Int)] = [
++        ("steps", 4, 1), ("calories", 2, 1), ("curHr", 1, 1), ("restHr", 1, 1), ("maxHr", 1, 1), ("maxHrTime", 4, 1),
++        ("minHr", 1, 1), ("minHrTime", 4, 1), ("avgHr", 1, 1), ("avgStress", 1, 1), ("maxStress", 1, 1),
++        ("minStress", 1, 1), ("validStand", 3, 1), ("totalCalories", 2, 2), ("recoveryTime", 2, 2),
++        ("curSpo2", 1, 3), ("maxSpo2", 1, 3), ("maxSpo2Time", 4, 3), ("minSpo2", 1, 3), ("minSpo2Time", 4, 3),
++        ("avgSpo2", 1, 3), ("dayTrainingLoad", 2, 4), ("weekTrainingLoad", 2, 4), ("trainingLoadLevel", 1, 4),
++        ("lowVitality", 1, 5), ("mediumVitality", 1, 5), ("highVitality", 1, 5), ("total7daysVitality", 2, 5),
++        ("suggestActivityType", 1, 5), ("suggestActivityDuration", 1, 5),
++        ("physicalFitnessStatus", 2, 6), ("physicalFitnessLevel", 2, 6), ("fatigueLevel", 2, 6),
++        ("physicalStatusStress", 2, 6),
++    ]
++
++    public init(file: [UInt8]) throws {
++        guard file.count >= FitnessDataID.length + 1, let id = FitnessDataID(Array(file[0..<FitnessDataID.length])) else {
++            throw SpO2FileParser.Failure.tooShort
++        }
++        guard id.isDailyReport else { throw SpO2FileParser.Failure.notSpO2Source }
++        let applicable = Self.fields.filter { $0.since <= id.version }
++        guard !applicable.isEmpty else { throw SpO2FileParser.Failure.unsupportedVersion(id.version) }
++        let mapLength = (applicable.count + 7) / 8
++        let dataLength = applicable.reduce(0) { $0 + $1.size }
++        let start = FitnessDataID.length + 1
++        guard file.count == start + mapLength + dataLength else {
++            throw SpO2FileParser.Failure.inconsistent("report \(file.count) B, expected \(start + mapLength + dataLength) B")
++        }
++        let map = Array(file[start..<start + mapLength])
++        var position = start + mapLength
++        var values: [String: Int] = [:]
++        for (index, field) in applicable.enumerated() {
++            var value = 0
++            for k in 0..<field.size { value |= Int(file[position + k]) << (8 * k) }
++            position += field.size
++            if map[index / 8] & (0x80 >> UInt8(index % 8)) != 0 { values[field.name] = value }
++        }
++        self.id = id
++        self.values = values
++    }
++}
++
+diff --git a/BandFaceKit/Sources/BandFaceKit/Frame.swift b/BandFaceKit/Sources/BandFaceKit/Frame.swift
+index 809ef49..0f8f78b 100644
+--- a/BandFaceKit/Sources/BandFaceKit/Frame.swift
++++ b/BandFaceKit/Sources/BandFaceKit/Frame.swift
+@@ -102,6 +102,8 @@ public struct FrameParser: Sendable {
+ public enum DataChannel: UInt8, Sendable {
+     case protobuf = 1
+     case file = 2
++    /// Файли даних здоров'я (MASS), браслет → телефон (за журналом реального браслета).
++    case mass = 5
+ }
+ 
+ /// Код операції у кадрі даних.
+diff --git a/BandFaceKit/Sources/BandFaceKit/Protobuf.swift b/BandFaceKit/Sources/BandFaceKit/Protobuf.swift
+index 66a62eb..a658bf2 100644
+--- a/BandFaceKit/Sources/BandFaceKit/Protobuf.swift
++++ b/BandFaceKit/Sources/BandFaceKit/Protobuf.swift
+@@ -57,6 +57,21 @@ public struct ProtoWriter: Sendable {
+         output.appendLE32(value.bitPattern)
+     }
+ 
++    /// Записує поле як є (для read-modify-write: невідомі поля повертаються без змін).
++    public mutating func field(_ f: ProtoField) {
++        switch f.value {
++        case .varint(let v): varint(f.number, v)
++        case .lengthDelimited(let b): bytes(f.number, b)
++        case .fixed32(let v):
++            tag(f.number, 5)
++            output.appendLE32(v)
++        case .fixed64(let v):
++            tag(f.number, 1)
++            output.appendLE32(UInt32(truncatingIfNeeded: v))
++            output.appendLE32(UInt32(truncatingIfNeeded: v >> 32))
++        }
++    }
++
+     public mutating func message(_ field: Int, _ build: (inout ProtoWriter) -> Void) {
+         var nested = ProtoWriter()
+         build(&nested)
+diff --git a/BandFaceKit/Sources/BandFaceKit/SpO2Settings.swift b/BandFaceKit/Sources/BandFaceKit/SpO2Settings.swift
+new file mode 100644
+index 0000000..0f1ceb2
+--- /dev/null
++++ b/BandFaceKit/Sources/BandFaceKit/SpO2Settings.swift
+@@ -0,0 +1,123 @@
++// SPDX-License-Identifier: MIT
++//
++// Налаштування SpO2 на браслеті: читання (8,8) і запис (8,9).
++//
++// Пакет: тип 8, підтип = команда, корисне навантаження = поле 10 (qya); у ньому поле 7 = zxa:
++//   zxa.1  bool   лише читання: пристрій підтримує режим «цілодобово»
++//   zxa.2  int    режим: 0 вимкнено, 1 базовий, 2 цілодобово
++//   zxa.3  int    період вимірювань, хв: 10 або 30
++//   zxa.4  g2b    сповіщення про низький SpO2: 1 = увімкнено, 2 = поріг % (80, 85, 90)
++//
++// Запис — лише «прочитати весь конфіг → змінити одне поле → надіслати весь конфіг»:
++// усі інші поля (зокрема 1 і невідомі) повертаються без змін.
++
++import Foundation
++
++public struct SpO2Settings: Equatable, Sendable {
++    public enum Mode: Int, Sendable { case off = 0, basic = 1, allDay = 2 }
++
++    public static let periods = [10, 30]
++    public static let thresholds = [80, 85, 90]
++
++    public enum Change: Equatable, Sendable {
++        case mode(Mode)
++        case period(Int)
++        case alertEnabled(Bool)
++        case alertThreshold(Int)
++    }
++
++    public enum ChangeError: Error, Equatable, Sendable {
++        case allDayNotSupported
++        case invalidPeriod(Int)
++        case invalidThreshold(Int)
++        case alertSettingMissing
++    }
++
++    /// zxa.1: «цілодобово» підтримується (лише читання).
++    public let supportsAllDay: Bool
++    /// zxa.2; nil, якщо поля немає або значення поза 0…2.
++    public let mode: Mode?
++    public let period: Int?
++    public let alertEnabled: Bool?
++    public let alertThreshold: Int?
++    /// Увесь прочитаний zxa — основа для запису.
++    let fields: [ProtoField]
++
++    public init(zxa: ProtoMessage) {
++        fields = zxa.fields
++        supportsAllDay = zxa.bool(1) ?? false
++        mode = zxa.varint(2).flatMap { Mode(rawValue: Int($0)) }
++        period = zxa.varint(3).map { Int($0) }
++        let alert = zxa.message(4)
++        alertEnabled = alert?.bool(1)
++        alertThreshold = alert?.varint(2).map { Int($0) }
++    }
++
++    /// Розбирає відповідь (8,8) або (8,9); nil, якщо в ній немає zxa (qya.7).
++    public init?(response command: Command) {
++        guard let zxa = command.root.message(at: [Command.Field.fitness, 7]) else { return nil }
++        self.init(zxa: zxa)
++    }
++
++    /// Режими, які є на браслеті (перевірено автором): вимкнено й цілодобово. Базового режиму в браслеті немає,
++    /// тож його не пропонуємо; «цілодобово» — лише коли браслет це підтримує (zxa.1).
++    public var availableModes: [Mode] {
++        supportsAllDay ? [.off, .allDay] : [.off]
++    }
++
++    // MARK: - Запит
++
++    /// (8,8): читання, без навантаження.
++    public static func readRequest() -> [UInt8] { Command.build(Command.Kind.fitness, 8) }
++
++    /// (8,9): записує весь конфіг із однією зміною.
++    public func writeRequest(_ change: Change) throws -> [UInt8] {
++        let updated = try applying(change)
++        return Command.build(Command.Kind.fitness, 9) { w in
++            w.message(Command.Field.fitness) { q in
++                q.message(7) { z in for f in updated { z.field(f) } }
++            }
++        }
++    }
++
++    func applying(_ change: Change) throws -> [ProtoField] {
++        switch change {
++        case .mode(let mode):
++            if mode == .allDay && !supportsAllDay { throw ChangeError.allDayNotSupported }
++            return replacing(2, .varint(UInt64(mode.rawValue)))
++        case .period(let minutes):
++            guard Self.periods.contains(minutes) else { throw ChangeError.invalidPeriod(minutes) }
++            return replacing(3, .varint(UInt64(minutes)))
++        case .alertEnabled(let on):
++            return try replacingAlert(1, .varint(on ? 1 : 0))
++        case .alertThreshold(let percent):
++            guard Self.thresholds.contains(percent) else { throw ChangeError.invalidThreshold(percent) }
++            return try replacingAlert(2, .varint(UInt64(percent)))
++        }
++    }
++
++    /// Підставляє значення поля на його місце (порядок полів зберігається); якщо поля не було — додає в кінець.
++    private func replacing(_ number: Int, _ value: ProtoValue) -> [ProtoField] {
++        Self.replace(fields, number, value)
++    }
++
++    private static func replace(_ list: [ProtoField], _ number: Int, _ value: ProtoValue) -> [ProtoField] {
++        var out = list
++        if let index = out.firstIndex(where: { $0.number == number }) {
++            out[index].value = value
++        } else {
++            out.append(ProtoField(number: number, value: value))
++        }
++        return out
++    }
++
++    private func replacingAlert(_ number: Int, _ value: ProtoValue) throws -> [ProtoField] {
++        // Сповіщення можна міняти лише якщо браслет віддав g2b: інакше невідомо, чи функція є.
++        guard case .lengthDelimited(let bytes)? = fields.first(where: { $0.number == 4 })?.value,
++              let inner = try? ProtoMessage(bytes) else { throw ChangeError.alertSettingMissing }
++        let newInner = Self.replace(inner.fields, number, value)
++        var w = ProtoWriter()
++        for f in newInner { w.field(f) }
++        return replacing(4, .lengthDelimited(w.output))
++    }
++}
+diff --git a/BandFaceKit/Tests/BandFaceKitTests/FitnessTests.swift b/BandFaceKit/Tests/BandFaceKitTests/FitnessTests.swift
+new file mode 100644
+index 0000000..3272449
+--- /dev/null
++++ b/BandFaceKit/Tests/BandFaceKitTests/FitnessTests.swift
+@@ -0,0 +1,327 @@
++import XCTest
++@testable import BandFaceKit
++
++final class FitnessTests: XCTestCase {
++    // MARK: SpO2: налаштування
++
++    private func zxa(supportsAllDay: Bool, mode: UInt64, period: UInt64, alert: Bool, threshold: UInt64) -> Command {
++        let body = Command.build(8, 8) { w in
++            w.message(Command.Field.fitness) { q in
++                q.message(7) { z in
++                    z.varint(1, supportsAllDay ? 1 : 0)
++                    z.varint(2, mode)
++                    z.varint(3, period)
++                    z.message(4) { g in g.varint(1, alert ? 1 : 0); g.varint(2, threshold) }
++                    z.varint(9, 5) // невідоме поле: має повернутися без змін
++                }
++            }
++        }
++        return try! Command(body: body)
++    }
++
++    func testReadSettings() {
++        let s = SpO2Settings(response: zxa(supportsAllDay: true, mode: 1, period: 30, alert: true, threshold: 85))!
++        XCTAssertTrue(s.supportsAllDay)
++        XCTAssertEqual(s.mode, .basic)
++        XCTAssertEqual(s.period, 30)
++        XCTAssertEqual(s.alertEnabled, true)
++        XCTAssertEqual(s.alertThreshold, 85)
++        XCTAssertEqual(s.availableModes, [.off, .allDay])
++    }
++
++    func testWriteChangesOnlyOneField() throws {
++        let s = SpO2Settings(response: zxa(supportsAllDay: true, mode: 1, period: 30, alert: true, threshold: 85))!
++        let request = try Command(body: try s.writeRequest(.period(10)))
++        XCTAssertEqual(request.name, "8/9")
++        let z = request.root.message(at: [10, 7])!
++        XCTAssertEqual(z.varint(1), 1)   // поле 1 не змінено
++        XCTAssertEqual(z.varint(2), 1)
++        XCTAssertEqual(z.varint(3), 10)  // змінене
++        XCTAssertEqual(z.message(4)?.varint(1), 1)
++        XCTAssertEqual(z.message(4)?.varint(2), 85)
++        XCTAssertEqual(z.varint(9), 5)   // невідоме збережено
++    }
++
++    func testThresholdChangeKeepsSwitch() throws {
++        let s = SpO2Settings(response: zxa(supportsAllDay: false, mode: 1, period: 10, alert: true, threshold: 85))!
++        let z = try Command(body: try s.writeRequest(.alertThreshold(90))).root.message(at: [10, 7])!
++        XCTAssertEqual(z.message(4)?.varint(1), 1)
++        XCTAssertEqual(z.message(4)?.varint(2), 90)
++    }
++
++    func testAllDayOnlyWhenSupported() {
++        let s = SpO2Settings(response: zxa(supportsAllDay: false, mode: 1, period: 10, alert: false, threshold: 80))!
++        XCTAssertThrowsError(try s.writeRequest(.mode(.allDay))) {
++            XCTAssertEqual($0 as? SpO2Settings.ChangeError, .allDayNotSupported)
++        }
++        XCTAssertEqual(s.availableModes, [.off])
++    }
++
++    func testRejectsBadValues() {
++        let s = SpO2Settings(response: zxa(supportsAllDay: true, mode: 1, period: 10, alert: true, threshold: 80))!
++        XCTAssertThrowsError(try s.writeRequest(.period(15)))
++        XCTAssertThrowsError(try s.writeRequest(.alertThreshold(95)))
++    }
++
++    // MARK: ID
++
++    private func dataID(time: UInt32, version: UInt8, typeByte: UInt8) -> FitnessDataID {
++        var b: [UInt8] = []
++        b.appendLE32(time)
++        b += [0x08, version, typeByte]   // пояс +2 год
++        return FitnessDataID(b)!
++    }
++
++    func testDataIDFields() {
++        let manual = dataID(time: 1_700_000_000, version: 2, typeByte: 6 << 2)
++        XCTAssertTrue(manual.isManualMeasure)
++        XCTAssertFalse(manual.isSport)
++        XCTAssertEqual(manual.timeZoneSteps, 8)
++        XCTAssertEqual(manual.version, 2)
++        let record = dataID(time: 1, version: 3, typeByte: 0)
++        XCTAssertTrue(record.isDailyRecord)
++        XCTAssertFalse(dataID(time: 1, version: 3, typeByte: 0x80 | (6 << 2)).carriesSpO2) // sport
++        XCTAssertFalse(dataID(time: 1, version: 3, typeByte: 3 << 2).carriesSpO2)         // сон
++    }
++
++    func testIDListParsing() throws {
++        let a = dataID(time: 10, version: 2, typeByte: 6 << 2)
++        let b = dataID(time: 20, version: 3, typeByte: 0)
++        let many = try Command(body: Command.build(8, 1) { w in
++            w.message(10) { $0.bytes(2, a.bytes + b.bytes) }
++        })
++        XCTAssertEqual(FitnessCommands.parseIDList(many), [a, b])
++        let one = try Command(body: Command.build(8, 2) { w in w.message(10) { $0.bytes(3, a.bytes) } })
++        XCTAssertEqual(FitnessCommands.parseIDList(one), [a])
++        let bad = try Command(body: Command.build(8, 2) { w in w.message(10) { $0.bytes(2, [1, 2, 3]) } })
++        XCTAssertEqual(FitnessCommands.parseIDList(bad), [])
++        let empty = try Command(body: Command.build(8, 2))
++        XCTAssertEqual(FitnessCommands.parseIDList(empty), [])
++    }
++
++    func testRequestEncodings() throws {
++        let id = dataID(time: 10, version: 2, typeByte: 6 << 2)
++        let today = try Command(body: FitnessCommands.todayIDs())
++        XCTAssertEqual(today.name, "8/1")
++        XCTAssertEqual(today.root.varint(at: [10, 5, 1]), 0)
++        XCTAssertEqual(try Command(body: FitnessCommands.historyIDs()).name, "8/2")
++        XCTAssertEqual(try Command(body: FitnessCommands.requestOne(id)).name, "8/4")
++        XCTAssertEqual(try Command(body: FitnessCommands.confirm(id)).name, "8/5")
++    }
++
++    // MARK: MASS
++
++    private func segments(of data: [UInt8], size: Int, base: Int) -> [[UInt8]] {
++        var withCRC = data
++        withCRC.appendLE32(Checksum.crc32(data))
++        let chunks = stride(from: 0, to: withCRC.count, by: size).map { Array(withCRC[$0..<min($0 + size, withCRC.count)]) }
++        return chunks.enumerated().map { index, chunk in
++            var s: [UInt8] = []
++            s.appendLE16(UInt16(index + base)); s.appendLE16(UInt16(chunks.count))
++            return s + chunk
++        }
++    }
++
++    func testMassAssemblyOutOfOrder() throws {
++        let data = (0..<50).map { UInt8($0) }
++        for base in [0, 1] {
++            var assembler = MassAssembler()
++            for s in segments(of: data, size: 8, base: base).reversed() { try assembler.add(s) }
++            XCTAssertTrue(assembler.isComplete)
++            XCTAssertEqual(try assembler.finish(), data)
++        }
++    }
++
++    func testMassDetectsCorruptionAndGaps() throws {
++        var segs = segments(of: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], size: 6, base: 1)
++        var damaged = MassAssembler()
++        var broken = segs; broken[0][5] ^= 0xFF
++        for s in broken { try damaged.add(s) }
++        XCTAssertThrowsError(try damaged.finish()) { XCTAssertEqual($0 as? MassAssembler.Failure, .crcMismatch) }
++
++        var partial = MassAssembler()
++        segs.removeLast()
++        for s in segs { try partial.add(s) }
++        XCTAssertFalse(partial.isComplete)
++        XCTAssertThrowsError(try partial.finish())
++    }
++
++    // MARK: Розбір файлів
++
++    private func fileHeader(_ id: FitnessDataID) -> [UInt8] {
++        id.bytes + [0]   // Data ID (7) + 0x00
++    }
++
++    func testManualMeasureV2() throws {
++        let id = dataID(time: 1000, version: 2, typeByte: 6 << 2)
++        var body: [UInt8] = []
++        func record(_ time: UInt32, _ typeLength: UInt8, _ value: [UInt8]) { body.appendLE32(time); body.append(typeLength); body += value }
++        record(1000, 0x12, [97])          // SpO2, u8
++        record(1100, 0x11, [70])          // разовий пульс
++        record(1200, 0x22, [95, 0])       // SpO2, u16
++        record(1300, 0x12, [0])           // 0 = немає
++        record(1400, 0x12, [60])          // поза 70…100
++        record(1500, 0x44, [1, 2, 3, 4])  // температура: пропуск
++        let parsed = try SpO2FileParser.parse(fileHeader(id) + body)
++        XCTAssertEqual(parsed.samples, [SpO2Sample(time: 1000, percent: 97), SpO2Sample(time: 1200, percent: 95)])
++        XCTAssertEqual(parsed.skipped, 2)
++        XCTAssertTrue(parsed.timesVerified)
++        // разовий пульс (тип 1) іде в хвилини; температура (тип 4) пропускається
++        XCTAssertEqual(parsed.minutes, [MinuteRecord(time: 1100, steps: 0, heartRate: 70)])
++    }
++
++    func testRealManualStressFile() throws {
++        // фрагмент файла з журналу: тип 3 (стрес) зі значеннями 0 (пропуск) і 30
++        let file = bytes("E0 4E 0B 6B 08 02 18 00 29 37 0C 6B 13 00 5D 37 0C 6B 13 1E")
++        let parsed = try SpO2FileParser.parse(file)
++        XCTAssertEqual(parsed.minutes, [MinuteRecord(time: 0x6B0C375D, steps: 0, heartRate: nil, stress: 30)])
++    }
++
++    func testManualMeasureV1HasMapByte() throws {
++        let id = dataID(time: 1000, version: 1, typeByte: 6 << 2)
++        var body: [UInt8] = [0xFF]        // карта валідності v1: 1 байт
++        body.appendLE32(2000); body += [2, 98]
++        let parsed = try SpO2FileParser.parse(fileHeader(id) + body)
++        XCTAssertEqual(parsed.samples, [SpO2Sample(time: 2000, percent: 98)])
++    }
++
++    func testManualMeasureTruncatedIsRejected() {
++        let id = dataID(time: 1000, version: 2, typeByte: 6 << 2)
++        var body: [UInt8] = []
++        body.appendLE32(1000); body.append(0x22); body.append(97) // u16, але лише 1 байт
++        XCTAssertThrowsError(try SpO2FileParser.parse(fileHeader(id) + body)) {
++            guard case SpO2FileParser.Failure.inconsistent = $0 else { return XCTFail("\($0)") }
++        }
++    }
++
++    func testDailyRecordV3() throws {
++        let id = dataID(time: 6000, version: 3, typeByte: 0)
++        // exist (8) для полів 1,2,8; решта відсутні → запис = 2 + 1 + 1 = 4 байти, spo2 на зсуві 3
++        // карта: 10 півбайтів = 5 байтів; поля 1..10 → 8,8,0,0,0,0,0,8,0,0
++        let map: [UInt8] = [0x88, 0x00, 0x00, 0x08, 0x00]
++        let rec1: [UInt8] = [10, 0, 5, 97]
++        let rec2: [UInt8] = [11, 0, 5, 0]    // 0 = немає
++        let rec3: [UInt8] = [12, 0, 5, 94]
++        let parsed = try SpO2FileParser.parse(fileHeader(id) + map + rec1 + rec2 + rec3)
++        XCTAssertEqual(parsed.samples, [SpO2Sample(time: 6000, percent: 97), SpO2Sample(time: 6120, percent: 94)])
++        XCTAssertEqual(parsed.skipped, 1)
++        XCTAssertTrue(parsed.timesVerified)
++    }
++
++    func testDailyRecordLengthMismatchWritesNothing() {
++        let id = dataID(time: 6000, version: 3, typeByte: 0)
++        let map: [UInt8] = [0x88, 0x00, 0x00, 0x08, 0x00]
++        XCTAssertThrowsError(try SpO2FileParser.parse(fileHeader(id) + map + [10, 0, 5, 97, 11])) // 5 байтів не кратні 4
++        // поле 10 присутнє: запис = 3 байти (поля 1 і 8), тіло з 4 байтів не кратне
++        let withHrPre: [UInt8] = [0x80, 0x00, 0x00, 0x08, 0x08]
++        XCTAssertThrowsError(try SpO2FileParser.parse(fileHeader(id) + withHrPre + [1, 2, 3, 4]))
++    }
++
++    func testOtherDataTypesAreNotSpO2Sources() {
++        let sleep = dataID(time: 1, version: 3, typeByte: 3 << 2)
++        XCTAssertThrowsError(try SpO2FileParser.parse(fileHeader(sleep) + [0]))
++    }
++
++    // MARK: Файли реального браслета (журнал Band 10, розшифровані)
++
++    private func bytes(_ hex: String) -> [UInt8] { Hex.decode(hex.replacingOccurrences(of: " ", with: ""))! }
++
++    func testRealManualMeasureFile() throws {
++        let file = bytes("E0 4E 0B 6B 08 02 18 00 5D 21 0C 6B 12 63 74 25 0C 6B 12 62 DF 2B 0C 6B 12 63")
++        let parsed = try SpO2FileParser.parse(file)
++        XCTAssertEqual(parsed.samples.map(\.percent), [99, 98, 99])
++        XCTAssertEqual(parsed.samples.map(\.time), [0x6B0C215D, 0x6B0C2574, 0x6B0C2BDF])
++        XCTAssertTrue(parsed.isManual)
++    }
++
++    func testRealDailyRecordFile() throws {
++        // файл від 13:15 UTC: 4 записи по 16 байтів, у першому SpO2 = 0x62 = 98
++        let file = bytes("54 25 0C 6B 08 04 00 00 FF FF F8 CF FF FF "
++            + "00 00 01 E0 00 00 00 64 E4 04 62 00 00 00 00 00 "
++            + "00 00 00 E0 00 00 00 64 E4 00 00 00 00 00 00 00 "
++            + "00 00 00 E0 00 00 00 64 E4 00 00 00 00 00 00 00 "
++            + "00 00 00 E0 00 00 54 64 E4 00 00 00 00 00 00 00")
++        let parsed = try SpO2FileParser.parse(file)
++        XCTAssertEqual(parsed.samples, [SpO2Sample(time: 1_795_958_100, percent: 98)])
++        XCTAssertEqual(parsed.skipped, 3)
++        XCTAssertTrue(parsed.timesVerified)
++        XCTAssertFalse(parsed.isManual)
++        // той самий ключ, що в разового вимірювання тієї ж хвилини
++        XCTAssertEqual(parsed.dedupeKey(parsed.samples[0]), "\(0x6B0C2574 / 60)")
++    }
++
++    // MARK: Кроки й пульс
++
++    private func record(steps: Int = 0, hr: Int = 0, spo2: Int = 0, stress: Int = 0, cal: Int = 0, dist: Int = 0) -> [UInt8] {
++        [UInt8(steps & 0xFF), UInt8((steps >> 8) & 0xFF), UInt8(cal), 0xE0, UInt8(dist & 0xFF), UInt8((dist >> 8) & 0xFF),
++         UInt8(hr), 0x64, 0xE4, 0, UInt8(spo2), UInt8(stress), 0, 0, 0, 0]
++    }
++
++    func testStepsAndHeartRate() throws {
++        let id = dataID(time: 6000, version: 4, typeByte: 0)
++        let map: [UInt8] = [0xFF, 0xFF, 0xF8, 0xCF, 0xFF, 0xFF]
++        // біт 14 (includeAbHr) не входить у кроки: 0x4000 | 11 → 11
++        let body = record(steps: 0x4000 | 11, hr: 84) + record() + record(steps: 20, spo2: 97) + record(hr: 20)
++        let parsed = try SpO2FileParser.parse(fileHeader(id) + map + body)
++        XCTAssertEqual(parsed.minutes, [
++            MinuteRecord(time: 6000, steps: 11, heartRate: 84),
++            MinuteRecord(time: 6120, steps: 20, heartRate: nil),   // пульс 20 поза 30…200
++        ])
++        XCTAssertEqual(parsed.samples, [SpO2Sample(time: 6120, percent: 97)])
++    }
++
++    func testDistanceAndCalories() throws {
++        let id = dataID(time: 6000, version: 4, typeByte: 0)
++        let map: [UInt8] = [0xFF, 0xFF, 0xF8, 0xCF, 0xFF, 0xFF]
++        // як у файлі браслета: 11 кроків → 7 м; 20 кроків → 12 м і 1 ккал; біти активності (6–7) не входять у калорії
++        let body = record(steps: 11, dist: 7) + record(steps: 20, cal: 0xC0 | 1, dist: 12)
++        let parsed = try SpO2FileParser.parse(fileHeader(id) + map + body)
++        XCTAssertEqual(parsed.minutes, [
++            MinuteRecord(time: 6000, steps: 11, heartRate: nil, stress: nil, calories: 0, distance: 7),
++            MinuteRecord(time: 6060, steps: 20, heartRate: nil, stress: nil, calories: 1, distance: 12),
++        ])
++    }
++
++    func testStressField() throws {
++        let id = dataID(time: 6000, version: 4, typeByte: 0)
++        let map: [UInt8] = [0xFF, 0xFF, 0xF8, 0xCF, 0xFF, 0xFF]
++        let body = record(stress: 45) + record(stress: 0) + record(stress: 101) + record(steps: 5, stress: 100)
++        let parsed = try SpO2FileParser.parse(fileHeader(id) + map + body)
++        XCTAssertEqual(parsed.minutes, [
++            MinuteRecord(time: 6000, steps: 0, heartRate: nil, stress: 45),
++            MinuteRecord(time: 6180, steps: 5, heartRate: nil, stress: 100),   // 0 і 101 — не стрес
++        ])
++    }
++
++    func testRealFileHeartRateOnly() throws {
++        // той самий файл від 13:15 UTC: пульс 0x54 = 84 лише в четвертому записі (13:18)
++        let file = bytes("54 25 0C 6B 08 04 00 00 FF FF F8 CF FF FF "
++            + "00 00 01 E0 00 00 00 64 E4 04 62 00 00 00 00 00 "
++            + "00 00 00 E0 00 00 00 64 E4 00 00 00 00 00 00 00 "
++            + "00 00 00 E0 00 00 00 64 E4 00 00 00 00 00 00 00 "
++            + "00 00 00 E0 00 00 54 64 E4 00 00 00 00 00 00 00")
++        let parsed = try SpO2FileParser.parse(file)
++        XCTAssertEqual(parsed.minutes, [MinuteRecord(time: 1_795_958_100 + 180, steps: 0, heartRate: 84)])
++    }
++
++    func testRealDailyReport() throws {
++        // файл звіту за 29.11 із журналу Band 10 (v5): 65 байтів
++        let file = bytes("E0 4E 0B 6B 08 05 01 00 DF FC F8 9C 57 0A 00 00 E1 00 00 3D 6B 81 13 0C 6B 38 84 A0 0B 6B "
++            + "49 20 23 1E 04 FE 00 E1 00 00 00 00 63 5D 21 0C 6B 5F AD 28 0C 6B 60 00 00 00 00 00 02 00 00 16 00 01 07")
++        XCTAssertEqual(file.count, 65)
++        let report = try DailyReport(file: file)
++        XCTAssertEqual(report.restingHeartRate, 61)
++        XCTAssertEqual(report.values["steps"], 2647)
++        XCTAssertEqual(report.values["maxHr"], 107)
++        XCTAssertEqual(report.values["minHr"], 56)
++        XCTAssertEqual(report.values["avgHr"], 73)
++        XCTAssertEqual(report.values["avgStress"], 32)
++        XCTAssertEqual(report.values["maxSpo2"], 99)
++        XCTAssertEqual(report.values["minSpo2"], 95)
++        XCTAssertEqual(report.values["avgSpo2"], 96)
++        XCTAssertNil(report.values["curHr"])   // біт валідності 0
++        XCTAssertEqual(report.dayStart, 1_795_903_200)
++        XCTAssertThrowsError(try DailyReport(file: Array(file.dropLast())))   // довжина не збігається
++    }
++}
++
+diff --git a/LAYOUT.md b/LAYOUT.md
+index 72681a3..40de5b4 100644
+--- a/LAYOUT.md
++++ b/LAYOUT.md
+@@ -892,6 +892,7 @@
+ [var body] .font(.body)
+ [var body] .buttonStyle(.plain)
+ [var body] Spacer()
++[var body] Text("Синхронізація").padding(.leading, 42)
+ [var body] .inlineLargeTitle()
+ [var body] .navigationBarTitleDisplayMode(.inline)
+ [var body] .navigationBarTitleDisplayMode(.inline)
+@@ -953,6 +954,7 @@
+ [func rgb] case .theme: ThemeGlyph().frame(width: 20, height: 20)
+ [func rgb] case .language: GlobeGlyph().frame(width: 20, height: 20)
+ [func rgb] case .version: InfoGlyph().frame(width: 20, height: 20)
++[func rgb] case .spo2: DropGlyph().fill(Color.white).frame(width: 16, height: 20)
+ [var body] let shape = RoundedRectangle(cornerRadius: 8.3, style: .continuous)
+ [var body] .frame(width: 30, height: 30)
+ [var body] VStack(alignment: .leading, spacing: 4) {
+@@ -1262,3 +1264,30 @@
+ [var body] .font(large ? .footnote : .caption2)
+ ```
+ 
++## Файл: Sources/SpO2Sync.swift — Sources/SpO2Sync.swift
++Статус: 🔒
++
++```
++
++```
++
++## Файл: Sources/SpO2SyncView.swift — Sources/SpO2SyncView.swift
++Статус: 🔒
++
++```
++[var body] .font(.subheadline.weight(.semibold))
++[var body] .frame(maxWidth: .infinity)
++[var body] .frame(height: 52)
++[var body] .buttonStyle(.plain)
++[var body] .listRowInsets(EdgeInsets())
++[var body] .navigationBarTitleDisplayMode(.inline)
++[var body] .navigationBarTitleDisplayMode(.inline)
++[func row] HStack(alignment: .firstTextBaseline) {
++[func row] Spacer(minLength: 12)
++[func row] Text(value).foregroundStyle(color).multilineTextAlignment(.trailing)
++[func foundRow] return HStack(alignment: .firstTextBaseline, spacing: 12) {
++[func foundRow] VStack(alignment: .leading, spacing: 2) {
++[func foundRow] .font(.footnote).foregroundStyle(.secondary)
++[func foundRow] Spacer(minLength: 12)
++[func foundRow] Text(text).foregroundStyle(color).multilineTextAlignment(.trailing)
++```
+diff --git a/Sources/ContentView.swift b/Sources/ContentView.swift
+index 8886883..87a1276 100644
+--- a/Sources/ContentView.swift
++++ b/Sources/ContentView.swift
+@@ -5,7 +5,7 @@ import BandFaceKit
+ 
+ struct ContentView: View {
+     enum Tab: Hashable { case faces, store, editor, settings }
+-    enum SettingsRoute: Hashable { case key, log }
++    enum SettingsRoute: Hashable { case key, log, spo2 }
+ 
+     @EnvironmentObject var ble: BLEManager
+ 
+@@ -19,6 +19,8 @@ struct ContentView: View {
+     @State private var tab: Tab = .faces
+     @State private var settingsPath: [SettingsRoute] = []
+     @AppStorage("appTheme") private var appTheme = "system"
++    /// Тестова функція «SpO2 і Apple Health»
++    @AppStorage("spo2Enabled") private var spo2Enabled = false
+     // Магазин
+     /// Каталог з сервера (або останній збережений, поки немає мережі)
+     @State private var storeCatalog: RemoteCatalog? = StoreServer.cachedCatalog()
+@@ -289,6 +291,20 @@ struct ContentView: View {
+                 } header: {
+                     Text("Застосунок")
+                 }
++                Section {
++                    Toggle(isOn: $spo2Enabled) {
++                        SettingsLabel("SpO2 і Apple Health", tile: .spo2)
++                    }
++                    if spo2Enabled {
++                        NavigationLink(value: SettingsRoute.spo2) {
++                            Text("Синхронізація").padding(.leading, 42)
++                        }
++                    }
++                } header: {
++                    Text("Тестова функція")
++                } footer: {
++                    Text("Експериментальна функція: читає SpO2 з браслета й записує в Apple Health. Може працювати нестабільно.")
++                }
+             }
+             .navigationTitle("Налаштування")
+             .inlineLargeTitle()
+@@ -304,6 +320,8 @@ struct ContentView: View {
+                     }
+                     .navigationTitle("Журнал")
+                     .navigationBarTitleDisplayMode(.inline)
++                case .spo2:
++                    SpO2SyncView(ble: ble, authKey: keyValid ? Hex.decode(authKey) : nil)
+                 }
+             }
+         }
+@@ -1118,7 +1136,7 @@ private extension Text {
+ /// Профіль градієнта виміряно з прикладу: світлий довше тримається вгорі, темніє ближче до низу.
+ /// Кольори однакові для світлої й темної теми; масиви створюються один раз.
+ enum SettingsTile {
+-    case key, log, theme, language, version
++    case key, log, theme, language, version, spo2
+ 
+     private static func rgb(_ hex: UInt32) -> Color {
+         Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+@@ -1128,6 +1146,7 @@ enum SettingsTile {
+     private static let themeColors = [rgb(0xFCBB30), rgb(0xF9AB2C), rgb(0xF89004)]   // яскравіший помаранчевий (насиченість +25%)
+     private static let languageColors = [rgb(0xC777EF), rgb(0xC473EC), rgb(0xB756E8)]
+     private static let versionColors = [rgb(0x9D9DA0), rgb(0x9A9A9C), rgb(0x89898C)]
++    private static let spo2Colors = [rgb(0xFF6B5E), rgb(0xFF5043), rgb(0xFF3B30)]
+ 
+     var colors: [Color] {
+         switch self {
+@@ -1136,6 +1155,7 @@ enum SettingsTile {
+         case .theme: return Self.themeColors
+         case .language: return Self.languageColors
+         case .version: return Self.versionColors
++        case .spo2: return Self.spo2Colors
+         }
+     }
+ 
+@@ -1147,6 +1167,7 @@ enum SettingsTile {
+         case .theme: ThemeGlyph().frame(width: 20, height: 20)
+         case .language: GlobeGlyph().frame(width: 20, height: 20)
+         case .version: InfoGlyph().frame(width: 20, height: 20)
++        case .spo2: DropGlyph().fill(Color.white).frame(width: 16, height: 20)
+         }
+     }
+ }
+@@ -1254,6 +1275,25 @@ struct ThemeGlyph: View {
+ }
+ 
+ /// Суцільне коло з прорізаною літерою «i» (версія), точно 20×20 pt.
++/// Крапля (значок SpO2).
++struct DropGlyph: Shape {
++    func path(in r: CGRect) -> Path {
++        var p = Path()
++        let w = r.width, h = r.height
++        p.move(to: CGPoint(x: r.minX + w / 2, y: r.minY))
++        p.addCurve(to: CGPoint(x: r.minX + w, y: r.minY + h * 0.64),
++                   control1: CGPoint(x: r.minX + w * 0.62, y: r.minY + h * 0.22),
++                   control2: CGPoint(x: r.minX + w, y: r.minY + h * 0.42))
++        p.addArc(center: CGPoint(x: r.minX + w / 2, y: r.minY + h * 0.64), radius: w / 2,
++                 startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
++        p.addCurve(to: CGPoint(x: r.minX + w / 2, y: r.minY),
++                   control1: CGPoint(x: r.minX, y: r.minY + h * 0.42),
++                   control2: CGPoint(x: r.minX + w * 0.38, y: r.minY + h * 0.22))
++        p.closeSubpath()
++        return p
++    }
++}
++
+ struct InfoGlyph: View {
+     var body: some View {
+         GeometryReader { geo in
+diff --git a/Sources/SpO2Sync.swift b/Sources/SpO2Sync.swift
+new file mode 100644
+index 0000000..4375f97
+--- /dev/null
++++ b/Sources/SpO2Sync.swift
+@@ -0,0 +1,465 @@
++import Foundation
++import HealthKit
++import BandFaceKit
++
++/// Запис в Apple Health: SpO2, кроки й пульс. Лише запис: дублікати відсікає сама система за
++/// `HKMetadataKeySyncIdentifier` (хвилина вимірювання), читати дані Health не потрібно.
++struct HealthSpO2Writer {
++    private let store = HKHealthStore()
++    private let spo2Type = HKQuantityType(.oxygenSaturation)
++    private let stepsType = HKQuantityType(.stepCount)
++    private let heartType = HKQuantityType(.heartRate)
++    private let restingType = HKQuantityType(.restingHeartRate)
++    private let distanceType = HKQuantityType(.distanceWalkingRunning)
++    private let energyType = HKQuantityType(.activeEnergyBurned)
++
++    var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
++
++    /// Стан дозволу на запис SpO2 (обов'язковий; кроки й пульс — за згодою користувача).
++    var canWrite: Bool { store.authorizationStatus(for: spo2Type) == .sharingAuthorized }
++
++    func requestAccess() async throws {
++        try await store.requestAuthorization(toShare: [spo2Type, stepsType, heartType, restingType, distanceType, energyType], read: [])
++    }
++
++    /// Пульс спокою за добу зі звіту. Звіт перезаписується браслетом протягом доби, тож версія = поточний час:
++    /// новіше значення замінює попереднє.
++    func writeRestingHeartRate(_ bpm: Int, dayStart: UInt32) async -> Bool {
++        let start = Date(timeIntervalSince1970: TimeInterval(dayStart))
++        let end = min(Date(), start.addingTimeInterval(86_400))
++        let sample = HKQuantitySample(
++            type: restingType,
++            quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()), doubleValue: Double(bpm)),
++            start: start, end: max(end, start),
++            metadata: [HKMetadataKeySyncIdentifier: "bandface.restinghr.\(dayStart / 60)",
++                       HKMetadataKeySyncVersion: Int(Date().timeIntervalSince1970)])
++        return (try? await store.save(sample)) != nil
++    }
++
++    struct Written {
++        var spo2 = 0
++        var steps = 0
++        var heartRate = 0
++        var distance = 0
++        var energy = 0
++    }
++
++    /// Записує вимірювання з файла. SpO2 обов'язковий (помилка — наверх); кроки й пульс записуються, якщо дозволено.
++    func write(_ file: SpO2File) async throws -> Written {
++        var written = Written()
++        let spo2 = file.samples.map { s -> HKQuantitySample in
++            let date = Date(timeIntervalSince1970: TimeInterval(s.time))
++            return HKQuantitySample(
++                type: spo2Type,
++                quantity: HKQuantity(unit: .percent(), doubleValue: Double(s.percent) / 100),
++                start: date, end: date,
++                metadata: [
++                    HKMetadataKeySyncIdentifier: "bandface.spo2." + file.dedupeKey(s),
++                    // разове вимірювання (точний час) замінює запис тієї ж хвилини з поминутного файла
++                    HKMetadataKeySyncVersion: file.isManual ? 2 : 1,
++                ])
++        }
++        if !spo2.isEmpty { try await store.save(spo2); written.spo2 = spo2.count }
++
++        // Файли перекриваються на одну хвилину; пізніший файл (більший час у ID) має новіше значення, тож версія = час ID
++        // Разові вимірювання мають точний час і замінюють запис тієї ж хвилини з поминутного файла: версія = «зараз»
++        let version = file.isManual ? Int(Date().timeIntervalSince1970) : Int(file.id.timestamp)
++        let steps = file.minutes.filter { $0.steps > 0 }.map { m -> HKQuantitySample in
++            let start = Date(timeIntervalSince1970: TimeInterval(m.time))
++            return HKQuantitySample(
++                type: stepsType,
++                quantity: HKQuantity(unit: .count(), doubleValue: Double(m.steps)),
++                start: start, end: start.addingTimeInterval(60),
++                metadata: [HKMetadataKeySyncIdentifier: "bandface.steps.\(m.time / 60)", HKMetadataKeySyncVersion: version])
++        }
++        if !steps.isEmpty, (try? await store.save(steps)) != nil { written.steps = steps.count }
++
++        let rate = file.minutes.compactMap { m -> HKQuantitySample? in
++            guard let bpm = m.heartRate else { return nil }
++            let date = Date(timeIntervalSince1970: TimeInterval(m.time))
++            return HKQuantitySample(
++                type: heartType,
++                quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()), doubleValue: Double(bpm)),
++                start: date, end: date,
++                metadata: [HKMetadataKeySyncIdentifier: "bandface.hr.\(m.time / 60)", HKMetadataKeySyncVersion: version])
++        }
++        if !rate.isEmpty, (try? await store.save(rate)) != nil { written.heartRate = rate.count }
++
++        // Дистанція (м) і активні калорії (ккал) за хвилину: одиниці припущені, тест звіряє суму зі звітом за день
++        func interval(_ type: HKQuantityType, _ unit: HKUnit, _ key: String, _ m: MinuteRecord, _ value: Int) -> HKQuantitySample {
++            let start = Date(timeIntervalSince1970: TimeInterval(m.time))
++            return HKQuantitySample(
++                type: type, quantity: HKQuantity(unit: unit, doubleValue: Double(value)),
++                start: start, end: start.addingTimeInterval(60),
++                metadata: [HKMetadataKeySyncIdentifier: "bandface.\(key).\(m.time / 60)", HKMetadataKeySyncVersion: version])
++        }
++        let distance = file.minutes.filter { $0.distance > 0 }.map { interval(distanceType, .meter(), "dist", $0, $0.distance) }
++        if !distance.isEmpty, (try? await store.save(distance)) != nil { written.distance = distance.count }
++        let energy = file.minutes.filter { $0.calories > 0 }.map { interval(energyType, .kilocalorie(), "kcal", $0, $0.calories) }
++        if !energy.isEmpty, (try? await store.save(energy)) != nil { written.energy = energy.count }
++        return written
++    }
++}
++
++/// Сирі файли здоров'я з браслета (розшифровані, разом із Data ID) — на телефоні, до будь-якого розбору й підтвердження.
++/// Підтвердження (8,5) стирає файл на браслеті, тож копія потрібна, щоб потім розібрати кроки, пульс, стрес і сон.
++/// Видно в застосунку «Файли» → На iPhone → BandFace → HealthRaw.
++enum HealthRawArchive {
++    static var directory: URL {
++        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("HealthRaw")
++    }
++
++    static func save(_ file: [UInt8], id: FitnessDataID) {
++        let fm = FileManager.default
++        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
++        let name = id.hex.replacingOccurrences(of: " ", with: "") + ".bin"
++        try? Data(file).write(to: directory.appendingPathComponent(name), options: .atomic)
++    }
++}
++
++/// Збирає сегменти файлу MASS з потоку бібліотеки (колбек приходить не з головного потоку).
++final class MassCollector: @unchecked Sendable {
++    private let lock = NSLock()
++    private var assembler = MassAssembler()
++    private var rawParts: [[UInt8]] = []
++    private var failure: MassAssembler.Failure?
++
++    func reset() {
++        lock.withLock { assembler = MassAssembler(); rawParts = []; failure = nil }
++    }
++
++    func add(_ part: [UInt8]) {
++        lock.withLock {
++            rawParts.append(part)
++            do { try assembler.add(part) } catch let error as MassAssembler.Failure { failure = error } catch {}
++        }
++    }
++
++    var isComplete: Bool { lock.withLock { assembler.isComplete } }
++    var partCount: Int { lock.withLock { rawParts.count } }
++    var rawHex: String { lock.withLock { rawParts.flatMap { $0 }.hexString } }
++    func finish() throws -> [UInt8] {
++        try lock.withLock {
++            if let failure { throw failure }
++            return try assembler.finish()
++        }
++    }
++}
++
++/// Результат одного ID під час синхронізації.
++enum SpO2FileOutcome {
++    case saved(count: Int, values: [Int], latest: UInt32?)
++    case notSaved(String)
++    /// Файл розібрано, але час записів не встановлено: у Health не пишемо.
++    case unverified(String)
++}
++
++/// Вимірювання, які застосунок бачить на браслеті (для показу на сторінці SpO2).
++struct FoundMeasurement: Identifiable, Equatable {
++    enum Status: Equatable {
++        case waiting
++        case saved(values: [Int])
++        case skipped(String)
++        case failed(String)
++    }
++    let id: String
++    var date: Date
++    let isManual: Bool
++    var status: Status
++}
++
++/// Налаштування SpO2 на браслеті й синхронізація вимірювань у Apple Health.
++/// Одна операція — одна сесія з браслетом (як у FaceInstaller).
++@MainActor
++final class SpO2Sync: ObservableObject {
++    enum Phase: Equatable {
++        case idle
++        case working(String)
++    }
++
++    @Published private(set) var phase: Phase = .idle
++    @Published private(set) var settings: SpO2Settings?
++    @Published private(set) var progress: (done: Int, total: Int)?
++    @Published private(set) var lastError: String?
++    /// Що браслет віддав під час останньої синхронізації
++    @Published private(set) var found: [FoundMeasurement] = []
++    @Published private(set) var healthAllowed = false
++    @Published private(set) var lastSync: Date?
++    @Published private(set) var lastCount = 0
++    var isBusy: Bool { phase != .idle }
++
++    private let ble: BLEManager
++    private let health = HealthSpO2Writer()
++
++    init(ble: BLEManager) {
++        self.ble = ble
++        healthAllowed = health.canWrite
++        let t = UserDefaults.standard.double(forKey: "spo2LastSync")
++        lastSync = t > 0 ? Date(timeIntervalSince1970: t) : nil
++        lastCount = UserDefaults.standard.integer(forKey: "spo2LastCount")
++    }
++
++    // MARK: - Налаштування на браслеті
++
++    func loadSettings(authKey: [UInt8]) async {
++        await perform(String(localized: "Читання налаштувань…")) {
++            self.settings = try await self.withSession(authKey) { session in
++                try await session.readSpO2Settings()
++            }
++        }
++    }
++
++    /// Читає конфіг, змінює одне поле, пише весь конфіг і перечитує: показуємо те, що справді стоїть на браслеті.
++    func change(_ change: SpO2Settings.Change, authKey: [UInt8]) async {
++        await perform(String(localized: "Запис налаштувань…")) {
++            self.settings = try await self.withSession(authKey) { session in
++                try await session.changeSpO2(change)
++            }
++        }
++    }
++
++    // MARK: - Синхронізація
++
++    func sync(authKey: [UInt8]) async {
++        await perform(String(localized: "Синхронізація…")) {
++            guard self.health.isAvailable else { throw SpO2Failure.healthUnavailable }
++            try await self.health.requestAccess()
++            self.healthAllowed = self.health.canWrite
++            guard self.healthAllowed else { throw SpO2Failure.healthDenied }
++
++            let collector = MassCollector()
++            let saved = try await self.withSession(authKey, collector: collector) { session in
++                try await self.syncFiles(session: session, collector: collector)
++            }
++            self.lastCount = saved
++            self.lastSync = Date()
++            UserDefaults.standard.set(saved, forKey: "spo2LastCount")
++            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "spo2LastSync")
++        }
++    }
++
++    private func syncFiles(session: BandSession, collector: MassCollector) async throws -> Int {
++        let everything = try await session.listAllDataIDs()
++        // За журналом реального браслета вимірювання приходять як поминутні записи (dailyType 0), тож качаємо їх теж
++        let all = everything.filter(\.carriesSpO2)
++        let sleep = everything.filter(\.isSleep)
++        let ids = all
++        ble.addLog("SpO2: усі ID на браслеті: \(everything.count) (SpO2: \(all.count), сон: \(sleep.count), інше: \(everything.count - all.count - sleep.count))")
++        for id in everything where !id.carriesSpO2 {
++            ble.addLog("SpO2: ID \(id.hex) час=\(id.timestamp) версія=\(id.version) тип=\(id.dailyType) файл=\(id.fileType)\(id.isSleep ? " (сон)" : "")")
++        }
++        found = all.map { id in
++            FoundMeasurement(
++                id: id.hex, date: Date(timeIntervalSince1970: TimeInterval(id.timestamp)), isManual: id.isManualMeasure,
++                status: .waiting)
++        }
++        for id in all {
++            ble.addLog("SpO2: ID \(id.hex) час=\(id.timestamp) версія=\(id.version) тип=\(id.dailyType) файл=\(id.fileType)")
++        }
++        progress = (0, ids.count)
++        var saved = 0
++        var verifiedConfirm = false
++        for (index, id) in ids.enumerated() {
++            let outcome = await fetchAndStore(id, session: session, collector: collector)
++            switch outcome {
++            case .saved(let n, let values, let latest):
++                // файли без SpO2 (пульс, кроки) у списку не показуємо
++                if values.isEmpty { found.removeAll { $0.id == id.hex } } else { setStatus(id, .saved(values: values)) }
++                // файл разових вимірювань — за добу (час у ID — початок доби); показуємо час останнього вимірювання
++                if let latest, let i = found.firstIndex(where: { $0.id == id.hex }) {
++                    found[i].date = Date(timeIntervalSince1970: TimeInterval(latest))
++                }
++                saved += n
++                // (8,5) лише після розбору й запису в Health, лише для цього ID
++                _ = try? await session.command(FitnessCommands.confirm(id), timeout: .seconds(5))
++                ble.addLog("SpO2: \(id.hex) підтверджено (записано \(n))")
++                verifiedConfirm = true
++            case .unverified(let values):
++                setStatus(id, .skipped(values.isEmpty ? String(localized: "SpO2 не знайдено") : values + " %"))
++                ble.addLog("SpO2: \(id.hex) не записано в Health: час записів не встановлено")
++            case .notSaved(let reason):
++                setStatus(id, .failed(reason))
++                ble.addLog("SpO2: \(id.hex) не підтверджено — \(reason)")
++            }
++            progress = (index + 1, ids.count)
++        }
++        // Сон і невідомі типи: зберігаємо сирі файли (HealthRaw), у Health не пишемо й браслету не підтверджуємо;
++        // сон ще й у журнал (останні 3) для розбору фаз
++        let other = everything.filter { !$0.carriesSpO2 && !$0.isSleep }
++        for id in sleep + other.suffix(10) {
++            let result = await download(id, session: session, collector: collector)
++            if let file = result.file, id.isDailyReport, let report = try? DailyReport(file: file) {
++                // Звіт за день: пульс спокою в Health; сам звіт браслету не підтверджуємо
++                let pairs = report.values.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
++                var line = "SpO2: звіт за день \(id.hex): " + pairs.joined(separator: " ")
++                if let bpm = report.restingHeartRate {
++                    let ok = await health.writeRestingHeartRate(bpm, dayStart: report.dayStart)
++                    line += "; пульс спокою \(bpm) \(ok ? "записано" : "не записано")"
++                }
++                ble.addLog(line)
++            }
++            if let file = result.file, id.isSleep, sleep.suffix(3).contains(id) {
++                ble.addLog("SpO2: сон \(id.hex) час=\(id.timestamp) файл (\(file.count) байтів): \(file.hexString)")
++            }
++        }
++        if verifiedConfirm {
++            // Після підтвердження дивимось, чи браслет і далі віддає ці ID
++            let after = (try? await session.listSpO2DataIDs()) ?? []
++            let still = ids.filter { after.contains($0) }.count
++            ble.addLog("SpO2: після підтвердження браслет віддав знову \(still) з \(ids.count) ID")
++        }
++        return saved
++    }
++
++    private func setStatus(_ id: FitnessDataID, _ status: FoundMeasurement.Status) {
++        if let i = found.firstIndex(where: { $0.id == id.hex }) { found[i].status = status }
++    }
++
++    /// Завантажує файл за ID: (файл, nil) або (nil, причина). Збої пише в журнал разом із сирими даними.
++    private func download(_ id: FitnessDataID, session: BandSession, collector: MassCollector) async -> (file: [UInt8]?, failure: String?) {
++        collector.reset()
++        // Відповідь (8,4) може й не прийти окремою командою: файл іде каналом MASS. Її не чекаємо,
++        // а стежимо за сегментами: виходимо, щойно файл зібрано або сегменти перестали надходити
++        Task { _ = try? await session.command(FitnessCommands.requestOne(id), timeout: .seconds(5)) }
++        let start = ContinuousClock.now
++        var lastCount = 0
++        var lastChange = start
++        while !collector.isComplete {
++            try? await Task.sleep(for: .milliseconds(100))
++            let now = ContinuousClock.now
++            let count = collector.partCount
++            if count != lastCount { lastCount = count; lastChange = now }
++            // перший сегмент — до 6 с, пауза між сегментами — до 3 с, увесь файл — до 20 с
++            if now - lastChange > .seconds(count == 0 ? 6 : 3) || now - start > .seconds(20) { break }
++        }
++        guard collector.isComplete else {
++            ble.addLog("SpO2: файл \(id.hex) не отримано (сегментів: \(collector.partCount)); сирі дані: \(collector.rawHex)")
++            return (nil, String(localized: "файл не отримано"))
++        }
++        do {
++            let file = try collector.finish()
++            HealthRawArchive.save(file, id: id)
++            return (file, nil)
++        } catch {
++            ble.addLog("SpO2: файл \(id.hex): \(error); сирі дані: \(collector.rawHex)")
++            return (nil, String(localized: "файл пошкоджено"))
++        }
++    }
++
++    private func fetchAndStore(_ id: FitnessDataID, session: BandSession, collector: MassCollector) async -> SpO2FileOutcome {
++        let result = await download(id, session: session, collector: collector)
++        guard let file = result.file else { return .notSaved(result.failure ?? "") }
++        do {
++            let parsed = try SpO2FileParser.parse(file)
++            guard parsed.timesVerified else {
++                // Час поминутних записів не встановлено: у Health не пишемо, браслету не підтверджуємо,
++                // але значення показуємо й пишемо файл у журнал, щоб встановити, як рахується час
++                let values = parsed.samples.map { String($0.percent) }.joined(separator: ", ")
++                ble.addLog("SpO2: \(id.hex): час записів не встановлено, значення: [\(values)], файл: \(file.hexString)")
++                return .unverified(values)
++            }
++            let written = try await health.write(parsed)
++            ble.addLog("SpO2: \(id.hex) записано в Health: SpO2 \(written.spo2), кроків (хвилин) \(written.steps), пульсу \(written.heartRate), дистанції \(written.distance), калорій \(written.energy)")
++            return .saved(count: written.spo2, values: parsed.samples.map(\.percent), latest: parsed.samples.map(\.time).max())
++        } catch {
++            ble.addLog("SpO2: файл \(id.hex) не розібрано: \(error); файл: \(file.hexString)")
++            return .notSaved(String(localized: "файл не розібрано"))
++        }
++    }
++
++    // MARK: - Сесія
++
++    private func perform(_ title: String, _ body: @escaping () async throws -> Void) async {
++        guard !isBusy else { return }
++        phase = .working(title)
++        lastError = nil
++        progress = nil
++        defer { phase = .idle; progress = nil }
++        do { try await body() } catch {
++            lastError = Self.describe(error)
++            ble.addLog("SpO2: \(lastError ?? "")")
++        }
++    }
++
++    private static func describe(_ error: Error) -> String {
++        switch error {
++        case SpO2Failure.healthUnavailable: return String(localized: "Apple Health недоступне на цьому пристрої")
++        case SpO2Failure.healthDenied: return String(localized: "Немає дозволу на запис у Apple Health")
++        case BandError.timeout: return String(localized: "Пристрій не відповів")
++        case BandError.notConnected: return String(localized: "Пристрій не підключено")
++        case let e as SpO2Settings.ChangeError:
++            switch e {
++            case .allDayNotSupported: return String(localized: "Пристрій не підтримує цілодобовий режим")
++            default: return String(localized: "Недопустиме значення")
++            }
++        default: return error.localizedDescription
++        }
++    }
++
++    private func withSession<T>(_ authKey: [UInt8], collector: MassCollector? = nil,
++                                _ body: (BandSession) async throws -> T) async throws -> T {
++        guard ble.connectedID != nil else { throw BandError.notConnected }
++        guard ble.hasBandCharacteristics else { throw BandError.characteristicNotFound }
++        guard authKey.count == 16 else { throw BandError.invalidAuthKey }
++        let ble = self.ble
++        var configuration = BandSession.Configuration()
++        // Усі вхідні кадри каналів, відмінних від команд, і команди (8,*) та (22,*) — у журнал сирими
++        configuration.log = { text in
++            if text.contains("channel") || text.contains("cmd 22/") || text.contains("cmd 8/") {
++                DispatchQueue.main.async { ble.addLog(text) }
++            }
++        }
++        configuration.onFilePart = { part in collector?.add(part) }
++        configuration.openParameters = [
++            (key: 1, value: [0x01, 0x00, 0x00]),
++            (key: 7, value: [0x1B, 0x02, 0x00]),
++            (key: 2, value: [0xFF, 0xFF]),
++            (key: 5, value: [0x01]),
++            (key: 6, value: Array("iPhone".utf8)),
++            (key: 3, value: [0x10, 0x00]),
++            (key: 4, value: [0x98, 0x3A]),
++        ]
++        let session = BandSession(transport: ble, configuration: configuration)
++        ble.onData = { uuid, data in
++            if uuid == BandGATT.rx { session.receive(data) }
++        }
++        ble.onDisconnect = { Task { await session.connectionLost() } }
++        defer { ble.onData = nil; ble.onDisconnect = nil }
++        guard await ble.subscribeBand() else { throw BandError.characteristicNotFound }
++
++        try await session.open()
++        do {
++            try await session.authenticate(authKey: authKey, phoneInfo: Self.phoneInfo())
++            // Перша команда після автентифікації — як у Mi Fitness (див. FaceInstaller)
++            _ = try? await session.command(Self.commandAfterAuth, timeout: .seconds(3))
++            try await Task.sleep(for: .milliseconds(500))
++            let result = try await body(session)
++            await session.close()
++            return result
++        } catch {
++            await session.close()
++            throw error
++        }
++    }
++}
++
++extension SpO2Sync {
++    /// 2/92: 4.59.1 = 2, як у FaceInstaller
++    fileprivate static let commandAfterAuth: [UInt8] = [0x08, 0x02, 0x10, 0x5C, 0x22, 0x05, 0xDA, 0x03, 0x02, 0x08, 0x02]
++
++    /// Дані про телефон як у Mi Fitness (див. FaceInstaller)
++    fileprivate static func phoneInfo() -> [UInt8] {
++        var w = ProtoWriter()
++        w.varint(1, UInt64(1))
++        w.float(2, 27.2)
++        w.string(3, "Unknown")
++        w.varint(4, UInt64(25_183_776))
++        w.string(5, Locale.current.region?.identifier ?? "UA")
++        return w.output
++    }
++}
++
++enum SpO2Failure: Error {
++    case healthUnavailable
++    case healthDenied
++}
+diff --git a/Sources/SpO2SyncView.swift b/Sources/SpO2SyncView.swift
+new file mode 100644
+index 0000000..7bdf6ef
+--- /dev/null
++++ b/Sources/SpO2SyncView.swift
+@@ -0,0 +1,201 @@
++import SwiftUI
++import BandFaceKit
++
++/// Сторінка «SpO2»: синхронізація вимірювань в Apple Health і налаштування SpO2 на браслеті.
++/// Системна `Form`; довгі підписи переносяться, а не обрізаються.
++struct SpO2SyncView: View {
++    @EnvironmentObject var ble: BLEManager
++    @StateObject private var sync: SpO2Sync
++    /// Ключ браслета (16 байтів); nil — ключа немає або він неправильний
++    let authKey: [UInt8]?
++
++    init(ble: BLEManager, authKey: [UInt8]?) {
++        _sync = StateObject(wrappedValue: SpO2Sync(ble: ble))
++        self.authKey = authKey
++    }
++
++    private var ready: Bool { authKey != nil && ble.connectedID != nil && ble.servicesReady }
++
++    var body: some View {
++        Form {
++            Section {
++                row(String(localized: "Час"), value: lastSyncText)
++                row(String(localized: "Нових вимірювань"), value: "\(sync.lastCount)")
++                row(String(localized: "Apple Health"),
++                    value: sync.healthAllowed ? String(localized: "Дозволено") : String(localized: "Не дозволено"),
++                    color: sync.healthAllowed ? Color.okGreen : Color.secondary)
++            } header: {
++                Text("Остання синхронізація")
++            }
++
++            Section {
++                // Кнопка дії — як на сторінці циферблата: капсула 52 pt, accentColor, Liquid Glass
++                Button {
++                    guard let key = authKey else { return }
++                    Task { await sync.sync(authKey: key) }
++                } label: {
++                    Text("Синхронізувати зараз")
++                        .font(.subheadline.weight(.semibold))
++                        .opacity(sync.isBusy ? 0 : 1)
++                        .overlay { if sync.isBusy { ProgressView().tint(.white) } }
++                        .frame(maxWidth: .infinity)
++                        .frame(height: 52)
++                        .foregroundStyle(.white)
++                        .background(Capsule().fill(Color.accentColor))
++                        .capsuleGlass(tint: Color.accentColor)
++                }
++                .buttonStyle(.plain)
++                .disabled(!ready || sync.isBusy)
++                .opacity(!ready || sync.isBusy ? 0.5 : 1)
++                .listRowInsets(EdgeInsets())
++                .listRowBackground(Color.clear)
++                if let p = sync.progress, p.total > 0 {
++                    InstallProgress(progress: Double(p.done) / Double(p.total),
++                                    text: String(localized: "Файлів: \(p.done) з \(p.total)"))
++                        .listRowBackground(Color.clear)
++                }
++                if let error = sync.lastError {
++                    Label {
++                        Text(error).fixedSize(horizontal: false, vertical: true)
++                    } icon: {
++                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.errorRed)
++                    }
++                    NavigationLink {
++                        Form { Section { LogLinesView(store: ble.logStore) } }
++                            .navigationTitle("Журнал")
++                            .navigationBarTitleDisplayMode(.inline)
++                    } label: {
++                        Text("Відкрити журнал")
++                    }
++                }
++            } footer: {
++                Text(footerText).fixedSize(horizontal: false, vertical: true)
++            }
++
++            Section {
++                if sync.found.isEmpty {
++                    Text("Браслет не віддав жодного вимірювання. Зробіть вимірювання на браслеті й синхронізуйте ще раз.")
++                        .foregroundStyle(.secondary)
++                        .fixedSize(horizontal: false, vertical: true)
++                } else {
++                    ForEach(sync.found) { item in foundRow(item) }
++                }
++            } header: {
++                Text("Вимірювання на браслеті")
++            } footer: {
++                if !sync.found.isEmpty {
++                    Text("Це те, що браслет віддав під час останньої синхронізації. Невдалі лишаються на браслеті.")
++                        .fixedSize(horizontal: false, vertical: true)
++                }
++            }
++
++            Section {
++                if let s = sync.settings {
++                    Picker("Режим", selection: modeBinding(s)) {
++                        ForEach(s.availableModes, id: \.self) { mode in Text(Self.name(mode)).tag(mode) }
++                    }
++                    Picker("Період", selection: periodBinding(s)) {
++                        ForEach(SpO2Settings.periods, id: \.self) { Text("\($0) хв").tag($0) }
++                    }
++                    if let enabled = s.alertEnabled {
++                        Toggle("Сповіщення про низький SpO2", isOn: Binding(
++                            get: { enabled },
++                            set: { apply(.alertEnabled($0)) }))
++                        Picker("Поріг", selection: thresholdBinding(s)) {
++                            ForEach(SpO2Settings.thresholds, id: \.self) { Text("\($0) %").tag($0) }
++                        }
++                        .disabled(!enabled)
++                    }
++                } else {
++                    Button("Прочитати з пристрою") { loadSettings() }
++                        .disabled(!ready || sync.isBusy)
++                }
++            } header: {
++                Text("Налаштування на браслеті")
++            } footer: {
++                Text("Показано те, що зараз стоїть на браслеті. «Цілодобово» доступне лише якщо браслет це підтримує.")
++                    .fixedSize(horizontal: false, vertical: true)
++            }
++            .disabled(sync.isBusy)
++        }
++        .navigationTitle("SpO2")
++        .navigationBarTitleDisplayMode(.inline)
++        .task { if ready && sync.settings == nil { loadSettings() } }
++    }
++
++    // MARK: - Допоміжне
++
++    private func row(_ title: String, value: String, color: Color = .secondary) -> some View {
++        HStack(alignment: .firstTextBaseline) {
++            Text(title)
++            Spacer(minLength: 12)
++            Text(value).foregroundStyle(color).multilineTextAlignment(.trailing)
++        }
++    }
++
++    private func foundRow(_ item: FoundMeasurement) -> some View {
++        let (text, color) = Self.statusText(item.status)
++        return HStack(alignment: .firstTextBaseline, spacing: 12) {
++            VStack(alignment: .leading, spacing: 2) {
++                Text(item.date.formatted(date: .abbreviated, time: .shortened))
++                Text(item.isManual ? "Разове вимірювання" : "Поминутні записи")
++                    .font(.footnote).foregroundStyle(.secondary)
++            }
++            Spacer(minLength: 12)
++            Text(text).foregroundStyle(color).multilineTextAlignment(.trailing)
++                .fixedSize(horizontal: false, vertical: true)
++        }
++    }
++
++    private static func statusText(_ status: FoundMeasurement.Status) -> (String, Color) {
++        switch status {
++        case .waiting: return (String(localized: "очікує"), .secondary)
++        case .saved(let values):
++            let list = values.isEmpty ? "" : values.map(String.init).joined(separator: ", ") + " % · "
++            return (list + String(localized: "у Health"), Color.okGreen)
++        case .skipped: return (String(localized: "пропущено"), .secondary)
++        case .failed(let reason): return (reason, Color.errorRed)
++        }
++    }
++
++    private var lastSyncText: String {
++        guard let date = sync.lastSync else { return String(localized: "Ще не було") }
++        return date.formatted(date: .abbreviated, time: .shortened)
++    }
++
++    private var footerText: String {
++        if authKey == nil { return String(localized: "Спершу введіть ключ у розділі «Ключ».") }
++        if !ready { return String(localized: "Підключіть пристрій на «Головній».") }
++        return String(localized: "Невдалі файли браслет не підтверджує: вони лишаються на ньому, а сирі дані зберігаються в журналі.")
++    }
++
++    private static func name(_ mode: SpO2Settings.Mode) -> String {
++        switch mode {
++        case .off: return String(localized: "Вимкнено")
++        case .basic: return String(localized: "Базовий")
++        case .allDay: return String(localized: "Цілодобово")
++        }
++    }
++
++    private func loadSettings() {
++        guard let key = authKey else { return }
++        Task { await sync.loadSettings(authKey: key) }
++    }
++
++    private func apply(_ change: SpO2Settings.Change) {
++        guard let key = authKey else { return }
++        Task { await sync.change(change, authKey: key) }
++    }
++
++    private func modeBinding(_ s: SpO2Settings) -> Binding<SpO2Settings.Mode> {
++        Binding(get: { s.mode ?? .basic }, set: { apply(.mode($0)) })
++    }
++
++    private func periodBinding(_ s: SpO2Settings) -> Binding<Int> {
++        Binding(get: { s.period ?? 10 }, set: { apply(.period($0)) })
++    }
++
++    private func thresholdBinding(_ s: SpO2Settings) -> Binding<Int> {
++        Binding(get: { s.alertThreshold ?? 85 }, set: { apply(.alertThreshold($0)) })
++    }
++}
+diff --git a/project.yml b/project.yml
+index 42e68f2..a4c1535 100644
+--- a/project.yml
++++ b/project.yml
+@@ -35,6 +35,10 @@ targets:
+         NSBluetoothAlwaysUsageDescription: "Bluetooth потрібен, щоб знайти пристрій Xiaomi та встановити циферблат."
+         # «Зберегти зображення» для знімка циферблата
+         NSPhotoLibraryAddUsageDescription: "Щоб зберегти знімок циферблата у Фото."
++        # Експериментальна функція «SpO2 і Apple Health»: записує SpO2, кроки й пульс у Health.
++        # Apple вимагає NSHealthShareUsageDescription разом з entitlement HealthKit, навіть якщо читання не використовується
++        NSHealthUpdateUsageDescription: "BandFace записує в Apple Health рівень кисню в крові (SpO2), кроки, дистанцію, калорії, пульс і пульс спокою, виміряні браслетом."
++        NSHealthShareUsageDescription: "BandFace не читає дані Apple Health. Доступ потрібен лише для запису рівня кисню (SpO2), кроків, дистанції, калорій, пульсу і пульсу спокою, виміряних браслетом."
+         UILaunchScreen: {}
+         # Лише звільнене шифрування (HTTPS, стандартний AES для зв'язку з браслетом) — App Store не питає щоразу
+         ITSAppUsesNonExemptEncryption: false
+@@ -56,6 +60,11 @@ targets:
+         # проєкти редактора (Documents/FaceProjects) видно й можна змінювати в застосунку «Файли»
+         UIFileSharingEnabled: true
+         LSSupportsOpeningDocumentsInPlace: true
++    entitlements:
++      path: Sources/BandFace.entitlements
++      properties:
++        com.apple.developer.healthkit: true
++        com.apple.developer.healthkit.access: []
+     settings:
+       base:
+         PRODUCT_BUNDLE_IDENTIFIER: com.bandface.app

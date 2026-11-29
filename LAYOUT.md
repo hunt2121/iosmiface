@@ -892,7 +892,6 @@
 [var body] .font(.body)
 [var body] .buttonStyle(.plain)
 [var body] Spacer()
-[var body] Text("Синхронізація").padding(.leading, 42)
 [var body] .inlineLargeTitle()
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] .navigationBarTitleDisplayMode(.inline)
@@ -954,7 +953,6 @@
 [func rgb] case .theme: ThemeGlyph().frame(width: 20, height: 20)
 [func rgb] case .language: GlobeGlyph().frame(width: 20, height: 20)
 [func rgb] case .version: InfoGlyph().frame(width: 20, height: 20)
-[func rgb] case .spo2: DropGlyph().fill(Color.white).frame(width: 16, height: 20)
 [var body] let shape = RoundedRectangle(cornerRadius: 8.3, style: .continuous)
 [var body] .frame(width: 30, height: 30)
 [var body] VStack(alignment: .leading, spacing: 4) {
@@ -1264,30 +1262,3 @@
 [var body] .font(large ? .footnote : .caption2)
 ```
 
-## Файл: Sources/SpO2Sync.swift — Sources/SpO2Sync.swift
-Статус: 🔒
-
-```
-
-```
-
-## Файл: Sources/SpO2SyncView.swift — Sources/SpO2SyncView.swift
-Статус: 🔒
-
-```
-[var body] .font(.subheadline.weight(.semibold))
-[var body] .frame(maxWidth: .infinity)
-[var body] .frame(height: 52)
-[var body] .buttonStyle(.plain)
-[var body] .listRowInsets(EdgeInsets())
-[var body] .navigationBarTitleDisplayMode(.inline)
-[var body] .navigationBarTitleDisplayMode(.inline)
-[func row] HStack(alignment: .firstTextBaseline) {
-[func row] Spacer(minLength: 12)
-[func row] Text(value).foregroundStyle(color).multilineTextAlignment(.trailing)
-[func foundRow] return HStack(alignment: .firstTextBaseline, spacing: 12) {
-[func foundRow] VStack(alignment: .leading, spacing: 2) {
-[func foundRow] .font(.footnote).foregroundStyle(.secondary)
-[func foundRow] Spacer(minLength: 12)
-[func foundRow] Text(text).foregroundStyle(color).multilineTextAlignment(.trailing)
-```

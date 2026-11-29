@@ -102,8 +102,6 @@ public struct FrameParser: Sendable {
 public enum DataChannel: UInt8, Sendable {
     case protobuf = 1
     case file = 2
-    /// Файли даних здоров'я (MASS), браслет → телефон (за журналом реального браслета).
-    case mass = 5
 }
 
 /// Код операції у кадрі даних.

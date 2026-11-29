@@ -32,8 +32,6 @@ public actor BandSession {
         public var commandTimeout: Duration = .seconds(10)
         /// Журнал. Ключі й вміст команд автентифікації в нього не потрапляють.
         public var log: (@Sendable (String) -> Void)?
-        /// Вхідні сегменти каналу файлів (браслет → телефон), як є: u16 seq, u16 total, дані.
-        public var onFilePart: (@Sendable ([UInt8]) -> Void)?
 
         public init() {}
     }
@@ -434,13 +432,7 @@ public actor BandSession {
 
         guard let packet = DataPacket(payload: frame.payload) else { return }
         guard packet.channel == DataChannel.protobuf.rawValue else {
-            // Дані каналу файлів (2) і MASS (5) шифруються так само, як команди (AES-CTR, IV = ключ)
-            var payload = packet.body
-            if packet.opcode == DataOpcode.encrypted.rawValue, let keys { payload = keys.decryptCommand(packet.body) }
-            log("← data \(frame.sequence) channel \(packet.channel), opcode \(packet.opcode), \(packet.body.count) bytes \(packet.body.hexString) | decrypted \(payload.hexString)")
-            if packet.channel == DataChannel.file.rawValue || packet.channel == DataChannel.mass.rawValue {
-                configuration.onFilePart?(payload)
-            }
+            log("← data \(frame.sequence) channel \(packet.channel), \(packet.body.count) bytes")
             return
         }
 
