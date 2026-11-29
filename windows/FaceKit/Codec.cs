@@ -59,12 +59,26 @@ namespace BandFace.Faces
             }
             var f = new int[N + 1];
             var ch = new int[N + 1];                 // >0 — серія k, <0 — літерал -k
+            // Мінімум по вікну за O(1) (монотонні черги), результат той самий, що в повному переборі k = 1..127:
+            // літерал: min f[j] + (j-i)*E, j = i+1..i+127; серія: min f[j], j = i+1..min(i+127, кінець серії).
+            // При рівній вазі — менше j (менше k); серія перед літералом.
+            var dl = new int[N + 2]; int dlh = 0, dlt = 0;     // черга літералів: індекси j (нові — в кінці), значення зростають до кінця
+            var dr = new int[N + 2]; int drh = 0, drt = 0;     // черга серій
             for (int i = N - 1; i >= 0; i--)
             {
+                int j0 = i + 1;
+                // у вікно входить j0 (для літерала: f[j0] + j0*E)
+                long vl = (long)f[j0] + (long)j0 * E;
+                while (dlt > dlh && (long)f[dl[dlt - 1]] + (long)dl[dlt - 1] * E >= vl) dlt--;
+                dl[dlt++] = j0;
+                while (dlt > dlh && dl[dlh] > i + 127) dlh++;
+                if (rl[i] == 1) { drh = drt = 0; }                 // нова серія: вікно — лише j0
+                while (drt > drh && f[dr[drt - 1]] >= f[j0]) drt--;
+                dr[drt++] = j0;
+                while (drt > drh && dr[drh] > i + Math.Min(127, rl[i])) drh++;
                 int best = int.MaxValue, bc = 0;
-                int kmax = Math.Min(127, rl[i]);
-                for (int k = 1; k <= kmax; k++) { int c = 1 + E + f[i + k]; if (c < best) { best = c; bc = k; } }
-                for (int k = 1; k <= 127 && i + k <= N; k++) { int c = 1 + k * E + f[i + k]; if (c < best) { best = c; bc = -k; } }
+                if (drt > drh) { int j = dr[drh]; best = 1 + E + f[j]; bc = j - i; }
+                if (dlt > dlh) { int j = dl[dlh]; int c = 1 + (j - i) * E + f[j]; if (c < best) { best = c; bc = -(j - i); } }
                 f[i] = best; ch[i] = bc;
             }
             var o = new List<byte>(f[0]);

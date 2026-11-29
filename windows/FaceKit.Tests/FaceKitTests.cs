@@ -505,4 +505,44 @@ public class FaceKitTests
         Assert.True(MetricsCatalog.NeedsWarning(MetricsCatalog.ByName("timeHour24H")));
         Assert.False(MetricsCatalog.NeedsWarning(MetricsCatalog.ByName("timeHour")));
     }
+
+    /// <summary>Еталонний повний перебір (rle_opt.c) — те саме, що швидкий розбір за O(N).</summary>
+    static byte[] RleReference(byte[] src, int E)
+    {
+        int N = (src.Length + E - 1) / E; var s = new byte[N * E]; System.Array.Copy(src, s, src.Length);
+        var rl = new int[N + 1];
+        for (int i = N - 1; i >= 0; i--) { bool same = i + 1 < N; if (same) for (int k = 0; k < E; k++) if (s[i * E + k] != s[(i + 1) * E + k]) { same = false; break; } rl[i] = same ? rl[i + 1] + 1 : 1; }
+        var f = new int[N + 1]; var ch = new int[N + 1];
+        for (int i = N - 1; i >= 0; i--)
+        {
+            int best = int.MaxValue, bc = 0; int kmax = System.Math.Min(127, rl[i]);
+            for (int k = 1; k <= kmax; k++) { int c = 1 + E + f[i + k]; if (c < best) { best = c; bc = k; } }
+            for (int k = 1; k <= 127 && i + k <= N; k++) { int c = 1 + k * E + f[i + k]; if (c < best) { best = c; bc = -k; } }
+            f[i] = best; ch[i] = bc;
+        }
+        var o = new List<byte>();
+        for (int i = 0; i < N;) { int c = ch[i]; if (c > 0) { o.Add((byte)c); for (int j = 0; j < E; j++) o.Add(s[i * E + j]); i += c; } else { int k = -c; o.Add((byte)(0x80 | k)); for (int j = 0; j < k * E; j++) o.Add(s[i * E + j]); i += k; } }
+        return o.ToArray();
+    }
+
+    [Theory]
+    [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)]
+    public void RleFastMatchesReference(int E)
+    {
+        var rnd = new System.Random(100 + E);
+        for (int round = 0; round < 40; round++)
+        {
+            var raw = new List<byte>();
+            int parts = rnd.Next(1, 60);
+            for (int i = 0; i < parts; i++)
+            {
+                int kind = rnd.Next(5); int len = kind == 0 ? rnd.Next(1, 3) : kind == 1 ? rnd.Next(2, 9) : kind == 2 ? rnd.Next(100, 400) : kind == 3 ? rnd.Next(1, 200) : rnd.Next(120, 140);
+                var el = new byte[E]; for (int j = 0; j < E; j++) el[j] = (byte)rnd.Next(rnd.Next(2) == 0 ? 3 : 256);
+                for (int j = 0; j < len; j++) { if (kind == 3) for (int q = 0; q < E; q++) el[q] = (byte)rnd.Next(256); raw.AddRange(el); }
+            }
+            if (round % 5 == 0 && raw.Count > E) raw.RemoveRange(raw.Count - 1, 1);    // неповний останній елемент
+            var data = raw.ToArray();
+            Assert.Equal(RleReference(data, E), Rle.Compress(data, E));
+        }
+    }
 }
