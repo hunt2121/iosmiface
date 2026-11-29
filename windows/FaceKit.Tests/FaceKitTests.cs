@@ -402,4 +402,85 @@ public class FaceKitTests
         Assert.True(th[0].Has("preview"));
         for (int t = 1; t < th.Count; t++) Assert.False(th[t].Has("preview"));
     }
+
+    // ---- метрики (джерела даних) ----
+
+    [Fact]
+    public void MetricsCountsAndTable()
+    {
+        int N(MetricCategory c) => MetricsCatalog.All.Count(m => m.Category == c);
+        Assert.Equal(205, MetricsCatalog.All.Length);
+        Assert.Equal(138, N(MetricCategory.Supported));
+        Assert.Equal(16, N(MetricCategory.LuaOnly));
+        Assert.Equal(13, N(MetricCategory.Unknown));
+        Assert.Equal(30, N(MetricCategory.Unsupported));
+        Assert.Equal(8, N(MetricCategory.TableError));
+        Assert.DoesNotContain(MetricsCatalog.Search(""), m => m.Category == MetricCategory.TableError);
+        // таблиця компілятора: усі записи, крім хибних; ID за довідником (Yesterday 0x1328, Tomorrow 0x1330)
+        var table = FaceCatalog.Sources.ToDictionary(x => x.Item1, x => x.Item2, System.StringComparer.Ordinal);
+        foreach (var m in MetricsCatalog.All)
+        {
+            if (m.Category == MetricCategory.TableError) Assert.False(table.ContainsKey(m.Name), m.Name);
+            else if (m.Name != "healthCalorie") Assert.Equal(m.Id, table[m.Name]);
+        }
+        Assert.Equal((ushort)0x1328, table["miscdateYestarday"]);
+        Assert.Equal((ushort)0x1330, table["miscdateTomorrow"]);
+        // попередження «Дані не гарантовані»: тиск і цукор
+        Assert.True(MetricsCatalog.ByName("healthBloodSugarValue").Unreliable);
+        Assert.True(MetricsCatalog.ByName("healthBloodSystolicPressureMmhg").Unreliable);
+        Assert.False(MetricsCatalog.ByName("timeHour").Unreliable);
+    }
+
+    [Fact]
+    public void MetricsSearch()
+    {
+        var pulse = MetricsCatalog.Search("пульс");
+        Assert.NotEmpty(pulse);
+        Assert.Contains(pulse, m => m.Name.StartsWith("healthHeartRate"));
+        Assert.Contains(MetricsCatalog.Search("0x1108"), m => m.Name == "timeHour");
+        Assert.Contains(MetricsCatalog.Search("1108"), m => m.Name == "timeHour");
+        Assert.Contains(MetricsCatalog.Search("0X1108"), m => m.Name == "timeHour");
+        var w = MetricsCatalog.Search("WEATHER");
+        Assert.NotEmpty(w);
+        Assert.All(w, m => Assert.True(m.Name.ToLowerInvariant().Contains("weather") || m.Group == "weather"));
+        // шукає одразу по всіх розділах: Lua, невідомі, непідтримувані теж у результаті
+        Assert.Contains(w, m => m.Category == MetricCategory.LuaOnly);
+        Assert.Contains(MetricsCatalog.Search("24H"), m => m.Category == MetricCategory.Unsupported);
+        Assert.Equal(MetricsCatalog.Search("").Count, 205 - 8);
+    }
+
+    static byte[] MetricFace(string srcA, string srcB, out byte[] manifestOut)
+    {
+        var px = new byte[8 * 8 * 4]; for (int i = 0; i < px.Length; i += 4) { px[i] = (byte)(i % 200); px[i + 3] = 255; }
+        var png = Png.Encode(8, 8, px);
+        string M = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Watchface id=""123456789"" name=""M"">
+    <Resources>
+        <ImageArray name=""d"" compressMethod=""RLEReversed"" format=""indexed8"" recolorEnable=""false""><Image src=""a.png""/><Image src=""a.png""/></ImageArray>
+        <DataItemImageNumber name=""n1"" source=""" + srcA + @""" ref=""@d"" totalDigits=""2"" decimalDigits=""0"" align=""left"" leadingZero=""false"" trailingZero=""false"" renderRule=""alwaysShow"" rotation=""0"" decimalOffsetX=""0"" space=""0""/>
+        <DataItemImageNumber name=""n2"" source=""" + srcB + @""" ref=""@d"" totalDigits=""2"" decimalDigits=""0"" align=""left"" leadingZero=""false"" trailingZero=""false"" renderRule=""alwaysShow"" rotation=""0"" decimalOffsetX=""0"" space=""0""/>
+    </Resources>
+    <Theme type=""normal"" name=""x"" bgColor=""#000000""><Layout ref=""@n1"" x=""0"" y=""0""/><Layout ref=""@n2"" x=""0"" y=""20""/></Theme>
+</Watchface>";
+        manifestOut = U(M);
+        return WatchfaceCompiler.Build(new MemoryStorage(new Dictionary<string, byte[]> { ["manifest.xml"] = manifestOut, ["a.png"] = png }));
+    }
+
+    /// <summary>Метрики з розділів «не підтримуються» й невідомий ID: імпорт зберігає ID, збирання назад — байт у байт.</summary>
+    [Fact]
+    public void ImportKeepsUnsupportedAndUnknownMetricIds()
+    {
+        var bin = MetricFace("timeHour24H", "1241", out _);     // 0x1130 (не підтримується) і невідомий 0x1241
+        var st = new MemoryStorage(); WatchfaceCompiler.Unpack(bin, st);
+        var m = System.Text.Encoding.UTF8.GetString(st.Files["manifest.xml"]);
+        Assert.Contains("source=\"timeHour24H\"", m);
+        Assert.Contains("source=\"1241\"", m);                // невідомий ID — числом, не підміняється й не відкидається
+        Assert.Equal("0x1241", MetricsCatalog.UnknownIdHex("1241"));
+        Assert.Null(MetricsCatalog.UnknownIdHex("timeHour"));
+        Assert.Equal(bin, WatchfaceCompiler.Build(st));
+        // сам ID у записі DataItem (перші 2 байти) — 0x1130 і 0x1241
+        var ids = new List<int>();
+        for (int i = 0; i + 2 < bin.Length; i++) { int v = bin[i] | bin[i + 1] << 8; if (v == 0x1130 || v == 0x1241) ids.Add(v); }
+        Assert.Contains(0x1130, ids); Assert.Contains(0x1241, ids);
+    }
 }

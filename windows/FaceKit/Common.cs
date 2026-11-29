@@ -247,7 +247,8 @@ namespace BandFace.Faces
 
     static class Lookup
     {
-        public static readonly Dictionary<string, ushort> SourceByName = First(FaceTables.Sources.Select(p => new KeyValuePair<string, ushort>(p.Item1, p.Item2)));
+        public static readonly Dictionary<string, ushort> SourceByName = First(FaceTables.Sources.Select(p => new KeyValuePair<string, ushort>(p.Item1, p.Item2))
+            .Concat(new[] { new KeyValuePair<string, ushort>("healthCalorie", 0x2308) }));   // аліас healthCalorieValue: лише назва → id, у розпакуванні лишається healthCalorieValue
         public static readonly Dictionary<ushort, string> SourceById = FirstByName(FaceTables.Sources.Select(p => Tuple.Create(p.Item1, (uint)p.Item2))).ToDictionary(k => (ushort)k.Key, k => k.Value);
         public static readonly Dictionary<string, byte> JumpByName = First(FaceTables.JumpApps.Select(p => new KeyValuePair<string, byte>(p.Item2, p.Item1)));
         public static readonly Dictionary<byte, string> JumpById = FirstByName(FaceTables.JumpApps.Select(p => Tuple.Create(p.Item2, (uint)p.Item1))).ToDictionary(k => (byte)k.Key, k => k.Value);
