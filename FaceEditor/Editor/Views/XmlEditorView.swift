@@ -98,7 +98,9 @@ struct XmlEditorView: View {
         }
     }
 
-    private func load(render: Bool = true) {
+    private func load() { load(render: true) }
+
+    private func load(render: Bool) {
         let t = String(decoding: XML.print(project.root), as: UTF8.self)
         base = t; text = t
         validate(render: render)
