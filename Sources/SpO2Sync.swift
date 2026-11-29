@@ -67,8 +67,22 @@ final class MassCollector: @unchecked Sendable {
 
 /// Результат одного ID під час синхронізації.
 enum SpO2FileOutcome {
-    case saved(Int)
+    case saved(count: Int, values: [Int])
     case notSaved(String)
+}
+
+/// Вимірювання, які застосунок бачить на браслеті (для показу на сторінці SpO2).
+struct FoundMeasurement: Identifiable, Equatable {
+    enum Status: Equatable {
+        case waiting
+        case saved(values: [Int])
+        case skipped(String)
+        case failed(String)
+    }
+    let id: String
+    let date: Date
+    let isManual: Bool
+    var status: Status
 }
 
 /// Налаштування SpO2 на браслеті й синхронізація вимірювань у Apple Health.
@@ -84,6 +98,8 @@ final class SpO2Sync: ObservableObject {
     @Published private(set) var settings: SpO2Settings?
     @Published private(set) var progress: (done: Int, total: Int)?
     @Published private(set) var lastError: String?
+    /// Що браслет віддав під час останньої синхронізації
+    @Published private(set) var found: [FoundMeasurement] = []
     @Published private(set) var healthAllowed = false
     @Published private(set) var lastSync: Date?
     @Published private(set) var lastCount = 0
@@ -145,6 +161,11 @@ final class SpO2Sync: ObservableObject {
         // віддавав би їх щоразу (це найдовша частина синхронізації)
         let ids = all.filter(\.isManualMeasure)
         ble.addLog("SpO2: ID у списках: \(all.count), разових вимірювань: \(ids.count)")
+        found = all.map { id in
+            FoundMeasurement(
+                id: id.hex, date: Date(timeIntervalSince1970: TimeInterval(id.timestamp)), isManual: id.isManualMeasure,
+                status: id.isManualMeasure ? .waiting : .skipped(String(localized: "поминутний запис, час не встановлено")))
+        }
         for id in all {
             ble.addLog("SpO2: ID \(id.hex) час=\(id.timestamp) версія=\(id.version) тип=\(id.dailyType) файл=\(id.fileType)")
         }
@@ -154,6 +175,7 @@ final class SpO2Sync: ObservableObject {
         var done = Self.savedIDs()
         for (index, id) in ids.enumerated() {
             if done.contains(id.hex) {
+                setStatus(id, .saved(values: []))
                 // Уже записано раніше, а браслет досі віддає його: лише підтверджуємо, без завантаження
                 _ = try? await session.command(FitnessCommands.confirm(id), timeout: .seconds(3))
                 progress = (index + 1, ids.count)
@@ -161,7 +183,8 @@ final class SpO2Sync: ObservableObject {
             }
             let outcome = await fetchAndStore(id, session: session, collector: collector)
             switch outcome {
-            case .saved(let n):
+            case .saved(let n, let values):
+                setStatus(id, .saved(values: values))
                 saved += n
                 done.insert(id.hex)
                 Self.rememberSaved(done)
@@ -170,6 +193,7 @@ final class SpO2Sync: ObservableObject {
                 ble.addLog("SpO2: \(id.hex) підтверджено (записано \(n))")
                 verifiedConfirm = true
             case .notSaved(let reason):
+                setStatus(id, .failed(reason))
                 ble.addLog("SpO2: \(id.hex) не підтверджено — \(reason)")
             }
             progress = (index + 1, ids.count)
@@ -181,6 +205,10 @@ final class SpO2Sync: ObservableObject {
             ble.addLog("SpO2: після підтвердження браслет віддав знову \(still) з \(ids.count) ID")
         }
         return saved
+    }
+
+    private func setStatus(_ id: FitnessDataID, _ status: FoundMeasurement.Status) {
+        if let i = found.firstIndex(where: { $0.id == id.hex }) { found[i].status = status }
     }
 
     private func fetchAndStore(_ id: FitnessDataID, session: BandSession, collector: MassCollector) async -> SpO2FileOutcome {
@@ -216,7 +244,7 @@ final class SpO2Sync: ObservableObject {
                 return .notSaved(String(localized: "час записів не встановлено"))
             }
             let count = try await health.write(parsed)
-            return .saved(count)
+            return .saved(count: count, values: parsed.samples.map(\.percent))
         } catch {
             ble.addLog("SpO2: файл \(id.hex) не розібрано: \(error); файл: \(file.hexString)")
             return .notSaved(String(localized: "файл не розібрано"))
