@@ -78,6 +78,10 @@ final class ProjectStore: ObservableObject {
     /// Відкрити готовий .bin: розпакування тим самим компілятором.
     /// `asCopy` — копія чужого циферблата (з магазину): новий ID і «(копія)» в назві.
     func importBin(_ data: Data, name: String, asCopy: Bool = false) throws -> FaceProject {
+        // Перевірка заголовка: інакше довільний файл (архів, зображення) стає «порожнім» проєктом зі зламаною назвою
+        let head = [UInt8](data.prefix(2))
+        if head == [0x50, 0x4B] { throw FaceCompilerError(loc("Це архів .zip: розпакуйте його й виберіть сам файл .bin")) }
+        guard data.count >= 0x7C, head == [0x5A, 0xA5] else { throw FaceCompilerError(loc("Це не файл циферблата (.bin)")) }
         let (root, files) = try FaceProject.unpack(data)
         var meta = ProjectMeta()
         meta.sourceKey = FacePreviews.dataKey(data)
