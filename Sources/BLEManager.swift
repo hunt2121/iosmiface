@@ -112,8 +112,7 @@ final class BLEManager: NSObject, ObservableObject {
         isConnecting = true
         connectingName = p.name
         addLog(String(localized: "Підключення до \(p.name ?? String(localized: "пристрою"))…"))
-        // як Mi Fitness: з вимогою ANCS iOS одразу показує системний запит спарювання (браслет без цього сам вирішує, чи просити)
-        central.connect(p, options: [CBConnectPeripheralOptionRequiresANCS: true])
+        central.connect(p, options: nil)
     }
 
     /// `byUser`: користувач натиснув «Відключити» або «Скасувати».
@@ -262,6 +261,9 @@ extension BLEManager: CBPeripheralDelegate {
         if pendingServiceDiscovery <= 0 {
             servicesReady = true
             debug("Виявлення сервісів завершено")
+            // підписка на 5E/5F одразу після підключення: саме вона змушує неспарений браслет просити спарювання
+            // (раніше вона йшла лише при встановленні або синхронізації, і до цього запиту не було)
+            Task { @MainActor in _ = await self.subscribeBand() }
         }
     }
 
