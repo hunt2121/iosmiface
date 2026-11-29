@@ -498,16 +498,11 @@ final class FaceProject: ObservableObject, Identifiable {
 
     /// Збирає .bin. Повертає дані й попередження компілятора.
     /// Після змін у редакторі (або коли превʼю немає) превʼю для браслета малюється заново.
-    /// Звіт про перетворення картинок у палітру під час останнього збирання (скільки ресурсів, чи було округлення)
-    private(set) var lastColorReport = ""
-
     func compile() throws -> (Data, [String]) {
         let (st, log) = prepareStorage()
         // Band 10/11 знає лише indexed8: усі картинки не в палітрі (фото, циферблати від інших браслетів) — у 256 кольорів (Б-1);
-        // ≤ 256 кольорів — точно, інакше округлення to256. Звіт — у lastColorReport.
-        let fix = Band10.fixImagesReport(st)
-        lastColorReport = fix.description
-        log.info(fix.description)
+        // ≤ 256 кольорів — точно, інакше округлення to256
+        Band10.fixImages(st)
         let data = try WatchfaceCompiler.build(from: st, log: log)
         return (data, log.warnings)
     }
@@ -517,14 +512,11 @@ final class FaceProject: ObservableObject, Identifiable {
     func compileAsync() async throws -> (Data, [String]) {
         let (st, log) = prepareStorage()
         let box = CompileJob(storage: st, log: log)
-        let (data, warnings, report) = try await Task.detached(priority: .userInitiated) {
-            let fix = Band10.fixImagesReport(box.storage)
-            box.log.info(fix.description)
+        return try await Task.detached(priority: .userInitiated) {
+            Band10.fixImages(box.storage)
             let data = try WatchfaceCompiler.build(from: box.storage, log: box.log)
-            return (data, box.log.warnings, fix.description)
+            return (data, box.log.warnings)
         }.value
-        lastColorReport = report
-        return (data, warnings)
     }
 
     private final class CompileJob: @unchecked Sendable {
