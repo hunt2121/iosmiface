@@ -5,7 +5,7 @@ import BandFaceKit
 
 struct ContentView: View {
     enum Tab: Hashable { case faces, store, editor, settings }
-    enum SettingsRoute: Hashable { case key, log }
+    enum SettingsRoute: Hashable { case key, log, spo2 }
 
     @EnvironmentObject var ble: BLEManager
 
@@ -19,6 +19,8 @@ struct ContentView: View {
     @State private var tab: Tab = .faces
     @State private var settingsPath: [SettingsRoute] = []
     @AppStorage("appTheme") private var appTheme = "system"
+    /// Тестова функція «SpO2 і Apple Health»
+    @AppStorage("spo2Enabled") private var spo2Enabled = false
     // Магазин
     /// Каталог з сервера (або останній збережений, поки немає мережі)
     @State private var storeCatalog: RemoteCatalog? = StoreServer.cachedCatalog()
@@ -289,6 +291,20 @@ struct ContentView: View {
                 } header: {
                     Text("Застосунок")
                 }
+                Section {
+                    Toggle(isOn: $spo2Enabled) {
+                        SettingsLabel("SpO2 і Apple Health", tile: .spo2)
+                    }
+                    if spo2Enabled {
+                        NavigationLink(value: SettingsRoute.spo2) {
+                            Text("Синхронізація").padding(.leading, 42)
+                        }
+                    }
+                } header: {
+                    Text("Тестова функція")
+                } footer: {
+                    Text("Експериментальна функція: читає SpO2 з браслета й записує в Apple Health. Може працювати нестабільно.")
+                }
             }
             .navigationTitle("Налаштування")
             .inlineLargeTitle()
@@ -304,6 +320,8 @@ struct ContentView: View {
                     }
                     .navigationTitle("Журнал")
                     .navigationBarTitleDisplayMode(.inline)
+                case .spo2:
+                    SpO2SyncView(ble: ble, authKey: keyValid ? Hex.decode(authKey) : nil)
                 }
             }
         }
@@ -1118,7 +1136,7 @@ private extension Text {
 /// Профіль градієнта виміряно з прикладу: світлий довше тримається вгорі, темніє ближче до низу.
 /// Кольори однакові для світлої й темної теми; масиви створюються один раз.
 enum SettingsTile {
-    case key, log, theme, language, version
+    case key, log, theme, language, version, spo2
 
     private static func rgb(_ hex: UInt32) -> Color {
         Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
@@ -1128,6 +1146,7 @@ enum SettingsTile {
     private static let themeColors = [rgb(0xFCBB30), rgb(0xF9AB2C), rgb(0xF89004)]   // яскравіший помаранчевий (насиченість +25%)
     private static let languageColors = [rgb(0xC777EF), rgb(0xC473EC), rgb(0xB756E8)]
     private static let versionColors = [rgb(0x9D9DA0), rgb(0x9A9A9C), rgb(0x89898C)]
+    private static let spo2Colors = [rgb(0xFF6B5E), rgb(0xFF5043), rgb(0xFF3B30)]
 
     var colors: [Color] {
         switch self {
@@ -1136,6 +1155,7 @@ enum SettingsTile {
         case .theme: return Self.themeColors
         case .language: return Self.languageColors
         case .version: return Self.versionColors
+        case .spo2: return Self.spo2Colors
         }
     }
 
@@ -1147,6 +1167,7 @@ enum SettingsTile {
         case .theme: ThemeGlyph().frame(width: 20, height: 20)
         case .language: GlobeGlyph().frame(width: 20, height: 20)
         case .version: InfoGlyph().frame(width: 20, height: 20)
+        case .spo2: DropGlyph().fill(Color.white).frame(width: 16, height: 20)
         }
     }
 }
@@ -1254,6 +1275,25 @@ struct ThemeGlyph: View {
 }
 
 /// Суцільне коло з прорізаною літерою «i» (версія), точно 20×20 pt.
+/// Крапля (значок SpO2).
+struct DropGlyph: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let w = r.width, h = r.height
+        p.move(to: CGPoint(x: r.minX + w / 2, y: r.minY))
+        p.addCurve(to: CGPoint(x: r.minX + w, y: r.minY + h * 0.64),
+                   control1: CGPoint(x: r.minX + w * 0.62, y: r.minY + h * 0.22),
+                   control2: CGPoint(x: r.minX + w, y: r.minY + h * 0.42))
+        p.addArc(center: CGPoint(x: r.minX + w / 2, y: r.minY + h * 0.64), radius: w / 2,
+                 startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
+        p.addCurve(to: CGPoint(x: r.minX + w / 2, y: r.minY),
+                   control1: CGPoint(x: r.minX, y: r.minY + h * 0.42),
+                   control2: CGPoint(x: r.minX + w * 0.38, y: r.minY + h * 0.22))
+        p.closeSubpath()
+        return p
+    }
+}
+
 struct InfoGlyph: View {
     var body: some View {
         GeometryReader { geo in

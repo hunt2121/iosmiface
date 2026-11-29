@@ -892,6 +892,7 @@
 [var body] .font(.body)
 [var body] .buttonStyle(.plain)
 [var body] Spacer()
+[var body] Text("Синхронізація").padding(.leading, 42)
 [var body] .inlineLargeTitle()
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] .navigationBarTitleDisplayMode(.inline)
@@ -953,6 +954,7 @@
 [func rgb] case .theme: ThemeGlyph().frame(width: 20, height: 20)
 [func rgb] case .language: GlobeGlyph().frame(width: 20, height: 20)
 [func rgb] case .version: InfoGlyph().frame(width: 20, height: 20)
+[func rgb] case .spo2: DropGlyph().fill(Color.white).frame(width: 16, height: 20)
 [var body] let shape = RoundedRectangle(cornerRadius: 8.3, style: .continuous)
 [var body] .frame(width: 30, height: 30)
 [var body] VStack(alignment: .leading, spacing: 4) {
