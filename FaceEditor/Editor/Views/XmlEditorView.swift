@@ -9,6 +9,7 @@ import FaceCompiler
 struct XmlEditorView: View {
     @ObservedObject var project: FaceProject
     let theme: Int
+    var variant = 0
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var base = ""
@@ -113,7 +114,8 @@ struct XmlEditorView: View {
             errorLine = 0; isError = false
             status = loc(dirty ? "XML правильний. Натисніть «Застосувати», щоб зберегти." : "XML правильний. Змін немає.")
             let p = FaceProject(id: "xml", folder: FileManager.default.temporaryDirectory, root: root, files: project.files, meta: project.meta)
-            preview = FaceRenderer(p).render(theme: min(theme, max(0, p.themes.count - 1)), scale: 2).0
+            let rd = FaceRenderer(p); rd.colorVariant = variant
+            preview = rd.render(theme: min(theme, max(0, p.themes.count - 1)), scale: 2).0
             return root
         } catch {
             var msg = (error as? XML.ParseError)?.message ?? "\(error)"

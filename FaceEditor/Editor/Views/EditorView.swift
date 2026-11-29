@@ -74,7 +74,7 @@ struct EditorView: View {
             if project.reloadFromDisk() { dropMissingSelection() }
         }
         .onChange(of: scenePhase) { ph in if ph == .active, project.reloadFromDisk() { dropMissingSelection() } }
-        .fullScreenCover(isPresented: $showXml) { XmlEditorView(project: project, theme: theme).onDisappear { dropMissingSelection() } }
+        .fullScreenCover(isPresented: $showXml) { XmlEditorView(project: project, theme: theme, variant: variant).onDisappear { dropMissingSelection() } }
         .sheet(isPresented: $showFonts) { FontLibraryView() }
         .sheet(item: $sheet) { s in
             switch s {
