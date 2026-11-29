@@ -29,27 +29,30 @@ struct SpO2SyncView: View {
             }
 
             Section {
+                // Кнопка дії — як на сторінці циферблата: капсула 52 pt, accentColor, Liquid Glass
                 Button {
                     guard let key = authKey else { return }
                     Task { await sync.sync(authKey: key) }
                 } label: {
-                    HStack {
-                        Spacer()
-                        if case .working(let title) = sync.phase {
-                            ProgressView().padding(.trailing, 6)
-                            Text(title)
-                        } else {
-                            Text("Синхронізувати зараз").fontWeight(.semibold)
-                        }
-                        Spacer()
-                    }
+                    Text("Синхронізувати зараз")
+                        .font(.subheadline.weight(.semibold))
+                        .opacity(sync.isBusy ? 0 : 1)
+                        .overlay { if sync.isBusy { ProgressView().tint(.white) } }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .foregroundStyle(.white)
+                        .background(Capsule().fill(Color.accentColor))
+                        .capsuleGlass(tint: Color.accentColor)
                 }
+                .buttonStyle(.plain)
                 .disabled(!ready || sync.isBusy)
+                .opacity(!ready || sync.isBusy ? 0.5 : 1)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
                 if let p = sync.progress, p.total > 0 {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ProgressView(value: Double(p.done), total: Double(p.total))
-                        Text("Файлів: \(p.done) з \(p.total)").font(.footnote).foregroundStyle(.secondary)
-                    }
+                    InstallProgress(progress: Double(p.done) / Double(p.total),
+                                    text: String(localized: "Файлів: \(p.done) з \(p.total)"))
+                        .listRowBackground(Color.clear)
                 }
                 if let error = sync.lastError {
                     Label {
@@ -67,6 +70,23 @@ struct SpO2SyncView: View {
                 }
             } footer: {
                 Text(footerText).fixedSize(horizontal: false, vertical: true)
+            }
+
+            Section {
+                if sync.found.isEmpty {
+                    Text("Браслет не віддав жодного вимірювання. Зробіть вимірювання на браслеті й синхронізуйте ще раз.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ForEach(sync.found) { item in foundRow(item) }
+                }
+            } header: {
+                Text("Вимірювання на браслеті")
+            } footer: {
+                if !sync.found.isEmpty {
+                    Text("Це те, що браслет віддав під час останньої синхронізації. Невдалі лишаються на браслеті.")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Section {
@@ -110,6 +130,31 @@ struct SpO2SyncView: View {
             Text(title)
             Spacer(minLength: 12)
             Text(value).foregroundStyle(color).multilineTextAlignment(.trailing)
+        }
+    }
+
+    private func foundRow(_ item: FoundMeasurement) -> some View {
+        let (text, color) = Self.statusText(item.status)
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.date.formatted(date: .abbreviated, time: .shortened))
+                Text(item.isManual ? "Разове вимірювання" : "Поминутні записи")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+            Text(text).foregroundStyle(color).multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private static func statusText(_ status: FoundMeasurement.Status) -> (String, Color) {
+        switch status {
+        case .waiting: return (String(localized: "очікує"), .secondary)
+        case .saved(let values):
+            let list = values.isEmpty ? "" : values.map(String.init).joined(separator: ", ") + " % · "
+            return (list + String(localized: "у Health"), Color.okGreen)
+        case .skipped: return (String(localized: "пропущено"), .secondary)
+        case .failed(let reason): return (reason, Color.errorRed)
         }
     }
 

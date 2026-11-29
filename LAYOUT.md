@@ -1275,14 +1275,19 @@
 Статус: 🔒
 
 ```
-[var body] Spacer()
-[var body] ProgressView().padding(.trailing, 6)
-[var body] Spacer()
-[var body] VStack(alignment: .leading, spacing: 6) {
-[var body] Text("Файлів: \(p.done) з \(p.total)").font(.footnote).foregroundStyle(.secondary)
+[var body] .font(.subheadline.weight(.semibold))
+[var body] .frame(maxWidth: .infinity)
+[var body] .frame(height: 52)
+[var body] .buttonStyle(.plain)
+[var body] .listRowInsets(EdgeInsets())
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] .navigationBarTitleDisplayMode(.inline)
 [func row] HStack(alignment: .firstTextBaseline) {
 [func row] Spacer(minLength: 12)
 [func row] Text(value).foregroundStyle(color).multilineTextAlignment(.trailing)
+[func foundRow] return HStack(alignment: .firstTextBaseline, spacing: 12) {
+[func foundRow] VStack(alignment: .leading, spacing: 2) {
+[func foundRow] .font(.footnote).foregroundStyle(.secondary)
+[func foundRow] Spacer(minLength: 12)
+[func foundRow] Text(text).foregroundStyle(color).multilineTextAlignment(.trailing)
 ```
