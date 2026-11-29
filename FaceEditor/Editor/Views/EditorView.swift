@@ -163,7 +163,10 @@ struct EditorView: View {
                 Text("Готово").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 16).frame(height: 40)
                     .systemGlass(in: Capsule(), tint: Color.accentColor, fallback: Color.accentColor)
+                    // запас навколо кнопки: ефект натискання (збільшення скла) не обрізається межами меню; розкладка та сама
+                    .padding(10)
             }
+            .padding(-10)
             }
         }
         .padding(.horizontal, 16)

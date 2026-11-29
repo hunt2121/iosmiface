@@ -18,6 +18,7 @@ struct XmlEditorView: View {
     @State private var isError = false
     @State private var preview: UIImage?
     @State private var check: Task<Void, Never>?
+    @State private var previewTask: Task<Void, Never>?
     @State private var askLeave = false
     @State private var showPreview = false
     /// клавіатура відкрита — нижню панель ховаємо, щоб тексту лишалось більше місця
@@ -46,6 +47,8 @@ struct XmlEditorView: View {
                         .frame(width: 26, height: 64)
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(Color.gray, lineWidth: 1.5))
+                        // зона натискання ширша за мініатюру на 14 pt з усіх боків; вигляд і розкладка ті самі
+                        .padding(14).contentShape(Rectangle()).padding(-14)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("Превʼю"))
@@ -95,13 +98,13 @@ struct XmlEditorView: View {
         }
     }
 
-    private func load() {
+    private func load(render: Bool = true) {
         let t = String(decoding: XML.print(project.root), as: UTF8.self)
         base = t; text = t
-        validate()
+        validate(render: render)
     }
 
-    @discardableResult private func validate() -> XNode? {
+    @discardableResult private func validate(render: Bool = true) -> XNode? {
         do {
             guard let root = try XML.parse(Array(text.utf8)) else {
                 errorLine = 0; isError = true; status = loc("Порожній документ"); return nil
@@ -113,9 +116,7 @@ struct XmlEditorView: View {
             }
             errorLine = 0; isError = false
             status = loc(dirty ? "XML правильний. Натисніть «Застосувати», щоб зберегти." : "XML правильний. Змін немає.")
-            let p = FaceProject(id: "xml", folder: FileManager.default.temporaryDirectory, root: root, files: project.files, meta: project.meta)
-            let rd = FaceRenderer(p); rd.colorVariant = variant
-            preview = rd.render(theme: min(theme, max(0, p.themes.count - 1)), scale: 2).0
+            if render { schedulePreview(root) }
             return root
         } catch {
             var msg = (error as? XML.ParseError)?.message ?? "\(error)"
@@ -130,10 +131,25 @@ struct XmlEditorView: View {
         }
     }
 
+    /// Превʼю малюється у фоні (не гальмує набір тексту); id як у проєкту — ті самі показані віджети, що на полотні
+    private func schedulePreview(_ root: XNode) {
+        previewTask?.cancel()
+        let id = project.id, files = project.files, meta = project.meta, th = theme, v = variant
+        previewTask = Task.detached(priority: .userInitiated) {
+            if Task.isCancelled { return }
+            let p = FaceProject(id: id, folder: FileManager.default.temporaryDirectory, root: root, files: files, meta: meta)
+            let rd = FaceRenderer(p); rd.colorVariant = v
+            let img = rd.render(theme: min(th, max(0, p.themes.count - 1)), scale: 2).0
+            if Task.isCancelled { return }
+            await MainActor.run { self.preview = img }
+        }
+    }
+
     @discardableResult private func apply() -> Bool {
-        guard let root = validate() else { return false }
+        guard let root = validate(render: false) else { return false }
         project.edit { $0.setRoot(root) }
-        load()
+        load(render: false)
+        schedulePreview(root)
         return true
     }
 }
@@ -171,16 +187,24 @@ struct CodeTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: CodeTextView
         init(_ p: CodeTextView) { parent = p }
-        func textViewDidChange(_ tv: UITextView) { parent.text = tv.text }
+        /// Змінений діапазон (для підсвітки лише зміненого рядка)
+        private var edit: NSRange?
+        func textViewDidChange(_ tv: UITextView) {
+            parent.text = tv.text
+            (tv as? GutterTextView)?.repaintEdited(edit ?? tv.selectedRange)
+            edit = nil
+        }
 
         /// Enter — новий рядок з тим самим відступом, що й поточний (як у редакторі коду)
         func textView(_ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText t: String) -> Bool {
+            edit = NSRange(location: range.location, length: (t as NSString).length)
             guard t == "\n" else { return true }
             let ns = tv.text as NSString
             let line = ns.lineRange(for: NSRange(location: range.location, length: 0))
             let head = ns.substring(with: NSRange(location: line.location, length: max(0, range.location - line.location)))
             let indent = String(head.prefix { $0 == " " || $0 == "\t" })
             guard !indent.isEmpty else { return true }
+            edit = NSRange(location: range.location, length: 1 + (indent as NSString).length)
             if let r = tv.textRange(from: range) { tv.replace(r, withText: "\n" + indent) } else { return true }
             return false
         }
@@ -209,31 +233,62 @@ final class GutterTextView: UITextView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        gutter.frame = CGRect(x: contentOffset.x, y: 0, width: Self.gutterWidth, height: max(contentSize.height, bounds.height))
+        let f = CGRect(x: contentOffset.x, y: 0, width: Self.gutterWidth, height: max(contentSize.height, bounds.height))
+        if gutter.frame != f {
+            let resized = gutter.frame.size != f.size
+            gutter.frame = f
+            if resized { gutter.setNeedsDisplay() }
+        }
         bringSubviewToFront(gutter)
-        gutter.setNeedsDisplay()
     }
 
     private var lastHighlighted = ""
     private var lastError = -1
+    private var lastLines = -1
+
+    private static let rules: [(NSRegularExpression, UIColor)] = {
+        let defs: [(String, UIColor)] = [
+            (#"</?[\w:.\-]+|/?>"#, .systemBlue),
+            (#"[\w:.\-]+(?=\s*=)"#, .systemOrange),
+            (#""[^"]*""#, .systemGreen),
+            (#"<\?.*?\?>"#, .systemPurple),
+            (#"<!--.*?-->"#, .secondaryLabel),
+        ]
+        return defs.compactMap { d in (try? NSRegularExpression(pattern: d.0, options: [.dotMatchesLineSeparators])).map { ($0, d.1) } }
+    }()
+
+    /// Підсвітка діапазону: спершу скидання, потім правила
+    private func paint(_ range: NSRange) {
+        let s = textStorage
+        let sel = selectedRange
+        s.beginEditing()
+        s.setAttributes([.font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular), .foregroundColor: UIColor.label], range: range)
+        for (re, color) in Self.rules {
+            for m in re.matches(in: s.string, range: range) { s.addAttribute(.foregroundColor, value: color, range: m.range) }
+        }
+        s.endEditing()
+        selectedRange = sel
+    }
+
+    private func lineCount() -> Int {
+        var n = 1
+        for c in text.utf16 where c == 10 { n += 1 }
+        return n
+    }
 
     func highlight(errorLine: Int) {
-        guard text != lastHighlighted || errorLine != lastError else { return }
-        lastHighlighted = text; lastError = errorLine
-        let sel = selectedRange
+        // уся підсвітка — лише коли текст замінено цілком (відкриття, «Скасувати зміни», «Застосувати»); набір тексту — repaintEdited
+        if text != lastHighlighted {
+            paint(NSRange(location: 0, length: textStorage.length))
+            lastHighlighted = text; lastError = -1; lastLines = lineCount()
+            gutter.setNeedsDisplay()
+        }
+        guard errorLine != lastError else { return }
+        lastError = errorLine
         let s = textStorage
         let full = NSRange(location: 0, length: s.length)
         s.beginEditing()
-        s.setAttributes([.font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular), .foregroundColor: UIColor.label], range: full)
-        func paint(_ pattern: String, _ color: UIColor) {
-            guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return }
-            for m in re.matches(in: s.string, range: full) { s.addAttribute(.foregroundColor, value: color, range: m.range) }
-        }
-        paint(#"</?[\w:.\-]+|/?>"#, .systemBlue)
-        paint(#"[\w:.\-]+(?=\s*=)"#, .systemOrange)
-        paint(#""[^"]*""#, .systemGreen)
-        paint(#"<\?.*?\?>"#, .systemPurple)
-        paint(#"<!--.*?-->"#, .secondaryLabel)
+        s.removeAttribute(.backgroundColor, range: full)
         if errorLine > 0 {
             var line = 1, start = 0
             let ns = s.string as NSString
@@ -248,8 +303,18 @@ final class GutterTextView: UITextView {
             }
         }
         s.endEditing()
-        selectedRange = sel
-        gutter.setNeedsDisplay()
+    }
+
+    /// Набір тексту: підсвічуємо лише змінені рядки, а не весь файл
+    func repaintEdited(_ r: NSRange) {
+        let len = textStorage.length
+        let loc = min(max(0, r.location), len)
+        let line = (text as NSString).lineRange(for: NSRange(location: loc, length: min(r.length, len - loc)))
+        paint(line)
+        lastHighlighted = text
+        lastError = -1   // скидання атрибутів прибрало червоний рядок у зміненому місці: помилку перемалюємо
+        let n = lineCount()
+        if n != lastLines { lastLines = n; gutter.setNeedsDisplay() }
     }
 
     final class Gutter: UIView {
@@ -259,21 +324,28 @@ final class GutterTextView: UITextView {
             let lm = tv.layoutManager
             let ns = tv.text as NSString
             let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular), .foregroundColor: UIColor.secondaryLabel]
-            var line = 1
-            var idx = 0
             let top = tv.textContainerInset.top
-            while idx < ns.length || (idx == 0 && ns.length == 0) {
+            func number(_ n: Int, _ y: CGFloat) {
+                let s = "\(n)" as NSString
+                let w = s.size(withAttributes: attrs).width
+                s.draw(at: CGPoint(x: GutterTextView.gutterWidth - 6 - w, y: y + 1), withAttributes: attrs)
+            }
+            guard ns.length > 0 else { number(1, top); return }
+            // перший видимий абзац за областю перемальовування; номер рядка — кількість переведень рядка перед ним
+            let box = CGRect(x: 0, y: max(0, rect.minY - top), width: max(1, tv.textContainer.size.width), height: rect.height)
+            let gr = lm.glyphRange(forBoundingRect: box, in: tv.textContainer)
+            let first = lm.characterRange(forGlyphRange: gr, actualGlyphRange: nil).location
+            var idx = ns.paragraphRange(for: NSRange(location: min(first, ns.length - 1), length: 0)).location
+            var line = 1
+            var i = 0
+            for c in tv.text.utf16 { if i >= idx { break }; if c == 10 { line += 1 }; i += 1 }
+            while idx < ns.length {
                 let pr = ns.paragraphRange(for: NSRange(location: idx, length: 0))
-                let g = lm.glyphIndexForCharacter(at: min(pr.location, max(0, ns.length - 1)))
-                let frag = ns.length == 0 ? .zero : lm.lineFragmentRect(forGlyphAt: g, effectiveRange: nil)
+                let g = lm.glyphIndexForCharacter(at: pr.location)
+                let frag = lm.lineFragmentRect(forGlyphAt: g, effectiveRange: nil)
                 let y = frag.minY + top
                 if y > rect.maxY { break }
-                if y + frag.height >= rect.minY {
-                    let s = "\(line)" as NSString
-                    let w = s.size(withAttributes: attrs).width
-                    s.draw(at: CGPoint(x: GutterTextView.gutterWidth - 6 - w, y: y + 1), withAttributes: attrs)
-                }
-                if ns.length == 0 { break }
+                if y + frag.height >= rect.minY { number(line, y) }
                 line += 1
                 idx = NSMaxRange(pr)
             }

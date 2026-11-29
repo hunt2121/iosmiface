@@ -165,6 +165,8 @@
 [var body] Spacer()
 [var body] Text("Готово").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
 [var body] .padding(.horizontal, 16).frame(height: 40)
+[var body] .padding(10)
+[var body] .padding(-10)
 [var body] .padding(.horizontal, 16)
 [var body] .padding(.top, 8)
 [var body] HStack(spacing: 4) {
@@ -858,6 +860,7 @@
 [var body] HStack(spacing: 10) {
 [var body] if let preview { Image(uiImage: preview).resizable().scaledToFit() } else { Color.black }
 [var body] .frame(width: 26, height: 64)
+[var body] .padding(14).contentShape(Rectangle()).padding(-14)
 [var body] .buttonStyle(.plain)
 [var body] Text(verbatim: status).font(.caption).foregroundStyle(isError ? Color.red : Color.secondary)
 [var body] .lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
