@@ -86,7 +86,11 @@ jobs:
           APP=build/BandFace.xcarchive/Products/Applications/BandFace.app
           test -f Sources/BandFace.entitlements
           codesign --force --sign - --entitlements Sources/BandFace.entitlements "$APP"
-          codesign -d --entitlements - "$APP" 2>&1 | grep -q healthkit
+          # рівно ті ключі, які Xcode записує для можливості HealthKit
+          ENT=$(codesign -d --entitlements - "$APP" 2>&1)
+          echo "$ENT"
+          echo "$ENT" | grep -q 'com.apple.developer.healthkit'
+          echo "$ENT" | grep -q 'com.apple.developer.healthkit.access'
 
       - name: Upload to App Store Connect
         run: |
