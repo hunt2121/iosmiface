@@ -18,7 +18,6 @@ public struct Metric: Sendable {
     public var unreliable: Bool { note.lowercased().contains("дані не гарантовані") }
     /// Хибні записи (tableError) у вибір не потрапляють
     public var selectable: Bool { category != .tableError }
-    public var idHex: String { "0x" + hexUpper(UInt32(id), width: 4) }
 }
 
 
@@ -248,11 +247,6 @@ public enum MetricsCatalog {
     private static let byNameMap: [String: FaceCompiler.Metric] = Dictionary(all.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
 
     public static func byName(_ name: String?) -> FaceCompiler.Metric? { name.flatMap { byNameMap[$0] } }
-
-    /// Метрика за ID (перша не хибна; для аліасів — основна)
-    public static func byId(_ id: UInt16) -> FaceCompiler.Metric? {
-        all.filter { $0.selectable && $0.id == id }.min { $0.name.utf8.lexicographicallyPrecedes($1.name.utf8) }
-    }
 
     /// Підпис невідомого ID: «0x1241»; nil, якщо source — не число
     public static func unknownIdHex(_ source: String) -> String? {

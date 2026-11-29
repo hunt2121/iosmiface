@@ -4762,29 +4762,6 @@
         }
       }
     },
-    "Загалом %lld джерел: час, дата, здоров'я, погода, система та інші.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld sources in total: time, date, health, weather, system and more."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Всего %lld источников: время, дата, здоровье, погода, система и другие."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Загалом %lld джерел: час, дата, здоров'я, погода, система та інші."
-          }
-        }
-      }
-    },
     "Закрити": {
       "extractionState": "manual",
       "localizations": {
@@ -5655,29 +5632,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Здоров'я"
-          }
-        }
-      }
-    },
-    "Змахніть рядок уліво, щоб прибрати його або повернути автоматичний текст.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Swipe a row left to hide it or restore the automatic text."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Смахните строку влево, чтобы убрать её или вернуть автоматический текст."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Змахніть рядок уліво, щоб прибрати його або повернути автоматичний текст."
           }
         }
       }
@@ -9082,29 +9036,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Округлий"
-          }
-        }
-      }
-    },
-    "Оновлення…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Updating…"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Обновление…"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Оновлення…"
           }
         }
       }
@@ -13801,29 +13732,6 @@
         }
       }
     },
-    "Торкніться екрана: назва, стиль, колір, дублювати, прибрати. Значки під ним додають екран зі станом: Bluetooth від'єднано, заряд 15 %.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap a screen: name, style, colour, duplicate, remove. The icons below it add a screen with a state: Bluetooth disconnected, battery 15%."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Коснитесь экрана: название, стиль, цвет, дублировать, убрать. Значки под ним добавляют экран с состоянием: Bluetooth отключён, заряд 15 %."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Торкніться екрана: назва, стиль, колір, дублювати, прибрати. Значки під ним додають екран зі станом: Bluetooth від'єднано, заряд 15 %."
-          }
-        }
-      }
-    },
     "Торкніться елемента на полотні, щоб змінити його, або перетягніть, щоб пересунути. «Елемент» додає час, дату, кроки, пульс, погоду та інше.": {
       "extractionState": "manual",
       "localizations": {
@@ -16189,29 +16097,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Увімкнути"
-          }
-        }
-      }
-    },
-    "Усе одно вибрати": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose anyway"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Всё равно выбрать"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Усе одно вибрати"
           }
         }
       }

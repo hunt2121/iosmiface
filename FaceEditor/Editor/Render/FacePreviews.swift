@@ -290,3 +290,20 @@ enum FacePreviews {
         }
     }
 }
+
+
+/// Розмір готового .bin для карток списку: рахується повним збиранням (довго), тож пам'ятається між запусками.
+/// Ключ — FacePreviews.key(проєкт): змінюється зі змінами проєкту; ревізія компілятора міняє ім'я сховища.
+@MainActor
+enum FaceSizes {
+    private static let name = "faceSizes.c3"
+    private static var cache: [String: Int] = (UserDefaults.standard.dictionary(forKey: name) as? [String: Int]) ?? [:]
+
+    static func get(_ key: String) -> Int? { cache[key] }
+
+    static func set(_ key: String, _ size: Int) {
+        cache[key] = size
+        if cache.count > 400 { cache = Dictionary(uniqueKeysWithValues: Array(cache.suffix(300))) }   // старі версії проєктів не копимо
+        UserDefaults.standard.set(cache, forKey: name)
+    }
+}

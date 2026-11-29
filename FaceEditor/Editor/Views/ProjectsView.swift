@@ -217,8 +217,13 @@ struct ProjectsView: View {
             if gifs[k] == nil, let g = await Task.detached(priority: .utility, operation: { FacePreviews.projectGIF(p) }).value {
                 gifs[k] = g
             }
-            if sizes[k] == nil, let n = await Task.detached(priority: .utility, operation: { (try? p.compile())?.0.count }).value {
-                sizes[k] = n
+            if sizes[k] == nil {
+                if let n = FaceSizes.get(k) {
+                    sizes[k] = n                         // з минулих запусків — без повного збирання
+                } else if let n = await Task.detached(priority: .utility, operation: { (try? p.compile())?.0.count }).value {
+                    sizes[k] = n
+                    FaceSizes.set(k, n)
+                }
             }
             // 50–100 циферблатів не тримаємо в пам'яті цілком: файли знову прочитаються з диска, коли знадобляться
             if editing?.id != p.id { p.unloadFiles() }
