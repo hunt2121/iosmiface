@@ -272,7 +272,9 @@ final class FaceProject: ObservableObject, Identifiable {
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
     /// Розпаковані картинки проєкту, спільні для всіх рендерів
-    let images = ImageCache()
+    private(set) var images = ImageCache()
+    /// Тимчасовий проєкт (превʼю XML) бере розпаковані картинки цього проєкту: файли ті самі, декодувати їх удруге не треба
+    func shareImages(from other: FaceProject) { images = other.images }
     /// Що записати на диск при наступному збереженні (а не всі файли щоразу)
     private var dirty = Set<String>()
     private var removed = Set<String>()

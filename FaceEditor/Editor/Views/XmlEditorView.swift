@@ -135,11 +135,14 @@ struct XmlEditorView: View {
     private func schedulePreview(_ root: XNode) {
         previewTask?.cancel()
         let id = project.id, files = project.files, meta = project.meta, th = theme, v = variant
+        let proj = project
         previewTask = Task.detached(priority: .userInitiated) {
             if Task.isCancelled { return }
             let p = FaceProject(id: id, folder: FileManager.default.temporaryDirectory, root: root, files: files, meta: meta)
+            p.shareImages(from: proj)   // розпаковані картинки ті самі, що на полотні (файли не змінюються правкою XML)
             let rd = FaceRenderer(p); rd.colorVariant = v
-            let img = rd.render(theme: min(th, max(0, p.themes.count - 1)), scale: 2).0
+            // розмір — рівно під капсулу у фізичних пікселях, як усі превʼю BandFace (а не фіксований масштаб)
+            let img = rd.render(theme: min(th, max(0, p.themes.count - 1)), scale: FacePreviews.scale).0
             if Task.isCancelled { return }
             await MainActor.run { self.preview = img }
         }
