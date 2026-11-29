@@ -64,7 +64,8 @@ struct HealthSpO2Writer {
         if !spo2.isEmpty { try await store.save(spo2); written.spo2 = spo2.count }
 
         // Файли перекриваються на одну хвилину; пізніший файл (більший час у ID) має новіше значення, тож версія = час ID
-        let version = Int(file.id.timestamp)
+        // Разові вимірювання мають точний час і замінюють запис тієї ж хвилини з поминутного файла: версія = «зараз»
+        let version = file.isManual ? Int(Date().timeIntervalSince1970) : Int(file.id.timestamp)
         let steps = file.minutes.filter { $0.steps > 0 }.map { m -> HKQuantitySample in
             let start = Date(timeIntervalSince1970: TimeInterval(m.time))
             return HKQuantitySample(

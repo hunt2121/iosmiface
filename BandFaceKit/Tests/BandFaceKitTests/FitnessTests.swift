@@ -157,7 +157,7 @@ final class FitnessTests: XCTestCase {
         var body: [UInt8] = []
         func record(_ time: UInt32, _ typeLength: UInt8, _ value: [UInt8]) { body.appendLE32(time); body.append(typeLength); body += value }
         record(1000, 0x12, [97])          // SpO2, u8
-        record(1100, 0x11, [70])          // пульс: пропуск
+        record(1100, 0x11, [70])          // разовий пульс
         record(1200, 0x22, [95, 0])       // SpO2, u16
         record(1300, 0x12, [0])           // 0 = немає
         record(1400, 0x12, [60])          // поза 70…100
@@ -166,6 +166,15 @@ final class FitnessTests: XCTestCase {
         XCTAssertEqual(parsed.samples, [SpO2Sample(time: 1000, percent: 97), SpO2Sample(time: 1200, percent: 95)])
         XCTAssertEqual(parsed.skipped, 2)
         XCTAssertTrue(parsed.timesVerified)
+        // разовий пульс (тип 1) іде в хвилини; температура (тип 4) пропускається
+        XCTAssertEqual(parsed.minutes, [MinuteRecord(time: 1100, steps: 0, heartRate: 70)])
+    }
+
+    func testRealManualStressFile() throws {
+        // фрагмент файла з журналу: тип 3 (HRV) зі значеннями 0 (пропуск) і 30
+        let file = bytes("E0 4E 0B 6B 08 02 18 00 29 37 0C 6B 13 00 5D 37 0C 6B 13 1E")
+        let parsed = try SpO2FileParser.parse(file)
+        XCTAssertEqual(parsed.minutes, [MinuteRecord(time: 0x6B0C375D, steps: 0, heartRate: nil, hrv: 30)])
     }
 
     func testManualMeasureV1HasMapByte() throws {

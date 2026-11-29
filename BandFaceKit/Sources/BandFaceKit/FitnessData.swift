@@ -233,6 +233,7 @@ public enum SpO2FileParser {
         let body = Array(rest[mapLength...])
 
         var samples: [SpO2Sample] = []
+        var minutes: [MinuteRecord] = []
         var skipped = 0
         var position = 0
         while position + 5 <= body.count {
@@ -268,13 +269,19 @@ public enum SpO2FileParser {
                 } else {
                     skipped += 1
                 }
+            } else if type == 1, length == 1, heartRateRange.contains(Int(body[valueStart])) {
+                // разовий пульс (1 байт, уд/хв)
+                minutes.append(MinuteRecord(time: time, steps: 0, heartRate: Int(body[valueStart])))
+            } else if type == 3, length == 1, (1...100).contains(Int(body[valueStart])) {
+                // разове вимірювання стресу/HRV (1 байт, 1…100; збігається з полем HRV поминутного запису)
+                minutes.append(MinuteRecord(time: time, steps: 0, heartRate: nil, hrv: Int(body[valueStart])))
             }
             position = valueStart + length
         }
         guard position == body.count else {
             throw Failure.inconsistent("\(body.count - position) trailing bytes")
         }
-        return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: true)
+        return SpO2File(id: id, samples: samples, skipped: skipped, timesVerified: true, minutes: minutes)
     }
 
     // MARK: Поминутний запис (dailyType 0, RECORD)
