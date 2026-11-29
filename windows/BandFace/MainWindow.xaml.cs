@@ -827,7 +827,6 @@ namespace BandFace
                 {
                     var line = "[" + DevSettings.Describe() + "] " + t.SummaryLine(_ble.LastConnectMs);
                     DevSettings.LastSummary = line;
-                    Storage.AppendSummary(line);
                     Dispatcher.BeginInvoke(new Action(() => { AddLog("install summary: " + line); UpdateDevSummary(); }));
                 };
                 inst.CommandsAfterAuth.Add(Command.AfterAuthMiFitness);

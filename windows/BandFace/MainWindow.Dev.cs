@@ -43,7 +43,7 @@ namespace BandFace
         readonly List<KeyValuePair<TextBlock, string>> _devTexts = new List<KeyValuePair<TextBlock, string>>();
         ComboBox _devPair, _devWindow, _devLowLat;
         CheckBox _devFb0;
-        Button _devCopy, _devSave;
+        Button _devCopy;
         TextBlock _devSummary;
         bool _devLoading;
 
@@ -125,9 +125,6 @@ namespace BandFace
                 try { Clipboard.SetText(CurrentSummaryText() + Environment.NewLine + Environment.NewLine + (_log.Length == 0 ? S.Get("logEmpty") : _log.ToString())); } catch (Exception) { }
             };
             DevPanel.Children.Add(_devCopy);
-            _devSave = new Button { Style = (Style)FindResource("Btn"), Height = 34, Padding = new Thickness(18, 0, 18, 0), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-            _devSave.Click += (s, e) => SaveReport();
-            DevPanel.Children.Add(_devSave);
             _devSummary = new TextBlock { FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             _devSummary.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
             DevPanel.Children.Add(_devSummary);
@@ -152,7 +149,6 @@ namespace BandFace
             foreach (var v in new[] { "0", "1", "2" }) _devLowLat.Items.Add(v);
             _devLowLat.SelectedIndex = DevSettings.LowLatency + 1;
             _devCopy.Content = S.Get("devCopySummary");
-            _devSave.Content = S.Get("devSaveReport");
             _devLoading = false;
             UpdateDevSummary();
         }
@@ -161,31 +157,6 @@ namespace BandFace
         {
             var last = DevSettings.LastSummary;
             return (string.IsNullOrEmpty(last) ? S.Get("devNoSummary") : last) + Environment.NewLine + "now: " + DevSettings.Describe();
-        }
-
-        /// <summary>Один файл для відправки: версія, Windows, поточні режими, усі підсумки встановлень і журнал.</summary>
-        void SaveReport()
-        {
-            try
-            {
-                var sb = new System.Text.StringBuilder();
-                sb.AppendLine("BandFace report " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-                sb.AppendLine("version: " + _version);
-                try { sb.AppendLine("windows: " + System.Runtime.InteropServices.RuntimeInformation.OSDescription + " (" + Environment.OSVersion.Version + ")"); } catch (Exception) { }
-                sb.AppendLine("modes now: " + DevSettings.Describe());
-                sb.AppendLine();
-                sb.AppendLine("=== summaries of all installs (oldest first) ===");
-                var all = Storage.ReadSummaries();
-                sb.AppendLine(string.IsNullOrWhiteSpace(all) ? "(none)" : all.TrimEnd());
-                sb.AppendLine();
-                sb.AppendLine("=== log of this run ===");
-                sb.AppendLine(_log.Length == 0 ? S.Get("logEmpty") : _log.ToString());
-                var path = Storage.ReportPath("BandFace-report-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt");
-                System.IO.File.WriteAllText(path, sb.ToString(), System.Text.Encoding.UTF8);
-                AddLog("report saved: " + path, true);
-                System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + path + "\"");
-            }
-            catch (Exception ex) { AddLog("report: " + ex.Message, true); }
         }
 
         void UpdateDevSummary()

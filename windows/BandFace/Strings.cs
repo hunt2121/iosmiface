@@ -55,7 +55,6 @@ namespace BandFace
             ["devG"] = new[] { "G. Одна сесія на сценарій", "G. One session per scenario", "G. Одна сессия на сценарий" },
             ["devOff"] = new[] { "Вимкнено", "Off", "Выключено" },
             ["devCopySummary"] = new[] { "Копіювати журнал і підсумок", "Copy log and summary", "Копировать журнал и итог" },
-            ["devSaveReport"] = new[] { "Зберегти звіт у файл (для відправки)", "Save report to a file (to send)", "Сохранить отчёт в файл (для отправки)" },
             ["devNoSummary"] = new[] { "Підсумок ще немає: встановіть циферблат", "No summary yet: install a watch face", "Итога пока нет: установите циферблат" },
             ["logEmpty"] = new[] { "Журнал порожній", "The log is empty", "Журнал пуст" },
             ["doneNew"] = new[] { "Циферблат встановлено й активовано", "Watch face installed and activated", "Циферблат установлен и активирован" },
