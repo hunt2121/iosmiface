@@ -70,15 +70,7 @@ BG = {
 def compose(kind, src, out, title, sub=""):
     if kind == "store": return compose_stack(src, out, title, sub)
     if kind == "editor": return compose_fade(src, out, title, sub)
-    bg = _canvas()
-    spec = BG[kind]
-    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-    for cx, cy, r, al, w in spec["rings"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=T["cc"] + (min(255, int(al * T["amul"])),), width=w)
-    for cx, cy, r, al in spec["fills"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=T["cc"] + (min(255, int(al * T["amul"])),))
-    for cx, cy, r, c, f in spec["dots"]:
-        if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
-        else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
-    bg.paste(lay, (0, 0), lay)
+    bg = _bg(kind)
     shot = Image.open(src).convert("RGB")
     dx, top, ang, pw = LAYOUT[kind]; x = (W - pw) // 2 + dx
     ph = round(pw * shot.height / shot.width); R = round(184 * pw / 1090)
@@ -124,14 +116,36 @@ def _win(shot, pw, x, top, dim=1.0, alpha=1.0, mix=0.0):
     if alpha < 1: win.putalpha(win.getchannel("A").point(lambda v: int(v * alpha)))
     return win
 
+PANO = ["home", "stack", "face", "fade"]   # порядок екранів у каруселі: кола перетинають межі й продовжуються на сусідньому
+_pano = {}
+
+def _pano_layer():
+    """Одне суцільне тло на всі екрани поруч (4·W × H): кола, що виходять за край екрана, продовжуються на наступному"""
+    key = id(T)
+    if key in _pano: return _pano[key]
+    lay = Image.new("RGBA", (W * len(PANO), H), (0, 0, 0, 0))
+    def put(bbox, draw):   # окрема фігура з прозорістю складається поверх (а не затирає сусідні)
+        x0, y0, x1, y1 = [int(v) for v in bbox]
+        x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, lay.width), min(y1, H)
+        if x1 <= x0 or y1 <= y0: return
+        tmp = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0)); draw(ImageDraw.Draw(tmp), -x0, -y0)
+        lay.alpha_composite(tmp, (x0, y0))
+    for i, name in enumerate(PANO):
+        spec, ox = BG[name], i * W
+        for cx, cy, r, al, w in spec["rings"]:
+            col = T["cc"] + (min(255, int(al * T["amul"])),)
+            put((ox + cx - r - w, cy - r - w, ox + cx + r + w, cy + r + w), lambda d, sx, sy, cx=cx, cy=cy, r=r, w=w, col=col, ox=ox: d.ellipse((ox + cx - r + sx, cy - r + sy, ox + cx + r + sx, cy + r + sy), outline=col, width=w))
+        for cx, cy, r, al in spec["fills"]:
+            col = T["cc"] + (min(255, int(al * T["amul"])),)
+            put((ox + cx - r, cy - r, ox + cx + r, cy + r), lambda d, sx, sy, cx=cx, cy=cy, r=r, col=col, ox=ox: d.ellipse((ox + cx - r + sx, cy - r + sy, ox + cx + r + sx, cy + r + sy), fill=col))
+        for cx, cy, r, c, f in spec["dots"]:
+            put((ox + cx - r - 9, cy - r - 9, ox + cx + r + 9, cy + r + 9), lambda d, sx, sy, cx=cx, cy=cy, r=r, c=c, f=f, ox=ox: d.ellipse((ox + cx - r + sx, cy - r + sy, ox + cx + r + sx, cy + r + sy), **({"fill": c + (255,)} if f else {"outline": c + (240,), "width": 9})))
+    _pano[key] = lay
+    return lay
+
 def _bg(kind):
-    bg = _canvas(); spec = BG[kind]
-    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-    for cx, cy, r, al, w in spec["rings"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=T["cc"] + (min(255, int(al * T["amul"])),), width=w)
-    for cx, cy, r, al in spec["fills"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=T["cc"] + (min(255, int(al * T["amul"])),))
-    for cx, cy, r, c, f in spec["dots"]:
-        if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
-        else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
+    bg = _canvas(); i = PANO.index(kind)
+    lay = _pano_layer().crop((i * W, 0, (i + 1) * W, H))
     bg.paste(lay, (0, 0), lay); return bg
 
 def _text(bg, title, sub, y0, y1):
