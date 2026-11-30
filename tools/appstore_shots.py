@@ -3,7 +3,7 @@
 Вхід — звичайний знімок екрана iPhone (будь-який розмір тієї ж пропорції), вихід — 1290×2796 (6,7″/6,9″).
 Приклад: python3 tools/appstore_shots.py in.png out.png "Заголовок" "Підзаголовок" light|dark."""
 import sys
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 W, H = 1290, 2796
 FONT = "/usr/share/fonts/opentype/inter/InterDisplay-{}.otf"
@@ -72,6 +72,36 @@ def _rounded(img, r, top_only=False):
     d.rounded_rectangle((0, 0, img.width, img.height + (r * 2 if top_only else 0)), r, fill=255)
     out = img.convert("RGBA"); out.putalpha(m)
     return out
+
+
+def _squircle_mask(w, h, r, n=4.0, ss=3):
+    """Маска «безперервного» скруглення як у iPhone (супереліпс на кутах); r — радіус у пікселях"""
+    import math
+    W2, H2, R = w * ss, h * ss, r * ss
+    pts = []
+    def corner(cx, cy, sx, sy):
+        for i in range(0, 91, 2):
+            t = math.radians(i)
+            c, s_ = math.cos(t), math.sin(t)
+            x = cx + sx * R * (abs(c) ** (2 / n)) * (1 if c >= 0 else -1)
+            y = cy + sy * R * (abs(s_) ** (2 / n)) * (1 if s_ >= 0 else -1)
+            pts.append((x, y))
+    # кути по колу: правий верх, правий низ, лівий низ, лівий верх
+    cx0, cy0 = W2 - R, R
+    for i in range(0, 91, 2):
+        t = math.radians(i); pts.append((cx0 + R * math.cos(t) ** (2 / n), cy0 - R * math.sin(t) ** (2 / n)))
+    cx0, cy0 = W2 - R, H2 - R
+    for i in range(0, 91, 2):
+        t = math.radians(i); pts.append((cx0 + R * math.sin(t) ** (2 / n), cy0 + R * math.cos(t) ** (2 / n)))
+    cx0, cy0 = R, H2 - R
+    for i in range(0, 91, 2):
+        t = math.radians(i); pts.append((cx0 - R * math.cos(t) ** (2 / n), cy0 + R * math.sin(t) ** (2 / n)))
+    cx0, cy0 = R, R
+    for i in range(0, 91, 2):
+        t = math.radians(i); pts.append((cx0 - R * math.sin(t) ** (2 / n), cy0 - R * math.cos(t) ** (2 / n)))
+    m = Image.new("L", (W2, H2), 0)
+    ImageDraw.Draw(m).polygon(pts, fill=255)
+    return m.resize((w, h), Image.LANCZOS)
 
 
 def _shadow(canvas, box, r, color, blur, dy=40):
@@ -216,12 +246,12 @@ def compose_v2(src, out, title, sub="", style="bold"):
     elif style.startswith("gr"):
         # темно-сірий, за розкладкою bd3: градієнт + напівпрозорі кола (заповнені й контурні); gr1 нейтральний, gr2 тепліший, gr3 з кольоровими акцентами
         v = style[2:] or "1"
-        top_c, bot_c = {"1": ((38, 38, 42), (18, 18, 20)), "2": ((52, 49, 48), (22, 21, 21)), "3": ((44, 44, 48), (16, 16, 18)), "4": ((26, 26, 29), (10, 10, 11)), "5": ((20, 20, 22), (6, 6, 7)), "6": ((15, 15, 17), (3, 3, 4)), "7": ((34, 34, 37), (13, 13, 14)), "8": ((29, 29, 32), (10, 10, 11)), "9": ((30, 30, 33), (12, 12, 12)), "10": ((30, 30, 33), (12, 12, 12)), "11": ((30, 30, 33), (12, 12, 12)), "12": ((30, 30, 33), (12, 12, 12)), "13": ((30, 30, 33), (12, 12, 12)), "14": ((30, 30, 33), (12, 12, 12)), "15": ((30, 30, 33), (12, 12, 12)), "16": ((30, 30, 33), (12, 12, 12))}.get(v, ((38, 38, 42), (18, 18, 20)))
+        top_c, bot_c = {"1": ((38, 38, 42), (18, 18, 20)), "2": ((52, 49, 48), (22, 21, 21)), "3": ((44, 44, 48), (16, 16, 18)), "4": ((26, 26, 29), (10, 10, 11)), "5": ((20, 20, 22), (6, 6, 7)), "6": ((15, 15, 17), (3, 3, 4)), "7": ((34, 34, 37), (13, 13, 14)), "8": ((29, 29, 32), (10, 10, 11)), "9": ((30, 30, 33), (12, 12, 12)), "10": ((30, 30, 33), (12, 12, 12)), "11": ((30, 30, 33), (12, 12, 12)), "12": ((30, 30, 33), (12, 12, 12)), "13": ((30, 30, 33), (12, 12, 12)), "14": ((30, 30, 33), (12, 12, 12)), "15": ((30, 30, 33), (12, 12, 12)), "16": ((30, 30, 33), (12, 12, 12)), "17": ((30, 30, 33), (12, 12, 12))}.get(v, ((38, 38, 42), (18, 18, 20)))
         for yy in range(H):
             t = yy / (H - 1)
             ImageDraw.Draw(bg).line((0, yy, W, yy), fill=tuple(int(top_c[i] + (bot_c[i] - top_c[i]) * t) for i in range(3)))
         lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-        dy = 130 if v in ("13", "14", "15", "16") else 0   # верхні кола нижче
+        dy = 130 if v in ("13", "14", "15", "16", "17") else 0   # верхні кола нижче
         d.ellipse((W - 420, 120 + dy, W + 20, 560 + dy), outline=(255, 255, 255, 70), width=8)
         d.ellipse((W - 560, -40 + dy, W + 160, 680 + dy), outline=(255, 255, 255, 28), width=6)
         d.ellipse((-180, 1900, 340, 2420), fill=(255, 255, 255, 20))
@@ -231,13 +261,14 @@ def compose_v2(src, out, title, sub="", style="bold"):
             for cx, cy, r, c, f in ((W - 130, 310 + dy, 36, (251, 191, 36), 1), (W - 330, 560 + dy, 22, (244, 90, 160), 1), (150, 2300, 40, (45, 212, 191), 0), (W - 150, 2400, 70, (139, 92, 246), 0)):
                 if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
                 else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
-        if v in ("14", "15", "16"):
+        if v in ("14", "15", "16", "17"):
             # більше кольорових елементів: заповнені й контурні кола різних розмірів, частина визирає з-за краю екрана
             P = ((251, 191, 36), (244, 90, 160), (45, 212, 191), (139, 92, 246), (59, 130, 246), (255, 120, 80))
             more = ((W - 260, 790, 44, P[2], 1), (W - 90, 700, 58, P[3], 0), (W - 440, 380 + dy, 30, P[2], 0), (W - 70, 1160, 120, P[2], 0),
                     (60, 1420, 100, P[3], 1), (W - 40, 1780, 90, P[0], 1), (40, 2000, 150, P[1], 0), (W - 60, 2150, 60, P[5], 1),
                     (70, 2330, 55, P[4], 1), (W - 220, 2480, 110, P[3], 1), (260, 2480, 70, P[0], 0), (W // 2 + 120, 1000, 26, P[1], 1))
-            keep = {"15": (0, 1, 6), "16": (0, 1, 4, 6, 7)}.get(v)
+            keep = {"15": (0, 1, 6), "16": (0, 1, 4, 6, 7), "17": (0, 1, 4, 6, 7)}.get(v)
+            if v == "17": more = tuple(((cx, cy, r, c, 0) if i == 4 else (cx, cy, r, c, f)) for i, (cx, cy, r, c, f) in enumerate(more))
             if keep: more = tuple(more[i] for i in keep)
             for cx, cy, r, c, f in more:
                 if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
@@ -246,7 +277,7 @@ def compose_v2(src, out, title, sub="", style="bold"):
         d = ImageDraw.Draw(bg)
         ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
         y = 190
-        if v in ("12", "13", "14", "15", "16"):
+        if v in ("12", "13", "14", "15", "16", "17"):
             # підпис по центру вільної ділянки над екраном (екран на сталій висоті, як у gr10)
             tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
             block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
@@ -258,11 +289,22 @@ def compose_v2(src, out, title, sub="", style="bold"):
             for line in wrap(d, sub, fs, W - 240):
                 d.text((100, y), line, font=fs, fill=(165, 165, 172)); y += 74
         pw = 1090; ph = round(pw * shot.height / shot.width)
-        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
-        x, top = (W - pw) // 2, (950 if v in ("12", "13", "14", "15", "16") else max(y + 110, 760) + {"9": 90, "10": 190, "11": 310}.get(v, 0))
+        card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
+        if v == "17":
+            card.putalpha(_squircle_mask(pw, ph, 152))   # радіус iPhone 15 Pro: ~55 pt на екрані шириною 393 pt
+        else:
+            card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
+        x, top = (W - pw) // 2, (950 if v in ("12", "13", "14", "15", "16", "17") else max(y + 110, 760) + {"9": 90, "10": 190, "11": 310}.get(v, 0))
         _shadow(bg, (x, top, x + pw, top + ph), 90, (0, 0, 0, 170), 60, 20)
         bg.paste(card, (x, top), card)
-        ImageDraw.Draw(bg).rounded_rectangle((x, top, x + pw, top + ph), 90, outline=(105, 105, 112), width=4)
+        if v == "17":
+            ring = Image.new("RGBA", (pw, ph), (105, 105, 112, 255)); inner = _squircle_mask(pw - 8, ph - 8, 148)
+            edge = ImageChops.subtract(_squircle_mask(pw, ph, 152), Image.new("L", (pw, ph), 0).copy())
+            m2 = Image.new("L", (pw, ph), 0); m2.paste(inner, (4, 4))
+            edge = ImageChops.subtract(_squircle_mask(pw, ph, 152), m2)
+            bg.paste(ring, (x, top), edge)
+        else:
+            ImageDraw.Draw(bg).rounded_rectangle((x, top, x + pw, top + ph), 90, outline=(105, 105, 112), width=4)
     elif style.startswith("circles"):
         # темне тло, кольорові кола: заповнені й контурні; circles / circles2 (по центру) / circles3 (циферблат крупним планом)
         variant = style[7:] or "1"
