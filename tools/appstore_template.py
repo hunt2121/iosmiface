@@ -16,7 +16,7 @@ from appstore_shots import _squircle_mask, wrap, FONT, W, H
 FRAME, FRAME_COL = 16, (128, 124, 120)
 CC = (255, 255, 255)
 # положення вікна: (зсув по x від центру, top, поворот, ширина екрана)
-LAYOUT = {"home": (0, 950, 0, 1090), "store": (-50, 1160, -15, 940), "face": (0, 720, 0, 1090), "editor": (150, 1020, 25, 900)}   # (dx, top, кут °, ширина екрана; мінус = вправо)
+LAYOUT = {"home": (0, 950, 0, 1090), "store": (-50, 1160, -15, 940), "face": (0, 720, 0, 1090), "editor": (50, 1160, 15, 940)}   # (dx, top, кут °, ширина екрана; мінус = вправо)
 # тло: кільця (cx, cy, r, alpha, width), заповнені (cx, cy, r, alpha), кольорові точки (cx, cy, r, rgb, заповнена)
 BG = {
     "home": dict(
@@ -51,15 +51,6 @@ def compose(kind, src, out, title, sub=""):
         if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
         else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
     bg.paste(lay, (0, 0), lay)
-    d = ImageDraw.Draw(bg)
-    ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
-    tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
-    block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
-    y = max(80, (min(950, LAYOUT[kind][1]) - block) // 2)
-    for line in tl: d.text((100, y), line, font=ft, fill=(255, 255, 255)); y += 150
-    if sl:
-        y += 10
-        for line in sl: d.text((100, y), line, font=fs, fill=(160, 160, 168)); y += 74
     shot = Image.open(src).convert("RGB")
     dx, top, ang, pw = LAYOUT[kind]; x = (W - pw) // 2 + dx
     ph = round(pw * shot.height / shot.width); R = round(184 * pw / 1090)
@@ -73,6 +64,16 @@ def compose(kind, src, out, title, sub=""):
         k = 3; big = win.resize((W * k, H * k), Image.LANCZOS)
         big = big.rotate(ang, resample=Image.BICUBIC, center=((x + pw // 2) * k, 1900 * k))
         win = big.resize((W, H), Image.LANCZOS)
+    vis_top = win.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox()[1]
+    d = ImageDraw.Draw(bg)
+    ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
+    tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
+    block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
+    y = max(60, (vis_top - block) // 2)   # підпис по вертикалі посередині між верхом кадру і верхом телефона
+    for line in tl: d.text((100, y), line, font=ft, fill=(255, 255, 255)); y += 150
+    if sl:
+        y += 10
+        for line in sl: d.text((100, y), line, font=fs, fill=(160, 160, 168)); y += 74
     bg.paste(win, (0, 0), win)
     bg.save(out, "PNG", optimize=True)
 
