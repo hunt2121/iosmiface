@@ -74,23 +74,47 @@ def _rounded(img, r, top_only=False):
     return out
 
 
-def _squircle_mask(w, h, r, n=4.0, ss=3):
-    """Маска «безперервного» скруглення як у iPhone (супереліпс на кутах); r — радіус у пікселях"""
+def _squircle_mask(w, h, r, n=None, ss=3, smoothing=0.6):
+    """Маска зі «безперервним» скругленням Apple (corner smoothing 60 %, як у iOS і SwiftUI .continuous); r — радіус у пікселях.
+    Геометрія кута — за відомим описом (figma-squircle): два кубічні Безьє з круговою дугою між ними."""
     import math
     W2, H2, R = w * ss, h * ss, r * ss
-    e = 2 / n
-    steps = [math.radians(i) for i in range(0, 91, 2)]
-    pts = []
-    for t in steps:   # правий верх: від правого краю до верху
-        pts.append((W2 - R + R * math.cos(t) ** e, R - R * math.sin(t) ** e))
-    for t in steps:   # лівий верх: від верху до лівого краю
-        pts.append((R - R * math.sin(t) ** e, R - R * math.cos(t) ** e))
-    for t in steps:   # лівий низ: від лівого краю до низу
-        pts.append((R - R * math.cos(t) ** e, H2 - R + R * math.sin(t) ** e))
-    for t in steps:   # правий низ: від низу до правого краю
-        pts.append((W2 - R + R * math.sin(t) ** e, H2 - R + R * math.cos(t) ** e))
+    p = min((1 + smoothing) * R, min(W2, H2) / 2)
+    beta = math.pi / 2 * (1 - smoothing)
+    theta = beta / 2
+    alpha = math.pi / 4 * smoothing
+    p3p4 = R * math.tan(theta / 2)
+    L = math.sin(theta) * math.sqrt(2) * R
+    c = p3p4 * math.cos(alpha)
+    d = c * math.tan(alpha)
+    bb = (p - L - c - d) / 3
+    aa = 2 * bb
+
+    def bez(p0, p1, p2, p3, k=16):
+        out = []
+        for i in range(k + 1):
+            t = i / k; u = 1 - t
+            out.append((u**3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t**3 * p3[0],
+                        u**3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t**3 * p3[1]))
+        return out
+
+    # канонічний кут: рух уздовж +x, поворот у бік +y; від (0,0) до (p, p)
+    P0, P1, P2, P3 = (0, 0), (aa, 0), (aa + bb, 0), (aa + bb + c, d)
+    pts = bez(P0, P1, P2, P3)
+    cx, cy = P3[0] + R * (-math.sin(alpha)), P3[1] + R * math.cos(alpha)
+    for i in range(1, 25):
+        phi = alpha + beta * i / 24
+        pts.append((cx + R * math.sin(phi), cy - R * math.cos(phi)))
+    P4 = pts[-1]
+    pts += bez(P4, (P4[0] + d, P4[1] + c), (P4[0] + d, P4[1] + bb + c), (P4[0] + d, P4[1] + aa + bb + c))[1:]
+    # чотири кути за годинниковою стрілкою
+    poly = []
+    for dx, dy in pts: poly.append((W2 - p + dx, dy))                  # правий верх
+    for dx, dy in pts: poly.append((W2 - dy, H2 - p + dx))             # правий низ
+    for dx, dy in pts: poly.append((p - dx, H2 - dy))                  # лівий низ
+    for dx, dy in pts: poly.append((dy, p - dx))                       # лівий верх
     m = Image.new("L", (W2, H2), 0)
-    ImageDraw.Draw(m).polygon(pts, fill=255)
+    ImageDraw.Draw(m).polygon(poly, fill=255)
     return m.resize((w, h), Image.LANCZOS)
 
 
