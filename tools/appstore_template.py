@@ -2,9 +2,9 @@
 """Шаблон скриншотів App Store (стиль k2: чорний фон, титанова рамка, кола).
 Чотири екрани, кожен зі своїм тлом і своїм положенням вікна:
   home    — Головна (вікно трохи лівіше й нижче)
-  store   — Магазин         (вікно по центру, top 950)
-  face    — Сторінка циферблата (вікно зсунуто праворуч і нижче, виходить за край)
-  editor  — Полотно редактора   (вікно зсунуто ліворуч і вище, виходить за край)
+  store   — Магазин         (вікно повернуто вправо)
+  face    — Сторінка циферблата (як Головна, але вище)
+  editor  — Полотно редактора   (вікно повернуто вліво)
 Використання: python3 tools/appstore_template.py home|store|face|editor in.png out.png "Заголовок" "Підзаголовок"
 Для кожної мови: python3 tools/appstore_template.py --all <папка_зі_знімками> <вихід> (знімки home.png store.png face.png editor.png; підписи з CAPTIONS)
 """
@@ -15,8 +15,8 @@ from appstore_shots import _squircle_mask, wrap, FONT, W, H
 
 FRAME, FRAME_COL = 16, (128, 124, 120)
 CC = (255, 255, 255)
-# положення вікна: (зсув по x від центру, top)
-LAYOUT = {"home": (-40, 1120), "store": (0, 950), "face": (70, 1030), "editor": (-70, 880)}
+# положення вікна: (зсув по x від центру, top, поворот)
+LAYOUT = {"home": (-40, 1120, 0), "store": (20, 1010, -7), "face": (-40, 930, 0), "editor": (-20, 1010, 7)}   # (dx, top, кут °; мінус = вправо/за годинниковою)
 # тло: кільця (cx, cy, r, alpha, width), заповнені (cx, cy, r, alpha), кольорові точки (cx, cy, r, rgb, заповнена)
 BG = {
     "home": dict(  # кола знизу і по центру-зверху
@@ -64,10 +64,16 @@ def compose(kind, src, out, title, sub=""):
     pw = 1090; ph = round(pw * shot.height / shot.width)
     card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
     card.putalpha(_squircle_mask(pw, ph, 184, n=2.6))
-    dx, top = LAYOUT[kind]; x = (W - pw) // 2 + dx
+    dx, top, ang = LAYOUT[kind]; x = (W - pw) // 2 + dx
     outer = _squircle_mask(pw + 2 * FRAME, ph + 2 * FRAME, 184 + FRAME, n=2.6)
-    bg.paste(Image.new("RGBA", outer.size, FRAME_COL + (255,)), (x - FRAME, top - FRAME), outer)
-    bg.paste(card, (x, top), card)
+    win = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    win.paste(Image.new("RGBA", outer.size, FRAME_COL + (255,)), (x - FRAME, top - FRAME), outer)
+    win.paste(card, (x, top), card)
+    if ang:   # поворот навколо точки біля верху вікна; 3× для гладких країв
+        k = 3; big = win.resize((W * k, H * k), Image.LANCZOS)
+        big = big.rotate(ang, resample=Image.BICUBIC, center=((x + pw // 2) * k, (top + 400) * k))
+        win = big.resize((W, H), Image.LANCZOS)
+    bg.paste(win, (0, 0), win)
     bg.save(out, "PNG", optimize=True)
 
 # підписи для всіх мов (поки пропозиція)
