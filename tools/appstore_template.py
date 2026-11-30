@@ -15,8 +15,8 @@ from appstore_shots import _squircle_mask, wrap, FONT, W, H
 
 FRAME, FRAME_COL = 16, (128, 124, 120)
 CC = (255, 255, 255)
-# положення вікна: (зсув по x від центру, top, поворот)
-LAYOUT = {"home": (0, 950, 0), "store": (20, 1010, -7), "face": (0, 900, 0), "editor": (-20, 1010, 7)}   # (dx, top, кут °; мінус = вправо/за годинниковою)
+# положення вікна: (зсув по x від центру, top, поворот, ширина екрана)
+LAYOUT = {"home": (0, 950, 0, 1090), "store": (0, 1000, -7, 990), "face": (0, 900, 0, 1090), "editor": (0, 1000, 12, 930)}   # (dx, top, кут °, ширина екрана; мінус = вправо)
 # тло: кільця (cx, cy, r, alpha, width), заповнені (cx, cy, r, alpha), кольорові точки (cx, cy, r, rgb, заповнена)
 BG = {
     "home": dict(
@@ -61,17 +61,17 @@ def compose(kind, src, out, title, sub=""):
         y += 10
         for line in sl: d.text((100, y), line, font=fs, fill=(160, 160, 168)); y += 74
     shot = Image.open(src).convert("RGB")
-    pw = 1090; ph = round(pw * shot.height / shot.width)
+    dx, top, ang, pw = LAYOUT[kind]; x = (W - pw) // 2 + dx
+    ph = round(pw * shot.height / shot.width); R = round(184 * pw / 1090)
     card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
-    card.putalpha(_squircle_mask(pw, ph, 184, n=2.6))
-    dx, top, ang = LAYOUT[kind]; x = (W - pw) // 2 + dx
-    outer = _squircle_mask(pw + 2 * FRAME, ph + 2 * FRAME, 184 + FRAME, n=2.6)
+    card.putalpha(_squircle_mask(pw, ph, R, n=2.6))
+    outer = _squircle_mask(pw + 2 * FRAME, ph + 2 * FRAME, R + FRAME, n=2.6)
     win = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     win.paste(Image.new("RGBA", outer.size, FRAME_COL + (255,)), (x - FRAME, top - FRAME), outer)
     win.paste(card, (x, top), card)
-    if ang:   # поворот навколо точки біля верху вікна; 3× для гладких країв
+    if ang:   # поворот навколо середини видимої частини (щоб вікно не вилазило за краї); 3× для гладких країв
         k = 3; big = win.resize((W * k, H * k), Image.LANCZOS)
-        big = big.rotate(ang, resample=Image.BICUBIC, center=((x + pw // 2) * k, (top + 400) * k))
+        big = big.rotate(ang, resample=Image.BICUBIC, center=((x + pw // 2) * k, 1900 * k))
         win = big.resize((W, H), Image.LANCZOS)
     bg.paste(win, (0, 0), win)
     bg.save(out, "PNG", optimize=True)
