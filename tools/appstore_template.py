@@ -9,7 +9,7 @@
 Для кожної мови: python3 tools/appstore_template.py --all <папка_зі_знімками> <вихід> (знімки home.png store.png face.png editor.png; підписи з CAPTIONS)
 """
 import os, sys
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from appstore_shots import _squircle_mask, wrap, FONT, W, H
 
@@ -29,6 +29,16 @@ BG = {
         fills=[(120, 2300, 270, 32), (W - 60, 2000, 200, 22)],
         dots=[(W - 170, 900, 36, (244, 90, 160), 1), (130, 880, 24, (96, 165, 250), 1),
               (W - 200, 2430, 44, (251, 191, 36), 0), (260, 2480, 68, (45, 212, 191), 0)]),
+    "stack": dict(  # Магазин: два телефони, кола зліва
+        rings=[(190, 560, 210, 112, 8), (150, 470, 350, 44, 6), (W - 110, 1300, 46, 96, 6)],
+        fills=[(W - 40, 2150, 280, 30), (110, 2400, 230, 22)],
+        dots=[(W - 150, 330, 36, (96, 165, 250), 1), (330, 800, 24, (244, 90, 160), 1),
+              (W - 200, 2450, 46, (251, 191, 36), 0), (200, 2200, 68, (139, 92, 246), 0)]),
+    "fade": dict(  # Полотно: телефон зверху, підпис унизу
+        rings=[(W - 120, 560, 200, 112, 8), (W - 110, 480, 340, 44, 6), (90, 1180, 44, 96, 6)],
+        fills=[(30, 1500, 260, 30), (W - 30, 1850, 190, 22)],
+        dots=[(W - 70, 260, 34, (139, 92, 246), 1), (65, 900, 22, (251, 191, 36), 1),
+              (W - 70, 1500, 52, (244, 90, 160), 0), (70, 1950, 40, (45, 212, 191), 0)]),
     "face": dict(  # дзеркально: кола ліворуч
         rings=[(220, 520, 200, 112, 8), (170, 430, 340, 45, 6), (W - 110, 1400, 50, 96, 6)],
         fills=[(W - 40, 2050, 280, 30), (140, 2420, 200, 22)],
@@ -42,6 +52,8 @@ BG = {
 }
 
 def compose(kind, src, out, title, sub=""):
+    if kind == "store": return compose_stack(src, out, title, sub)
+    if kind == "editor": return compose_fade(src, out, title, sub)
     bg = Image.new("RGB", (W, H), (0, 0, 0))
     spec = BG[kind]
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
@@ -75,6 +87,61 @@ def compose(kind, src, out, title, sub=""):
         y += 10
         for line in sl: d.text((100, y), line, font=fs, fill=(160, 160, 168)); y += 74
     bg.paste(win, (0, 0), win)
+    bg.save(out, "PNG", optimize=True)
+
+
+def _win(shot, pw, x, top, dim=1.0):
+    """Вікно телефона (екран + титанова рамка) на прозорому шарі кадру; dim<1 затемнює (задній план)"""
+    from PIL import ImageEnhance
+    ph = round(pw * shot.height / shot.width); R = round(184 * pw / 1090)
+    card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
+    if dim < 1: card = Image.merge("RGBA", ImageEnhance.Brightness(card.convert("RGB")).enhance(dim).split() + (Image.new("L", card.size, 255),))
+    card.putalpha(_squircle_mask(pw, ph, R, n=2.6))
+    outer = _squircle_mask(pw + 2 * FRAME, ph + 2 * FRAME, R + FRAME, n=2.6)
+    fc = tuple(int(v * dim) for v in FRAME_COL)
+    win = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    win.paste(Image.new("RGBA", outer.size, fc + (255,)), (x - FRAME, top - FRAME), outer)
+    win.paste(card, (x, top), card)
+    return win
+
+def _bg(kind):
+    bg = Image.new("RGB", (W, H), (0, 0, 0)); spec = BG[kind]
+    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    for cx, cy, r, al, w in spec["rings"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=CC + (al,), width=w)
+    for cx, cy, r, al in spec["fills"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=CC + (al,))
+    for cx, cy, r, c, f in spec["dots"]:
+        if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
+        else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
+    bg.paste(lay, (0, 0), lay); return bg
+
+def _text(bg, title, sub, y0, y1):
+    d = ImageDraw.Draw(bg)
+    ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
+    tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
+    block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
+    y = y0 + (y1 - y0 - block) // 2
+    for line in tl: d.text((100, y), line, font=ft, fill=(255, 255, 255)); y += 150
+    if sl:
+        y += 10
+        for line in sl: d.text((100, y), line, font=fs, fill=(160, 160, 168)); y += 74
+
+def compose_stack(src, out, title, sub=""):
+    """Магазин: основний телефон праворуч, за ним затемнена копія зліва (глибина), без поворотів"""
+    shot = Image.open(src).convert("RGB"); bg = _bg("stack")
+    _text(bg, title, sub, 0, 1060)
+    for win in (_win(shot, 740, 70, 1230, dim=0.42), _win(shot, 900, 310, 1050)):
+        bg.paste(win, (0, 0), win)
+    bg.save(out, "PNG", optimize=True)
+
+def compose_fade(src, out, title, sub=""):
+    """Полотно: телефон зверху, нижня частина плавно тоне в чорне, підпис унизу"""
+    shot = Image.open(src).convert("RGB"); bg = _bg("fade")
+    win = _win(shot, 1000, 145, 150)
+    a = win.getchannel("A"); fade = Image.linear_gradient("L").resize((W, 700)).transpose(Image.FLIP_TOP_BOTTOM)  # 255 зверху → 0 унизу
+    mask = Image.new("L", (W, H), 255); mask.paste(fade, (0, 1450)); mask.paste(0, (0, 2150, W, H))
+    win.putalpha(ImageChops.multiply(a, mask))
+    bg.paste(win, (0, 0), win)
+    _text(bg, title, sub, 2130, 2796)
     bg.save(out, "PNG", optimize=True)
 
 # підписи для всіх мов (поки пропозиція)
