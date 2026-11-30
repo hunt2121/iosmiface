@@ -77,6 +77,7 @@ def compose(kind, src, out, title, sub=""):
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
     y = max(60, (min(vis_top, 1060) - block) // 2)   # підпис по вертикалі посередині між верхом кадру і верхом телефона
+    _pill(d, y)
     for line in tl: d.text((100, y), line, font=ft, fill=T["title"]); y += 150
     if sl:
         y += 10
@@ -136,12 +137,21 @@ def _bg(kind):
     lay = _pano_layer().crop((i * W, 0, (i + 1) * W, H))
     bg.paste(lay, (0, 0), lay); return bg
 
+_BADGE = ""   # необов'язкова «таблетка» над підписом (сумісність з моделями)
+
+def _pill(d, y):
+    if not _BADGE: return
+    fb = ImageFont.truetype(FONT.format("Medium"), 44); tw = d.textlength(_BADGE, font=fb)
+    d.rounded_rectangle((100, y - 128, 100 + tw + 64, y - 36), 46, outline=T["sub"], width=4)
+    d.text((132, y - 128 + 46), _BADGE, font=fb, fill=T["sub"], anchor="lm")
+
 def _text(bg, title, sub, y0, y1):
     d = ImageDraw.Draw(bg)
     ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
     y = y0 + (y1 - y0 - block) // 2
+    _pill(d, y)
     for line in tl: d.text((100, y), line, font=ft, fill=T["title"]); y += 150
     if sl:
         y += 10
