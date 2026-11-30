@@ -24,6 +24,10 @@ final class BLEManager: NSObject, ObservableObject {
     @Published private(set) var linkName: String?
     /// Іде перепідключення (`reconnect()`): між відключенням і новим підключенням інтерфейс не показує пошук
     @Published private(set) var isReconnecting = false
+    /// Браслет відпущено не за командою користувача (згортання, `reconnect()`) — застосунок підключиться знову сам.
+    /// Ставиться в момент відпускання, знімається на початку наступного `reconnectLast()` (чи підключення почалось, чи ні):
+    /// між цими подіями інтерфейс показує «Підключення…», а не застарілий «підключено» чи пошук.
+    @Published private(set) var reconnectPending = false
     /// Журнал лежить в окремому об'єкті: нові рядки не перемальовують увесь застосунок.
     let logStore = BandLog()
 
@@ -82,11 +86,12 @@ final class BLEManager: NSObject, ObservableObject {
     // MARK: - Єдиний стан підключення (для інтерфейсу; похідні від полів вище, логіку підключення не змінюють)
 
     /// Підключено й сервіси готові
-    var isLinked: Bool { connectedID != nil && servicesReady }
+    var isLinked: Bool { connectedID != nil && servicesReady && !reconnectPending }
 
     /// Підключення триває або ось-ось почнеться: з'єднання, виявлення сервісів, перепідключення,
     /// а також поки Bluetooth ще вмикається, коли є запам'ятований браслет, до якого застосунок підключиться сам.
     var isLinking: Bool {
+        if reconnectPending && !userDisconnected { return true }
         if isConnecting { return true }
         if connectedID != nil { return !servicesReady }
         guard !userDisconnected, UserDefaults.standard.string(forKey: lastDeviceKey) != nil else { return false }
@@ -141,7 +146,12 @@ final class BLEManager: NSObject, ObservableObject {
     /// `byUser`: користувач натиснув «Відключити» або «Скасувати».
     /// Відключення при згортанні застосунку — не від користувача, тож потім підключимося знову.
     func disconnect(byUser: Bool = true) {
-        if byUser { userDisconnected = true }
+        if byUser {
+            userDisconnected = true
+            reconnectPending = false
+        } else if connectedID != nil || isConnecting {
+            reconnectPending = true
+        }
         guard let p = active else { return }
         central.cancelPeripheralConnection(p)
         if connectedID == nil {
@@ -155,6 +165,7 @@ final class BLEManager: NSObject, ObservableObject {
 
     /// Автоматичне підключення до браслета, з яким працювали минулого разу.
     func reconnectLast() {
+        reconnectPending = false   // пауза між відпусканням і цим викликом закінчилась: далі або isConnecting, або звичайний стан
         guard central.state == .poweredOn, active == nil, !userDisconnected,
               let raw = UserDefaults.standard.string(forKey: lastDeviceKey),
               let id = UUID(uuidString: raw),
@@ -261,6 +272,12 @@ extension BLEManager: CBCentralManagerDelegate {
         connectingName = nil
         linkName = nil
         active = nil
+        // Відключений браслет одразу з'являється в списку вибору (без пошуку): можна підключитись одним дотиком
+        if let n = peripheral.name ?? UserDefaults.standard.string(forKey: lastNameKey),
+           !devices.contains(where: { $0.id == peripheral.identifier }) {
+            peripherals[peripheral.identifier] = peripheral
+            devices.append(FoundBand(id: peripheral.identifier, name: n, rssi: 0))
+        }
         characteristics.removeAll()
         resetTransfer()
         onDisconnect?()
