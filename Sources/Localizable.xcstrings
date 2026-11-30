@@ -17158,6 +17158,29 @@
           }
         }
       }
+    },
+    "BandFace працює з Xiaomi Smart Band 10 і 11. Сумісність з іншими моделями браслетів і годинників не протестована.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BandFace works with Xiaomi Smart Band 10 and 11. Compatibility with other band and watch models has not been tested."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BandFace работает с Xiaomi Smart Band 10 и 11. Совместимость с другими моделями браслетов и часов не тестировалась."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BandFace працює з Xiaomi Smart Band 10 і 11. Сумісність з іншими моделями браслетів і годинників не протестована."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

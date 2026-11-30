@@ -300,6 +300,8 @@ struct ContentView: View {
                     }
                 } header: {
                     Text("Застосунок")
+                } footer: {
+                    Text("BandFace працює з Xiaomi Smart Band 10 і 11. Сумісність з іншими моделями браслетів і годинників не протестована.")
                 }
             }
             .navigationTitle("Налаштування")
