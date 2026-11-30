@@ -1265,3 +1265,26 @@
 [var body] .font(large ? .footnote : .caption2)
 ```
 
+## Файл: FaceEditor/Editor/Views/ArchivePickerSheet.swift — FaceEditor/Editor/Views/ArchivePickerSheet.swift
+Статус: 🔒
+
+```
+[var body] VStack(spacing: 0) {
+[var body] .font(.subheadline.weight(.semibold))
+[var body] .frame(maxWidth: .infinity)
+[var body] .frame(height: 36)
+[var body] .buttonStyle(.plain)
+[var body] .padding(.horizontal, 16)
+[var body] .padding(.vertical, 12)
+[var body] .navigationBarTitleDisplayMode(.inline)
+[func row] HStack(spacing: 14) {
+[func row] if let t = thumbs[item.id] { Image(uiImage: t).resizable().scaledToFill() }
+[func row] .frame(width: 40, height: 98)
+[func row] VStack(alignment: .leading, spacing: 4) {
+[func row] Text(verbatim: item.name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+[func row] .font(.subheadline).foregroundStyle(.secondary)
+[func row] Spacer(minLength: 0)
+[func row] .font(.title3)
+[func row] .padding(.vertical, 4)
+[func row] .buttonStyle(.plain)
+```

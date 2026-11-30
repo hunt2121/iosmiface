@@ -31,6 +31,7 @@ struct ContentView: View {
     /// Покупки платних циферблатів (App Store)
     @StateObject private var purchases = StorePurchases()
     @State private var syncing = false
+    @State private var archivePick: ArchivePick?
     /// Дані браслета (батарея, циферблати) прочитано в цьому запуску застосунку
     @State private var launchSynced = false
     @State private var lastSync = Date.distantPast
@@ -192,6 +193,13 @@ struct ContentView: View {
                 else if let target = storeAlertGoTo { tab = target }
                 storeAlertGoTo = nil
                 storeAlertOpensKey = false
+            }
+        }
+        // кілька циферблатів в архіві: на «Головній» вибирається рівно один і відкривається в превʼю
+        .sheet(item: $archivePick) { pick in
+            ArchivePickerSheet(pick: pick, multi: false, confirmTitle: String(localized: "Вибрати")) { chosen in
+                guard let item = chosen.first else { return }
+                do { try openFace(item.data, fileName: item.name) } catch { show(error.localizedDescription, error: true) }
             }
         }
         .fileImporter(isPresented: $showImporter,
@@ -835,6 +843,17 @@ struct ContentView: View {
 
     // MARK: - Дії
 
+    /// Відкриває файл циферблата для встановлення (превʼю, назва)
+    private func openFace(_ data: Data, fileName name: String) throws {
+        let parsed = try FaceFile(data: data)
+        face = parsed
+        filePreview = parsed.previewImage()
+        fileAnimation = nil
+        fileName = name
+        message = nil
+        renderFilePreview(parsed)
+    }
+
     private func loadFace(_ result: Result<URL, Error>) {
         switch result {
         case .failure(let e):
@@ -844,13 +863,12 @@ struct ContentView: View {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
                 let data = try Data(contentsOf: url)
-                let parsed = try FaceFile(data: data)
-                face = parsed
-                filePreview = parsed.previewImage()
-                fileAnimation = nil
-                fileName = url.lastPathComponent
-                message = nil
-                renderFilePreview(parsed)
+                switch ArchiveFaces.resolve(data) {
+                case .plain: try openFace(data, fileName: url.lastPathComponent)
+                case .single(let item): try openFace(item.data, fileName: item.name)
+                case .choose(let items): archivePick = ArchivePick(name: url.lastPathComponent, items: items)
+                case .failed(let text): show(text, error: true)
+                }
             } catch {
                 face = nil
                 filePreview = nil

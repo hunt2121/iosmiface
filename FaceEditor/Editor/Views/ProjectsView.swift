@@ -14,6 +14,7 @@ struct ProjectsView: View {
     @Environment(\.faceInstall) private var install
     @State private var showNew = false
     @State private var showImporter = false
+    @State private var archive: ArchivePick?
     @State private var alert: String?
     /// збирання .bin триває (повторні натискання ігноруються)
     @State private var compiling = false
@@ -76,9 +77,28 @@ struct ProjectsView: View {
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             do {
                 let data = try Data(contentsOf: url)
-                editing = try store.importBin(data, name: url.deletingPathExtension().lastPathComponent)
+                switch ArchiveFaces.resolve(data) {
+                case .plain:
+                    editing = try store.importBin(data, name: url.deletingPathExtension().lastPathComponent)
+                case .single(let item):
+                    editing = try store.importBin(item.data, name: (item.name as NSString).deletingPathExtension)
+                case .choose(let items):
+                    archive = ArchivePick(name: url.lastPathComponent, items: items)
+                case .failed(let message):
+                    alert = message
+                }
             } catch {
                 alert = String(localized: "Не вдалося відкрити: \(error.localizedDescription)")
+            }
+        }
+        // кілька циферблатів в архіві: обрані додаються у список, жоден не відкривається
+        .sheet(item: $archive) { pick in
+            ArchivePickerSheet(pick: pick, multi: true, confirmTitle: loc("Додати в редактор")) { chosen in
+                var failed = 0
+                for item in chosen {
+                    do { _ = try store.importBin(item.data, name: (item.name as NSString).deletingPathExtension) } catch { failed += 1 }
+                }
+                if failed > 0 { alert = String(format: loc("Не вдалося додати файлів: %d"), failed) }
             }
         }
         .fullScreenCover(item: $editing, onDismiss: {
