@@ -1,6 +1,6 @@
 # Публічне тестування TestFlight через App Store Connect API:
 # інформація для тестування, контакти для перевірки Apple, зовнішня група з публічним посиланням,
-# найновіша збірка — в групу й на перевірку (Beta App Review). Повторний запуск безпечний.
+# вказана збірка (TARGET_BUILD) — в групу й на перевірку (Beta App Review). Повторний запуск безпечний.
 # Персональні дані (контакти) — лише з секретів і в журнал не виводяться.
 import os, sys, time, jwt, requests
 
@@ -99,13 +99,23 @@ elif not group["attributes"].get("publicLinkEnabled"):
          "attributes": {"publicLinkEnabled": True, "publicLinkLimitEnabled": False}}})
 gid = group["id"]
 
-# 4. Найновіша оброблена збірка (чекаємо обробки до ~40 хв)
+# 4. Саме та збірка, яку вказано (TARGET_BUILD): ніколи не «найновіша оброблена» — інакше, поки нова ще обробляється
+#    або не з'явилась у списку, у публічну бету потрапила б попередня. Чекаємо появи й обробки до ~40 хв.
+target = env.get("TARGET_BUILD", "").strip()
+if not target.isdigit():
+    sys.exit("Не задано номер збірки (TARGET_BUILD): публічна бета бере лише ту збірку, яку вказано")
+builds = []
 for attempt in range(41):
-    builds = call("GET", f"/builds?filter[app]={app_id}&sort=-uploadedDate&limit=1")["data"]
-    if builds and builds[0]["attributes"].get("processingState") == "VALID":
+    found = call("GET", f"/builds?filter[app]={app_id}&filter[version]={target}&limit=10")["data"]
+    builds = [x for x in found if str(x["attributes"].get("version")) == target]
+    state = builds[0]["attributes"].get("processingState") if builds else None
+    if state == "VALID":
         break
+    if state in ("FAILED", "INVALID"):
+        sys.exit(f"Збірка {target}: Apple не прийняла її (стан {state})")
     if attempt == 40:
-        sys.exit("Збірка ще обробляється — запустіть пізніше")
+        sys.exit(f"Збірки {target} ще немає або вона обробляється ({state or 'не з’явилась'}) — запустіть пізніше з тим самим номером")
+    print(f"Чекаємо збірку {target}: {state or 'ще не з’явилась у App Store Connect'}")
     time.sleep(60)
 build = builds[0]
 bid, num = build["id"], build["attributes"].get("version")

@@ -1,19 +1,25 @@
 name: TestFlight public
 
 # Публічне посилання TestFlight: інформація для тестування, зовнішня група «Public»,
-# найновіша збірка — в групу й на перевірку Apple. Запускається сам після кожної вдалої збірки TestFlight
-# (чекає, поки Apple обробить збірку) або вручну.
+# вказана збірка (після TestFlight — саме та, що він щойно вивантажив; вручну — за номером) — в групу й на перевірку Apple.
+# Запускається сам після кожної вдалої збірки TestFlight (чекає появи й обробки саме цієї збірки) або вручну.
 # Секрети, крім ключа API: TF_CONTACT_FIRST_NAME, TF_CONTACT_LAST_NAME, TF_CONTACT_PHONE, TF_CONTACT_EMAIL
 # (контакти для перевірки Apple і адреса для відгуків тестерів; у журнал не виводяться).
 
 on:
   workflow_dispatch:
+    inputs:
+      build:
+        description: "Номер збірки (номер запуску TestFlight); порожньо — остання вдала збірка TestFlight"
+        required: false
+        default: ""
   workflow_run:
     workflows: [TestFlight]
     types: [completed]
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   public:
@@ -24,6 +30,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install pyjwt cryptography requests
+      # Яка саме збірка йде в публічну бету: після TestFlight — його ж номер запуску (= номер збірки), вручну — вказаний
+      # або остання вдала. Скрипт бере лише цю збірку й чекає її обробки: попередня збірка не підставляється.
+      - name: Resolve build number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_NUM: ${{ github.event.workflow_run.run_number }}
+          INPUT_BUILD: ${{ inputs.build }}
+        run: |
+          if [ "$EVENT" = workflow_run ]; then N="$RUN_NUM"
+          elif [ -n "$INPUT_BUILD" ]; then N="$INPUT_BUILD"
+          else N=$(gh api "repos/${{ github.repository }}/actions/workflows/testflight.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].run_number'); fi
+          if [ -z "$N" ] || [ "$N" = null ]; then echo "::error::Не вдалося визначити номер збірки"; exit 1; fi
+          echo "TARGET_BUILD=$N" >> "$GITHUB_ENV"
+          echo "Збірка для публічної бети: $N"
       - name: Public TestFlight
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
