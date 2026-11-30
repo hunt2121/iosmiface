@@ -213,6 +213,39 @@ def compose_v2(src, out, title, sub="", style="bold"):
         _shadow(bg, (x, top, x + pw, top + ph), 90, BL + (110,), 70, 20)
         bg.paste(card, (x, top), card)
         ImageDraw.Draw(bg).rounded_rectangle((x, top, x + pw, top + ph), 90, outline=(88, 112, 190), width=4)
+    elif style.startswith("gr"):
+        # темно-сірий, за розкладкою bd3: градієнт + напівпрозорі кола (заповнені й контурні); gr1 нейтральний, gr2 тепліший, gr3 з кольоровими акцентами
+        v = style[2:] or "1"
+        top_c, bot_c = {"1": ((38, 38, 42), (18, 18, 20)), "2": ((52, 49, 48), (22, 21, 21)), "3": ((44, 44, 48), (16, 16, 18))}.get(v, ((38, 38, 42), (18, 18, 20)))
+        for yy in range(H):
+            t = yy / (H - 1)
+            ImageDraw.Draw(bg).line((0, yy, W, yy), fill=tuple(int(top_c[i] + (bot_c[i] - top_c[i]) * t) for i in range(3)))
+        lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+        d.ellipse((W - 420, 120, W + 20, 560), outline=(255, 255, 255, 70), width=8)
+        d.ellipse((W - 560, -40, W + 160, 680), outline=(255, 255, 255, 28), width=6)
+        d.ellipse((-180, 1900, 340, 2420), fill=(255, 255, 255, 20))
+        d.ellipse((W - 330, 2150, W + 120, 2600), fill=(255, 255, 255, 14))
+        d.ellipse((60, 1250, 150, 1340), outline=(255, 255, 255, 60), width=6)
+        if v == "3":
+            for cx, cy, r, c, f in ((W - 130, 310, 36, (251, 191, 36), 1), (W - 330, 560, 22, (244, 90, 160), 1), (150, 2300, 40, (45, 212, 191), 0), (W - 150, 2400, 70, (139, 92, 246), 0)):
+                if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
+                else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
+        bg.paste(lay, (0, 0), lay)
+        d = ImageDraw.Draw(bg)
+        ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
+        y = 190
+        for line in wrap(d, title, ft, W - 200):
+            d.text((100, y), line, font=ft, fill="white"); y += 150
+        if sub:
+            y += 10
+            for line in wrap(d, sub, fs, W - 240):
+                d.text((100, y), line, font=fs, fill=(165, 165, 172)); y += 74
+        pw = 1090; ph = round(pw * shot.height / shot.width)
+        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
+        x, top = (W - pw) // 2, max(y + 110, 760)
+        _shadow(bg, (x, top, x + pw, top + ph), 90, (0, 0, 0, 170), 60, 20)
+        bg.paste(card, (x, top), card)
+        ImageDraw.Draw(bg).rounded_rectangle((x, top, x + pw, top + ph), 90, outline=(105, 105, 112), width=4)
     elif style.startswith("circles"):
         # темне тло, кольорові кола: заповнені й контурні; circles / circles2 (по центру) / circles3 (циферблат крупним планом)
         variant = style[7:] or "1"
@@ -381,7 +414,7 @@ def compose_v2(src, out, title, sub="", style="bold"):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 5 and (sys.argv[5].startswith("circles") or sys.argv[5].startswith("bd") or sys.argv[5] in ("bold", "tilt", "card", "split", "noir", "editorial", "giant", "duo", "hero", "bubble")):
+    if len(sys.argv) > 5 and (sys.argv[5].startswith("circles") or sys.argv[5].startswith("bd") or sys.argv[5].startswith("gr") or sys.argv[5] in ("bold", "tilt", "card", "split", "noir", "editorial", "giant", "duo", "hero", "bubble")):
         compose_v2(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]); sys.exit()
     if len(sys.argv) < 4:
         sys.exit(__doc__)
