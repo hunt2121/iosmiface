@@ -13,8 +13,24 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from appstore_shots import _squircle_mask, wrap, FONT, W, H
 
-FRAME, FRAME_COL = 16, (128, 124, 120)
-CC = (255, 255, 255)
+FRAME = 16
+THEMES = {
+    "dark": dict(top=(0, 0, 0), bot=(0, 0, 0), title=(255, 255, 255), sub=(160, 160, 168), cc=(255, 255, 255), amul=1.0, frame=(128, 124, 120), back_dim=0.42, back_alpha=1.0, back_mix=0.0),
+    # світлий: фон додатку (#F2F1F6); кола темніші й виразніші, щоб усе було видно
+    "light": dict(top=(242, 241, 246), bot=(232, 231, 238), title=(18, 18, 22), sub=(110, 110, 122), cc=(86, 86, 128), amul=1.5, frame=(88, 86, 84), back_dim=1.0, back_alpha=1.0, back_mix=0.55),
+}
+T = THEMES["dark"]
+
+def set_theme(name):
+    global T
+    T = THEMES[name]
+
+def _canvas():
+    bg = Image.new("RGB", (W, H)); d = ImageDraw.Draw(bg)
+    for yy in range(H):
+        t = yy / (H - 1)
+        d.line((0, yy, W, yy), fill=tuple(int(T["top"][i] + (T["bot"][i] - T["top"][i]) * t) for i in range(3)))
+    return bg
 # положення вікна: (зсув по x від центру, top, поворот, ширина екрана)
 LAYOUT = {"home": (0, 950, 0, 1090), "store": (69, 1500, -15, 860), "face": (0, 720, 0, 1090), "editor": (-69, 1500, 15, 860)}   # (dx, top, кут °, ширина екрана; мінус = вправо)
 # тло: кільця (cx, cy, r, alpha, width), заповнені (cx, cy, r, alpha), кольорові точки (cx, cy, r, rgb, заповнена)
@@ -54,11 +70,11 @@ BG = {
 def compose(kind, src, out, title, sub=""):
     if kind == "store": return compose_stack(src, out, title, sub)
     if kind == "editor": return compose_fade(src, out, title, sub)
-    bg = Image.new("RGB", (W, H), (0, 0, 0))
+    bg = _canvas()
     spec = BG[kind]
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-    for cx, cy, r, al, w in spec["rings"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=CC + (al,), width=w)
-    for cx, cy, r, al in spec["fills"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=CC + (al,))
+    for cx, cy, r, al, w in spec["rings"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=T["cc"] + (min(255, int(al * T["amul"])),), width=w)
+    for cx, cy, r, al in spec["fills"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=T["cc"] + (min(255, int(al * T["amul"])),))
     for cx, cy, r, c, f in spec["dots"]:
         if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
         else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
@@ -70,7 +86,7 @@ def compose(kind, src, out, title, sub=""):
     card.putalpha(_squircle_mask(pw, ph, R, n=2.6))
     outer = _squircle_mask(pw + 2 * FRAME, ph + 2 * FRAME, R + FRAME, n=2.6)
     win = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    win.paste(Image.new("RGBA", outer.size, FRAME_COL + (255,)), (x - FRAME, top - FRAME), outer)
+    win.paste(Image.new("RGBA", outer.size, T["frame"] + (255,)), (x - FRAME, top - FRAME), outer)
     win.paste(card, (x, top), card)
     if ang:   # поворот навколо середини видимої частини (щоб вікно не вилазило за краї); 3× для гладких країв
         k = 3; big = win.resize((W * k, H * k), Image.LANCZOS)
@@ -82,33 +98,37 @@ def compose(kind, src, out, title, sub=""):
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
     y = max(60, (min(vis_top, 1060) - block) // 2)   # підпис по вертикалі посередині між верхом кадру і верхом телефона
-    for line in tl: d.text((100, y), line, font=ft, fill=(255, 255, 255)); y += 150
+    for line in tl: d.text((100, y), line, font=ft, fill=T["title"]); y += 150
     if sl:
         y += 10
-        for line in sl: d.text((100, y), line, font=fs, fill=(160, 160, 168)); y += 74
+        for line in sl: d.text((100, y), line, font=fs, fill=T["sub"]); y += 74
     bg.paste(win, (0, 0), win)
     bg.save(out, "PNG", optimize=True)
 
 
-def _win(shot, pw, x, top, dim=1.0):
+def _win(shot, pw, x, top, dim=1.0, alpha=1.0, mix=0.0):
     """Вікно телефона (екран + титанова рамка) на прозорому шарі кадру; dim<1 затемнює (задній план)"""
     from PIL import ImageEnhance
     ph = round(pw * shot.height / shot.width); R = round(184 * pw / 1090)
     card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
     if dim < 1: card = Image.merge("RGBA", ImageEnhance.Brightness(card.convert("RGB")).enhance(dim).split() + (Image.new("L", card.size, 255),))
+    if mix:   # заднього плану: непрозорий, але «вицвілий» у колір тла
+        tint = Image.new("RGB", card.size, T["bot"])
+        card = Image.merge("RGBA", Image.blend(card.convert("RGB"), tint, mix).split() + (Image.new("L", card.size, 255),))
     card.putalpha(_squircle_mask(pw, ph, R, n=2.6))
     outer = _squircle_mask(pw + 2 * FRAME, ph + 2 * FRAME, R + FRAME, n=2.6)
-    fc = tuple(int(v * dim) for v in FRAME_COL)
+    fc = tuple(int(v * dim * (1 - mix) + b * mix) for v, b in zip(T["frame"], T["bot"]))
     win = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     win.paste(Image.new("RGBA", outer.size, fc + (255,)), (x - FRAME, top - FRAME), outer)
     win.paste(card, (x, top), card)
+    if alpha < 1: win.putalpha(win.getchannel("A").point(lambda v: int(v * alpha)))
     return win
 
 def _bg(kind):
-    bg = Image.new("RGB", (W, H), (0, 0, 0)); spec = BG[kind]
+    bg = _canvas(); spec = BG[kind]
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-    for cx, cy, r, al, w in spec["rings"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=CC + (al,), width=w)
-    for cx, cy, r, al in spec["fills"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=CC + (al,))
+    for cx, cy, r, al, w in spec["rings"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=T["cc"] + (min(255, int(al * T["amul"])),), width=w)
+    for cx, cy, r, al in spec["fills"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=T["cc"] + (min(255, int(al * T["amul"])),))
     for cx, cy, r, c, f in spec["dots"]:
         if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
         else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
@@ -120,16 +140,16 @@ def _text(bg, title, sub, y0, y1):
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
     y = y0 + (y1 - y0 - block) // 2
-    for line in tl: d.text((100, y), line, font=ft, fill=(255, 255, 255)); y += 150
+    for line in tl: d.text((100, y), line, font=ft, fill=T["title"]); y += 150
     if sl:
         y += 10
-        for line in sl: d.text((100, y), line, font=fs, fill=(160, 160, 168)); y += 74
+        for line in sl: d.text((100, y), line, font=fs, fill=T["sub"]); y += 74
 
 def compose_stack(src, out, title, sub=""):
     """Магазин: основний телефон праворуч, за ним затемнена копія зліва (глибина), без поворотів"""
     shot = Image.open(src).convert("RGB"); bg = _bg("stack")
     _text(bg, title, sub, 0, 1060)
-    for win in (_win(shot, 740, 70, 1230, dim=0.42), _win(shot, 900, 310, 1050)):
+    for win in (_win(shot, 740, 70, 1230, dim=T["back_dim"], alpha=T["back_alpha"], mix=T["back_mix"]), _win(shot, 900, 310, 1050)):
         bg.paste(win, (0, 0), win)
     bg.save(out, "PNG", optimize=True)
 
@@ -152,6 +172,7 @@ CAPTIONS = {
 }
 
 if __name__ == "__main__":
+    if "--light" in sys.argv: sys.argv.remove("--light"); set_theme("light")
     if len(sys.argv) > 1 and sys.argv[1] == "--all":   # --all <папка зі знімками: <lang>/store.png …> <вихід>
         for lang, caps in CAPTIONS.items():
             os.makedirs(os.path.join(sys.argv[3], lang), exist_ok=True)
