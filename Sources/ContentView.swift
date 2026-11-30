@@ -760,7 +760,7 @@ struct ContentView: View {
 
     private var bandSection: some View {
         Section("Пристрій") {
-            if let name = ble.connectedName, ble.servicesReady {
+            if ble.isLinked, let name = ble.connectedName {
                 HStack {
                     Label { Text(Self.bandModel(name)).lineLimit(1).minimumScaleFactor(0.75) } icon: { Image("TabWatch").foregroundStyle(Color.accentColor) }
                     Spacer()
@@ -776,12 +776,12 @@ struct ContentView: View {
                     // Правий відступ такий самий, як зліва до значка браслета (в значку є власні поля)
                     .padding(.trailing, 8)
                 }
-            } else if ble.isConnecting || ble.connectedName != nil {
+            } else if ble.isLinking {
                 // Підключення — від початку й до готовності сервісів — один і той самий рядок, тієї ж висоти, що й підключений стан
                 // (раніше стани різнились: двохрядковий «Підключення…», потім рядок браслета з «Підготовка…»)
                 HStack {
                     Label {
-                        Text("Підключення до \(Self.shortBandModel(ble.connectedName ?? ble.connectingName ?? String(localized: "пристрою")))…")
+                        Text("Підключення до \(Self.shortBandModel(ble.linkTitle ?? String(localized: "пристрою")))…")
                             .lineLimit(1).minimumScaleFactor(0.75)
                     } icon: {
                         // Місце під значок браслета те саме, що в підключеному стані

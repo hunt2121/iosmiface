@@ -20,6 +20,10 @@ final class BLEManager: NSObject, ObservableObject {
     /// Іде підключення до запам'ятованого браслета
     @Published var isConnecting = false
     @Published var connectingName: String?
+    /// Ім'я пристрою, з яким працюємо: фіксується на старті підключення й не змінюється до відключення (одне джерело для підпису в інтерфейсі)
+    @Published private(set) var linkName: String?
+    /// Іде перепідключення (`reconnect()`): між відключенням і новим підключенням інтерфейс не показує пошук
+    @Published private(set) var isReconnecting = false
     /// Журнал лежить в окремому об'єкті: нові рядки не перемальовують увесь застосунок.
     let logStore = BandLog()
 
@@ -29,8 +33,9 @@ final class BLEManager: NSObject, ObservableObject {
     private(set) var characteristics: [CBUUID: CBCharacteristic] = [:]
     private var pendingServiceDiscovery = 0
     private let lastDeviceKey = "lastDeviceID"
+    private let lastNameKey = "lastDeviceName"
     /// Користувач сам натиснув «Відключити» — до наступного запуску автоматично не підключаємося
-    private var userDisconnected = false
+    @Published private(set) var userDisconnected = false
 
     /// Вхідні дані зі сповіщень (викликається на головному потоці).
     var onData: ((CBUUID, Data) -> Void)?
@@ -74,6 +79,23 @@ final class BLEManager: NSObject, ObservableObject {
         return f
     }()
 
+    // MARK: - Єдиний стан підключення (для інтерфейсу; похідні від полів вище, логіку підключення не змінюють)
+
+    /// Підключено й сервіси готові
+    var isLinked: Bool { connectedID != nil && servicesReady }
+
+    /// Підключення триває або ось-ось почнеться: з'єднання, виявлення сервісів, перепідключення,
+    /// а також поки Bluetooth ще вмикається, коли є запам'ятований браслет, до якого застосунок підключиться сам.
+    var isLinking: Bool {
+        if isConnecting { return true }
+        if connectedID != nil { return !servicesReady }
+        guard !userDisconnected, UserDefaults.standard.string(forKey: lastDeviceKey) != nil else { return false }
+        return isReconnecting || state == .unknown || state == .resetting
+    }
+
+    /// Підпис для рядка підключення: ім'я з початку підключення, а до нього — ім'я останнього браслета
+    var linkTitle: String? { linkName ?? UserDefaults.standard.string(forKey: lastNameKey) }
+
     // MARK: - Пошук і підключення
 
     func startScan() {
@@ -111,6 +133,7 @@ final class BLEManager: NSObject, ObservableObject {
         p.delegate = self
         isConnecting = true
         connectingName = p.name
+        linkName = p.name
         addLog(String(localized: "Підключення до \(p.name ?? String(localized: "пристрою"))…"))
         central.connect(p, options: nil)
     }
@@ -126,6 +149,7 @@ final class BLEManager: NSObject, ObservableObject {
             active = nil
             isConnecting = false
             connectingName = nil
+            linkName = nil
         }
     }
 
@@ -210,6 +234,7 @@ extension BLEManager: CBCentralManagerDelegate {
         isConnecting = false
         connectingName = nil
         UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: lastDeviceKey)
+        if let n = peripheral.name { UserDefaults.standard.set(n, forKey: lastNameKey) }
         servicesReady = false
         characteristics.removeAll()
         resetTransfer()
@@ -224,6 +249,7 @@ extension BLEManager: CBCentralManagerDelegate {
         active = nil
         isConnecting = false
         connectingName = nil
+        linkName = nil
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
@@ -233,6 +259,7 @@ extension BLEManager: CBCentralManagerDelegate {
         servicesReady = false
         isConnecting = false
         connectingName = nil
+        linkName = nil
         active = nil
         characteristics.removeAll()
         resetTransfer()
@@ -336,6 +363,8 @@ extension BLEManager: BandTransport, @unchecked Sendable {
     @MainActor
     func reconnect() async -> Bool {
         guard connectedID != nil else { return false }
+        isReconnecting = true
+        defer { isReconnecting = false }
         disconnect(byUser: false)
         for _ in 0..<50 {
             if connectedID == nil { break }
