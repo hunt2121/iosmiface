@@ -16,7 +16,7 @@ from appstore_shots import _squircle_mask, wrap, FONT, W, H
 FRAME, FRAME_COL = 16, (128, 124, 120)
 CC = (255, 255, 255)
 # положення вікна: (зсув по x від центру, top, поворот, ширина екрана)
-LAYOUT = {"home": (0, 950, 0, 1090), "store": (0, 1000, -7, 990), "face": (0, 900, 0, 1090), "editor": (190, 1020, 25, 820)}   # (dx, top, кут °, ширина екрана; мінус = вправо)
+LAYOUT = {"home": (0, 950, 0, 1090), "store": (0, 1000, -7, 990), "face": (0, 720, 0, 1090), "editor": (190, 1020, 25, 820)}   # (dx, top, кут °, ширина екрана; мінус = вправо)
 # тло: кільця (cx, cy, r, alpha, width), заповнені (cx, cy, r, alpha), кольорові точки (cx, cy, r, rgb, заповнена)
 BG = {
     "home": dict(
@@ -32,7 +32,7 @@ BG = {
     "face": dict(  # дзеркально: кола ліворуч
         rings=[(220, 520, 200, 112, 8), (170, 430, 340, 45, 6), (W - 110, 1400, 50, 96, 6)],
         fills=[(W - 40, 2050, 280, 30), (140, 2420, 200, 22)],
-        dots=[(W - 150, 800, 34, (45, 212, 191), 1), (110, 840, 24, (251, 191, 36), 1),
+        dots=[(W - 110, 620, 34, (45, 212, 191), 1), (110, 610, 24, (251, 191, 36), 1),
               (W - 160, 2330, 44, (244, 90, 160), 0), (180, 2250, 66, (96, 165, 250), 0)]),
     "editor": dict(  # кола внизу і по центру
         rings=[(W // 2 + 250, 640, 190, 112, 8), (W // 2 + 330, 560, 330, 45, 6), (150, 1180, 40, 96, 6)],
@@ -55,7 +55,7 @@ def compose(kind, src, out, title, sub=""):
     ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
-    y = max(80, (950 - block) // 2)
+    y = max(80, (min(950, LAYOUT[kind][1]) - block) // 2)
     for line in tl: d.text((100, y), line, font=ft, fill=(255, 255, 255)); y += 150
     if sl:
         y += 10
