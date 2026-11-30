@@ -171,6 +171,48 @@ def compose_v2(src, out, title, sub="", style="bold"):
         x, top = (W - pw) // 2, 150 + bh + 190
         _shadow(bg, (x, top, x + pw, top + ph), 90, (80, 60, 0, 120), 45)
         bg.paste(card, (x, top), card)
+    elif style.startswith("bd"):
+        # як bold (підпис ліворуч, екран знизу), але темне тло; bd1..bd5 — різні декори
+        v = style[2:] or "1"
+        BL, VI, PK, TL, AM = (59, 130, 246), (139, 92, 246), (244, 90, 160), (45, 212, 191), (251, 191, 36)
+        bg = Image.new("RGB", (W, H), (9, 12, 22))
+        lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+        blur = None
+        if v == "1":      # м'які світні плями
+            d.ellipse((W - 620, -300, W + 300, 620), fill=BL + (200,)); d.ellipse((-400, 1500, 500, 2400), fill=VI + (170,)); blur = 150
+        elif v == "2":    # суцільне велике коло + контурне
+            d.ellipse((W - 520, -260, W + 360, 620), fill=BL + (255,)); d.ellipse((W - 640, -380, W + 480, 740), outline=BL + (110,), width=10)
+            d.ellipse((-300, 1650, 420, 2370), outline=VI + (160,), width=12)
+        elif v == "3":    # градієнт глибокий синій -> фіолетовий + контури
+            for yy in range(H):
+                t = yy / (H - 1)
+                ImageDraw.Draw(bg).line((0, yy, W, yy), fill=(int(9 + 40 * t), int(12 + 8 * t), int(22 + 70 * t)))
+            d.ellipse((W - 420, 120, W + 20, 560), outline=(255, 255, 255, 60), width=8); d.ellipse((-180, 1900, 340, 2420), fill=(255, 255, 255, 18))
+        elif v == "4":    # концентричні кільця
+            for r, a in ((380, 130), (560, 95), (740, 65), (920, 40)):
+                d.ellipse((W - 160 - r, 260 - r, W - 160 + r, 260 + r), outline=BL + (a,), width=9)
+            d.ellipse((W - 250, 170, W - 70, 350), fill=BL + (255,)); d.ellipse((90, 2300, 250, 2460), fill=PK + (255,)); d.ellipse((330, 2380, 420, 2470), outline=TL + (255,), width=8)
+        else:             # різнокольорові дрібні кола
+            for cx, cy, r, c, f in ((W - 130, 300, 150, BL, 1), (W - 300, 560, 46, AM, 1), (120, 1080, 60, PK, 1), (150, 1080, 120, VI, 0), (W - 100, 2150, 130, TL, 1), (W - 190, 2330, 200, BL, 0), (140, 2420, 70, AM, 0)):
+                if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
+                else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (230,), width=10)
+        if blur: lay = lay.filter(ImageFilter.GaussianBlur(blur))
+        bg.paste(lay, (0, 0), lay)
+        d = ImageDraw.Draw(bg)
+        ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
+        y = 190
+        for i, line in enumerate(wrap(d, title, ft, W - 200)):
+            d.text((100, y), line, font=ft, fill="white" if v != "5" or i == 0 else BL); y += 150
+        if sub:
+            y += 10
+            for line in wrap(d, sub, fs, W - 240):
+                d.text((100, y), line, font=fs, fill=(150, 168, 210)); y += 74
+        pw = 1090; ph = round(pw * shot.height / shot.width)
+        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
+        x, top = (W - pw) // 2, max(y + 110, 760)
+        _shadow(bg, (x, top, x + pw, top + ph), 90, BL + (110,), 70, 20)
+        bg.paste(card, (x, top), card)
+        ImageDraw.Draw(bg).rounded_rectangle((x, top, x + pw, top + ph), 90, outline=(88, 112, 190), width=4)
     elif style.startswith("circles"):
         # темне тло, кольорові кола: заповнені й контурні; circles / circles2 (по центру) / circles3 (циферблат крупним планом)
         variant = style[7:] or "1"
@@ -339,7 +381,7 @@ def compose_v2(src, out, title, sub="", style="bold"):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 5 and (sys.argv[5].startswith("circles") or sys.argv[5] in ("bold", "tilt", "card", "split", "noir", "editorial", "giant", "duo", "hero", "bubble")):
+    if len(sys.argv) > 5 and (sys.argv[5].startswith("circles") or sys.argv[5].startswith("bd") or sys.argv[5] in ("bold", "tilt", "card", "split", "noir", "editorial", "giant", "duo", "hero", "bubble")):
         compose_v2(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]); sys.exit()
     if len(sys.argv) < 4:
         sys.exit(__doc__)
