@@ -1,1 +1,1 @@
-https://bandface-store.bfapp.workers.dev/privacy
+https://github.com/hunt2121/bandface/blob/main/PRIVACY.md
