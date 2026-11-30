@@ -272,12 +272,6 @@ extension BLEManager: CBCentralManagerDelegate {
         connectingName = nil
         linkName = nil
         active = nil
-        // Відключений браслет одразу з'являється в списку вибору (без пошуку): можна підключитись одним дотиком
-        if let n = peripheral.name ?? UserDefaults.standard.string(forKey: lastNameKey),
-           !devices.contains(where: { $0.id == peripheral.identifier }) {
-            peripherals[peripheral.identifier] = peripheral
-            devices.append(FoundBand(id: peripheral.identifier, name: n, rssi: 0))
-        }
         characteristics.removeAll()
         resetTransfer()
         onDisconnect?()
