@@ -171,6 +171,57 @@ def compose_v2(src, out, title, sub="", style="bold"):
         x, top = (W - pw) // 2, 150 + bh + 190
         _shadow(bg, (x, top, x + pw, top + ph), 90, (80, 60, 0, 120), 45)
         bg.paste(card, (x, top), card)
+    elif style.startswith("circles"):
+        # темне тло, кольорові кола: заповнені й контурні; circles / circles2 (по центру) / circles3 (циферблат крупним планом)
+        variant = style[7:] or "1"
+        bg = Image.new("RGB", (W, H), (10, 13, 24))
+        lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(lay)
+        C = {"blue": (59, 130, 246), "violet": (139, 92, 246), "pink": (244, 90, 160), "teal": (45, 212, 191), "amber": (251, 191, 36)}
+        def fill(cx, cy, r, c, a=255): d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=C[c] + (a,))
+        def ring(cx, cy, r, c, w=12, a=255): d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=C[c] + (a,), width=w)
+        if variant == "1":
+            fill(W - 120, 330, 240, "blue"); ring(W - 120, 330, 330, "blue", 10, 150)
+            fill(120, 1100, 130, "pink"); ring(170, 1130, 230, "violet", 12)
+            fill(W - 90, 2150, 200, "violet"); ring(W - 90, 2150, 300, "teal", 12)
+            fill(150, 2450, 110, "teal"); ring(330, 2300, 70, "amber", 10); fill(W // 2 + 80, 1000, 38, "amber")
+        elif variant == "2":
+            fill(160, 260, 150, "violet"); ring(160, 260, 250, "violet", 10, 140)
+            fill(W - 180, 560, 90, "amber"); ring(W - 100, 500, 210, "pink", 12)
+            ring(W // 2, 1500, 780, "blue", 10, 120); ring(W // 2, 1500, 930, "violet", 8, 90)
+            fill(100, 1950, 120, "teal"); fill(W - 110, 2300, 160, "pink"); ring(W - 110, 2300, 260, "blue", 12)
+        else:
+            ring(W // 2, 1650, 560, "blue", 14); ring(W // 2, 1650, 760, "violet", 12, 200); ring(W // 2, 1650, 950, "pink", 10, 120)
+            fill(190, 1150, 70, "amber"); fill(W - 160, 1000, 100, "teal"); fill(W - 230, 2250, 120, "pink"); fill(140, 2150, 90, "violet")
+        bg.paste(lay, (0, 0), lay)
+        d = ImageDraw.Draw(bg)
+        ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 124), ImageFont.truetype(FONT.format("Medium"), 58)
+        y = 200
+        align = "l" if variant == "1" else "c"
+        for line in wrap(d, title, ft, W - 220):
+            if align == "l": d.text((100, y), line, font=ft, fill="white")
+            else: d.text((W / 2, y), line, font=ft, fill="white", anchor="ma")
+            y += 146
+        if sub:
+            for line in wrap(d, sub, fs, W - 260):
+                if align == "l": d.text((100, y + 8), line, font=fs, fill=(150, 165, 205))
+                else: d.text((W / 2, y + 8), line, font=fs, fill=(150, 165, 205), anchor="ma")
+                y += 72
+        if variant == "3":
+            sw, sh_ = shot.size
+            crop = shot.crop((int(sw * 0.085), int(sh_ * 0.265), int(sw * 0.355), int(sh_ * 0.495)))
+            ch = 1350; cw = round(crop.width * ch / crop.height)
+            card = _rounded(crop.resize((cw, ch), Image.LANCZOS), 190)
+            x, top = (W - cw) // 2, max(y + 150, 960)
+            _shadow(bg, (x, top, x + cw, top + ch), 190, (0, 0, 0, 170), 60)
+            bg.paste(card, (x, top), card)
+        else:
+            pw = 1000; ph = round(pw * shot.height / shot.width)
+            card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
+            x, top = (W - pw) // 2, max(y + 120, 820)
+            _shadow(bg, (x, top, x + pw, top + ph), 90, (0, 0, 0, 170), 55)
+            bg.paste(card, (x, top), card)
+            ImageDraw.Draw(bg).rounded_rectangle((x, top, x + pw, top + ph), 90, outline=(90, 110, 190), width=3)
     elif style == "split":
         bg = Image.new("RGB", (W, H), (244, 246, 252))
         d = ImageDraw.Draw(bg, "RGBA")
@@ -288,7 +339,7 @@ def compose_v2(src, out, title, sub="", style="bold"):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 5 and sys.argv[5] in ("bold", "tilt", "card", "split", "noir", "editorial", "giant", "duo", "hero", "bubble"):
+    if len(sys.argv) > 5 and (sys.argv[5].startswith("circles") or sys.argv[5] in ("bold", "tilt", "card", "split", "noir", "editorial", "giant", "duo", "hero", "bubble")):
         compose_v2(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]); sys.exit()
     if len(sys.argv) < 4:
         sys.exit(__doc__)
