@@ -1,0 +1,18 @@
+BandFace installs watch faces on Xiaomi Smart Band 10 / 11 over Bluetooth, creates and edits watch faces, and has a store of watch faces.
+
+NO SIGN-IN: the app has no accounts. Nothing to log in to.
+
+WHAT WORKS WITHOUT A BAND (for review):
+- Store: browse the catalog, open a watch face page, see its preview and details.
+- Editor: create a new watch face, add elements, edit colors and styles, see the live preview.
+- Opening a watch-face file (.bin) or an archive (.zip) from Files shows its preview.
+Installing a face on the band needs a Xiaomi Smart Band 10 or 11 paired with Mi Fitness on the same iPhone. A reviewer without the band will see the connection screen; this is expected.
+
+BLUETOOTH: used only to find the user's band, connect to it and send the selected watch face. The authentication key is stored only in the iOS Keychain.
+PHOTOS (add-only): used only to save a watch-face screenshot when the user taps the save button.
+
+IN-APP PURCHASE: some watch faces in the store are paid (non-consumable, one product per watch face, product id = the watch face's product id). To test: open the Store, open the paid watch face and tap the price button; use a sandbox account. Free watch faces install without payment.
+
+PRIVACY: no analytics, no tracking, no collected personal data. Privacy policy: https://github.com/hunt2121/bandface/blob/main/PRIVACY.md
+
+Demo video of installing a face on the band: [link to be added]
