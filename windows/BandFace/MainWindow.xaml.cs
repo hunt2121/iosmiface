@@ -13,6 +13,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
+using BandFace.Creator;
 using BandFace.Protocol;
 using Microsoft.Win32;
 
@@ -595,14 +596,27 @@ namespace BandFace
         // ---------- Циферблат ----------
         void Pick_Click(object sender, RoutedEventArgs e)
         {
-            var dlg = new OpenFileDialog { Filter = "Watch face (*.bin;*.face)|*.bin;*.face|*.*|*.*" };
+            var dlg = new OpenFileDialog { Filter = "Watch face (*.bin;*.face;*.zip)|*.bin;*.face;*.zip|*.*|*.*" };
             if (dlg.ShowDialog(this) != true) return;
             LoadFaceFile(dlg.FileName);
         }
 
         bool LoadFaceFile(string path)
         {
-            try { return LoadFace(File.ReadAllBytes(path), Path.GetFileName(path)); }
+            try
+            {
+                var data = File.ReadAllBytes(path);
+                // архів (за вмістом): один циферблат — відкривається одразу; кілька — рівно один за вибором
+                var arc = ArchiveFaces.Resolve(data);
+                if (arc.Kind == ArchiveFaces.Kind.Failed) { SetStatus(arc.Message, true); return false; }
+                if (arc.Kind == ArchiveFaces.Kind.Single) return LoadFace(arc.Items[0].Data, arc.Items[0].Name);
+                if (arc.Kind == ArchiveFaces.Kind.Choose)
+                {
+                    var one = ArchivePicker.Ask(this, Path.GetFileName(path), arc.Items, false).FirstOrDefault();
+                    return one != null && LoadFace(one.Data, one.Name);
+                }
+                return LoadFace(data, Path.GetFileName(path));
+            }
             catch (Exception) { return LoadFace(null, Path.GetFileName(path)); }
         }
 
@@ -859,7 +873,7 @@ namespace BandFace
 
         static string[] Dropped(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop) ? (string[])e.Data.GetData(DataFormats.FileDrop) : new string[0];
 
-        static bool IsFace(string f) => f.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".face", StringComparison.OrdinalIgnoreCase);
+        static bool IsFace(string f) => f.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".face", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>На вкладці «Циферблати» файл приймає лише поле перетягування в картці встановлення</summary>
         bool OnFacesPage => NavFaces.IsChecked == true && PageFaces.Visibility == Visibility.Visible;

@@ -357,6 +357,25 @@ namespace BandFace.Creator
             try
             {
                 var data = File.ReadAllBytes(path);
+                // архів (за вмістом, не за розширенням): один циферблат — відкривається одразу; кілька — вибір, обрані додаються у список
+                var arc = ArchiveFaces.Resolve(data);
+                if (arc.Kind == ArchiveFaces.Kind.Failed) throw new Exception(arc.Message);
+                if (arc.Kind == ArchiveFaces.Kind.Single)
+                {
+                    OpenProject(store.ImportBin(arc.Items[0].Data, Path.GetFileNameWithoutExtension(arc.Items[0].Name)));
+                    return;
+                }
+                if (arc.Kind == ArchiveFaces.Kind.Choose)
+                {
+                    int failed = 0;
+                    foreach (var it in ArchivePicker.Ask(Owner, Path.GetFileName(path), arc.Items, true))
+                    {
+                        try { store.ImportBin(it.Data, Path.GetFileNameWithoutExtension(it.Name)); } catch (Exception) { failed++; }
+                    }
+                    ShowList();
+                    if (failed > 0) MessageBox.Show(Owner, S.Get("zipFailedAdd", failed), "BandFace", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
                 if (data.Length < 0xA8 || BitConverter.ToUInt32(data, 0) != 0x1234A55A) throw new Exception(S.Get("notFace"));
                 OpenProject(store.ImportBin(data, Path.GetFileNameWithoutExtension(path)));
             }
