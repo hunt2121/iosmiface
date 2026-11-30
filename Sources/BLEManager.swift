@@ -126,6 +126,16 @@ final class BLEManager: NSObject, ObservableObject {
         isScanning = false
     }
 
+    /// Те саме, що перша частина `startScan()`: браслет, уже підключений до iPhone іншим застосунком (Mi Fitness),
+    /// з підписом «(вже підключений до iPhone)». Викликається після «Відключити», щоб це вікно з'являлося одразу, без пошуку.
+    private func listSystemConnected() {
+        for p in central.retrieveConnectedPeripherals(withServices: [BandGATT.service]) {
+            peripherals[p.identifier] = p
+            let item = FoundBand(id: p.identifier, name: (p.name ?? "?") + " " + String(localized: "(вже підключений до iPhone)"), rssi: 0)
+            if let i = devices.firstIndex(where: { $0.id == item.id }) { devices[i] = item } else { devices.append(item) }
+        }
+    }
+
     func connect(_ id: UUID) {
         guard let p = peripherals[id] else { return }
         userDisconnected = false
@@ -274,6 +284,7 @@ extension BLEManager: CBCentralManagerDelegate {
         active = nil
         characteristics.removeAll()
         resetTransfer()
+        if userDisconnected { listSystemConnected() }   // після «Відключити» одразу вікно з браслетом і підписом, як після пошуку
         onDisconnect?()
     }
 }
