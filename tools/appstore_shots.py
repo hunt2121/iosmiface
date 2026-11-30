@@ -79,6 +79,10 @@ def _squircle_mask(w, h, r, n=None, ss=3, smoothing=0.6):
     Геометрія кута — за відомим описом (figma-squircle): два кубічні Безьє з круговою дугою між ними."""
     import math
     W2, H2, R = w * ss, h * ss, r * ss
+    if smoothing <= 0:   # звичайне коло
+        m0 = Image.new("L", (W2, H2), 0)
+        ImageDraw.Draw(m0).rounded_rectangle((0, 0, W2 - 1, H2 - 1), R, fill=255)
+        return m0.resize((w, h), Image.LANCZOS)
     p = min((1 + smoothing) * R, min(W2, H2) / 2)
     beta = math.pi / 2 * (1 - smoothing)
     theta = beta / 2
@@ -262,7 +266,7 @@ def compose_v2(src, out, title, sub="", style="bold"):
         v = style[2:] or "1"
         corner = None   # варіанти скруглення: 18a — коло, 18b — м'який кут, 18c — сильніший
         if len(v) > 1 and v[-1] in "abc": corner, v = v[-1], v[:-1]
-        CN, CR = {"a": (2.0, 152), "b": (3.0, 185), "c": (4.0, 205)}.get(corner, (4.0, 152))
+        CN, CR = {"a": (0.0, 165), "b": (0.35, 165), "c": (0.6, 185)}.get(corner, (0.6, 152))
         top_c, bot_c = {"1": ((38, 38, 42), (18, 18, 20)), "2": ((52, 49, 48), (22, 21, 21)), "3": ((44, 44, 48), (16, 16, 18)), "4": ((26, 26, 29), (10, 10, 11)), "5": ((20, 20, 22), (6, 6, 7)), "6": ((15, 15, 17), (3, 3, 4)), "7": ((34, 34, 37), (13, 13, 14)), "8": ((29, 29, 32), (10, 10, 11)), "9": ((30, 30, 33), (12, 12, 12)), "10": ((30, 30, 33), (12, 12, 12)), "11": ((30, 30, 33), (12, 12, 12)), "12": ((30, 30, 33), (12, 12, 12)), "13": ((30, 30, 33), (12, 12, 12)), "14": ((30, 30, 33), (12, 12, 12)), "15": ((30, 30, 33), (12, 12, 12)), "16": ((30, 30, 33), (12, 12, 12)), "17": ((30, 30, 33), (12, 12, 12)), "18": ((30, 30, 33), (12, 12, 12))}.get(v, ((38, 38, 42), (18, 18, 20)))
         for yy in range(H):
             t = yy / (H - 1)
@@ -308,16 +312,16 @@ def compose_v2(src, out, title, sub="", style="bold"):
         pw = 1090; ph = round(pw * shot.height / shot.width)
         card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
         if v in ("17", "18"):
-            card.putalpha(_squircle_mask(pw, ph, CR, CN))   # радіус iPhone 15 Pro: ~55 pt на екрані шириною 393 pt
+            card.putalpha(_squircle_mask(pw, ph, CR, smoothing=CN))   # радіус iPhone 15 Pro: ~55 pt на екрані шириною 393 pt
         else:
             card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
         x, top = (W - pw) // 2, (950 if v in ("12", "13", "14", "15", "16", "17", "18") else max(y + 110, 760) + {"9": 90, "10": 190, "11": 310}.get(v, 0))
         _shadow(bg, (x, top, x + pw, top + ph), 90, (0, 0, 0, 170), 60, 20)
         bg.paste(card, (x, top), card)
         if v in ("17", "18"):
-            ring = Image.new("RGBA", (pw, ph), (105, 105, 112, 255)); inner = _squircle_mask(pw - 8, ph - 8, CR - 4, CN)
+            ring = Image.new("RGBA", (pw, ph), (105, 105, 112, 255)); inner = _squircle_mask(pw - 8, ph - 8, CR - 4, smoothing=CN)
             m2 = Image.new("L", (pw, ph), 0); m2.paste(inner, (4, 4))
-            edge = ImageChops.subtract(_squircle_mask(pw, ph, CR, CN), m2)
+            edge = ImageChops.subtract(_squircle_mask(pw, ph, CR, smoothing=CN), m2)
             bg.paste(ring, (x, top), edge)
         else:
             ImageDraw.Draw(bg).rounded_rectangle((x, top, x + pw, top + ph), 90, outline=(105, 105, 112), width=4)
