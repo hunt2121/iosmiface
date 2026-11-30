@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Шаблон скриншотів App Store (стиль k2: чорний фон, титанова рамка, кола).
+Три екрани, кожен зі своїм тлом і своїм положенням вікна:
+  store   — Магазин         (вікно по центру, top 950)
+  face    — Сторінка циферблата (вікно зсунуто праворуч і нижче, виходить за край)
+  editor  — Полотно редактора   (вікно зсунуто ліворуч і вище, виходить за край)
+Використання: python3 tools/appstore_template.py store|face|editor in.png out.png "Заголовок" "Підзаголовок"
+Для кожної мови: python3 tools/appstore_template.py --all <папка_зі_знімками> <вихід> (знімки store.png face.png editor.png; підписи з CAPTIONS)
+"""
+import os, sys
+from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from appstore_shots import _squircle_mask, wrap, FONT, W, H
+
+FRAME, FRAME_COL = 16, (128, 124, 120)
+CC = (255, 255, 255)
+# положення вікна: (зсув по x від центру, top)
+LAYOUT = {"store": (0, 950), "face": (70, 1030), "editor": (-70, 880)}
+# тло: кільця (cx, cy, r, alpha, width), заповнені (cx, cy, r, alpha), кольорові точки (cx, cy, r, rgb, заповнена)
+BG = {
+    "store": dict(
+        rings=[(W - 200, 570, 220, 112, 8), (W - 200, 480, 360, 45, 6), (105, 1295, 45, 96, 6)],
+        fills=[(80, 2160, 260, 32), (W - 105, 2375, 225, 22)],
+        dots=[(W - 130, 440, 36, (251, 191, 36), 1), (W - 330, 690, 22, (244, 90, 160), 1),
+              (150, 2300, 40, (45, 212, 191), 0), (W - 150, 2400, 70, (139, 92, 246), 0)]),
+    "face": dict(  # дзеркально: кола ліворуч
+        rings=[(220, 520, 200, 112, 8), (170, 430, 340, 45, 6), (W - 110, 1400, 50, 96, 6)],
+        fills=[(W - 40, 2050, 280, 30), (140, 2420, 200, 22)],
+        dots=[(W - 150, 800, 34, (45, 212, 191), 1), (110, 840, 24, (251, 191, 36), 1),
+              (W - 160, 2330, 44, (244, 90, 160), 0), (180, 2250, 66, (96, 165, 250), 0)]),
+    "editor": dict(  # кола внизу і по центру
+        rings=[(W // 2 + 250, 640, 190, 112, 8), (W // 2 + 330, 560, 330, 45, 6), (150, 1180, 40, 96, 6)],
+        fills=[(-60, 2200, 300, 30), (W - 140, 1750, 190, 20)],
+        dots=[(W - 130, 780, 38, (139, 92, 246), 1), (W // 2 - 60, 800, 22, (251, 191, 36), 1),
+              (230, 2400, 46, (45, 212, 191), 0), (W - 200, 2450, 72, (244, 90, 160), 0)]),
+}
+
+def compose(kind, src, out, title, sub=""):
+    bg = Image.new("RGB", (W, H), (0, 0, 0))
+    spec = BG[kind]
+    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    for cx, cy, r, al, w in spec["rings"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=CC + (al,), width=w)
+    for cx, cy, r, al in spec["fills"]: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=CC + (al,))
+    for cx, cy, r, c, f in spec["dots"]:
+        if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
+        else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
+    bg.paste(lay, (0, 0), lay)
+    d = ImageDraw.Draw(bg)
+    ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
+    tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
+    block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
+    y = max(80, (950 - block) // 2)
+    for line in tl: d.text((100, y), line, font=ft, fill=(255, 255, 255)); y += 150
+    if sl:
+        y += 10
+        for line in sl: d.text((100, y), line, font=fs, fill=(160, 160, 168)); y += 74
+    shot = Image.open(src).convert("RGB")
+    pw = 1090; ph = round(pw * shot.height / shot.width)
+    card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
+    card.putalpha(_squircle_mask(pw, ph, 184, n=2.6))
+    dx, top = LAYOUT[kind]; x = (W - pw) // 2 + dx
+    outer = _squircle_mask(pw + 2 * FRAME, ph + 2 * FRAME, 184 + FRAME, n=2.6)
+    bg.paste(Image.new("RGBA", outer.size, FRAME_COL + (255,)), (x - FRAME, top - FRAME), outer)
+    bg.paste(card, (x, top), card)
+    bg.save(out, "PNG", optimize=True)
+
+# підписи для всіх мов (поки пропозиція)
+CAPTIONS = {
+    "en-US": {"store": ("Hundreds of faces in the store", "Pick one and install it"), "face": ("See it before you install", "Preview, details, one tap"), "editor": ("Design your own face", "Edit it right on your iPhone")},
+    "uk": {"store": ("Сотні циферблатів у магазині", "Оберіть і встановіть"), "face": ("Дивіться перед встановленням", "Перегляд, подробиці, один дотик"), "editor": ("Створіть свій циферблат", "Редагуйте просто на iPhone")},
+    "ru": {"store": ("Сотни циферблатов в магазине", "Выберите и установите"), "face": ("Смотрите перед установкой", "Просмотр, подробности, одно касание"), "editor": ("Создайте свой циферблат", "Редактируйте прямо на iPhone")},
+}
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--all":   # --all <папка зі знімками: <lang>/store.png …> <вихід>
+        for lang, caps in CAPTIONS.items():
+            os.makedirs(os.path.join(sys.argv[3], lang), exist_ok=True)
+            for i, k in enumerate(("store", "face", "editor"), 1):
+                compose(k, os.path.join(sys.argv[2], lang, k + ".png"), os.path.join(sys.argv[3], lang, f"{i}_{k}.png"), *caps[k])
+    elif len(sys.argv) > 4 and sys.argv[1] in LAYOUT:
+        compose(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "")
+    else: sys.exit(__doc__)
