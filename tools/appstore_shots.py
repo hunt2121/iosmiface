@@ -131,6 +131,46 @@ def compose_v2(src, out, title, sub="", style="bold"):
         layer.alpha_composite(card, (pad, pad))
         layer = layer.rotate(-7, expand=True, resample=Image.BICUBIC)
         bg.paste(layer, ((W - layer.width) // 2 + 40, max(y + 20, 640)), layer)
+    elif style == "hero":
+        # циферблат крупним планом: вирізка капсули з екрана на кольоровому тлі зі світінням
+        bg = Image.new("RGB", (W, H), (20, 28, 56))
+        glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(glow).ellipse((60, 900, W - 60, 2500), fill=(59, 130, 246, 170))
+        gl = glow.filter(ImageFilter.GaussianBlur(170)); bg.paste(gl, (0, 0), gl)
+        d = ImageDraw.Draw(bg)
+        ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 120), ImageFont.truetype(FONT.format("Medium"), 58)
+        y = 190
+        for line in wrap(d, title, ft, W - 200):
+            d.text((W / 2, y), line, font=ft, fill="white", anchor="ma"); y += 142
+        if sub:
+            for line in wrap(d, sub, fs, W - 260):
+                d.text((W / 2, y + 8), line, font=fs, fill=(170, 190, 235), anchor="ma"); y += 72
+        sw, sh_ = shot.size
+        crop = shot.crop((int(sw * 0.085), int(sh_ * 0.265), int(sw * 0.355), int(sh_ * 0.495)))
+        ch = 1450; cw = round(crop.width * ch / crop.height)
+        crop = crop.resize((cw, ch), Image.LANCZOS)
+        crop = _rounded(crop, 200)
+        x, top = (W - cw) // 2, max(y + 120, 860)
+        _shadow(bg, (x, top, x + cw, top + ch), 200, (0, 0, 0, 150), 60)
+        bg.paste(crop, (x, top), crop)
+    elif style == "bubble":
+        bg = Image.new("RGB", (W, H), (255, 214, 64))
+        d = ImageDraw.Draw(bg, "RGBA")
+        d.ellipse((W - 600, 1700, W + 300, 2600), fill=(255, 255, 255, 70))
+        ft, fs = ImageFont.truetype(FONT.format("Black"), 128), ImageFont.truetype(FONT.format("SemiBold"), 56)
+        lines = wrap(d, title, ft, W - 280)
+        bh = len(lines) * 150 + 120
+        d.rounded_rectangle((70, 150, W - 70, 150 + bh), 110, fill=(16, 24, 48))
+        y = 150 + 60
+        for line in lines:
+            d.text((W / 2, y), line, font=ft, fill="white", anchor="ma"); y += 150
+        if sub:
+            d.text((W / 2, 150 + bh + 70), sub, font=fs, fill=(60, 50, 10), anchor="ma")
+        pw = 1000; ph = round(pw * shot.height / shot.width)
+        card = _rounded(shot.resize((pw, ph), Image.LANCZOS), 90)
+        x, top = (W - pw) // 2, 150 + bh + 190
+        _shadow(bg, (x, top, x + pw, top + ph), 90, (80, 60, 0, 120), 45)
+        bg.paste(card, (x, top), card)
     elif style == "split":
         bg = Image.new("RGB", (W, H), (244, 246, 252))
         d = ImageDraw.Draw(bg, "RGBA")
@@ -248,7 +288,7 @@ def compose_v2(src, out, title, sub="", style="bold"):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 5 and sys.argv[5] in ("bold", "tilt", "card", "split", "noir", "editorial", "giant", "duo"):
+    if len(sys.argv) > 5 and sys.argv[5] in ("bold", "tilt", "card", "split", "noir", "editorial", "giant", "duo", "hero", "bubble"):
         compose_v2(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]); sys.exit()
     if len(sys.argv) < 4:
         sys.exit(__doc__)
