@@ -16,7 +16,7 @@ from appstore_shots import _squircle_mask, wrap, FONT, W, H
 FRAME, FRAME_COL = 16, (128, 124, 120)
 CC = (255, 255, 255)
 # положення вікна: (зсув по x від центру, top, поворот, ширина екрана)
-LAYOUT = {"home": (0, 950, 0, 1090), "store": (-2, 1060, -15, 780), "face": (0, 720, 0, 1090), "editor": (2, 1060, 15, 780)}   # (dx, top, кут °, ширина екрана; мінус = вправо)
+LAYOUT = {"home": (0, 950, 0, 1090), "store": (69, 1500, -15, 860), "face": (0, 720, 0, 1090), "editor": (-69, 1500, 15, 860)}   # (dx, top, кут °, ширина екрана; мінус = вправо)
 # тло: кільця (cx, cy, r, alpha, width), заповнені (cx, cy, r, alpha), кольорові точки (cx, cy, r, rgb, заповнена)
 BG = {
     "home": dict(
@@ -69,7 +69,7 @@ def compose(kind, src, out, title, sub=""):
     ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
-    y = max(60, (vis_top - block) // 2)   # підпис по вертикалі посередині між верхом кадру і верхом телефона
+    y = max(60, (min(vis_top, 1060) - block) // 2)   # підпис по вертикалі посередині між верхом кадру і верхом телефона
     for line in tl: d.text((100, y), line, font=ft, fill=(255, 255, 255)); y += 150
     if sl:
         y += 10
