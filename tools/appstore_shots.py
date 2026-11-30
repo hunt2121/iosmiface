@@ -143,9 +143,24 @@ THEMES = {
     "l5": ((242, 241, 246), (232, 231, 238), (18, 18, 22), (110, 110, 122), (86, 86, 128), (20, 20, 44, 60), (64, 64, 74)),
     "d4": ((32, 32, 36), (12, 12, 13), (255, 255, 255), (170, 170, 178), (255, 255, 255), (0, 0, 0, 170), (110, 110, 118)),
     "d5": ((32, 31, 33), (11, 11, 12), (255, 255, 255), (172, 168, 166), (255, 255, 255), (0, 0, 0, 170), (112, 108, 106)),
+    "l6": ((242, 241, 246), (232, 231, 238), (18, 18, 22), (110, 110, 122), (86, 86, 128), (20, 20, 44, 60), (64, 64, 74)),
+    "l7": ((242, 241, 246), (232, 231, 238), (18, 18, 22), (110, 110, 122), (86, 86, 128), (20, 20, 44, 60), (64, 64, 74)),
+    "l8": ((242, 241, 246), (232, 231, 238), (18, 18, 22), (110, 110, 122), (86, 86, 128), (20, 20, 44, 60), (64, 64, 74)),
+    "k1": ((0, 0, 0), (0, 0, 0), (255, 255, 255), (160, 160, 168), (255, 255, 255), (0, 0, 0, 0), (60, 60, 64)),
+    "k2": ((0, 0, 0), (0, 0, 0), (255, 255, 255), (160, 160, 168), (255, 255, 255), (0, 0, 0, 0), (60, 60, 64)),
     "d3": ((52, 52, 57), (22, 22, 24), (255, 255, 255), (176, 176, 184), (255, 255, 255), (0, 0, 0, 170), (122, 122, 130)),
     "b1": ((44, 106, 255), (24, 62, 196), (255, 255, 255), (214, 228, 255), (255, 255, 255), (4, 16, 80, 130), (176, 200, 255)),
     "l4": ((222, 223, 228), (190, 191, 199), (20, 20, 24), (92, 92, 104), (255, 255, 255), (20, 20, 40, 80), (64, 64, 72)),
+}
+
+
+EXTRA = {
+    # pastel: заповнені пастельні кола; blob: м'яке кольорове світіння за екраном; frame: (товщина, колір) рамка навколо екрана
+    "l6": {"pastel": True},
+    "l7": {"blob": (170, 130, 255, 90)},
+    "l8": {"frame": (22, (28, 28, 32))},
+    "k1": {"frame": (8, (196, 196, 202))},
+    "k2": {"frame": (16, (128, 124, 120))},
 }
 
 
@@ -163,9 +178,10 @@ def compose_themed(src, out, title, sub, theme):
         gl = Image.new("RGBA", (W, H), (0, 0, 0, 0)); ImageDraw.Draw(gl).ellipse((gx - gr, gy - gr, gx + gr, gy + gr), fill=gc)
         gl = gl.filter(ImageFilter.GaussianBlur(170)); bg.paste(gl, (0, 0), gl)
     shot = Image.open(src).convert("RGB")
-    dark = theme.startswith("d") or theme == "b1"
+    dark = theme.startswith("d") or theme.startswith("k") or theme == "b1"
+    ex = EXTRA.get(theme, {})
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-    k = {"l5": 2.4, "d4": 1.5, "d5": 1.5}.get(theme, 1.0 if dark else 0.6)
+    k = {"l5": 2.4, "l6": 2.4, "l7": 2.4, "l8": 2.4, "d4": 1.5, "d5": 1.5, "k1": 1.6, "k2": 1.6}.get(theme, 1.0 if dark else 0.6)
     a = lambda v: int(v * k)
     dy = 130
     d.ellipse((W - 420, 120 + dy, W + 20, 560 + dy), outline=ccol + (a(70),), width=8)
@@ -177,7 +193,14 @@ def compose_themed(src, out, title, sub, theme):
                             (150, 2300, 40, (45, 212, 191), 0), (W - 150, 2400, 70, (139, 92, 246), 0)):
         if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
         else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
+    if ex.get("pastel"):
+        for cx, cy, r, c in ((40, 1500, 190, (255, 205, 216, 255)), (W - 30, 1350, 150, (200, 215, 255, 255)), (W - 60, 1900, 200, (205, 240, 226, 255)),
+                             (20, 2150, 170, (255, 226, 196, 255)), (W // 2 + 40, 2560, 220, (226, 210, 255, 255))):
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c)
     bg.paste(lay, (0, 0), lay)
+    if ex.get("blob"):
+        bl = Image.new("RGBA", (W, H), (0, 0, 0, 0)); ImageDraw.Draw(bl).ellipse((120, 1250, W - 120, 2500), fill=ex["blob"])
+        bl = bl.filter(ImageFilter.GaussianBlur(190)); bg.paste(bl, (0, 0), bl)
     d = ImageDraw.Draw(bg)
     ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
@@ -193,8 +216,14 @@ def compose_themed(src, out, title, sub, theme):
     card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
     card.putalpha(_squircle_mask(pw, ph, 184, n=2.6))
     x, top = (W - pw) // 2, 950
-    _shadow(bg, (x, top, x + pw, top + ph), 90, shcol, 60, 20)
+    fw, fc = ex.get("frame", (0, (0, 0, 0)))
+    if fw:   # рамка навколо екрана: ззовні, за тим самим скругленням
+        outer = _squircle_mask(pw + 2 * fw, ph + 2 * fw, 184 + fw, n=2.6)
+        bg.paste(Image.new("RGBA", outer.size, fc + (255,)), (x - fw, top - fw), outer)
+    elif shcol[3]:
+        _shadow(bg, (x, top, x + pw, top + ph), 90, shcol, 60, 20)
     bg.paste(card, (x, top), card)
+    if fw: bg.save(out, "PNG", optimize=True); return
     ring = Image.new("RGBA", (pw, ph), edge + (255,))
     m2 = Image.new("L", (pw, ph), 0); m2.paste(_squircle_mask(pw - 8, ph - 8, 180, n=2.6), (4, 4))
     bg.paste(ring, (x, top), ImageChops.subtract(_squircle_mask(pw, ph, 184, n=2.6), m2))
