@@ -37,7 +37,7 @@ LAYOUT = {"home": (0, 950, 0, 1090), "store": (69, 1500, -15, 860), "face": (0, 
 BG = {
     # Кола лежать лише у вільних зонах (поза телефонами); великі кільця на стиках екранів продовжуються на сусідньому
     "home": dict(  # право-верх: пара кілець (виходить за правий край → продовжується в Магазині)
-        rings=[(W, 450, 220, 112, 8), (W, 450, 360, 44, 6), (300, 720, 34, 96, 9)],
+        rings=[(W, 450, 220, 112, 8), (W, 450, 360, 44, 6), (225, 700, 34, 96, 9)],
         fills=[(50, 760, 110, 32), (80, 2160, 260, 32), (W - 105, 2375, 225, 22)],
         dots=[(W - 110, 450, 36, (251, 191, 36), 1), (W - 330, 690, 22, (244, 90, 160), 1)]),
     "stack": dict(  # право-верх: пара кілець (виходить за правий край → продовжується на сторінці циферблата)
@@ -54,7 +54,7 @@ BG = {
         dots=[(W - 70, 260, 34, (139, 92, 246), 1), (65, 900, 22, (251, 191, 36), 1)]),
 }
 
-def compose(kind, src, out, title, sub=""):
+def compose(kind, src, out, title, sub="", badge=""):
     if kind == "store": return compose_stack(src, out, title, sub)
     if kind == "editor": return compose_fade(src, out, title, sub)
     bg = _bg(kind)
@@ -77,11 +77,17 @@ def compose(kind, src, out, title, sub=""):
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
     y = max(60, (min(vis_top, 1060) - block) // 2)   # підпис по вертикалі посередині між верхом кадру і верхом телефона
-    _pill(d, y)
     for line in tl: d.text((100, y), line, font=ft, fill=T["title"]); y += 150
     if sl:
         y += 10
         for line in sl: d.text((100, y), line, font=fs, fill=T["sub"]); y += 74
+    if badge and kind == "home":   # таблетка сумісності: по центру екрана й посередині між підписом і рамкою телефона
+        fb = ImageFont.truetype(FONT.format("Bold"), 60); tw = d.textlength(badge, font=fb)
+        cy = ((y - 16) + (top - FRAME)) // 2   # y - 16 ≈ низ підзаголовка
+        pw_, ph_ = tw + 96, 116
+        x0 = (W - pw_) / 2
+        d.rounded_rectangle((x0, cy - ph_ / 2, x0 + pw_, cy + ph_ / 2), 58, outline=(255, 255, 255), width=5)
+        d.text((W / 2, cy), badge, font=fb, fill=(255, 255, 255), anchor="mm")
     _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
     bg.save(out, "PNG", optimize=True)
 
@@ -137,21 +143,12 @@ def _bg(kind):
     lay = _pano_layer().crop((i * W, 0, (i + 1) * W, H))
     bg.paste(lay, (0, 0), lay); return bg
 
-_BADGE = ""   # необов'язкова «таблетка» над підписом (сумісність з моделями)
-
-def _pill(d, y):
-    if not _BADGE: return
-    fb = ImageFont.truetype(FONT.format("Medium"), 44); tw = d.textlength(_BADGE, font=fb)
-    d.rounded_rectangle((100, y - 128, 100 + tw + 64, y - 36), 46, outline=T["sub"], width=4)
-    d.text((132, y - 128 + 46), _BADGE, font=fb, fill=T["sub"], anchor="lm")
-
 def _text(bg, title, sub, y0, y1):
     d = ImageDraw.Draw(bg)
     ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
     y = y0 + (y1 - y0 - block) // 2
-    _pill(d, y)
     for line in tl: d.text((100, y), line, font=ft, fill=T["title"]); y += 150
     if sl:
         y += 10
@@ -178,9 +175,9 @@ def compose_fade(src, out, title, sub=""):
 
 # підписи для всіх мов (поки пропозиція)
 CAPTIONS = {
-    "en-US": {"home": ("Install watch faces in one tap", "Right from your iPhone"), "store": ("Hundreds of faces in the store", "Pick one and install it"), "face": ("See it before you install", "Preview, details, one tap"), "editor": ("Design your own face", "Edit it right on your iPhone")},
-    "uk": {"home": ("Встановлюйте циферблати одним дотиком", "Прямо з iPhone"), "store": ("Сотні циферблатів у магазині", "Оберіть і встановіть"), "face": ("Дивіться перед встановленням", "Перегляд, подробиці, один дотик"), "editor": ("Створіть свій циферблат", "Редагуйте просто на iPhone")},
-    "ru": {"home": ("Устанавливайте циферблаты одним касанием", "Прямо с iPhone"), "store": ("Сотни циферблатов в магазине", "Выберите и установите"), "face": ("Смотрите перед установкой", "Просмотр, подробности, одно касание"), "editor": ("Создайте свой циферблат", "Редактируйте прямо на iPhone")},
+    "en-US": {"home": ("Install watch faces in one tap", "Right from your iPhone", "For Smart Band 10 & 11"), "store": ("Hundreds of faces in the store", "Pick one and install it"), "face": ("See it before you install", "Preview, details, one tap"), "editor": ("Design your own face", "Edit it right on your iPhone")},
+    "uk": {"home": ("Встановлюйте циферблати одним дотиком", "Прямо з iPhone", "Для Smart Band 10 & 11"), "store": ("Сотні циферблатів у магазині", "Оберіть і встановіть"), "face": ("Дивіться перед встановленням", "Перегляд, подробиці, один дотик"), "editor": ("Створіть свій циферблат", "Редагуйте просто на iPhone")},
+    "ru": {"home": ("Устанавливайте циферблаты одним касанием", "Прямо с iPhone", "Для Smart Band 10 & 11"), "store": ("Сотни циферблатов в магазине", "Выберите и установите"), "face": ("Смотрите перед установкой", "Просмотр, подробности, одно касание"), "editor": ("Создайте свой циферблат", "Редактируйте прямо на iPhone")},
 }
 
 if __name__ == "__main__":
@@ -191,5 +188,5 @@ if __name__ == "__main__":
             for i, k in enumerate(("home", "store", "face", "editor"), 1):
                 compose(k, os.path.join(sys.argv[2], lang, k + ".png"), os.path.join(sys.argv[3], lang, f"{i}_{k}.png"), *caps[k])
     elif len(sys.argv) > 4 and sys.argv[1] in LAYOUT:
-        compose(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "")
+        compose(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "", sys.argv[6] if len(sys.argv) > 6 else "")
     else: sys.exit(__doc__)
