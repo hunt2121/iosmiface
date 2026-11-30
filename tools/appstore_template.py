@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Шаблон скриншотів App Store (стиль k2: чорний фон, титанова рамка, кола).
-Три екрани, кожен зі своїм тлом і своїм положенням вікна:
+Чотири екрани, кожен зі своїм тлом і своїм положенням вікна:
+  home    — Головна (вікно трохи лівіше й нижче)
   store   — Магазин         (вікно по центру, top 950)
   face    — Сторінка циферблата (вікно зсунуто праворуч і нижче, виходить за край)
   editor  — Полотно редактора   (вікно зсунуто ліворуч і вище, виходить за край)
-Використання: python3 tools/appstore_template.py store|face|editor in.png out.png "Заголовок" "Підзаголовок"
-Для кожної мови: python3 tools/appstore_template.py --all <папка_зі_знімками> <вихід> (знімки store.png face.png editor.png; підписи з CAPTIONS)
+Використання: python3 tools/appstore_template.py home|store|face|editor in.png out.png "Заголовок" "Підзаголовок"
+Для кожної мови: python3 tools/appstore_template.py --all <папка_зі_знімками> <вихід> (знімки home.png store.png face.png editor.png; підписи з CAPTIONS)
 """
 import os, sys
 from PIL import Image, ImageDraw, ImageFont
@@ -15,9 +16,14 @@ from appstore_shots import _squircle_mask, wrap, FONT, W, H
 FRAME, FRAME_COL = 16, (128, 124, 120)
 CC = (255, 255, 255)
 # положення вікна: (зсув по x від центру, top)
-LAYOUT = {"store": (0, 950), "face": (70, 1030), "editor": (-70, 880)}
+LAYOUT = {"home": (-40, 1120), "store": (0, 950), "face": (70, 1030), "editor": (-70, 880)}
 # тло: кільця (cx, cy, r, alpha, width), заповнені (cx, cy, r, alpha), кольорові точки (cx, cy, r, rgb, заповнена)
 BG = {
+    "home": dict(  # кола знизу і по центру-зверху
+        rings=[(W // 2 - 80, 330, 210, 112, 8), (W // 2 - 20, 250, 350, 45, 6), (W - 120, 1250, 44, 96, 6)],
+        fills=[(120, 2300, 270, 32), (W - 60, 2000, 200, 22)],
+        dots=[(W - 170, 900, 36, (244, 90, 160), 1), (130, 880, 24, (96, 165, 250), 1),
+              (W - 200, 2430, 44, (251, 191, 36), 0), (260, 2480, 68, (45, 212, 191), 0)]),
     "store": dict(
         rings=[(W - 200, 570, 220, 112, 8), (W - 200, 480, 360, 45, 6), (105, 1295, 45, 96, 6)],
         fills=[(80, 2160, 260, 32), (W - 105, 2375, 225, 22)],
@@ -66,16 +72,16 @@ def compose(kind, src, out, title, sub=""):
 
 # підписи для всіх мов (поки пропозиція)
 CAPTIONS = {
-    "en-US": {"store": ("Hundreds of faces in the store", "Pick one and install it"), "face": ("See it before you install", "Preview, details, one tap"), "editor": ("Design your own face", "Edit it right on your iPhone")},
-    "uk": {"store": ("Сотні циферблатів у магазині", "Оберіть і встановіть"), "face": ("Дивіться перед встановленням", "Перегляд, подробиці, один дотик"), "editor": ("Створіть свій циферблат", "Редагуйте просто на iPhone")},
-    "ru": {"store": ("Сотни циферблатов в магазине", "Выберите и установите"), "face": ("Смотрите перед установкой", "Просмотр, подробности, одно касание"), "editor": ("Создайте свой циферблат", "Редактируйте прямо на iPhone")},
+    "en-US": {"home": ("Install watch faces in one tap", "Right from your iPhone"), "store": ("Hundreds of faces in the store", "Pick one and install it"), "face": ("See it before you install", "Preview, details, one tap"), "editor": ("Design your own face", "Edit it right on your iPhone")},
+    "uk": {"home": ("Встановлюйте циферблати одним дотиком", "Прямо з iPhone"), "store": ("Сотні циферблатів у магазині", "Оберіть і встановіть"), "face": ("Дивіться перед встановленням", "Перегляд, подробиці, один дотик"), "editor": ("Створіть свій циферблат", "Редагуйте просто на iPhone")},
+    "ru": {"home": ("Устанавливайте циферблаты одним касанием", "Прямо с iPhone"), "store": ("Сотни циферблатов в магазине", "Выберите и установите"), "face": ("Смотрите перед установкой", "Просмотр, подробности, одно касание"), "editor": ("Создайте свой циферблат", "Редактируйте прямо на iPhone")},
 }
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--all":   # --all <папка зі знімками: <lang>/store.png …> <вихід>
         for lang, caps in CAPTIONS.items():
             os.makedirs(os.path.join(sys.argv[3], lang), exist_ok=True)
-            for i, k in enumerate(("store", "face", "editor"), 1):
+            for i, k in enumerate(("home", "store", "face", "editor"), 1):
                 compose(k, os.path.join(sys.argv[2], lang, k + ".png"), os.path.join(sys.argv[3], lang, f"{i}_{k}.png"), *caps[k])
     elif len(sys.argv) > 4 and sys.argv[1] in LAYOUT:
         compose(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "")
