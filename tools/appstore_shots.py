@@ -133,6 +133,62 @@ def _squircle_mask(w, h, r, n=None, ss=4, smoothing=0.6):
     return m.resize((w, h), Image.LANCZOS)
 
 
+THEMES = {
+    # назва: (тло верх, тло низ, заголовок, підзаголовок, колір контурних кіл (RGBA), тінь екрана, обводка екрана)
+    "d1": ((40, 35, 33), (15, 13, 13), (255, 255, 255), (172, 166, 162), (255, 255, 255), (0, 0, 0, 170), (112, 106, 104)),
+    "d2": ((22, 36, 33), (8, 14, 13), (255, 255, 255), (150, 172, 166), (255, 255, 255), (0, 0, 0, 170), (88, 112, 106)),
+    "l1": ((243, 243, 246), (222, 222, 228), (18, 18, 22), (104, 104, 114), (0, 0, 0), (20, 20, 40, 70), (60, 60, 68)),
+    "l2": ((251, 246, 237), (236, 226, 209), (36, 30, 24), (126, 112, 96), (60, 40, 10), (60, 40, 10, 70), (80, 70, 60)),
+    "l3": ((253, 240, 236), (244, 218, 216), (40, 24, 28), (136, 104, 108), (90, 20, 40), (90, 30, 50, 70), (84, 66, 70)),
+}
+
+
+def compose_themed(src, out, title, sub, theme):
+    """Той самий стиль, що gr21 (кола, скруглення за iPhone 15 Pro, екран нижче, підпис по центру), але з іншим тлом"""
+    top_c, bot_c, tcol, scol, ccol, shcol, edge = THEMES[theme]
+    bg = Image.new("RGB", (W, H))
+    for yy in range(H):
+        t = yy / (H - 1)
+        ImageDraw.Draw(bg).line((0, yy, W, yy), fill=tuple(int(top_c[i] + (bot_c[i] - top_c[i]) * t) for i in range(3)))
+    shot = Image.open(src).convert("RGB")
+    dark = theme.startswith("d")
+    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    k = 1.0 if dark else 0.6
+    a = lambda v: int(v * k)
+    dy = 130
+    d.ellipse((W - 420, 120 + dy, W + 20, 560 + dy), outline=ccol + (a(70),), width=8)
+    d.ellipse((W - 560, -40 + dy, W + 160, 680 + dy), outline=ccol + (a(28),), width=6)
+    d.ellipse((-180, 1900, 340, 2420), fill=ccol + (a(20),))
+    d.ellipse((W - 330, 2150, W + 120, 2600), fill=ccol + (a(14),))
+    d.ellipse((60, 1250, 150, 1340), outline=ccol + (a(60),), width=6)
+    for cx, cy, r, c, f in ((W - 130, 310 + dy, 36, (251, 191, 36), 1), (W - 330, 560 + dy, 22, (244, 90, 160), 1),
+                            (150, 2300, 40, (45, 212, 191), 0), (W - 150, 2400, 70, (139, 92, 246), 0)):
+        if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
+        else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
+    bg.paste(lay, (0, 0), lay)
+    d = ImageDraw.Draw(bg)
+    ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
+    tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
+    block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
+    y = max(80, (950 - block) // 2)
+    for line in tl:
+        d.text((100, y), line, font=ft, fill=tcol); y += 150
+    if sl:
+        y += 10
+        for line in sl:
+            d.text((100, y), line, font=fs, fill=scol); y += 74
+    pw = 1090; ph = round(pw * shot.height / shot.width)
+    card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
+    card.putalpha(_squircle_mask(pw, ph, 184, n=2.6))
+    x, top = (W - pw) // 2, 950
+    _shadow(bg, (x, top, x + pw, top + ph), 90, shcol, 60, 20)
+    bg.paste(card, (x, top), card)
+    ring = Image.new("RGBA", (pw, ph), edge + (255,))
+    m2 = Image.new("L", (pw, ph), 0); m2.paste(_squircle_mask(pw - 8, ph - 8, 180, n=2.6), (4, 4))
+    bg.paste(ring, (x, top), ImageChops.subtract(_squircle_mask(pw, ph, 184, n=2.6), m2))
+    bg.save(out, "PNG", optimize=True)
+
+
 def _shadow(canvas, box, r, color, blur, dy=40):
     sh = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     x0, y0, x1, y1 = box
@@ -505,6 +561,8 @@ def compose_v2(src, out, title, sub="", style="bold"):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 5 and sys.argv[5] in THEMES:
+        compose_themed(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]); sys.exit()
     if len(sys.argv) > 5 and (sys.argv[5].startswith("circles") or sys.argv[5].startswith("bd") or sys.argv[5].startswith("gr") or sys.argv[5] in ("bold", "tilt", "card", "split", "noir", "editorial", "giant", "duo", "hero", "bubble")):
         compose_v2(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]); sys.exit()
     if len(sys.argv) < 4:
