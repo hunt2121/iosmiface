@@ -78,6 +78,19 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD_NUM" \
             archive
 
+      # Тести BandFaceKit — як у Build IPA (м'які: збірку не зупиняють, помилки видно в анотаціях)
+      - name: Test BandFaceKit
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          swift test --package-path BandFaceKit 2>&1 | tee test.log || {
+            grep -E "error:|failed|XCTAssert" test.log | head -10 | while IFS= read -r line; do
+              echo "::warning title=BandFaceKit tests::$line"
+            done
+            exit 1
+          }
+
+      # Підписаний IPA йде лише в App Store Connect (destination: upload): без артефактів і релізів на GitHub
       - name: Upload to App Store Connect
         run: |
           cat > ExportOptions.plist <<EOF
