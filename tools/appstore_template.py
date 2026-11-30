@@ -86,7 +86,11 @@ def compose(kind, src, out, title, sub="", badge=""):
         cy = ((y - 16) + (top - FRAME)) // 2   # y - 16 ≈ низ підзаголовка
         pw_, ph_ = tw + 80, 100
         x0 = (W - pw_) / 2
-        d.rounded_rectangle((x0, cy - ph_ / 2, x0 + pw_, cy + ph_ / 2), 50, outline=T["sub"], width=4)
+        bx0, by0, bx1, by1 = int(x0) - 4, int(cy - ph_ / 2) - 4, int(x0 + pw_) + 5, int(cy + ph_ / 2) + 5
+        pl = Image.new("RGBA", ((bx1 - bx0) * SS, (by1 - by0) * SS), tuple(T["sub"]) + (0,))
+        ImageDraw.Draw(pl).rounded_rectangle(((x0 - bx0) * SS, (cy - ph_ / 2 - by0) * SS, (x0 + pw_ - bx0) * SS, (cy + ph_ / 2 - by0) * SS), 50 * SS, outline=T["sub"], width=4 * SS)
+        pl = pl.resize((bx1 - bx0, by1 - by0), Image.LANCZOS); bg.paste(pl, (bx0, by0), pl)
+        d = ImageDraw.Draw(bg)
         d.text((W / 2, cy), badge, font=fb, fill=T["sub"], anchor="mm")
     _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
     bg.save(out, "PNG", optimize=True)
@@ -114,27 +118,35 @@ PANO = ["home", "stack", "face", "fade"]   # порядок екранів у к
 _pano = {}
 _WINS = []   # маски вікон телефонів останнього екрана (для перевірки, що кола не лізуть на телефони)
 
+SS = 4   # згладжування кіл і таблетки: малюємо в SS разів більшому масштабі й зменшуємо
+
+def _aa_ellipse(lay, cx, cy, r, col, width=0):
+    """Згладжене коло/кільце, складене поверх (з прозорістю), з урахуванням країв полотна"""
+    pad = width + 2
+    x0, y0, x1, y1 = int(cx - r - pad), int(cy - r - pad), int(cx + r + pad) + 1, int(cy + r + pad) + 1
+    X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x1, lay.width), min(y1, lay.height)
+    if X1 <= X0 or Y1 <= Y0: return
+    w, h = X1 - X0, Y1 - Y0
+    tmp = Image.new("RGBA", (w * SS, h * SS), tuple(col[:3]) + (0,))
+    box = ((cx - r - X0) * SS, (cy - r - Y0) * SS, (cx + r - X0) * SS, (cy + r - Y0) * SS)
+    d = ImageDraw.Draw(tmp)
+    if width: d.ellipse(box, outline=col, width=width * SS)
+    else: d.ellipse(box, fill=col)
+    lay.alpha_composite(tmp.resize((w, h), Image.LANCZOS), (X0, Y0))
+
 def _pano_layer():
     """Одне суцільне тло на всі екрани поруч (4·W × H): кола, що виходять за край екрана, продовжуються на наступному"""
     key = id(T)
     if key in _pano: return _pano[key]
     lay = Image.new("RGBA", (W * len(PANO), H), (0, 0, 0, 0))
-    def put(bbox, draw):   # окрема фігура з прозорістю складається поверх (а не затирає сусідні)
-        x0, y0, x1, y1 = [int(v) for v in bbox]
-        x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, lay.width), min(y1, H)
-        if x1 <= x0 or y1 <= y0: return
-        tmp = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0)); draw(ImageDraw.Draw(tmp), -x0, -y0)
-        lay.alpha_composite(tmp, (x0, y0))
     for i, name in enumerate(PANO):
         spec, ox = BG[name], i * W
         for cx, cy, r, al, w in spec["rings"]:
-            col = T["cc"] + (min(255, int(al * T["amul"])),)
-            put((ox + cx - r - w, cy - r - w, ox + cx + r + w, cy + r + w), lambda d, sx, sy, cx=cx, cy=cy, r=r, w=w, col=col, ox=ox: d.ellipse((ox + cx - r + sx, cy - r + sy, ox + cx + r + sx, cy + r + sy), outline=col, width=w))
+            _aa_ellipse(lay, ox + cx, cy, r, T["cc"] + (min(255, int(al * T["amul"])),), w)
         for cx, cy, r, al in spec["fills"]:
-            col = T["cc"] + (min(255, int(al * T["amul"])),)
-            put((ox + cx - r, cy - r, ox + cx + r, cy + r), lambda d, sx, sy, cx=cx, cy=cy, r=r, col=col, ox=ox: d.ellipse((ox + cx - r + sx, cy - r + sy, ox + cx + r + sx, cy + r + sy), fill=col))
+            _aa_ellipse(lay, ox + cx, cy, r, T["cc"] + (min(255, int(al * T["amul"])),))
         for cx, cy, r, c, f in spec["dots"]:
-            put((ox + cx - r - 9, cy - r - 9, ox + cx + r + 9, cy + r + 9), lambda d, sx, sy, cx=cx, cy=cy, r=r, c=c, f=f, ox=ox: d.ellipse((ox + cx - r + sx, cy - r + sy, ox + cx + r + sx, cy + r + sy), **({"fill": c + (255,)} if f else {"outline": c + (240,), "width": 9})))
+            _aa_ellipse(lay, ox + cx, cy, r, c + ((255,) if f else (240,)), 0 if f else 9)
     _pano[key] = lay
     return lay
 
