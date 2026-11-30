@@ -82,12 +82,12 @@ def compose(kind, src, out, title, sub="", badge=""):
         y += 10
         for line in sl: d.text((100, y), line, font=fs, fill=T["sub"]); y += 74
     if badge and kind == "home":   # таблетка сумісності: по центру екрана й посередині між підписом і рамкою телефона
-        fb = ImageFont.truetype(FONT.format("Bold"), 60); tw = d.textlength(badge, font=fb)
+        fb = ImageFont.truetype(FONT.format("Medium"), 52); tw = d.textlength(badge, font=fb)
         cy = ((y - 16) + (top - FRAME)) // 2   # y - 16 ≈ низ підзаголовка
-        pw_, ph_ = tw + 96, 116
+        pw_, ph_ = tw + 80, 100
         x0 = (W - pw_) / 2
-        d.rounded_rectangle((x0, cy - ph_ / 2, x0 + pw_, cy + ph_ / 2), 58, outline=(255, 255, 255), width=5)
-        d.text((W / 2, cy), badge, font=fb, fill=(255, 255, 255), anchor="mm")
+        d.rounded_rectangle((x0, cy - ph_ / 2, x0 + pw_, cy + ph_ / 2), 50, outline=T["sub"], width=4)
+        d.text((W / 2, cy), badge, font=fb, fill=T["sub"], anchor="mm")
     _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
     bg.save(out, "PNG", optimize=True)
 
