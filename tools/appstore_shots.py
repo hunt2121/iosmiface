@@ -78,27 +78,17 @@ def _squircle_mask(w, h, r, n=4.0, ss=3):
     """Маска «безперервного» скруглення як у iPhone (супереліпс на кутах); r — радіус у пікселях"""
     import math
     W2, H2, R = w * ss, h * ss, r * ss
+    e = 2 / n
+    steps = [math.radians(i) for i in range(0, 91, 2)]
     pts = []
-    def corner(cx, cy, sx, sy):
-        for i in range(0, 91, 2):
-            t = math.radians(i)
-            c, s_ = math.cos(t), math.sin(t)
-            x = cx + sx * R * (abs(c) ** (2 / n)) * (1 if c >= 0 else -1)
-            y = cy + sy * R * (abs(s_) ** (2 / n)) * (1 if s_ >= 0 else -1)
-            pts.append((x, y))
-    # кути по колу: правий верх, правий низ, лівий низ, лівий верх
-    cx0, cy0 = W2 - R, R
-    for i in range(0, 91, 2):
-        t = math.radians(i); pts.append((cx0 + R * math.cos(t) ** (2 / n), cy0 - R * math.sin(t) ** (2 / n)))
-    cx0, cy0 = W2 - R, H2 - R
-    for i in range(0, 91, 2):
-        t = math.radians(i); pts.append((cx0 + R * math.sin(t) ** (2 / n), cy0 + R * math.cos(t) ** (2 / n)))
-    cx0, cy0 = R, H2 - R
-    for i in range(0, 91, 2):
-        t = math.radians(i); pts.append((cx0 - R * math.cos(t) ** (2 / n), cy0 + R * math.sin(t) ** (2 / n)))
-    cx0, cy0 = R, R
-    for i in range(0, 91, 2):
-        t = math.radians(i); pts.append((cx0 - R * math.sin(t) ** (2 / n), cy0 - R * math.cos(t) ** (2 / n)))
+    for t in steps:   # правий верх: від правого краю до верху
+        pts.append((W2 - R + R * math.cos(t) ** e, R - R * math.sin(t) ** e))
+    for t in steps:   # лівий верх: від верху до лівого краю
+        pts.append((R - R * math.sin(t) ** e, R - R * math.cos(t) ** e))
+    for t in steps:   # лівий низ: від лівого краю до низу
+        pts.append((R - R * math.cos(t) ** e, H2 - R + R * math.sin(t) ** e))
+    for t in steps:   # правий низ: від низу до правого краю
+        pts.append((W2 - R + R * math.sin(t) ** e, H2 - R + R * math.cos(t) ** e))
     m = Image.new("L", (W2, H2), 0)
     ImageDraw.Draw(m).polygon(pts, fill=255)
     return m.resize((w, h), Image.LANCZOS)
@@ -257,7 +247,7 @@ def compose_v2(src, out, title, sub="", style="bold"):
         d.ellipse((-180, 1900, 340, 2420), fill=(255, 255, 255, 20))
         d.ellipse((W - 330, 2150, W + 120, 2600), fill=(255, 255, 255, 14))
         d.ellipse((60, 1250, 150, 1340), outline=(255, 255, 255, 60), width=6)
-        if v in ("3", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"):
+        if v in ("3", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17"):
             for cx, cy, r, c, f in ((W - 130, 310 + dy, 36, (251, 191, 36), 1), (W - 330, 560 + dy, 22, (244, 90, 160), 1), (150, 2300, 40, (45, 212, 191), 0), (W - 150, 2400, 70, (139, 92, 246), 0)):
                 if f: d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (255,))
                 else: d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c + (240,), width=9)
