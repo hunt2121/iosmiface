@@ -938,9 +938,10 @@
 [func pickFace] Spacer()
 [func pickFace] .buttonStyle(.plain)
 [func pickFace] .padding(.trailing, 8)
-[func pickFace] HStack { ProgressView(); Text("Підготовка…").font(.footnote) }
-[func pickFace] .padding(.leading, 6)
+[func pickFace] .lineLimit(1).minimumScaleFactor(0.75)
 [func pickFace] Spacer()
+[func pickFace] ZStack(alignment: .trailing) {
+[func pickFace] Image("IconDisconnect").renderingMode(.template).opacity(0).padding(.trailing, 8)
 [func pickFace] .buttonStyle(.borderless)
 [func pickFace] Spacer()
 [func pickFace] .font(.footnote).foregroundStyle(Color.errorRed)

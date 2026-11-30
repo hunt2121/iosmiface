@@ -760,7 +760,7 @@ struct ContentView: View {
 
     private var bandSection: some View {
         Section("Пристрій") {
-            if let name = ble.connectedName {
+            if let name = ble.connectedName, ble.servicesReady {
                 HStack {
                     Label { Text(Self.bandModel(name)).lineLimit(1).minimumScaleFactor(0.75) } icon: { Image("TabWatch").foregroundStyle(Color.accentColor) }
                     Spacer()
@@ -776,18 +776,24 @@ struct ContentView: View {
                     // Правий відступ такий самий, як зліва до значка браслета (в значку є власні поля)
                     .padding(.trailing, 8)
                 }
-                if !ble.servicesReady {
-                    HStack { ProgressView(); Text("Підготовка…").font(.footnote) }
-                }
-            } else if ble.isConnecting {
-                // Автоматичне (або ручне) підключення до браслета
+            } else if ble.isConnecting || ble.connectedName != nil {
+                // Підключення — від початку й до готовності сервісів — один і той самий рядок, тієї ж висоти, що й підключений стан
+                // (раніше стани різнились: двохрядковий «Підключення…», потім рядок браслета з «Підготовка…»)
                 HStack {
-                    ProgressView()
-                    Text("Підключення до \(ble.connectingName ?? String(localized: "пристрою"))…")
-                        .padding(.leading, 6)
+                    Label {
+                        Text("Підключення до \(Self.shortBandModel(ble.connectedName ?? ble.connectingName ?? String(localized: "пристрою")))…")
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                    } icon: {
+                        // Місце під значок браслета те саме, що в підключеному стані
+                        ZStack { Image("TabWatch").opacity(0); ProgressView() }
+                    }
                     Spacer()
-                    Button("Скасувати") { ble.disconnect() }
-                        .buttonStyle(.borderless)
+                    // Невидимий значок відключення задає ту саму висоту й відступ, що в підключеному стані
+                    ZStack(alignment: .trailing) {
+                        Image("IconDisconnect").renderingMode(.template).opacity(0).padding(.trailing, 8)
+                        Button("Скасувати") { ble.disconnect() }
+                            .buttonStyle(.borderless)
+                    }
                 }
             } else {
                 Button(ble.isScanning ? String(localized: "Зупинити пошук") : String(localized: "Шукати пристрій")) {
