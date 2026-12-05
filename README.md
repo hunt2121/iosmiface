@@ -2,12 +2,14 @@
 
 # BandFace
 
-**Install custom watch faces on Xiaomi Smart Band 10 straight from your iPhone.**
+**Watch faces for Xiaomi Smart Band 10 & 11 — install, browse and create them right on your iPhone.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![iOS 16+](https://img.shields.io/badge/iOS-16%2B-black?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-5.9-orange?logo=swift)
-[![Build IPA](https://github.com/hunt2121/iosmiface/actions/workflows/build.yml/badge.svg)](https://github.com/hunt2121/iosmiface/actions/workflows/build.yml)
+[![TestFlight](https://img.shields.io/badge/TestFlight-join%20the%20beta-0D96F6?logo=apple)](https://testflight.apple.com/join/GkVSBuBY)
+
+**[Join the public beta on TestFlight](https://testflight.apple.com/join/GkVSBuBY)**
 
 **English** · [Українська](README.uk.md) · [Русский](README.ru.md)
 
@@ -15,46 +17,42 @@
 
 ---
 
-BandFace is a small SwiftUI app that uploads `.face` / `.bin` watch face files to a **Xiaomi Smart Band 10** over Bluetooth LE — no computer, no Android phone, no Mi Fitness cloud.
+BandFace installs, browses and creates watch faces for the **Xiaomi Smart Band 10 and 11** over Bluetooth LE — no computer, no Android phone, no Mi Fitness cloud. It is an independent app, not affiliated with Xiaomi.
 
 ## Features
 
-- **One-tap install.** Pick a watch face file, tap *Install* — the band receives the file and switches to the new face by itself.
-- **Watch face store.** Browse faces with previews and animations, install with one tap. A face can come in several variants (language, 12/24-hour time); the one matching your iPhone's language and time format is picked automatically, and you can switch it on the face's page.
-- **Preview before installing.** The app shows the face's preview image, name, ID and size.
+- **One-tap install.** Pick a watch face file (`.bin`, `.face` or a `.zip` with faces), tap *Install* — the band receives the file and switches to the new face by itself.
+- **Watch face store.** Browse faces with previews and animations. Some faces are paid (Apple In-App Purchase; *Restore Purchases* is in Settings). A face can come in several variants (language, 12/24-hour time); the one matching your iPhone is picked automatically.
+- **Editor.** Create and edit watch faces on the iPhone: styles, colors, widgets, layers, a built-in XML editor and live preview.
+- **Preview before installing.** The app shows the face's preview, name, ID and size.
 - **Auth key found automatically.** Choose the *Mi Fitness* folder in the Files app once; the key is re-read on every launch.
-- **Remembers your band** and reconnects automatically.
-- **Works alongside Mi Fitness.** If Mi Fitness starts syncing in the background, the install waits and resumes; the log tells you when it happens.
+- **Remembers your band** and reconnects automatically. **Works alongside Mi Fitness.**
 - **Reliable transfer.** Every part of the file is acknowledged by the band; lost parts are resent.
-- **Log** with an optional detailed mode (timestamps, raw protocol frames) — handy for bug reports.
-- **Localized:** English, Ukrainian, Russian. Light and dark themes.
-- **Private:** no accounts, no analytics. The only network access is the store: its catalog, previews and the face you install are downloaded from the store server — nothing about you or your band is sent. Installing from a file works fully offline. The key is stored in the iOS Keychain and never leaves the phone.
+- **Localized:** English (default), Ukrainian, Russian. Light and dark themes.
+- **Private:** no accounts, no analytics. The key is stored in the iOS Keychain and never leaves the phone. The store downloads its catalog, previews and faces from our server, which keeps only anonymous view/download counters; paid faces use Apple In-App Purchase (only the App Store transaction ID is sent for verification). See the **[Privacy Policy](https://github.com/hunt2121/bandface/blob/main/PRIVACY.md)**.
 
 ## Requirements
 
 | | |
 |---|---|
 | Phone | iPhone with iOS 16 or later |
-| Band | Xiaomi Smart Band 10 (tested: model M2459B1, firmware 3.2.7) |
+| Band | Xiaomi Smart Band 10 or 11 (compatibility with other models is not tested) |
 | Key | The band paired with **Mi Fitness** on the same iPhone (the app reads the band's auth key from Mi Fitness data) |
 
 ## Installation
 
-BandFace is not on the App Store yet, so it is installed by sideloading:
+1. Install **[TestFlight](https://apps.apple.com/app/testflight/id899247664)** from the App Store.
+2. Open the **[public beta link](https://testflight.apple.com/join/GkVSBuBY)** on your iPhone and tap *Install*.
 
-1. Download `BandFace-v….ipa` from the **[latest release](https://github.com/hunt2121/iosmiface/releases/latest)**.
-2. Install it with **[iloader](https://iloader.app)**, **[Sideloadly](https://sideloadly.io)** or **AltStore** using your Apple ID.
-3. On the iPhone: *Settings › General › VPN & Device Management* → your Apple ID → *Trust*. On iOS 16+ also turn on *Settings › Privacy & Security › Developer Mode*.
-
-With a free Apple ID the app must be re-signed every 7 days. Test builds of every commit are in **[Actions → Build IPA](https://github.com/hunt2121/iosmiface/actions/workflows/build.yml)** (GitHub sign-in required).
+An App Store release is in preparation.
 
 ## Usage
 
-1. **Key** tab → *Find automatically* → in the picker open *On My iPhone › Mi Fitness* → *Open*. The key appears with a green check mark.
-2. **Watch faces** tab → connect to your band.
-3. *Choose file* → pick a `.face` or `.bin` file → *Install*.
+1. **More → Key → Find automatically** → in the picker open *On My iPhone › Mi Fitness* → *Open*. The key appears with a green check mark.
+2. **Home** — the app connects to your band by itself. *Choose file* → pick a face → *Install*.
+3. **Store** — pick a face and install it in one tap. **Editor** — create your own.
 
-If something goes wrong, turn on **Developer mode** in the **Log** tab, repeat, and attach the copied log to an issue.
+If something goes wrong, turn on **Developer mode** in **More → Log**, repeat, and attach the copied log to an issue.
 
 ## How it works
 
@@ -76,15 +74,16 @@ Library tests: `swift test --package-path BandFaceKit`.
 
 ```
 Sources/            the iOS app (SwiftUI)
+FaceEditor/         the watch face editor
 BandFaceKit/        protocol library (Swift package, MIT)
-.github/workflows/  CI: library tests + unsigned IPA
+.github/workflows/  CI: library tests, TestFlight upload
 ```
 
 ## License
 
 - **BandFace** — [MIT](LICENSE).
 - **BandFaceKit** — [MIT](BandFaceKit/LICENSE).
-- The app uses only Apple system frameworks (SwiftUI, CoreBluetooth, CryptoKit, CommonCrypto, SQLite); there are no third-party dependencies.
+- The app uses only Apple system frameworks (SwiftUI, CoreBluetooth, StoreKit, CryptoKit, CommonCrypto, SQLite); there are no third-party dependencies.
 - Versions before the switch to BandFaceKit (git history up to commit `67755ea`) contained code ported from Gadgetbridge and remain under **AGPL-3.0**.
 - Watch face files belong to their authors. Install only faces you have the right to use.
 
