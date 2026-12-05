@@ -9,7 +9,7 @@ namespace BandFace.Creator
     {
         static readonly string Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         public static bool IsUk => Index == 0;
-        static int Index => Lang == "en" ? 1 : Lang == "ru" ? 2 : 0;
+        static int Index => Lang == "uk" ? 0 : Lang == "ru" ? 2 : 1;   // англійська — типова: для мов, яких немає в переліку
 
         static readonly Dictionary<string, string[]> T = new Dictionary<string, string[]>
         {

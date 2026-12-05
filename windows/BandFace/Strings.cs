@@ -191,7 +191,7 @@ namespace BandFace
 
         public static string Get(string key, params object[] args)
         {
-            int i = Lang == "en" ? 1 : Lang == "ru" ? 2 : 0;
+            int i = Lang == "uk" ? 0 : Lang == "ru" ? 2 : 1;   // англійська — типова: для мов, яких немає в переліку
             string s = T[key][i];
             return args.Length == 0 ? s : string.Format(s, args);
         }
