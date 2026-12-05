@@ -336,7 +336,7 @@ struct ContentView: View {
     }
 
     private static var languageName: String {
-        let code = Locale.preferredLanguages.first ?? "uk"
+        let code = Locale.preferredLanguages.first ?? "en"
         return (Locale.current.localizedString(forLanguageCode: code) ?? code).capitalized
     }
 

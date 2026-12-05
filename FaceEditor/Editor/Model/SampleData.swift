@@ -89,7 +89,7 @@ enum SampleData {
     ]
 
     static func title(_ source: String) -> String {
-        let isUk = (Bundle.main.preferredLocalizations.first ?? "uk").hasPrefix("uk")
+        let isUk = (Bundle.main.preferredLocalizations.first ?? "en").hasPrefix("uk")
         if let m = MetricsCatalog.byName(source) {
             if isUk { return m.description }                        // опис із довідника метрик
             return titles[source].map(loc) ?? loc(m.description)
