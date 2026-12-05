@@ -45,6 +45,13 @@ struct ContentView: View {
     @State private var storeAlert: String?
     @State private var storeAlertGoTo: Tab?
     @State private var storeAlertOpensKey = false
+    /// Сторінка циферблата магазину, яку просять відкрити з меню «Встановлені» на Головній
+    @State private var storeOpenKey: String?
+    /// Меню «Встановлені»: циферблат, який просять видалити (підтвердження), і помилка дії
+    @State private var menuDelete: BandFace?
+    @State private var menuError: String?
+    /// Результат «Відновити покупки»
+    @State private var restoreMessage: String?
     @State private var face: FaceFile?
     @State private var fileName: String?
     @State private var progress: Double = 0
@@ -113,17 +120,8 @@ struct ContentView: View {
                       activeID: activeFaceID,
                       onActivate: { await bandFaceAction($0, delete: false) },
                       onDelete: { await bandFaceAction($0, delete: true) },
-                      onPickFile: {
-                          tab = .faces
-                          Task { @MainActor in
-                              try? await Task.sleep(nanoseconds: 350_000_000)
-                              pickFace()
-                          }
-                      },
-                      otherFaces: otherFaces,
-                      onBandAction: { id, name, delete in await bandFaceAction(id: id, name: name, delete: delete) },
-                      deviceName: ble.connectedName.map { Self.shortBandModel($0) } ?? String(localized: "Пристрій не підключено"),
-                      deviceInfo: ble.connectedName == nil ? BandInfo() : bandInfo,
+                      openKey: storeOpenKey,
+                      onOpened: { storeOpenKey = nil },
                       onEdit: { editCopy($0) },
                       onVariant: { item, key in chooseVariant(item, key) },
                       categories: storeCatalog?.categories.map { ($0.key, StoreVariants.text($0.name, variant: nil)) } ?? [])
@@ -246,6 +244,43 @@ struct ContentView: View {
             }
             .navigationTitle("Головна")
             .inlineLargeTitle()
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) { installedMenu }
+            }
+            .alert(menuDelete.map { String(localized: "Видалити \($0.name) з пристрою?") } ?? "",
+                   isPresented: Binding(get: { menuDelete != nil }, set: { if !$0 { menuDelete = nil } }),
+                   presenting: menuDelete) { item in
+                Button("Видалити", role: .destructive) { menuAction { await bandFaceAction(id: item.id, name: item.name, delete: true) } }
+                Button("Скасувати", role: .cancel) {}
+            } message: { _ in
+                Text("Встановити його знову можна з магазину.")
+            }
+            .alert(menuError ?? "", isPresented: Binding(get: { menuError != nil }, set: { if !$0 { menuError = nil } })) {
+                Button("OK", role: .cancel) {}
+            }
+        }
+    }
+
+    /// Системне меню «Встановлені» (було в магазині): оновити, циферблати на пристрої, сам пристрій
+    private var installedMenu: some View {
+        InstalledMenu(onRefresh: { Task { await refreshCatalog(); await syncDeviceFaces(force: true) } },
+                      menuFaces: storeFaces.filter { InstalledFaces.parse(installedRaw)[$0.id] != nil },
+                      activeID: activeFaceID,
+                      onOpen: { item in
+                          tab = .store
+                          storeOpenKey = item.storeKey
+                      },
+                      onSelect: { face in menuAction { await bandFaceAction(id: face.id, name: face.name, delete: false) } },
+                      onDeleteRequest: { menuDelete = $0 },
+                      otherFaces: otherFaces,
+                      deviceName: ble.connectedName.map { Self.shortBandModel($0) } ?? String(localized: "Пристрій не підключено"),
+                      deviceInfo: ble.connectedName == nil ? BandInfo() : bandInfo)
+    }
+
+    /// Дія з меню (вибрати, видалити); помилку показуємо окремим вікном
+    private func menuAction(_ work: @escaping () async -> String?) {
+        Task { @MainActor in
+            if let error = await work() { menuError = error }
         }
     }
 
@@ -292,6 +327,28 @@ struct ContentView: View {
                         .foregroundStyle(.primary)
                     }
                     .buttonStyle(.plain)
+                    Button {
+                        Task { await restorePurchases() }
+                    } label: {
+                        SettingsLabel("Відновити покупки", tile: .restore)
+                            .foregroundStyle(.primary)
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        if let url = URL(string: "https://github.com/hunt2121/bandface/blob/main/PRIVACY.md") {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        HStack {
+                            SettingsLabel("Конфіденційність", tile: .privacy)
+                            Spacer()
+                            Image(systemName: "arrow.up.right")
+                                .font(.body)
+                                .foregroundStyle(Color(.secondaryLabel))
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                    .buttonStyle(.plain)
                     HStack {
                         SettingsLabel("Версія", tile: .version)
                         Spacer()
@@ -306,6 +363,9 @@ struct ContentView: View {
             }
             .navigationTitle("Налаштування")
             .inlineLargeTitle()
+            .alert(restoreMessage ?? "", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            }
             .navigationDestination(for: SettingsRoute.self) { route in
                 switch route {
                 case .key:
@@ -338,6 +398,16 @@ struct ContentView: View {
     private static var languageName: String {
         let code = Locale.preferredLanguages.first ?? "en"
         return (Locale.current.localizedString(forLanguageCode: code) ?? code).capitalized
+    }
+
+    /// «Відновити покупки»: синхронізація з App Store, повідомлення про результат
+    private func restorePurchases() async {
+        do {
+            try await purchases.restore()
+            restoreMessage = String(localized: "Покупки відновлено")
+        } catch {
+            restoreMessage = error.localizedDescription
+        }
     }
 
     /// Відкриває «Налаштування → Ключ»; `search` — одразу шукати ключ.
@@ -781,19 +851,29 @@ struct ContentView: View {
                 // (раніше стани різнились: двохрядковий «Підключення…», потім рядок браслета з «Підготовка…»)
                 HStack {
                     Label {
-                        Text("Підключення до \(Self.shortBandModel(ble.linkTitle ?? String(localized: "пристрою")))…")
-                            .lineLimit(1).minimumScaleFactor(0.75)
+                        // Без стискання шрифту: не влізає — коротший текст (без «Smart», далі без назви)
+                        let model = Self.shortBandModel(ble.linkTitle ?? String(localized: "пристрою"))
+                        ViewThatFits(in: .horizontal) {
+                            Text("Підключення до \(model)…").fixedSize(horizontal: true, vertical: false)
+                            Text("Підключення до \(model.replacingOccurrences(of: "Smart ", with: ""))…").fixedSize(horizontal: true, vertical: false)
+                            Text("Підключення…").fixedSize(horizontal: true, vertical: false)
+                        }
                     } icon: {
                         // Місце під значок браслета те саме, що в підключеному стані
                         ZStack { Image("TabWatch").opacity(0); ProgressView() }
                     }
                     Spacer()
-                    // Невидимий значок відключення задає ту саму висоту й відступ, що в підключеному стані
-                    ZStack(alignment: .trailing) {
-                        Image("IconDisconnect").renderingMode(.template).opacity(0).padding(.trailing, 8)
-                        Button("Скасувати") { ble.disconnect() }
-                            .buttonStyle(.borderless)
+                    // Той самий значок відключення на тому самому місці, що в підключеному стані
+                    Button(role: .destructive) {
+                        ble.disconnect()
+                    } label: {
+                        Image("IconDisconnect")
+                            .renderingMode(.template)
+                            .foregroundStyle(Color.errorRed)
                     }
+                    .accessibilityLabel(Text("Скасувати підключення"))
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 8)
                 }
             } else {
                 Button(ble.isScanning ? String(localized: "Зупинити пошук") : String(localized: "Шукати пристрій")) {
@@ -1155,7 +1235,7 @@ private extension Text {
 /// Профіль градієнта виміряно з прикладу: світлий довше тримається вгорі, темніє ближче до низу.
 /// Кольори однакові для світлої й темної теми; масиви створюються один раз.
 enum SettingsTile {
-    case key, log, theme, language, version
+    case key, log, theme, language, version, restore, privacy
 
     private static func rgb(_ hex: UInt32) -> Color {
         Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
@@ -1165,6 +1245,8 @@ enum SettingsTile {
     private static let themeColors = [rgb(0xFCBB30), rgb(0xF9AB2C), rgb(0xF89004)]   // яскравіший помаранчевий (насиченість +25%)
     private static let languageColors = [rgb(0xC777EF), rgb(0xC473EC), rgb(0xB756E8)]
     private static let versionColors = [rgb(0x9D9DA0), rgb(0x9A9A9C), rgb(0x89898C)]
+    private static let restoreColors = [rgb(0xFF6483), rgb(0xFF5578), rgb(0xE93D66)]
+    private static let privacyColors = [rgb(0x6B7CFF), rgb(0x5B6CF5), rgb(0x4452E0)]
 
     var colors: [Color] {
         switch self {
@@ -1173,6 +1255,8 @@ enum SettingsTile {
         case .theme: return Self.themeColors
         case .language: return Self.languageColors
         case .version: return Self.versionColors
+        case .restore: return Self.restoreColors
+        case .privacy: return Self.privacyColors
         }
     }
 
@@ -1184,6 +1268,8 @@ enum SettingsTile {
         case .theme: ThemeGlyph().frame(width: 20, height: 20)
         case .language: GlobeGlyph().frame(width: 20, height: 20)
         case .version: InfoGlyph().frame(width: 20, height: 20)
+        case .restore: RestoreGlyph().frame(width: 20, height: 20)
+        case .privacy: ShieldGlyph().frame(width: 20, height: 20)
         }
     }
 }
@@ -1286,6 +1372,78 @@ struct ThemeGlyph: View {
                     )
             }
             .frame(width: d, height: d)
+        }
+    }
+}
+
+/// Суцільне коло з прорізаною круговою стрілкою ↺ (відновити покупки), точно 20×20 pt.
+/// Дуга починається зліва (180°) і йде проти годинникової; голівка на кінці, основа по центру дуги.
+struct RestoreGlyph: View {
+    var body: some View {
+        GeometryReader { geo in
+            let d = min(geo.size.width, geo.size.height)
+            let c = d / 2, r = d * 0.27
+            let headLen = d * 0.20, headHalf = d * 0.14
+            let endAngle = 490.0 * .pi / 180 - headLen * 0.9 / r      // кут (математичний) кінця дуги, де основа голівки
+            ZStack {
+                Circle().fill(Color.white)
+                ZStack {
+                    Path { p in
+                        var a = 180.0 * .pi / 180
+                        p.move(to: CGPoint(x: c + r * cos(a), y: c - r * sin(a)))
+                        while a < endAngle {
+                            a = min(a + 0.03, endAngle)
+                            p.addLine(to: CGPoint(x: c + r * cos(a), y: c - r * sin(a)))
+                        }
+                    }
+                    .stroke(Color.white, style: StrokeStyle(lineWidth: d * 0.095, lineCap: .butt, lineJoin: .round))
+                    Path { p in
+                        let e = CGPoint(x: c + r * cos(endAngle), y: c - r * sin(endAngle))
+                        let t = CGPoint(x: -sin(endAngle), y: -cos(endAngle))
+                        let n = CGPoint(x: -t.y, y: t.x)
+                        p.move(to: CGPoint(x: e.x + t.x * headLen, y: e.y + t.y * headLen))
+                        p.addLine(to: CGPoint(x: e.x + n.x * headHalf, y: e.y + n.y * headHalf))
+                        p.addLine(to: CGPoint(x: e.x - n.x * headHalf, y: e.y - n.y * headHalf))
+                        p.closeSubpath()
+                    }
+                    .fill(Color.white)
+                }
+                .blendMode(.destinationOut)
+            }
+            .frame(width: d, height: d)
+            .compositingGroup()
+        }
+    }
+}
+
+/// Суцільний щит із прорізаною галочкою (конфіденційність), точно 20×20 pt.
+struct ShieldGlyph: View {
+    var body: some View {
+        GeometryReader { geo in
+            let d = min(geo.size.width, geo.size.height)
+            let k = 0.5523
+            func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: d * x, y: d * y) }
+            ZStack {
+                Path { p in
+                    p.move(to: pt(0.12, 0.17))
+                    p.addLine(to: pt(0.50, 0.03))
+                    p.addLine(to: pt(0.88, 0.17))
+                    p.addLine(to: pt(0.88, 0.54))
+                    p.addCurve(to: pt(0.50, 0.98), control1: pt(0.88, 0.54 + 0.44 * k), control2: pt(0.50 + 0.38 * k, 0.98))
+                    p.addCurve(to: pt(0.12, 0.54), control1: pt(0.50 - 0.38 * k, 0.98), control2: pt(0.12, 0.54 + 0.44 * k))
+                    p.closeSubpath()
+                }
+                .fill(Color.white)
+                Path { p in
+                    p.move(to: pt(0.33, 0.50))
+                    p.addLine(to: pt(0.46, 0.63))
+                    p.addLine(to: pt(0.69, 0.36))
+                }
+                .stroke(Color.white, style: StrokeStyle(lineWidth: d * 0.095, lineCap: .round, lineJoin: .round))
+                .blendMode(.destinationOut)
+            }
+            .frame(width: d, height: d)
+            .compositingGroup()
         }
     }
 }

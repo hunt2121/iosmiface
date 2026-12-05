@@ -889,15 +889,19 @@
 
 ```
 [var body] .inlineLargeTitle()
-[var body] Spacer()
-[var body] .font(.title3)
-[var body] Spacer()
-[var body] .font(.body)
-[var body] .buttonStyle(.plain)
-[var body] Spacer()
-[var body] .inlineLargeTitle()
-[var body] .navigationBarTitleDisplayMode(.inline)
-[var body] .navigationBarTitleDisplayMode(.inline)
+[func menuAction] Spacer()
+[func menuAction] .font(.title3)
+[func menuAction] Spacer()
+[func menuAction] .font(.body)
+[func menuAction] .buttonStyle(.plain)
+[func menuAction] .buttonStyle(.plain)
+[func menuAction] Spacer()
+[func menuAction] .font(.body)
+[func menuAction] .buttonStyle(.plain)
+[func menuAction] Spacer()
+[func menuAction] .inlineLargeTitle()
+[func menuAction] .navigationBarTitleDisplayMode(.inline)
+[func menuAction] .navigationBarTitleDisplayMode(.inline)
 [func storeInstall] VStack(alignment: .leading, spacing: 14) {
 [func storeInstall] HStack(spacing: 10) {
 [func storeInstall] .font(.system(.body, design: .monospaced))
@@ -938,11 +942,9 @@
 [func pickFace] Spacer()
 [func pickFace] .buttonStyle(.plain)
 [func pickFace] .padding(.trailing, 8)
-[func pickFace] .lineLimit(1).minimumScaleFactor(0.75)
 [func pickFace] Spacer()
-[func pickFace] ZStack(alignment: .trailing) {
-[func pickFace] Image("IconDisconnect").renderingMode(.template).opacity(0).padding(.trailing, 8)
-[func pickFace] .buttonStyle(.borderless)
+[func pickFace] .buttonStyle(.plain)
+[func pickFace] .padding(.trailing, 8)
 [func pickFace] Spacer()
 [func pickFace] .font(.footnote).foregroundStyle(Color.errorRed)
 [func pickFace] HStack(spacing: 12) {
@@ -957,6 +959,8 @@
 [func rgb] case .theme: ThemeGlyph().frame(width: 20, height: 20)
 [func rgb] case .language: GlobeGlyph().frame(width: 20, height: 20)
 [func rgb] case .version: InfoGlyph().frame(width: 20, height: 20)
+[func rgb] case .restore: RestoreGlyph().frame(width: 20, height: 20)
+[func rgb] case .privacy: ShieldGlyph().frame(width: 20, height: 20)
 [var body] let shape = RoundedRectangle(cornerRadius: 8.3, style: .continuous)
 [var body] .frame(width: 30, height: 30)
 [var body] VStack(alignment: .leading, spacing: 4) {
@@ -971,6 +975,8 @@
 [var body] .frame(width: d - 2 * (ring + gap), height: d - 2 * (ring + gap))
 [var body] HStack(spacing: 0) {
 [var body] .frame(width: d, height: d)
+[var body] .frame(width: d, height: d)
+[func pt] .frame(width: d, height: d)
 [var body] .frame(width: d * 0.14, height: d * 0.14)
 [var body] .offset(y: -d * 0.22)
 [var body] .frame(width: d * 0.12, height: d * 0.36)
@@ -1137,7 +1143,7 @@
 [func infoColumn] .minimumScaleFactor(0.7)
 [func infoColumn] .frame(maxWidth: .infinity)
 [func body] .frame(width: 32, height: 32)
-[func body] .frame(width: 23, height: 23)
+[var body] .frame(width: 23, height: 23)
 [func image] let path = UIBezierPath(roundedRect: capsule, cornerRadius: capsule.width / 2)
 [func image] cornerRadius: (capsule.width - line) / 2)
 ```

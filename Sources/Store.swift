@@ -143,8 +143,8 @@ struct StoreView: View, Equatable {
             && a.faces.map { $0.animation?.count } == b.faces.map { $0.animation?.count }
             && a.installingID == b.installingID && a.busy == b.busy
             && a.progress == b.progress && a.progressText == b.progressText
-            && a.activeID == b.activeID && a.otherFaces == b.otherFaces
-            && a.deviceName == b.deviceName && a.deviceInfo == b.deviceInfo
+            && a.activeID == b.activeID
+            && a.openKey == b.openKey
     }
 
     let faces: [StoreFace]
@@ -160,15 +160,9 @@ struct StoreView: View, Equatable {
     /// Вибрати / видалити циферблат магазину (nil — успіх, інакше текст помилки)
     var onActivate: (StoreFace) async -> String? = { _ in nil }
     var onDelete: (StoreFace) async -> String? = { _ in nil }
-    /// Меню «Встановлено»: «З файлу» — до вибору файлу на вкладці «Циферблати»
-    var onPickFile: () -> Void = {}
-    /// Циферблати на пристрої не з магазину
-    var otherFaces: [BandFace] = []
-    /// Вибрати / видалити будь-який циферблат за ID (id, назва, видалити?)
-    var onBandAction: (String, String, Bool) async -> String? = { _, _, _ in nil }
-    /// Назва пристрою або «Пристрій не підключено»; стан батареї
-    var deviceName: String = ""
-    var deviceInfo = BandInfo()
+    /// Сторінка циферблата, яку просять відкрити ззовні (меню «Встановлені» на Головній); після відкриття — onOpened
+    var openKey: String? = nil
+    var onOpened: () -> Void = {}
     /// «Змінити в редакторі»: копія циферблата відкривається на вкладці «Редактор»
     var onEdit: (StoreFace) -> Void = { _ in }
     /// Інший варіант циферблата (мова, формат часу) — ключ варіанта
@@ -185,10 +179,6 @@ struct StoreView: View, Equatable {
     /// Перегляди й завантаження всіх записів — для сортування й капсули на картці;
     /// одразу збережені з диска, потім свіжі з сервера (не відповів — лишаються збережені)
     @State private var stats: [String: StoreServer.FaceStats] = StoreServer.cachedStats()
-    /// Циферблат, який просять видалити з меню (підтвердження), і помилка дії з меню
-    @State private var menuDelete: BandFace?
-    @State private var menuError: String?
-
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
 
@@ -259,27 +249,12 @@ struct StoreView: View, Equatable {
                 }
             }
             .modifier(StoreToolbar(filter: $filter, filters: filterOptions,
-                                   sortKey: $sortKey, sortReversed: $sortReversed,
-                                   onRefresh: { Task { await onRefresh() } },
-                                   menuFaces: faces.filter { installed[$0.id] != nil },
-                                   activeID: activeID,
-                                   onOpen: { path.append($0.storeKey) },
-                                   onSelect: { face in menuAction { await onBandAction(face.id, face.name, false) } },
-                                   onDeleteRequest: { menuDelete = $0 },
-                                   onPickFile: onPickFile,
-                                   otherFaces: otherFaces,
-                                   deviceName: deviceName,
-                                   deviceInfo: deviceInfo))
-            .alert(menuDelete.map { String(localized: "Видалити \($0.name) з пристрою?") } ?? "",
-                   isPresented: Binding(get: { menuDelete != nil }, set: { if !$0 { menuDelete = nil } }),
-                   presenting: menuDelete) { item in
-                Button("Видалити", role: .destructive) { menuAction { await onBandAction(item.id, item.name, true) } }
-                Button("Скасувати", role: .cancel) {}
-            } message: { _ in
-                Text("Встановити його знову можна з магазину.")
-            }
-            .alert(menuError ?? "", isPresented: Binding(get: { menuError != nil }, set: { if !$0 { menuError = nil } })) {
-                Button("OK", role: .cancel) {}
+                                   sortKey: $sortKey, sortReversed: $sortReversed))
+            .onChange(of: openKey) { key in
+                // «Відкрити сторінку» з меню на Головній: переходимо на сторінку циферблата
+                guard let key else { return }
+                path = [key]
+                onOpened()
             }
         }
     }
@@ -293,13 +268,6 @@ struct StoreView: View, Equatable {
     private var filterOptions: [(String, String)] {
         [("all", String(localized: "Усі")), ("paid", String(localized: "Платні")),
          ("free", String(localized: "Безкоштовні"))] + categories.filter { c in faces.contains { $0.kindKeys.contains(c.0) } }
-    }
-
-    /// Дія з меню (вибрати, видалити); помилку показуємо окремим вікном
-    private func menuAction(_ work: @escaping () async -> String?) {
-        Task { @MainActor in
-            if let error = await work() { menuError = error }
-        }
     }
 
     private func card(_ item: StoreFace) -> some View {
@@ -828,9 +796,30 @@ private struct FilterSortMenuButton: UIViewRepresentable {
     }
 }
 
-/// Панель магазину: зліва фільтр, справа системне меню «Встановлено» (анімацію відкриття робить iOS).
-/// У меню: швидкі дії, циферблати з магазину й інші на пристрої (у кожного підменю з діями), сам пристрій.
+/// Панель магазину: кнопка фільтра й сортування (меню «Встановлені» тепер на Головній).
 private struct StoreToolbar: ViewModifier {
+    @Binding var filter: String
+    let filters: [(String, String)]
+    @Binding var sortKey: String
+    @Binding var sortReversed: Bool
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            // фільтр — праворуч поруч із меню «Встановлено»: ліворуч великий заголовок (у рядку кнопок),
+            // а кнопка зліва ховалась у меню «…»
+            ToolbarItem(placement: .navigationBarTrailing) {
+                FilterSortMenuButton(filters: filters, filter: $filter,
+                                     sortKey: $sortKey, sortReversed: $sortReversed)
+                    .frame(width: 32, height: 32)
+                    .accessibilityLabel(Text("Фільтр"))
+            }
+        }
+    }
+}
+
+/// Меню «Встановлені» (системне): швидка дія «Оновити», циферблати з магазину й інші на пристрої
+/// (у кожного підменю з діями), сам пристрій. Живе на Головній.
+struct InstalledMenu: View {
     /// «Останній раз був заряджений 3 дні тому» (українські форми: 1 день, 2–4 дні, 5+ днів)
     static func lastChargeText(_ date: Date?) -> String {
         guard let date else { return String(localized: "Дата останньої зарядки невідома") }
@@ -846,117 +835,99 @@ private struct StoreToolbar: ViewModifier {
         return String(localized: "Останній раз був заряджений \(days) \(word) тому")
     }
 
-    @Binding var filter: String
-    let filters: [(String, String)]
-    @Binding var sortKey: String
-    @Binding var sortReversed: Bool
     let onRefresh: () -> Void
     let menuFaces: [StoreFace]
     let activeID: String?
     let onOpen: (StoreFace) -> Void
     let onSelect: (BandFace) -> Void
     let onDeleteRequest: (BandFace) -> Void
-    let onPickFile: () -> Void
     let otherFaces: [BandFace]
     let deviceName: String
     let deviceInfo: BandInfo
 
-    func body(content: Content) -> some View {
-        content.toolbar {
-            // фільтр — праворуч поруч із меню «Встановлено»: ліворуч великий заголовок (у рядку кнопок),
-            // а кнопка зліва ховалась у меню «…»
-            ToolbarItem(placement: .navigationBarTrailing) {
-                FilterSortMenuButton(filters: filters, filter: $filter,
-                                     sortKey: $sortKey, sortReversed: $sortReversed)
-                    .frame(width: 32, height: 32)
-                    .accessibilityLabel(Text("Фільтр"))
+    var body: some View {
+        Menu {
+            // Швидка дія — один рядок угорі меню (значок праворуч малює система)
+            Section {
+                Button { onRefresh() } label: { Label("Оновити", systemImage: "arrow.clockwise") }
             }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Menu {
-                    // Швидкі дії — ряд кнопок угорі меню
-                    ControlGroup {
-                        Button { onRefresh() } label: { Label("Оновити", systemImage: "arrow.clockwise") }
-                        Button { onPickFile() } label: { Label("З файлу", systemImage: "doc.badge.plus") }
-                    }
 
-                    // Циферблати з магазину
-                    Section("Встановлено") {
-                        if menuFaces.isEmpty {
-                            Text("Циферблатів з магазину на пристрої немає")
+            // Циферблати з магазину
+            Section("Встановлено") {
+                if menuFaces.isEmpty {
+                    Text("Циферблатів з магазину на пристрої немає")
+                }
+                ForEach(menuFaces) { item in
+                    let face = BandFace(id: item.id, name: item.name,
+                                        isActive: item.id == activeID, canDelete: true)
+                    Menu {
+                        Button { onOpen(item) } label: {
+                            Label("Відкрити сторінку", systemImage: "arrow.up.forward.app")
                         }
-                        ForEach(menuFaces) { item in
-                            let face = BandFace(id: item.id, name: item.name,
-                                                isActive: item.id == activeID, canDelete: true)
-                            Menu {
-                                Button { onOpen(item) } label: {
-                                    Label("Відкрити сторінку", systemImage: "arrow.up.forward.app")
+                        if !face.isActive {
+                            Button { onSelect(face) } label: {
+                                Label("Вибрати", systemImage: "checkmark.circle")
+                            }
+                        }
+                        Button(role: .destructive) { onDeleteRequest(face) } label: {
+                            Label("Видалити з пристрою", systemImage: "trash")
+                        }
+                    } label: {
+                        Text(item.name)
+                        Text(verbatim: item.meta)
+                        Image(uiImage: MenuThumb.image(key: item.id, preview: item.preview, active: face.isActive))
+                            .renderingMode(.original)
+                    }
+                }
+            }
+
+            // Інші циферблати на пристрої (з Mi Fitness і вбудований)
+            if !otherFaces.isEmpty {
+                Section("Інші на пристрої") {
+                    ForEach(otherFaces) { face in
+                        Menu {
+                            if !face.isActive {
+                                Button { onSelect(face) } label: {
+                                    Label("Вибрати", systemImage: "checkmark.circle")
                                 }
-                                if !face.isActive {
-                                    Button { onSelect(face) } label: {
-                                        Label("Вибрати", systemImage: "checkmark.circle")
-                                    }
-                                }
+                            }
+                            if face.canDelete {
                                 Button(role: .destructive) { onDeleteRequest(face) } label: {
                                     Label("Видалити з пристрою", systemImage: "trash")
                                 }
-                            } label: {
-                                Text(item.name)
-                                Text(verbatim: item.meta)
-                                Image(uiImage: MenuThumb.image(key: item.id, preview: item.preview, active: face.isActive))
-                                    .renderingMode(.original)
                             }
-                        }
-                    }
-
-                    // Інші циферблати на пристрої (з Mi Fitness і вбудований)
-                    if !otherFaces.isEmpty {
-                        Section("Інші на пристрої") {
-                            ForEach(otherFaces) { face in
-                                Menu {
-                                    if !face.isActive {
-                                        Button { onSelect(face) } label: {
-                                            Label("Вибрати", systemImage: "checkmark.circle")
-                                        }
-                                    }
-                                    if face.canDelete {
-                                        Button(role: .destructive) { onDeleteRequest(face) } label: {
-                                            Label("Видалити з пристрою", systemImage: "trash")
-                                        }
-                                    }
-                                } label: {
-                                    Text(face.name)
-                                    Text(verbatim: face.note)
-                                    Image(uiImage: face.id == BandFace.standardID
-                                          ? MenuThumb.image(key: "standard", preview: UIImage(named: "StandardFace"), active: face.isActive)
-                                          : MenuThumb.image(key: "other", preview: nil, active: face.isActive))
-                                        .renderingMode(.original)
-                                }
-                            }
-                        }
-                    }
-
-                    // Пристрій: назва й іконка, під ними заряд або «Заряджається»; у підменю — остання зарядка
-                    Section {
-                        Menu {
-                            Text(Self.lastChargeText(deviceInfo.lastCharge))
                         } label: {
-                            Text(verbatim: deviceName)
-                            if deviceInfo.charging == true {
-                                Text("Заряджається")
-                            } else if let battery = deviceInfo.battery {
-                                Text("Заряд \(battery)%")
-                            }
-                            Image("TabWatch")
+                            Text(face.name)
+                            Text(verbatim: face.note)
+                            Image(uiImage: face.id == BandFace.standardID
+                                  ? MenuThumb.image(key: "standard", preview: UIImage(named: "StandardFace"), active: face.isActive)
+                                  : MenuThumb.image(key: "other", preview: nil, active: face.isActive))
+                                .renderingMode(.original)
                         }
                     }
-                } label: {
-                    Image("IconInstalled")
-                        .resizable()
-                        .frame(width: 23, height: 23)
                 }
-                .accessibilityLabel(Text("Встановлені"))
             }
+
+            // Пристрій: назва й іконка, під ними заряд або «Заряджається»; у підменю — остання зарядка
+            Section {
+                Menu {
+                    Text(Self.lastChargeText(deviceInfo.lastCharge))
+                } label: {
+                    Text(verbatim: deviceName)
+                    if deviceInfo.charging == true {
+                        Text("Заряджається")
+                    } else if let battery = deviceInfo.battery {
+                        Text("Заряд \(battery)%")
+                    }
+                    Image("TabWatch")
+                }
+            }
+        } label: {
+            Image("IconInstalled")
+                .resizable()
+                .frame(width: 23, height: 23)
         }
+        .accessibilityLabel(Text("Встановлені"))
     }
 }
 
