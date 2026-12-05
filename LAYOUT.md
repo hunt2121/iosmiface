@@ -976,7 +976,7 @@
 [var body] HStack(spacing: 0) {
 [var body] .frame(width: d, height: d)
 [var body] .frame(width: d, height: d)
-[func pt] .frame(width: d, height: d)
+[var body] .frame(width: d, height: d)
 [var body] .frame(width: d * 0.14, height: d * 0.14)
 [var body] .offset(y: -d * 0.22)
 [var body] .frame(width: d * 0.12, height: d * 0.36)

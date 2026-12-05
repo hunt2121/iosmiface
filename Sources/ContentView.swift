@@ -1422,7 +1422,7 @@ struct ShieldGlyph: View {
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height)
             let k = 0.5523
-            func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: d * x, y: d * y) }
+            let pt: (Double, Double) -> CGPoint = { x, y in CGPoint(x: d * x, y: d * y) }
             ZStack {
                 Path { p in
                     p.move(to: pt(0.12, 0.17))
