@@ -74,14 +74,14 @@ struct RpkAppsView: View {
                     info.frame(height: 70, alignment: .topLeading).padding(.horizontal, 14)
                     Group {
                         if file == nil {
-                            Button { importing = true } label: { Text("Вибрати файл").buttonText() }
+                            Button { importing = true } label: { Text("Вибрати файл").rpkButtonText() }
                                 .glassProminentStyle()
                         } else {
-                            Button { importing = true } label: { Text("Вибрати інший файл").buttonText() }
+                            Button { importing = true } label: { Text("Вибрати інший файл").rpkButtonText() }
                                 .glassSecondaryStyle().disabled(working)
                         }
                     }
-                    Button { if let file { run(.install(file)) } } label: { Text("Встановити").buttonText() }
+                    Button { if let file { run(.install(file)) } } label: { Text("Встановити").rpkButtonText() }
                         .glassProminentStyle()
                         .disabled(!ready || file == nil)
                     progressBlock.frame(height: 36, alignment: .top).padding(.horizontal, 14).padding(.top, 12)
@@ -248,5 +248,15 @@ struct RpkAppsView: View {
                 if case .refresh = operation { loaded = true }
             }
         }
+    }
+}
+
+private extension View {
+    /// Той самий вигляд підпису кнопок, що й у картці встановлення циферблата на «Головній»
+    func rpkButtonText() -> some View {
+        self.font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
     }
 }

@@ -1334,4 +1334,8 @@
 [func fileChosen] Text(message).font(.footnote)
 [func fileChosen] .lineLimit(2).minimumScaleFactor(0.8)
 [func fileChosen] .frame(maxWidth: .infinity, alignment: .leading)
+[func rpkButtonText] self.font(.subheadline.weight(.semibold))
+[func rpkButtonText] .lineLimit(1)
+[func rpkButtonText] .frame(maxWidth: .infinity)
+[func rpkButtonText] .padding(.vertical, 4)
 ```
