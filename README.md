@@ -36,7 +36,7 @@ BandFace installs, browses and creates watch faces for the **Xiaomi Smart Band 1
 | | |
 |---|---|
 | Phone | iPhone with iOS 16 or later |
-| Band | Xiaomi Smart Band 10 or 11 (compatibility with other models is not tested) |
+| Band | Xiaomi Smart Band 10 • 11 |
 | Key | The band paired with **Mi Fitness** on the same iPhone (the app reads the band's auth key from Mi Fitness data) |
 
 ## Installation
