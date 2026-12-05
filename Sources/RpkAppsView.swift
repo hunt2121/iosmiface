@@ -1,0 +1,239 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import BandFaceKit
+
+/// Фіксований значок застосунку: чорний квадрат із сірою сіткою 2×2.
+struct RpkAppIcon: View {
+    var size: CGFloat = 72
+
+    var body: some View {
+        let cell = size * 0.15, gap = size * 0.06
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(Color.black)
+            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+                .strokeBorder(Color(white: 0.3), lineWidth: 1)
+            VStack(spacing: gap) {
+                ForEach(0..<2, id: \.self) { _ in
+                    HStack(spacing: gap) {
+                        ForEach(0..<2, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: cell * 0.25, style: .continuous)
+                                .fill(Color(white: 0.34)).frame(width: cell, height: cell)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Позначка «BETA»: центр по висоті великих літер сусіднього тексту (без нижніх виносів).
+struct BetaBadge: View {
+    var body: some View {
+        Text(verbatim: "BETA")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Color.orange)
+            .padding(.horizontal, 7).padding(.vertical, 2.5)
+            .background(Capsule().fill(Color.orange.opacity(0.16)))
+            .overlay(Capsule().strokeBorder(Color.orange, lineWidth: 1))
+            // піднятий на пів різниці висот великих літер (17 pt і 11 pt) — центри літер збігаються
+            .alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] + 2.2 }
+    }
+}
+
+/// Окремий екран: встановлення .rpk і список застосунків на браслеті (бета).
+struct RpkAppsView: View {
+    @EnvironmentObject var ble: BLEManager
+    let authKey: String
+    @Binding var busy: Bool
+
+    @State private var file: RpkFile?
+    @State private var apps: [RpkInfo] = []
+    @State private var loaded = false
+    @State private var importing = false
+    @State private var deleting: RpkInfo?
+    @State private var working = false
+    @State private var progress: Double = 0
+    @State private var progressText = ""
+    @State private var message: String?
+    @State private var messageIsError = false
+
+    private var ready: Bool {
+        !busy && Hex.decode(authKey)?.count == 16 && ble.connectedID != nil && ble.servicesReady
+    }
+
+    var body: some View {
+        Form {
+            Section("Встановлення застосунку") {
+                HStack(alignment: .center, spacing: 18) {
+                    RpkAppIcon(size: 72)
+                    VStack(alignment: .leading, spacing: 8) {
+                        info.frame(height: 70, alignment: .topLeading).padding(.horizontal, 14)
+                        Group {
+                            if file == nil {
+                                Button { importing = true } label: { Text("Вибрати файл").buttonText() }
+                                    .glassProminentStyle()
+                            } else {
+                                Button { importing = true } label: { Text("Вибрати інший файл").buttonText() }
+                                    .glassSecondaryStyle().disabled(working)
+                            }
+                        }
+                        Button { if let file { run(.install(file)) } } label: { Text("Встановити").buttonText() }
+                            .glassProminentStyle()
+                            .disabled(!ready || file == nil)
+                        progressBlock.frame(height: 36, alignment: .top).padding(.horizontal, 14).padding(.top, 12)
+                    }
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.regular)
+                }
+                .padding(.vertical, 8)
+            }
+
+            Section {
+                if !loaded {
+                    Text(ready ? "Читання списку…" : "Підключіть пристрій, щоб побачити список")
+                        .foregroundStyle(.secondary)
+                } else if apps.isEmpty {
+                    Text("На пристрої немає застосунків").foregroundStyle(.secondary)
+                }
+                ForEach(apps) { app in
+                    HStack(spacing: 12) {
+                        RpkAppIcon(size: 36)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(app.name).lineLimit(1)
+                            Text(app.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        }
+                        Spacer()
+                        if !app.sha.isEmpty {
+                            Menu {
+                                Button(role: .destructive) { deleting = app } label: { Label("Видалити", systemImage: "trash") }
+                            } label: {
+                                Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
+                            }
+                            .disabled(!ready)
+                        }
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        if !app.sha.isEmpty && ready {
+                            Button(role: .destructive) { deleting = app } label: { Label("Видалити", systemImage: "trash") }
+                        }
+                    }
+                }
+            } header: {
+                Text("Встановлено на пристрої")
+            } footer: {
+                Text("Вбудовані застосунки видалити не можна. Щоб замінити встановлений застосунок, спершу видаліть його.")
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Встановлення застосунків").font(.headline)
+                    BetaBadge()
+                }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { run(.refresh) } label: { Image(systemName: "arrow.clockwise") }
+                    .disabled(!ready)
+                    .accessibilityLabel(Text("Оновити"))
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
+            do {
+                let url = try result.get(), scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                file = try RpkFile(data: Data(contentsOf: url))
+                message = nil
+            } catch {
+                file = nil; message = error.localizedDescription; messageIsError = true
+            }
+        }
+        .alert(deleting.map { String(localized: "Видалити \($0.name) з пристрою?") } ?? "",
+               isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+               presenting: deleting) { app in
+            Button("Видалити", role: .destructive) { run(.delete(app)) }
+            Button("Скасувати", role: .cancel) {}
+        } message: { _ in
+            Text("Встановити його знову можна з файлу.")
+        }
+        .onAppear { if ready && !loaded { run(.refresh) } }
+        .onChange(of: ready) { if $0 && !loaded { run(.refresh) } }
+        .onChange(of: ble.connectedID) { _ in apps = []; loaded = false }
+    }
+
+    /// Назва, версія й пакет — завжди три рядки однакової висоти.
+    private var info: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(file?.name ?? String(localized: "Застосунок не вибрано")).font(.title3.bold())
+            Text(file.map { String(localized: "Версія \($0.versionName) · \(String($0.size / 1024)) КБ") } ?? String(localized: "Формат: .rpk"))
+                .font(.footnote).foregroundStyle(.secondary)
+            Text(file?.id ?? String(localized: "Натисніть «Вибрати файл»"))
+                .font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+
+    @ViewBuilder private var progressBlock: some View {
+        if working {
+            InstallProgress(progress: progress, text: progressText)
+        } else if let message {
+            Text(message).font(.footnote)
+                .foregroundStyle(messageIsError ? Color.errorRed : Color.okGreen)
+                .lineLimit(2).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Color.clear
+        }
+    }
+
+    private enum Operation { case refresh, install(RpkFile), delete(RpkInfo) }
+
+    @MainActor private func run(_ operation: Operation) {
+        guard ready, let key = Hex.decode(authKey) else { return }
+        busy = true; working = true; progress = 0; message = nil
+        let deviceID = ble.connectedID
+        switch operation {
+        case .refresh: progressText = String(localized: "Читання списку…")
+        case .install: progressText = String(localized: "Відкриття сесії…")
+        case .delete: progressText = String(localized: "Видалення…")
+        }
+        Task { @MainActor in
+            let idle = UIApplication.shared.isIdleTimerDisabled
+            UIApplication.shared.isIdleTimerDisabled = true
+            defer { busy = false; working = false; UIApplication.shared.isIdleTimerDisabled = idle }
+            do {
+                let installer = FaceInstaller(ble: ble)
+                let result: [RpkInfo]
+                var done: String?
+                switch operation {
+                case .refresh:
+                    ble.addLog(String(localized: "Читання списку застосунків…"))
+                    result = try await installer.rpkList(authKey: key)
+                case .install(let f):
+                    ble.addLog(String(localized: "Встановлення застосунку \(f.name)…"))
+                    result = try await installer.installRpk(f, authKey: key) { sent, total in
+                        Task { @MainActor in
+                            progress = Double(sent) / Double(max(total, 1))
+                            progressText = sent >= total ? String(localized: "Перевірка встановлення…") : String(localized: "Передача файлу…")
+                        }
+                    }
+                    done = String(localized: "Застосунок встановлено")
+                    file = nil
+                case .delete(let app):
+                    ble.addLog(String(localized: "Видалення застосунку \(app.name)…"))
+                    result = try await installer.deleteRpk(app, authKey: key)
+                    done = String(localized: "Застосунок видалено")
+                }
+                guard ble.connectedID == deviceID else { throw BandError.disconnected }
+                apps = result; loaded = true
+                if let done { message = done; messageIsError = false; ble.addLog(done) }
+            } catch {
+                message = error.localizedDescription; messageIsError = true
+                ble.addLog(error.localizedDescription)
+                if case .refresh = operation { loaded = true }
+            }
+        }
+    }
+}

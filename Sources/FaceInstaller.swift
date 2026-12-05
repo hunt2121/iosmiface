@@ -105,6 +105,31 @@ final class FaceInstaller {
         }
     }
 
+    func rpkList(authKey: [UInt8]) async throws -> [RpkInfo] {
+        try await run(authKey: authKey) { options, session, key in
+            var installer = RpkInstaller()
+            installer.phoneInfo = options.phoneInfo; installer.commandsAfterAuth = options.commandsAfterAuth
+            return try await installer.list(authKey: key, session: session)
+        }
+    }
+
+    func installRpk(_ file: RpkFile, authKey: [UInt8],
+                    progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> [RpkInfo] {
+        try await run(authKey: authKey) { options, session, key in
+            var installer = RpkInstaller()
+            installer.phoneInfo = options.phoneInfo; installer.commandsAfterAuth = options.commandsAfterAuth
+            return try await installer.install(file, authKey: key, session: session, progress: progress)
+        }
+    }
+
+    func deleteRpk(_ app: RpkInfo, authKey: [UInt8]) async throws -> [RpkInfo] {
+        try await run(authKey: authKey) { options, session, key in
+            var installer = RpkInstaller()
+            installer.phoneInfo = options.phoneInfo; installer.commandsAfterAuth = options.commandsAfterAuth
+            return try await installer.delete(app, authKey: key, session: session)
+        }
+    }
+
     /// Перша команда Mi Fitness після автентифікації (2/92: 4.59.1 = 2)
     private static let commandAfterAuth: [UInt8] = [0x08, 0x02, 0x10, 0x5C, 0x22, 0x05, 0xDA, 0x03, 0x02, 0x08, 0x02]
 
@@ -213,6 +238,37 @@ struct InstallFailure: LocalizedError {
 }
 
 // MARK: - Тексти помилок бібліотеки
+
+extension RpkError: @retroactive LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .invalidFile:
+            return String(localized: "Некоректний файл: це не застосунок .rpk")
+        case .alreadyInstalled:
+            return String(localized: "Цей застосунок уже встановлено. Щоб замінити його, спершу видаліть його зі списку")
+        case .rejected(let status):
+            switch status {
+            case -1: return String(localized: "Пристрій зайнятий іншою передачею. Спробуйте пізніше")
+            case -2: return String(localized: "Цей застосунок уже є на пристрої")
+            case -3: return String(localized: "На пристрої бракує місця")
+            case -4: return String(localized: "Заряд пристрою замалий")
+            default: return String(localized: "Пристрій відхилив операцію (статус \(String(status)))")
+            }
+        case .transferDenied:
+            return String(localized: "Пристрій не дозволив передачу застосунку. Можливо, він не приймає сторонні застосунки")
+        case .tooManyParts:
+            return String(localized: "Файл завеликий для передачі на цей пристрій")
+        case .missingSha:
+            return String(localized: "Пристрій не надав даних для видалення цього застосунку")
+        case .badResponse:
+            return String(localized: "Пристрій відповів несподівано. Спробуйте ще раз")
+        case .installUnconfirmed:
+            return String(localized: "Файл передано, але пристрій не підтвердив встановлення. Можливо, він не приймає сторонні застосунки")
+        case .deleteUnconfirmed:
+            return String(localized: "Видалення не підтверджено: застосунок лишився в списку")
+        }
+    }
+}
 
 extension BandError: @retroactive LocalizedError {
     public var errorDescription: String? {

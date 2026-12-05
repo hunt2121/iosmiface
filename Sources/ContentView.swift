@@ -241,6 +241,20 @@ struct ContentView: View {
                 }
                 bandSection
                 installSection
+                Section {
+                    NavigationLink {
+                        RpkAppsView(authKey: authKey, busy: $busy)
+                    } label: {
+                        Label {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("Встановлення застосунків")
+                                BetaBadge()
+                            }
+                        } icon: {
+                            RpkAppIcon(size: 30)
+                        }
+                    }
+                }
             }
             .navigationTitle("Головна")
             .inlineLargeTitle()
