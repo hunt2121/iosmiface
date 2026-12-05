@@ -12,6 +12,8 @@ namespace BandFace
         {
             // ключ → { uk, en, ru }
             ["faces"] = new[] { "Циферблати", "Watch faces", "Циферблаты" },
+            ["privacy"] = new[] { "Політика конфіденційності", "Privacy Policy", "Политика конфиденциальности" },
+            ["compatNote"] = new[] { "BandFace працює з Xiaomi Smart Band 10 і 11. Сумісність з іншими моделями браслетів і годинників не протестована.", "BandFace works with Xiaomi Smart Band 10 and 11. Compatibility with other band and watch models has not been tested.", "BandFace работает с Xiaomi Smart Band 10 и 11. Совместимость с другими моделями браслетов и часов не тестировалась." },
             ["home"] = new[] { "Головна", "Home", "Главная" },   // пункт меню; заголовок сторінки лишається «Циферблати»
             ["key"] = new[] { "Ключ", "Key", "Ключ" },
             ["log"] = new[] { "Журнал", "Log", "Журнал" },

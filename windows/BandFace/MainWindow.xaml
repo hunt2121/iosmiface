@@ -275,6 +275,15 @@
                 </StackPanel>
               </DockPanel>
             </Border>
+            <Border Style="{StaticResource SettingCard}" Cursor="Hand" MouseLeftButtonUp="Privacy_Click">
+              <DockPanel>
+                <TextBlock Style="{StaticResource SettingGlyph}" Text="&#xE72E;"/>
+                <StackPanel VerticalAlignment="Center" Margin="0,12">
+                  <TextBlock x:Name="RowPrivacyText" Style="{StaticResource SettingTitle}"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <TextBlock x:Name="CompatNote" Style="{StaticResource SettingDesc}" TextWrapping="Wrap" Margin="4,10,0,0"/>
           </StackPanel>
         </ScrollViewer>
 

@@ -278,6 +278,8 @@ namespace BandFace
             RowThemeText.Text = S.Get("theme");
             RowLangText.Text = S.Get("language");
             RowVersionText.Text = S.Get("about");
+            RowPrivacyText.Text = S.Get("privacy");
+            CompatNote.Text = S.Get("compatNote");
             RowKeyDesc.Text = S.Get("keyDesc");
             RowLogDesc.Text = S.Get("logDesc");
             RowThemeDesc.Text = S.Get("themeDesc");
@@ -425,6 +427,12 @@ namespace BandFace
             Theme.Mode = ThemeKeys[ThemeBox.SelectedIndex];
             Storage.SaveText("theme", Theme.Mode == "system" ? "" : Theme.Mode);
             Theme.Apply(this);
+        }
+
+        const string PrivacyUrl = "https://github.com/hunt2121/bandface/blob/main/PRIVACY.md";
+        void Privacy_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PrivacyUrl) { UseShellExecute = true }); } catch { }
         }
 
         void Lang_Changed(object sender, SelectionChangedEventArgs e)
