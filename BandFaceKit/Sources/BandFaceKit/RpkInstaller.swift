@@ -89,9 +89,11 @@ struct RpkOperations {
         }
         let parts = FileTransfer.parts(file: file.data, md5: md5, resumePosition: Int(resume), chunkSize: Int(chunk), type: 0x40)
         try await session.sendFileParts(parts, progress: progress)
+        // Браслет розпаковує й реєструє застосунок: даємо йому кілька секунд, не засипаємо запитами
+        try await Task.sleep(for: .seconds(3))
         // 20/2 notification alone is not proof. Query the device until the newly
         // installed package appears. This also tolerates a lost notification.
-        return try await verify(id: file.id, present: true, attempts: 30, delay: .seconds(1))
+        return try await verify(id: file.id, present: true, attempts: 20, delay: .seconds(3))
     }
 
     func delete(_ selected: RpkInfo) async throws -> [RpkInfo] {
@@ -105,12 +107,20 @@ struct RpkOperations {
 
     private func verify(id: String, present: Bool, attempts: Int? = nil, delay: Duration? = nil) async throws -> [RpkInfo] {
         let total = attempts ?? verificationAttempts, pause = delay ?? verificationDelay
+        var failures = 0
         for attempt in 0..<total {
             try Task.checkCancellation()
             if attempt > 0 { try await Task.sleep(for: pause) }
-            // тимчасова помилка читання списку (пристрій ще встановлює) — не підстава зупинятися
-            guard let apps = try? await list() else { continue }
-            if apps.contains(where: { $0.id == id }) == present { return apps }
+            do {
+                let apps = try await list()
+                failures = 0
+                if apps.contains(where: { $0.id == id }) == present { return apps }
+            } catch {
+                // Зв'язок обірвався (браслет може перезапускати службу під час встановлення) — вище перевірять після перепідключення
+                if let band = error as? BandError, case .disconnected = band { throw error }
+                failures += 1
+                if failures >= 3 { throw error }
+            }
         }
         throw present ? RpkError.installUnconfirmed : RpkError.deleteUnconfirmed
     }

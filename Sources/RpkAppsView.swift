@@ -201,6 +201,23 @@ struct RpkAppsView: View {
         }
     }
 
+    private final class Flag: @unchecked Sendable { var value = false }
+
+    /// Після обриву зв'язку: чекаємо, відновлюємо з'єднання й читаємо список, доки застосунок не з'явиться (до ~2 хв).
+    @MainActor private func confirmInstalled(_ id: String, key: [UInt8], installer: FaceInstaller) async -> [RpkInfo]? {
+        for _ in 0..<8 {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if ble.connectedID == nil { ble.reconnectLast() }
+            for _ in 0..<200 {
+                if ble.connectedID != nil && ble.servicesReady { break }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            guard ble.connectedID != nil && ble.servicesReady else { continue }
+            if let apps = try? await installer.rpkList(authKey: key), apps.contains(where: { $0.id == id }) { return apps }
+        }
+        return nil
+    }
+
     private enum Operation { case refresh, install(RpkFile), delete(RpkInfo) }
 
     @MainActor private func run(_ operation: Operation) {
@@ -226,11 +243,22 @@ struct RpkAppsView: View {
                     result = try await installer.rpkList(authKey: key)
                 case .install(let f):
                     ble.addLog(String(localized: "Встановлення застосунку \(f.name)…"))
-                    result = try await installer.installRpk(f, authKey: key) { sent, total in
-                        Task { @MainActor in
-                            progress = Double(sent) / Double(max(total, 1))
-                            progressText = sent >= total ? String(localized: "Перевірка встановлення…") : String(localized: "Передача файлу…")
+                    let sentAll = Flag()
+                    do {
+                        result = try await installer.installRpk(f, authKey: key) { sent, total in
+                            if sent >= total { sentAll.value = true }
+                            Task { @MainActor in
+                                progress = Double(sent) / Double(max(total, 1))
+                                progressText = sent >= total ? String(localized: "Перевірка встановлення…") : String(localized: "Передача файлу…")
+                            }
                         }
+                    } catch where sentAll.value && !(error is RpkError) {
+                        // Файл передано, а зв'язок обірвався (браслет реєструє застосунок): перевіряємо після перепідключення
+                        progress = 1; progressText = String(localized: "Перевірка встановлення…")
+                        guard let confirmed = await confirmInstalled(f.id, key: key, installer: installer) else {
+                            throw RpkError.installUnconfirmed
+                        }
+                        result = confirmed
                     }
                     done = String(localized: "Застосунок встановлено")
                     file = nil
