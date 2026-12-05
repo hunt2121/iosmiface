@@ -92,7 +92,7 @@ enum SampleData {
         let isUk = (Bundle.main.preferredLocalizations.first ?? "uk").hasPrefix("uk")
         if let m = MetricsCatalog.byName(source) {
             if isUk { return m.description }                        // опис із довідника метрик
-            return titles[source].map(loc) ?? m.description
+            return titles[source].map(loc) ?? loc(m.description)
         }
         if let t = titles[source] { return loc(t) }
         if let u = MetricsCatalog.unknownIdHex(source) { return String(format: loc("Невідома метрика %@"), u) }   // невідомий ID зберігається як є
