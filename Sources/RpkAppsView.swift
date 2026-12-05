@@ -66,68 +66,75 @@ struct RpkAppsView: View {
         !busy && Hex.decode(authKey)?.count == 16 && ble.connectedID != nil && ble.servicesReady
     }
 
+    private var installCard: some View {
+        Section("Встановлення застосунку") {
+            HStack(alignment: .center, spacing: 18) {
+                RpkAppIcon(size: 72)
+                VStack(alignment: .leading, spacing: 8) {
+                    info.frame(height: 70, alignment: .topLeading).padding(.horizontal, 14)
+                    Group {
+                        if file == nil {
+                            Button { importing = true } label: { Text("Вибрати файл").buttonText() }
+                                .glassProminentStyle()
+                        } else {
+                            Button { importing = true } label: { Text("Вибрати інший файл").buttonText() }
+                                .glassSecondaryStyle().disabled(working)
+                        }
+                    }
+                    Button { if let file { run(.install(file)) } } label: { Text("Встановити").buttonText() }
+                        .glassProminentStyle()
+                        .disabled(!ready || file == nil)
+                    progressBlock.frame(height: 36, alignment: .top).padding(.horizontal, 14).padding(.top, 12)
+                }
+                .buttonBorderShape(.capsule)
+                .controlSize(.regular)
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var appsList: some View {
+        Section {
+            if !loaded {
+                Text(ready ? "Читання списку…" : "Підключіть пристрій, щоб побачити список")
+                    .foregroundStyle(.secondary)
+            } else if apps.isEmpty {
+                Text("На пристрої немає застосунків").foregroundStyle(.secondary)
+            }
+            ForEach(apps) { app in
+                HStack(spacing: 12) {
+                    RpkAppIcon(size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(app.name).lineLimit(1)
+                        Text(app.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer()
+                    if !app.sha.isEmpty {
+                        Menu {
+                            Button(role: .destructive) { deleting = app } label: { Label("Видалити", systemImage: "trash") }
+                        } label: {
+                            Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
+                        }
+                        .disabled(!ready)
+                    }
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    if !app.sha.isEmpty && ready {
+                        Button(role: .destructive) { deleting = app } label: { Label("Видалити", systemImage: "trash") }
+                    }
+                }
+            }
+        } header: {
+            Text("Встановлено на пристрої")
+        } footer: {
+            Text("Вбудовані застосунки видалити не можна. Щоб замінити встановлений застосунок, спершу видаліть його.")
+        }
+    }
+
     var body: some View {
         Form {
-            Section("Встановлення застосунку") {
-                HStack(alignment: .center, spacing: 18) {
-                    RpkAppIcon(size: 72)
-                    VStack(alignment: .leading, spacing: 8) {
-                        info.frame(height: 70, alignment: .topLeading).padding(.horizontal, 14)
-                        Group {
-                            if file == nil {
-                                Button { importing = true } label: { Text("Вибрати файл").buttonText() }
-                                    .glassProminentStyle()
-                            } else {
-                                Button { importing = true } label: { Text("Вибрати інший файл").buttonText() }
-                                    .glassSecondaryStyle().disabled(working)
-                            }
-                        }
-                        Button { if let file { run(.install(file)) } } label: { Text("Встановити").buttonText() }
-                            .glassProminentStyle()
-                            .disabled(!ready || file == nil)
-                        progressBlock.frame(height: 36, alignment: .top).padding(.horizontal, 14).padding(.top, 12)
-                    }
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.regular)
-                }
-                .padding(.vertical, 8)
-            }
-
-            Section {
-                if !loaded {
-                    Text(ready ? "Читання списку…" : "Підключіть пристрій, щоб побачити список")
-                        .foregroundStyle(.secondary)
-                } else if apps.isEmpty {
-                    Text("На пристрої немає застосунків").foregroundStyle(.secondary)
-                }
-                ForEach(apps) { app in
-                    HStack(spacing: 12) {
-                        RpkAppIcon(size: 36)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(app.name).lineLimit(1)
-                            Text(app.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        }
-                        Spacer()
-                        if !app.sha.isEmpty {
-                            Menu {
-                                Button(role: .destructive) { deleting = app } label: { Label("Видалити", systemImage: "trash") }
-                            } label: {
-                                Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
-                            }
-                            .disabled(!ready)
-                        }
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        if !app.sha.isEmpty && ready {
-                            Button(role: .destructive) { deleting = app } label: { Label("Видалити", systemImage: "trash") }
-                        }
-                    }
-                }
-            } header: {
-                Text("Встановлено на пристрої")
-            } footer: {
-                Text("Вбудовані застосунки видалити не можна. Щоб замінити встановлений застосунок, спершу видаліть його.")
-            }
+            installCard
+            appsList
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -143,16 +150,7 @@ struct RpkAppsView: View {
                     .accessibilityLabel(Text("Оновити"))
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
-            do {
-                let url = try result.get(), scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                file = try RpkFile(data: Data(contentsOf: url))
-                message = nil
-            } catch {
-                file = nil; message = error.localizedDescription; messageIsError = true
-            }
-        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { fileChosen($0) }
         .alert(deleting.map { String(localized: "Видалити \($0.name) з пристрою?") } ?? "",
                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                presenting: deleting) { app in
@@ -164,6 +162,17 @@ struct RpkAppsView: View {
         .onAppear { if ready && !loaded { run(.refresh) } }
         .onChange(of: ready) { if $0 && !loaded { run(.refresh) } }
         .onChange(of: ble.connectedID) { _ in apps = []; loaded = false }
+    }
+
+    private func fileChosen(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get(), scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            file = try RpkFile(data: Data(contentsOf: url))
+            message = nil
+        } catch {
+            file = nil; message = error.localizedDescription; messageIsError = true
+        }
     }
 
     /// Назва, версія й пакет — завжди три рядки однакової висоти.

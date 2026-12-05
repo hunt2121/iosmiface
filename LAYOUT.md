@@ -1310,28 +1310,28 @@
 [var body] .frame(width: size, height: size)
 [var body] .font(.system(size: 11, weight: .semibold))
 [var body] .padding(.horizontal, 7).padding(.vertical, 2.5)
-[var body] HStack(alignment: .center, spacing: 18) {
-[var body] VStack(alignment: .leading, spacing: 8) {
-[var body] info.frame(height: 70, alignment: .topLeading).padding(.horizontal, 14)
-[var body] progressBlock.frame(height: 36, alignment: .top).padding(.horizontal, 14).padding(.top, 12)
-[var body] .controlSize(.regular)
-[var body] .padding(.vertical, 8)
-[var body] HStack(spacing: 12) {
-[var body] VStack(alignment: .leading, spacing: 2) {
-[var body] Text(app.name).lineLimit(1)
-[var body] Text(app.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-[var body] Spacer()
-[var body] Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
+[struct RpkAppsView] HStack(alignment: .center, spacing: 18) {
+[struct RpkAppsView] VStack(alignment: .leading, spacing: 8) {
+[struct RpkAppsView] info.frame(height: 70, alignment: .topLeading).padding(.horizontal, 14)
+[struct RpkAppsView] progressBlock.frame(height: 36, alignment: .top).padding(.horizontal, 14).padding(.top, 12)
+[struct RpkAppsView] .controlSize(.regular)
+[struct RpkAppsView] .padding(.vertical, 8)
+[struct RpkAppsView] HStack(spacing: 12) {
+[struct RpkAppsView] VStack(alignment: .leading, spacing: 2) {
+[struct RpkAppsView] Text(app.name).lineLimit(1)
+[struct RpkAppsView] Text(app.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+[struct RpkAppsView] Spacer()
+[struct RpkAppsView] Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] HStack(alignment: .firstTextBaseline, spacing: 8) {
 [var body] Text("Встановлення застосунків").font(.headline)
-[var body] VStack(alignment: .leading, spacing: 5) {
-[var body] Text(file?.name ?? String(localized: "Застосунок не вибрано")).font(.title3.bold())
-[var body] .font(.footnote).foregroundStyle(.secondary)
-[var body] .font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
-[var body] .lineLimit(1)
-[var body] .minimumScaleFactor(0.8)
-[var body] Text(message).font(.footnote)
-[var body] .lineLimit(2).minimumScaleFactor(0.8)
-[var body] .frame(maxWidth: .infinity, alignment: .leading)
+[func fileChosen] VStack(alignment: .leading, spacing: 5) {
+[func fileChosen] Text(file?.name ?? String(localized: "Застосунок не вибрано")).font(.title3.bold())
+[func fileChosen] .font(.footnote).foregroundStyle(.secondary)
+[func fileChosen] .font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
+[func fileChosen] .lineLimit(1)
+[func fileChosen] .minimumScaleFactor(0.8)
+[func fileChosen] Text(message).font(.footnote)
+[func fileChosen] .lineLimit(2).minimumScaleFactor(0.8)
+[func fileChosen] .frame(maxWidth: .infinity, alignment: .leading)
 ```
