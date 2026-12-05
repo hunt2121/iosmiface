@@ -2,6 +2,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 import BandFaceKit
 
+/// Вимикач бета-функції застосунків .rpk. `false` ховає рядок на «Головній» (код лишається).
+/// Повне видалення: `git revert` коміту «iOS: встановлення й видалення застосунків .rpk» і наступних про .rpk.
+enum RpkFeature { static let enabled = true }
+
 /// Фіксований значок застосунку: чорний квадрат із сірою сіткою 2×2.
 struct RpkAppIcon: View {
     var size: CGFloat = 72

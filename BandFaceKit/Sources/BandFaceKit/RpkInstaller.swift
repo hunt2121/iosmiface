@@ -62,15 +62,16 @@ struct RpkOperations {
     func install(_ file: RpkFile, progress: (@Sendable (Int, Int) -> Void)?) async throws -> [RpkInfo] {
         // A pre-existing ID cannot prove a successful update. Require an explicit
         // deletion first instead of reporting an old installation as a new one.
-        guard try await !list().contains(where: { $0.id == file.id }) else {
+        // Список читається «по можливості»: якщо його формат інший, ніж очікуємо, встановлення все одно йде далі
+        if let current = try? await list(), current.contains(where: { $0.id == file.id }) {
             throw RpkError.alreadyInstalled(file.id)
         }
         let start = try await session.command(Command.rpkInstallRequest(id: file.id, versionCode: file.versionCode, size: file.size), timeout: nil)
         try checkStatus(start)
-        guard let status = start.root.varint(at: [22, 3, 1]) else {
-            throw RpkError.badResponse("no install status")
+        // Статус підготовки (за описом: поле 3 у відповіді) читаємо м'яко: немає поля — не відмова
+        if let status = start.root.varint(at: [22, 3, 1]), status != 0 {
+            throw RpkError.rejected(Int(Int32(truncatingIfNeeded: status)))
         }
-        guard status == 0 else { throw RpkError.rejected(Int(Int32(truncatingIfNeeded: status))) }
         let md5 = file.md5
         let upload = try await session.command(Command.uploadRequest(type: 0x40, md5: md5, size: file.size), timeout: nil)
         try checkStatus(upload)
@@ -90,7 +91,7 @@ struct RpkOperations {
         try await session.sendFileParts(parts, progress: progress)
         // 20/2 notification alone is not proof. Query the device until the newly
         // installed package appears. This also tolerates a lost notification.
-        return try await verify(id: file.id, present: true)
+        return try await verify(id: file.id, present: true, attempts: 30, delay: .seconds(1))
     }
 
     func delete(_ selected: RpkInfo) async throws -> [RpkInfo] {
@@ -102,11 +103,13 @@ struct RpkOperations {
         return try await verify(id: app.id, present: false)
     }
 
-    private func verify(id: String, present: Bool) async throws -> [RpkInfo] {
-        for attempt in 0..<verificationAttempts {
+    private func verify(id: String, present: Bool, attempts: Int? = nil, delay: Duration? = nil) async throws -> [RpkInfo] {
+        let total = attempts ?? verificationAttempts, pause = delay ?? verificationDelay
+        for attempt in 0..<total {
             try Task.checkCancellation()
-            if attempt > 0 { try await Task.sleep(for: verificationDelay) }
-            let apps = try await list()
+            if attempt > 0 { try await Task.sleep(for: pause) }
+            // тимчасова помилка читання списку (пристрій ще встановлює) — не підстава зупинятися
+            guard let apps = try? await list() else { continue }
             if apps.contains(where: { $0.id == id }) == present { return apps }
         }
         throw present ? RpkError.installUnconfirmed : RpkError.deleteUnconfirmed
