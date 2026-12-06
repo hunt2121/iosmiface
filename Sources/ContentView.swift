@@ -42,6 +42,8 @@ struct ContentView: View {
     /// Стан батареї браслета (з останньої перевірки)
     @State private var bandInfo = BandInfo()
     @AppStorage("installedFaceVersions") private var installedRaw = ""
+    /// ID циферблатів, встановлених нашим застосунком не з магазину (з Головної чи редактора): у меню підпис «BandFace»
+    @AppStorage("ownInstalledFaceIDs") private var ownInstalledRaw = ""
     @State private var storeAlert: String?
     @State private var storeAlertGoTo: Tab?
     @State private var storeAlertOpensKey = false
@@ -477,7 +479,8 @@ struct ContentView: View {
                                 canDelete: false, note: String(localized: "Вбудований"))
             }
             return BandFace(id: f.id, name: f.name?.isEmpty == false ? f.name! : String(localized: "Циферблат \(f.id)"),
-                            isActive: f.isActive, canDelete: true)
+                            isActive: f.isActive, canDelete: true,
+                            note: ownInstalledRaw.split(separator: ",").contains(Substring(f.id)) ? "BandFace" : "Mi Fitness")
         }
         if standardMissing && !list.isEmpty {
             otherFaces.insert(BandFace(id: BandFace.standardID, name: String(localized: "Стандартний"),
@@ -1092,6 +1095,10 @@ struct ContentView: View {
                     var map = InstalledFaces.parse(installedRaw)
                     map[store.id] = store.version
                     installedRaw = InstalledFaces.encode(map)
+                } else {
+                    var own = Set(ownInstalledRaw.split(separator: ",").map(String.init))
+                    own.insert(face.id)
+                    ownInstalledRaw = own.sorted().joined(separator: ",")
                 }
             } catch {
                 ble.addLog(String(localized: "Помилка: \(error.localizedDescription)"))
