@@ -901,7 +901,7 @@ struct InstalledMenu: View {
                             Text(verbatim: face.note)
                             Image(uiImage: face.id == BandFace.standardID
                                   ? MenuThumb.image(key: "standard", preview: UIImage(named: "StandardFace"), active: face.isActive)
-                                  : MenuThumb.image(key: "other", preview: nil, active: face.isActive))
+                                  : MenuThumb.image(key: "other:" + face.id, preview: FaceThumbCache.image(for: face.id), active: face.isActive))
                                 .renderingMode(.original)
                         }
                     }

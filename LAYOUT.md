@@ -1359,3 +1359,10 @@
 ```
 
 ```
+
+## Файл: Sources/FaceThumbCache.swift — Sources/FaceThumbCache.swift
+Статус: 🔒
+
+```
+
+```

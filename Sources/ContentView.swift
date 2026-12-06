@@ -470,6 +470,12 @@ struct ContentView: View {
         activeFaceID = list.first(where: \.isActive)?.id ?? (standardMissing ? BandFace.standardID : nil)
         let ids = Set(list.map(\.id))
         editorInstall.onBand = ids
+        // мініатюри циферблатів, яких на браслеті вже немає, прибираємо; решту підвантажуємо в памʼять для меню
+        if !list.isEmpty { FaceThumbCache.prune(keeping: ids) }
+        Task { @MainActor in
+            await FaceThumbCache.preload(Array(ids))
+            otherFaces = otherFaces
+        }
         let storeIDs = Set(storeFaces.flatMap(\.ids))
         otherFaces = list.filter { !storeIDs.contains($0.id) }.map { f in
             // Стандартний циферблат Smart Band 10 вбудований: назви браслет не передає, видалити його не можна.
@@ -1096,6 +1102,10 @@ struct ContentView: View {
                     map[store.id] = store.version
                     installedRaw = InstalledFaces.encode(map)
                 } else {
+                    let bytes = Data(face.data), id = face.id, embedded = face.previewImage()
+                    Task.detached(priority: .utility) {
+                        FaceThumbCache.store(id: id, image: FacePreviews.get(for: bytes)?.main ?? embedded)
+                    }
                     var own = Set(ownInstalledRaw.split(separator: ",").map(String.init))
                     own.insert(face.id)
                     ownInstalledRaw = own.sorted().joined(separator: ",")
