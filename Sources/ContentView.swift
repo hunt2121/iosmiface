@@ -246,13 +246,12 @@ struct ContentView: View {
                         NavigationLink {
                             RpkAppsView(authKey: authKey, busy: $busy)
                         } label: {
-                            Label {
+                            HStack(spacing: 12) {
+                                RpkAppIcon(size: 44)
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                                     Text("Застосунки")
                                     BetaBadge()
                                 }
-                            } icon: {
-                                RpkAppIcon(size: 44)
                             }
                         }
                     }
