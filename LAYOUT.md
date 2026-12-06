@@ -1302,6 +1302,7 @@
 Статус: 🔒
 
 ```
+[var body] core(stroke: false).padding(3).background(Circle().fill(Color.gray.opacity(0.45)))
 [var body] Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
 [var body] .frame(width: size, height: size)
 [var body] VStack(spacing: gap) {
@@ -1311,12 +1312,15 @@
 [var body] .frame(width: size, height: size)
 [var body] .font(.system(size: 11, weight: .semibold))
 [var body] .padding(.horizontal, 7).padding(.vertical, 2.5)
-[struct RpkAppsView] HStack(alignment: .center, spacing: 18) {
-[struct RpkAppsView] VStack(alignment: .leading, spacing: 8) {
-[struct RpkAppsView] info.frame(height: 70, alignment: .topLeading).padding(.horizontal, 14)
-[struct RpkAppsView] progressBlock.frame(height: 36, alignment: .top).padding(.horizontal, 14).padding(.top, 12)
+[struct RpkAppsView] VStack(spacing: 16) {
+[struct RpkAppsView] HStack(spacing: 12) {
+[struct RpkAppsView] info.frame(maxWidth: .infinity, alignment: .leading)
+[struct RpkAppsView] installActions.frame(height: 36)
+[struct RpkAppsView] .padding(20)
+[struct RpkAppsView] .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
+[struct RpkAppsView] .listRowInsets(EdgeInsets())
+[struct RpkAppsView] HStack(spacing: 10) {
 [struct RpkAppsView] .controlSize(.regular)
-[struct RpkAppsView] .padding(.vertical, 8)
 [struct RpkAppsView] HStack(spacing: 12) {
 [struct RpkAppsView] VStack(alignment: .leading, spacing: 2) {
 [struct RpkAppsView] Text(app.name).lineLimit(1)
@@ -1325,19 +1329,17 @@
 [struct RpkAppsView] Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] HStack(alignment: .firstTextBaseline, spacing: 8) {
-[var body] Text("Встановлення застосунків").font(.headline)
+[var body] Text("Застосунки").font(.headline)
 [func fileChosen] VStack(alignment: .leading, spacing: 5) {
 [func fileChosen] Text(file?.name ?? String(localized: "Застосунок не вибрано")).font(.title3.bold())
 [func fileChosen] .font(.footnote).foregroundStyle(.secondary)
+[func fileChosen] Text(message).font(.footnote).foregroundStyle(messageIsError ? Color.errorRed : Color.okGreen)
 [func fileChosen] .font(.caption).foregroundStyle(.secondary)
 [func fileChosen] .lineLimit(1)
 [func fileChosen] .minimumScaleFactor(0.8)
 [func fileChosen] Label("Сумісний", systemImage: "checkmark").font(.footnote).foregroundStyle(Color.okGreen)
 [func fileChosen] Label("Сумісність не гарантована", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
 [func fileChosen] Label("Не для браслета", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
-[func fileChosen] Text(message).font(.footnote)
-[func fileChosen] .lineLimit(2).minimumScaleFactor(0.8)
-[func fileChosen] .frame(maxWidth: .infinity, alignment: .leading)
 [func rpkButtonText] self.font(.subheadline.weight(.semibold))
 [func rpkButtonText] .lineLimit(1)
 [func rpkButtonText] .frame(maxWidth: .infinity)

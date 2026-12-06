@@ -11,8 +11,18 @@ struct RpkAppIcon: View {
     var size: CGFloat = 72
     /// Значок із пакета; без нього — фіксована сітка
     var image: UIImage? = nil
+    /// Рамка ззовні, як у капсули циферблата (`FaceCapsule`): 3 pt, сіра. Розмір `size` — лише чорне коло.
+    var rim = false
 
     var body: some View {
+        if rim {
+            core(stroke: false).padding(3).background(Circle().fill(Color.gray.opacity(0.45)))
+        } else {
+            core(stroke: true)
+        }
+    }
+
+    @ViewBuilder private func core(stroke: Bool) -> some View {
         let cell = size * 0.15, gap = size * 0.06
         ZStack {
             Circle().fill(Color.black)
@@ -32,7 +42,7 @@ struct RpkAppIcon: View {
                 }
             }
             }
-            Circle().strokeBorder(Color(white: 0.3), lineWidth: 1)
+            if stroke { Circle().strokeBorder(Color(white: 0.3), lineWidth: 1) }
         }
         .frame(width: size, height: size)
     }
@@ -53,7 +63,7 @@ struct BetaBadge: View {
 }
 
 /// Останній прочитаний список застосунків пристрою: екран створюється заново при кожному вході,
-/// тож без кешу список читався б із браслета щоразу. Оновлює лише кнопка ↻, встановлення чи видалення.
+/// тож без кешу список читався б із браслета щоразу. Оновлюють лише встановлення, видалення чи нове підключення.
 private enum RpkListCache {
     static var deviceID: String?
     static var apps: [RpkInfo] = []
@@ -89,30 +99,43 @@ struct RpkAppsView: View {
         return UIImage(data: Data(bytes))
     }
 
+    /// Картка: відступи 20 з усіх боків, скруглення 26 — як у картках магазину; значок з рамкою по центру блока тексту.
     private var installCard: some View {
         Section("Встановлення застосунку") {
-            HStack(alignment: .center, spacing: 18) {
-                RpkAppIcon(size: 72, image: fileIcon)
-                VStack(alignment: .leading, spacing: 8) {
-                    info.frame(height: 70, alignment: .topLeading).padding(.horizontal, 14)
-                    Group {
-                        if file == nil {
-                            Button { importing = true } label: { Text("Вибрати файл").rpkButtonText() }
-                                .glassProminentStyle()
-                        } else {
-                            Button { importing = true } label: { Text("Вибрати інший файл").rpkButtonText() }
-                                .glassSecondaryStyle().disabled(working)
-                        }
-                    }
-                    Button { if let file { run(.install(file)) } } label: { Text("Встановити").rpkButtonText() }
-                        .glassProminentStyle()
-                        .disabled(!ready || file == nil)
-                    progressBlock.frame(height: 36, alignment: .top).padding(.horizontal, 14).padding(.top, 12)
+            VStack(spacing: 16) {
+                HStack(spacing: 12) {
+                    RpkAppIcon(size: 72, image: fileIcon, rim: true)
+                    info.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonBorderShape(.capsule)
-                .controlSize(.regular)
+                installActions.frame(height: 36)
             }
-            .padding(.vertical, 8)
+            .padding(20)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground)))
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    /// Ряд висотою 36: дві кнопки, а під час роботи прогрес на їхньому місці — картка не змінює висоту.
+    @ViewBuilder private var installActions: some View {
+        if working {
+            InstallProgress(progress: progress, text: progressText)
+        } else {
+            HStack(spacing: 10) {
+                if file == nil {
+                    Button { importing = true } label: { Text("Вибрати файл").rpkButtonText() }
+                        .glassProminentStyle()
+                } else {
+                    Button { importing = true } label: { Text("Вибрати інший файл").rpkButtonText() }
+                        .glassSecondaryStyle()
+                }
+                Button { if let file { run(.install(file)) } } label: { Text("Встановити").rpkButtonText() }
+                    .glassProminentStyle()
+                    .disabled(!ready || file == nil)
+            }
+            .buttonBorderShape(.capsule)
+            .controlSize(.regular)
         }
     }
 
@@ -163,14 +186,9 @@ struct RpkAppsView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Встановлення застосунків").font(.headline)
+                    Text("Застосунки").font(.headline)
                     BetaBadge()
                 }
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button { run(.refresh) } label: { Image(systemName: "arrow.clockwise") }
-                    .disabled(!ready)
-                    .accessibilityLabel(Text("Оновити"))
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { fileChosen($0) }
@@ -208,7 +226,9 @@ struct RpkAppsView: View {
             Text(file?.name ?? String(localized: "Застосунок не вибрано")).font(.title3.bold())
             Text(file.map { String(localized: "Версія \($0.versionName) · \(String($0.size / 1024)) КБ") } ?? String(localized: "Формат: .rpk"))
                 .font(.footnote).foregroundStyle(.secondary)
-            if let file {
+            if !working, let message {
+                Text(message).font(.footnote).foregroundStyle(messageIsError ? Color.errorRed : Color.okGreen)
+            } else if let file {
                 compatibilityLine(file.compatibility)
             } else {
                 Text("Натисніть «Вибрати файл»")
@@ -228,19 +248,6 @@ struct RpkAppsView: View {
             Label("Сумісність не гарантована", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
         case .notForBand:
             Label("Не для браслета", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
-        }
-    }
-
-    @ViewBuilder private var progressBlock: some View {
-        if working {
-            InstallProgress(progress: progress, text: progressText)
-        } else if let message {
-            Text(message).font(.footnote)
-                .foregroundStyle(messageIsError ? Color.errorRed : Color.okGreen)
-                .lineLimit(2).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            Color.clear
         }
     }
 
