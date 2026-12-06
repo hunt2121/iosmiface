@@ -89,29 +89,8 @@ enum SampleData {
         "miscIsPM": 0, "miscIs24H": 1,
     ]
 
-    /// Межі повзунка для джерел із таблиці вище (решта — загальні правила)
-    private static let ranges: [String: ClosedRange<Int>] = [
-        "weatherCurrentSunRiseHour": 0...23, "weatherCurrentSunSetHour": 0...23,
-        "weatherCurrentSunRiseMinute": 0...59, "weatherCurrentSunSetMinute": 0...59,
-        "weatherCurrentTemperatureFahrenheit": -20...115,
-        "weatherTodayTemperatureMax": -30...45, "weatherTodayTemperatureMin": -30...45,
-        "weatherTodayTemperatureMaxFahrenheit": -20...115, "weatherTodayTemperatureMinFahrenheit": -20...115,
-        "weatherCurrentHumidity": 0...100, "weatherCurrentPressure": 900...1100, "weatherCurrentUVIndex": 0...11,
-        "weatherCurrentAirQualityIndex": 0...500, "weatherCurrentWindAngle": 0...359, "weatherCurrentWindLevel": 0...12,
-        "healthBloodSystolicPressureMmhg": 80...200, "healthBloodDiastolicPressureMmhg": 40...130,
-        "healthBloodSystolicPressureKpa": 10...27, "healthBloodDiastolicPressureKpa": 5...17,
-        "healthBloodSugarValue": 2...20,
-        "healthExerciseDuration": 0...300, "healthExerciseTarget": 0...300,
-        "healthMiscTodayVitalityValue": 0...100, "healthMiscSevenDaysVitalityValue": 0...200,
-        "systemStatusCharge": 0...1, "systemStatusWifi": 0...1, "systemStatusScreenLock": 0...1,
-        "systemSensorFusionAltitude": -50...5000,
-        "appAlarmHour": 0...23, "appAlarmMinute": 0...59,
-        "miscIsPM": 0...1, "miscIs24H": 0...1,
-    ]
-
     /// Межі повзунка «Значення для перегляду»
     static func demoRange(_ source: String) -> ClosedRange<Int> {
-        if let r = ranges[source] { return r }
         let l = source.lowercased()
         if l.contains("disturb") || l.contains("bluetooth") { return 0...1 }
         if l.contains("progress") || l.contains("percent") || l.contains("battery") || l.contains("stress") { return 0...100 }
