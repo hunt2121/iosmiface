@@ -94,6 +94,15 @@ struct RpkAppsView: View {
         !busy && Hex.decode(authKey)?.count == 16 && ble.connectedID != nil && ble.servicesReady
     }
 
+    private enum InstallKind { case install, update, already }
+
+    /// Що робить кнопка: нове встановлення, оновлення (версія у файлі новіша за ту, що на браслеті) або вже є
+    private var installKind: InstallKind {
+        guard let file, loaded, let current = apps.first(where: { $0.id == file.id }) else { return .install }
+        if let version = current.versionCode, file.versionCode > version { return .update }
+        return .already
+    }
+
     /// Значок вибраного пакета (nil — фіксована сітка)
     private var fileIcon: UIImage? {
         guard let bytes = file?.icon else { return nil }
@@ -139,9 +148,11 @@ struct RpkAppsView: View {
                     Button { importing = true } label: { Text("Інший файл").rpkButtonText() }
                         .glassSecondaryStyle()
                 }
-                Button { if let file { run(.install(file)) } } label: { Text("Встановити").rpkButtonText() }
-                    .glassProminentStyle()
-                    .disabled(!ready || file == nil)
+                Button { if let file { run(.install(file)) } } label: {
+                    (installKind == .update ? Text("Оновити") : Text("Встановити")).rpkButtonText()
+                }
+                .glassProminentStyle()
+                .disabled(!ready || file == nil || installKind == .already)
             }
             .buttonBorderShape(.capsule)
             .controlSize(.regular)
@@ -238,7 +249,11 @@ struct RpkAppsView: View {
             if !working, let message {
                 Text(message).font(.footnote).foregroundStyle(messageIsError ? Color.errorRed : Color.okGreen)
             } else if let file {
-                compatibilityLine(file.compatibility)
+                if installKind == .already {
+                    Text("Вже встановлено").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    compatibilityLine(file.compatibility)
+                }
             } else {
                 Text("Натисніть «Вибрати файл»")
                     .font(.caption).foregroundStyle(.secondary)
@@ -271,7 +286,7 @@ struct RpkAppsView: View {
     private final class Flag: @unchecked Sendable { var value = false }
 
     /// Після обриву зв'язку: чекаємо, відновлюємо з'єднання й читаємо список, доки застосунок не з'явиться (до ~2 хв).
-    @MainActor private func confirmInstalled(_ id: String, key: [UInt8], installer: FaceInstaller) async -> [RpkInfo]? {
+    @MainActor private func confirmInstalled(_ id: String, version: UInt32?, key: [UInt8], installer: FaceInstaller) async -> [RpkInfo]? {
         for _ in 0..<8 {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             if ble.connectedID == nil { ble.reconnectLast() }
@@ -280,7 +295,7 @@ struct RpkAppsView: View {
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
             guard ble.connectedID != nil && ble.servicesReady else { continue }
-            if let apps = try? await installer.rpkList(authKey: key), apps.contains(where: { $0.id == id }) { return apps }
+            if let apps = try? await installer.rpkList(authKey: key), apps.contains(where: { $0.id == id && (version == nil || $0.versionCode == version) }) { return apps }
         }
         return nil
     }
@@ -290,6 +305,7 @@ struct RpkAppsView: View {
     @MainActor private func run(_ operation: Operation) {
         // перше читання могли запустити двічі (відкриття екрана й зміна готовності): друга сесія збила б першу
         guard !working, ready, let key = Hex.decode(authKey) else { return }
+        let updating = installKind == .update   // до початку: далі `apps` і `file` змінюються
         busy = true; working = true; progress = 0; message = nil
         let deviceID = ble.connectedID
         switch operation {
@@ -313,7 +329,7 @@ struct RpkAppsView: View {
                     ble.addLog(String(localized: "Встановлення застосунку \(f.name)…"))
                     let sentAll = Flag()
                     do {
-                        result = try await installer.installRpk(f, authKey: key) { sent, total in
+                        result = try await installer.installRpk(f, update: updating, authKey: key) { sent, total in
                             if sent >= total { sentAll.value = true }
                             Task { @MainActor in
                                 progress = Double(sent) / Double(max(total, 1))
@@ -323,12 +339,12 @@ struct RpkAppsView: View {
                     } catch where sentAll.value && !(error is RpkError) {
                         // Файл передано, а зв'язок обірвався (браслет реєструє застосунок): перевіряємо після перепідключення
                         progress = 1; progressText = String(localized: "Перевірка встановлення…")
-                        guard let confirmed = await confirmInstalled(f.id, key: key, installer: installer) else {
+                        guard let confirmed = await confirmInstalled(f.id, version: updating ? f.versionCode : nil, key: key, installer: installer) else {
                             throw RpkError.installUnconfirmed
                         }
                         result = confirmed
                     }
-                    done = String(localized: "Застосунок встановлено")
+                    done = updating ? String(localized: "Застосунок оновлено") : String(localized: "Застосунок встановлено")
                     file = nil
                 case .delete(let app):
                     ble.addLog(String(localized: "Видалення застосунку \(app.name)…"))

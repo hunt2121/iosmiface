@@ -1312,23 +1312,23 @@
 [var body] .frame(width: size, height: size)
 [var body] .font(.system(size: 11, weight: .semibold))
 [var body] .padding(.horizontal, 7).padding(.vertical, 2.5)
-[struct RpkAppsView] VStack(spacing: 20) {
-[struct RpkAppsView] HStack(spacing: 20) {
-[struct RpkAppsView] info.frame(maxWidth: .infinity, alignment: .leading)
-[struct RpkAppsView] .offset(y: -Self.inkShift)
-[struct RpkAppsView] installActions.frame(height: 40)
-[struct RpkAppsView] .padding(20)
-[struct RpkAppsView] .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
-[struct RpkAppsView] .listRowInsets(EdgeInsets())
-[struct RpkAppsView] return ((title.ascender - title.capHeight) + caption.descender) / 2
-[struct RpkAppsView] HStack(spacing: 10) {
-[struct RpkAppsView] .controlSize(.regular)
-[struct RpkAppsView] HStack(spacing: 12) {
-[struct RpkAppsView] VStack(alignment: .leading, spacing: 2) {
-[struct RpkAppsView] Text(app.name).lineLimit(1)
-[struct RpkAppsView] Text(app.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-[struct RpkAppsView] Spacer()
-[struct RpkAppsView] Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
+[enum InstallKind] VStack(spacing: 20) {
+[enum InstallKind] HStack(spacing: 20) {
+[enum InstallKind] info.frame(maxWidth: .infinity, alignment: .leading)
+[enum InstallKind] .offset(y: -Self.inkShift)
+[enum InstallKind] installActions.frame(height: 40)
+[enum InstallKind] .padding(20)
+[enum InstallKind] .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
+[enum InstallKind] .listRowInsets(EdgeInsets())
+[enum InstallKind] return ((title.ascender - title.capHeight) + caption.descender) / 2
+[enum InstallKind] HStack(spacing: 10) {
+[enum InstallKind] .controlSize(.regular)
+[enum InstallKind] HStack(spacing: 12) {
+[enum InstallKind] VStack(alignment: .leading, spacing: 2) {
+[enum InstallKind] Text(app.name).lineLimit(1)
+[enum InstallKind] Text(app.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+[enum InstallKind] Spacer()
+[enum InstallKind] Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] HStack(alignment: .firstTextBaseline, spacing: 8) {
 [var body] Text("Застосунки").font(.headline)
@@ -1336,6 +1336,7 @@
 [func fileChosen] Text(file?.name ?? String(localized: "Файл не вибрано")).font(.title3.bold())
 [func fileChosen] .font(.footnote).foregroundStyle(.secondary)
 [func fileChosen] Text(message).font(.footnote).foregroundStyle(messageIsError ? Color.errorRed : Color.okGreen)
+[func fileChosen] Text("Вже встановлено").font(.footnote).foregroundStyle(.secondary)
 [func fileChosen] .font(.caption).foregroundStyle(.secondary)
 [func fileChosen] .lineLimit(1)
 [func statusLine] HStack(spacing: 6) {

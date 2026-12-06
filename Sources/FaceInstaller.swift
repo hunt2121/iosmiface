@@ -113,12 +113,12 @@ final class FaceInstaller {
         }
     }
 
-    func installRpk(_ file: RpkFile, authKey: [UInt8],
+    func installRpk(_ file: RpkFile, update: Bool = false, authKey: [UInt8],
                     progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> [RpkInfo] {
         try await run(authKey: authKey) { options, session, key in
             var installer = RpkInstaller()
             installer.phoneInfo = options.phoneInfo; installer.commandsAfterAuth = options.commandsAfterAuth
-            return try await installer.install(file, authKey: key, session: session, progress: progress)
+            return try await installer.install(file, update: update, authKey: key, session: session, progress: progress)
         }
     }
 

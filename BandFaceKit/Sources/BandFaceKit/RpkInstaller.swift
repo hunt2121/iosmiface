@@ -20,6 +20,12 @@ public struct RpkInfo: Identifiable, Sendable, Equatable {
     public let name: String
     /// Opaque bytes returned by the device, required verbatim for deletion.
     public let sha: [UInt8]
+    /// Версія з запису браслета (поле 3, імовірно versionCode); nil — браслет не віддав
+    public let versionCode: UInt32?
+
+    init(id: String, name: String, sha: [UInt8], versionCode: UInt32? = nil) {
+        self.id = id; self.name = name; self.sha = sha; self.versionCode = versionCode
+    }
 
     static func list(from command: Command) throws -> [RpkInfo] {
         try checkStatus(command)
@@ -31,7 +37,8 @@ public struct RpkInfo: Identifiable, Sendable, Equatable {
                   let message = try? ProtoMessage(bytes), let id = message.string(1), !id.isEmpty else {
                 throw RpkError.badResponse("bad RPK list entry")
             }
-            return RpkInfo(id: id, name: message.string(5) ?? id, sha: message.bytes(2) ?? [])
+            return RpkInfo(id: id, name: message.string(5) ?? id, sha: message.bytes(2) ?? [],
+                           versionCode: message.varint(3).map { UInt32(truncatingIfNeeded: $0) })
         }
     }
 }
@@ -62,12 +69,15 @@ struct RpkOperations {
         try RpkInfo.list(from: await session.command(Command.rpkListRequest(), timeout: .seconds(5)))
     }
 
-    func install(_ file: RpkFile, progress: (@Sendable (Int, Int) -> Void)?) async throws -> [RpkInfo] {
-        // A pre-existing ID cannot prove a successful update. Require an explicit
-        // deletion first instead of reporting an old installation as a new one.
+    /// `update`: оновлення поверх встановленого (без видалення). Дозволене лише коли браслет віддав версію
+    /// й у файлі вона новіша; інакше — як і раніше, `alreadyInstalled`.
+    func install(_ file: RpkFile, update: Bool = false, progress: (@Sendable (Int, Int) -> Void)?) async throws -> [RpkInfo] {
+        // A pre-existing ID cannot prove a successful install: без `update` потрібне явне видалення.
         // Список читається «по можливості»: якщо його формат інший, ніж очікуємо, встановлення все одно йде далі
-        if let current = try? await list(), current.contains(where: { $0.id == file.id }) {
-            throw RpkError.alreadyInstalled(file.id)
+        if let current = try? await list(), let existing = current.first(where: { $0.id == file.id }) {
+            guard update, let version = existing.versionCode, file.versionCode > version else {
+                throw RpkError.alreadyInstalled(file.id)
+            }
         }
         let start = try await session.command(Command.rpkInstallRequest(id: file.id, versionCode: file.versionCode, size: file.size), timeout: nil)
         try checkStatus(start)
@@ -96,7 +106,8 @@ struct RpkOperations {
         try await Task.sleep(for: .seconds(3))
         // 20/2 notification alone is not proof. Query the device until the newly
         // installed package appears. This also tolerates a lost notification.
-        return try await verify(id: file.id, present: true, attempts: 20, delay: .seconds(3))
+        // Для оновлення id уже в списку: дочікуємось саме нової версії
+        return try await verify(id: file.id, present: true, version: update ? file.versionCode : nil, attempts: 20, delay: .seconds(3))
     }
 
     func delete(_ selected: RpkInfo) async throws -> [RpkInfo] {
@@ -108,7 +119,7 @@ struct RpkOperations {
         return try await verify(id: app.id, present: false)
     }
 
-    private func verify(id: String, present: Bool, attempts: Int? = nil, delay: Duration? = nil) async throws -> [RpkInfo] {
+    private func verify(id: String, present: Bool, version: UInt32? = nil, attempts: Int? = nil, delay: Duration? = nil) async throws -> [RpkInfo] {
         let total = attempts ?? verificationAttempts, pause = delay ?? verificationDelay
         var failures = 0
         for attempt in 0..<total {
@@ -118,7 +129,7 @@ struct RpkOperations {
             do {
                 let apps = try await list()
                 failures = 0
-                if apps.contains(where: { $0.id == id }) == present { return apps }
+                if apps.contains(where: { $0.id == id && (version == nil || $0.versionCode == version) }) == present { return apps }
             } catch {
                 // Зв'язок обірвався (браслет може перезапускати службу під час встановлення) — вище перевірять після перепідключення
                 if let band = error as? BandError, case .disconnected = band { throw error }
@@ -151,9 +162,9 @@ public struct RpkInstaller: Sendable {
     public func list(authKey: [UInt8], session: BandSession) async throws -> [RpkInfo] {
         try await run(authKey: authKey, session: session) { try await $0.list() }
     }
-    public func install(_ file: RpkFile, authKey: [UInt8], session: BandSession,
+    public func install(_ file: RpkFile, update: Bool = false, authKey: [UInt8], session: BandSession,
                         progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> [RpkInfo] {
-        try await run(authKey: authKey, session: session) { try await $0.install(file, progress: progress) }
+        try await run(authKey: authKey, session: session) { try await $0.install(file, update: update, progress: progress) }
     }
     public func delete(_ app: RpkInfo, authKey: [UInt8], session: BandSession) async throws -> [RpkInfo] {
         try await run(authKey: authKey, session: session) { try await $0.delete(app) }
