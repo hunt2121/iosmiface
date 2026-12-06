@@ -985,6 +985,9 @@ private enum MenuThumb {
                 cg.addLine(to: c)
                 cg.addLine(to: CGPoint(x: c.x + 6 / 3, y: c.y + 3 / 3))
                 cg.strokePath()
+                // маленька точка в центрі
+                cg.setFillColor(UIColor(white: 200 / 255, alpha: 1).cgColor)
+                cg.fillEllipse(in: CGRect(x: c.x - 1.2 / 3, y: c.y - 1.2 / 3, width: 2.4 / 3, height: 2.4 / 3))
             }
             cg.restoreGState()
             // Обведення в 1 фізичний піксель усередині капсули — як у плиток налаштувань
