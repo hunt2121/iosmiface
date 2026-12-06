@@ -169,7 +169,7 @@ struct RpkAppsView: View {
             }
             ForEach(apps) { app in
                 HStack(spacing: 12) {
-                    RpkAppIcon(size: 36)
+                    RpkAppIcon(size: 36, image: RpkIconCache.image(for: app.id))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(app.name).lineLimit(1)
                         Text(app.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -345,6 +345,7 @@ struct RpkAppsView: View {
                         result = confirmed
                     }
                     done = updating ? String(localized: "Застосунок оновлено") : String(localized: "Застосунок встановлено")
+                    RpkIconCache.store(id: f.id, png: f.icon)
                     file = nil
                 case .delete(let app):
                     ble.addLog(String(localized: "Видалення застосунку \(app.name)…"))
