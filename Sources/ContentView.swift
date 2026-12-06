@@ -242,17 +242,17 @@ struct ContentView: View {
                 bandSection
                 installSection
                 if RpkFeature.enabled {
-                    Section {
+                    Section("Встановлення застосунків") {
                         NavigationLink {
                             RpkAppsView(authKey: authKey, busy: $busy)
                         } label: {
                             Label {
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Text("Встановлення застосунків")
+                                    Text("Застосунки")
                                     BetaBadge()
                                 }
                             } icon: {
-                                RpkAppIcon(size: 30)
+                                RpkAppIcon(size: 44)
                             }
                         }
                     }
