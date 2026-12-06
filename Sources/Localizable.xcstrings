@@ -21920,29 +21920,6 @@
         }
       }
     },
-    "Цей застосунок уже встановлено. Щоб замінити його тією самою чи старішою версією, спершу видаліть його зі списку": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This app is already installed. To replace it with the same or an older version, delete it from the list first"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Это приложение уже установлено. Чтобы заменить его той же или более старой версией, сначала удалите его из списка"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Цей застосунок уже встановлено. Щоб замінити його тією самою чи старішою версією, спершу видаліть його зі списку"
-          }
-        }
-      }
-    },
     "Пристрій зайнятий іншою передачею. Спробуйте пізніше": {
       "extractionState": "manual",
       "localizations": {
