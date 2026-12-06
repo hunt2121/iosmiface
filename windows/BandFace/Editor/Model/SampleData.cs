@@ -97,31 +97,9 @@ namespace BandFace.Creator
             ["miscIsPM"] = 0, ["miscIs24H"] = 1,
         };
 
-        /// <summary>Межі повзунка для джерел із таблиці вище (решта — загальні правила)</summary>
-        static readonly Dictionary<string, (int, int)> Ranges = new Dictionary<string, (int, int)>
-        {
-            ["weatherCurrentSunRiseHour"] = (0, 23), ["weatherCurrentSunSetHour"] = (0, 23),
-            ["weatherCurrentSunRiseMinute"] = (0, 59), ["weatherCurrentSunSetMinute"] = (0, 59),
-            ["weatherCurrentTemperatureFahrenheit"] = (-20, 115),
-            ["weatherTodayTemperatureMax"] = (-30, 45), ["weatherTodayTemperatureMin"] = (-30, 45),
-            ["weatherTodayTemperatureMaxFahrenheit"] = (-20, 115), ["weatherTodayTemperatureMinFahrenheit"] = (-20, 115),
-            ["weatherCurrentHumidity"] = (0, 100), ["weatherCurrentPressure"] = (900, 1100), ["weatherCurrentUVIndex"] = (0, 11),
-            ["weatherCurrentAirQualityIndex"] = (0, 500), ["weatherCurrentWindAngle"] = (0, 359), ["weatherCurrentWindLevel"] = (0, 12),
-            ["healthBloodSystolicPressureMmhg"] = (80, 200), ["healthBloodDiastolicPressureMmhg"] = (40, 130),
-            ["healthBloodSystolicPressureKpa"] = (10, 27), ["healthBloodDiastolicPressureKpa"] = (5, 17),
-            ["healthBloodSugarValue"] = (2, 20),
-            ["healthExerciseDuration"] = (0, 300), ["healthExerciseTarget"] = (0, 300),
-            ["healthMiscTodayVitalityValue"] = (0, 100), ["healthMiscSevenDaysVitalityValue"] = (0, 200),
-            ["systemStatusCharge"] = (0, 1), ["systemStatusWifi"] = (0, 1), ["systemStatusScreenLock"] = (0, 1),
-            ["systemSensorFusionAltitude"] = (-50, 5000),
-            ["appAlarmHour"] = (0, 23), ["appAlarmMinute"] = (0, 59),
-            ["miscIsPM"] = (0, 1), ["miscIs24H"] = (0, 1),
-        };
-
         /// <summary>Межі повзунка «Значення для перегляду»</summary>
         public static (int Min, int Max) DemoRange(string source)
         {
-            if (source != null && Ranges.TryGetValue(source, out var known)) return known;
             var l = (source ?? "").ToLowerInvariant();
             if (l.Contains("disturb") || l.Contains("bluetooth")) return (0, 1);
             if (l.Contains("progress") || l.Contains("percent") || l.Contains("battery") || l.Contains("stress")) return (0, 100);
