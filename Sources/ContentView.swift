@@ -167,9 +167,12 @@ struct ContentView: View {
             if phase == .active { ble.reconnectLast() }
             // Ключ міг змінитися в Mi Fitness (наприклад, після нового спарювання)
             if phase == .active { autoFindKey() }
+            // мініатюри циферблатів для меню — з диска, не чекаючи списку з браслета
+            if phase == .active { Task { @MainActor in await FaceThumbCache.preloadStored(); otherFaces = otherFaces } }
         }
         .onAppear {
             autoFindKey()
+            Task { @MainActor in await FaceThumbCache.preloadStored(); otherFaces = otherFaces }
         }
         .onOpenURL { openExternal($0) }
         .confirmationDialog(openedFile.map { $0.name } ?? "", isPresented: Binding(get: { openedFile != nil }, set: { if !$0 { openedFile = nil } }),
