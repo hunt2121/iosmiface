@@ -6,7 +6,7 @@ import BandFaceKit
 /// Повне видалення: `git revert` коміту «iOS: встановлення й видалення застосунків .rpk» і наступних про .rpk.
 enum RpkFeature { static let enabled = true }
 
-/// Фіксований значок застосунку: чорний квадрат із сірою сіткою 2×2.
+/// Значок застосунку — коло (як на браслеті): логотип із пакета або чорне коло з сірою сіткою 2×2.
 struct RpkAppIcon: View {
     var size: CGFloat = 72
     /// Значок із пакета; без нього — фіксована сітка
@@ -15,11 +15,11 @@ struct RpkAppIcon: View {
     var body: some View {
         let cell = size * 0.15, gap = size * 0.06
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(Color.black)
+            Circle().fill(Color.black)
             if let image {
                 Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
                     .frame(width: size, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+                    .clipShape(Circle())
             } else {
             VStack(spacing: gap) {
                 ForEach(0..<2, id: \.self) { _ in
@@ -32,8 +32,7 @@ struct RpkAppIcon: View {
                 }
             }
             }
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                .strokeBorder(Color(white: 0.3), lineWidth: 1)
+            Circle().strokeBorder(Color(white: 0.3), lineWidth: 1)
         }
         .frame(width: size, height: size)
     }

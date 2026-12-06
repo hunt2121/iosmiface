@@ -1301,15 +1301,12 @@
 Статус: 🔒
 
 ```
-[var body] RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(Color.black)
 [var body] Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
 [var body] .frame(width: size, height: size)
-[var body] .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
 [var body] VStack(spacing: gap) {
 [var body] HStack(spacing: gap) {
 [var body] RoundedRectangle(cornerRadius: cell * 0.25, style: .continuous)
 [var body] .fill(Color(white: 0.34)).frame(width: cell, height: cell)
-[var body] RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
 [var body] .frame(width: size, height: size)
 [var body] .font(.system(size: 11, weight: .semibold))
 [var body] .padding(.horizontal, 7).padding(.vertical, 2.5)
