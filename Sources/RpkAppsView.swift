@@ -189,6 +189,7 @@ struct RpkAppsView: View {
                         } label: {
                             Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
                         }
+                        .tint(.secondary) // у рядку списку Menu фарбує мітку в акцентний колір, foregroundStyle її не перебиває
                         .disabled(!ready)
                     }
                 }
