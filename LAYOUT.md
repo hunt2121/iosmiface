@@ -1313,7 +1313,7 @@
 [var body] .font(.system(size: 11, weight: .semibold))
 [var body] .padding(.horizontal, 7).padding(.vertical, 2.5)
 [struct RpkAppsView] VStack(spacing: 16) {
-[struct RpkAppsView] HStack(spacing: 12) {
+[struct RpkAppsView] HStack(spacing: 20) {
 [struct RpkAppsView] info.frame(maxWidth: .infinity, alignment: .leading)
 [struct RpkAppsView] installActions.frame(height: 36)
 [struct RpkAppsView] .padding(20)
@@ -1331,12 +1331,11 @@
 [var body] HStack(alignment: .firstTextBaseline, spacing: 8) {
 [var body] Text("Застосунки").font(.headline)
 [func fileChosen] VStack(alignment: .leading, spacing: 5) {
-[func fileChosen] Text(file?.name ?? String(localized: "Застосунок не вибрано")).font(.title3.bold())
+[func fileChosen] Text(file?.name ?? String(localized: "Файл не вибрано")).font(.title3.bold())
 [func fileChosen] .font(.footnote).foregroundStyle(.secondary)
 [func fileChosen] Text(message).font(.footnote).foregroundStyle(messageIsError ? Color.errorRed : Color.okGreen)
 [func fileChosen] .font(.caption).foregroundStyle(.secondary)
 [func fileChosen] .lineLimit(1)
-[func fileChosen] .minimumScaleFactor(0.8)
 [func fileChosen] Label("Сумісний", systemImage: "checkmark").font(.footnote).foregroundStyle(Color.okGreen)
 [func fileChosen] Label("Сумісність не гарантована", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
 [func fileChosen] Label("Не для браслета", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)

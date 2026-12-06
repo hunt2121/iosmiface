@@ -103,7 +103,7 @@ struct RpkAppsView: View {
     private var installCard: some View {
         Section("Встановлення застосунку") {
             VStack(spacing: 16) {
-                HStack(spacing: 12) {
+                HStack(spacing: 20) {
                     RpkAppIcon(size: 72, image: fileIcon, rim: true)
                     info.frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -127,7 +127,7 @@ struct RpkAppsView: View {
                     Button { importing = true } label: { Text("Вибрати файл").rpkButtonText() }
                         .glassProminentStyle()
                 } else {
-                    Button { importing = true } label: { Text("Вибрати інший файл").rpkButtonText() }
+                    Button { importing = true } label: { Text("Інший файл").rpkButtonText() }
                         .glassSecondaryStyle()
                 }
                 Button { if let file { run(.install(file)) } } label: { Text("Встановити").rpkButtonText() }
@@ -223,7 +223,7 @@ struct RpkAppsView: View {
     /// Назва, версія й пакет — завжди три рядки однакової висоти.
     private var info: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(file?.name ?? String(localized: "Застосунок не вибрано")).font(.title3.bold())
+            Text(file?.name ?? String(localized: "Файл не вибрано")).font(.title3.bold())
             Text(file.map { String(localized: "Версія \($0.versionName) · \(String($0.size / 1024)) КБ") } ?? String(localized: "Формат: .rpk"))
                 .font(.footnote).foregroundStyle(.secondary)
             if !working, let message {
@@ -236,7 +236,6 @@ struct RpkAppsView: View {
             }
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.8)
     }
 
     /// Один рядок сумісності: інформація, установку не блокує

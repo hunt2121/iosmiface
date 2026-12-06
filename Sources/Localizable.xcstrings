@@ -22310,6 +22310,29 @@
           }
         }
       }
+    },
+    "Інший файл": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другой файл"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Інший файл"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
