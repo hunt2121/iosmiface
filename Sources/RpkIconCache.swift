@@ -1,11 +1,21 @@
 import UIKit
+import ImageIO
 
 /// Мініатюри значків застосунків .rpk (64 × 64, PNG — стиснений формат), щоб показувати їх у списку встановлених.
 /// Браслет значків не віддає (RPK.md), тож єдине джерело — пакет під час встановлення. Ключ — id застосунку.
-/// Зберігається в Application Support (не в Caches, щоб систему не очищала), поза резервними копіями.
+/// Диск: Application Support (не Caches, щоб систему не очищала), поза резервними копіями.
+///
+/// Швидкодія (як у кеші превʼю магазину): екран читає лише з памʼяті (`image(for:)`) — у `body` немає ні диска, ні
+/// декодування. Значки підвантажуються з диска у фоні й декодуються наперед (`preload`) до показу списку; запис і
+/// видалення файлів — у послідовній фоновій черзі, головний потік їх не чекає.
 enum RpkIconCache {
     static let side = 64
-    private static let memory = NSCache<NSString, UIImage>()
+
+    private static let memory: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>(); cache.countLimit = 300; return cache
+    }()
+    /// Послідовна черга запису/видалення: порядок «видалити → записати» для одного id не плутається
+    private static let writes = DispatchQueue(label: "RpkIconCache.writes", qos: .utility)
 
     private static let directory: URL? = {
         guard var url = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -23,36 +33,51 @@ enum RpkIconCache {
         return directory?.appendingPathComponent(name + ".png")
     }
 
-    /// Зберігає мініатюру значка з пакета. Без значка (або якщо його не прочитати) старий значок цього id прибирається.
-    static func store(id: String, png: [UInt8]?) {
-        guard let url = file(id) else { return }
-        memory.removeObject(forKey: id as NSString)
-        guard let png, let source = UIImage(data: Data(png)), source.size.width > 0, source.size.height > 0 else {
-            try? FileManager.default.removeItem(at: url); return
-        }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1; format.opaque = false
-        let target = CGFloat(side)
-        let thumb = UIGraphicsImageRenderer(size: CGSize(width: target, height: target), format: format).image { _ in
-            // заповнити квадрат по меншій стороні (значок квадратний, але на всяк випадок)
-            let k = max(target / source.size.width, target / source.size.height)
-            let w = source.size.width * k, h = source.size.height * k
-            source.draw(in: CGRect(x: (target - w) / 2, y: (target - h) / 2, width: w, height: h))
-        }
-        guard let data = thumb.pngData() else { return }
-        try? data.write(to: url, options: .atomic)
+    /// Лише з памʼяті — безпечно викликати з `body`
+    static func image(for id: String) -> UIImage? { memory.object(forKey: id as NSString) }
+
+    /// Підвантажує з диска в памʼять відсутні значки (фоновий потік, декодування наперед).
+    /// Викликати до того, як список покаже ці застосунки.
+    static func preload(_ ids: [String]) async {
+        let missing = Array(Set(ids)).filter { memory.object(forKey: $0 as NSString) == nil }
+        guard !missing.isEmpty else { return }
+        await Task.detached(priority: .utility) {
+            for id in missing {
+                guard let url = file(id), let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { continue }
+                memory.setObject(image.preparingForDisplay() ?? image, forKey: id as NSString)
+            }
+        }.value
     }
 
-    static func image(for id: String) -> UIImage? {
-        if let cached = memory.object(forKey: id as NSString) { return cached }
-        guard let url = file(id), let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { return nil }
-        memory.setObject(image, forKey: id as NSString)
-        return image
+    /// Мініатюра `side` × `side` без декодування повного зображення (ImageIO), зі збереженням прозорості
+    private static func thumbnail(_ png: [UInt8]) -> (image: UIImage, data: Data)? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: side,
+        ]
+        guard let source = CGImageSourceCreateWithData(Data(png) as CFData, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: cg, scale: 1, orientation: .up)
+        guard let data = image.pngData() else { return nil }
+        return (image, data)
+    }
+
+    /// Зберігає мініатюру значка з пакета: у памʼять одразу (список бачить її в тому ж оновленні), на диск — у фоні.
+    /// Без значка (або якщо його не прочитати) старий значок цього id прибирається.
+    static func store(id: String, png: [UInt8]?) {
+        guard let url = file(id) else { return }
+        guard let png, let thumb = thumbnail(png) else { remove(id: id); return }
+        memory.setObject(thumb.image, forKey: id as NSString)
+        let data = thumb.data
+        writes.async { try? data.write(to: url, options: .atomic) }
     }
 
     /// Видалення застосунку — видаляємо й значок
     static func remove(id: String) {
         memory.removeObject(forKey: id as NSString)
-        if let url = file(id) { try? FileManager.default.removeItem(at: url) }
+        guard let url = file(id) else { return }
+        writes.async { try? FileManager.default.removeItem(at: url) }
     }
 }

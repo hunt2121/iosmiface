@@ -106,20 +106,24 @@ final class FaceInstaller {
     }
 
     func rpkList(authKey: [UInt8]) async throws -> [RpkInfo] {
-        try await run(authKey: authKey) { options, session, key in
+        let list = try await run(authKey: authKey) { options, session, key in
             var installer = RpkInstaller()
             installer.phoneInfo = options.phoneInfo; installer.commandsAfterAuth = options.commandsAfterAuth
             return try await installer.list(authKey: key, session: session)
         }
+        await RpkIconCache.preload(list.map(\.id))
+        return list
     }
 
     func installRpk(_ file: RpkFile, update: Bool = false, authKey: [UInt8],
                     progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> [RpkInfo] {
-        try await run(authKey: authKey) { options, session, key in
+        let list = try await run(authKey: authKey) { options, session, key in
             var installer = RpkInstaller()
             installer.phoneInfo = options.phoneInfo; installer.commandsAfterAuth = options.commandsAfterAuth
             return try await installer.install(file, update: update, authKey: key, session: session, progress: progress)
         }
+        await RpkIconCache.preload(list.map(\.id))
+        return list
     }
 
     func deleteRpk(_ app: RpkInfo, authKey: [UInt8]) async throws -> [RpkInfo] {
@@ -129,6 +133,7 @@ final class FaceInstaller {
             return try await installer.delete(app, authKey: key, session: session)
         }
         RpkIconCache.remove(id: app.id)
+        await RpkIconCache.preload(list.map(\.id))
         return list
     }
 
