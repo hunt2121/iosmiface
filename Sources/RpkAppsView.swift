@@ -82,7 +82,7 @@ struct RpkAppsView: View {
     private var installCard: some View {
         Section("Встановлення застосунку") {
             HStack(alignment: .center, spacing: 18) {
-                RpkAppIcon(size: 72)
+                RpkAppIcon(size: 72, image: fileIcon)
                 VStack(alignment: .leading, spacing: 8) {
                     info.frame(height: 70, alignment: .topLeading).padding(.horizontal, 14)
                     Group {
