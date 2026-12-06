@@ -187,9 +187,15 @@ struct RpkAppsView: View {
                         Menu {
                             Button(role: .destructive) { deleting = app } label: { Label("Видалити", systemImage: "trash") }
                         } label: {
-                            Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
+                            // три білі крапки як у TestFlight (виміряно: діаметр 3,5 pt, крок 7,8 pt), по центру рядка;
+                            // символ «ellipsis» малює крапки нижче центру своєї рамки
+                            HStack(spacing: 4.3) {
+                                ForEach(0..<3, id: \.self) { _ in Circle().fill(Color.primary).frame(width: 3.5, height: 3.5) }
+                            }
+                            .frame(width: 36, height: 36)
+                            .accessibilityLabel(Text("Видалити"))
                         }
-                        .tint(.secondary) // у рядку списку Menu фарбує мітку в акцентний колір, foregroundStyle її не перебиває
+                        .tint(.primary) // у рядку списку Menu фарбує мітку в акцентний колір
                         .disabled(!ready)
                     }
                 }
