@@ -1302,11 +1302,14 @@
 
 ```
 [var body] RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(Color.black)
-[var body] RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+[var body] Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
+[var body] .frame(width: size, height: size)
+[var body] .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
 [var body] VStack(spacing: gap) {
 [var body] HStack(spacing: gap) {
 [var body] RoundedRectangle(cornerRadius: cell * 0.25, style: .continuous)
 [var body] .fill(Color(white: 0.34)).frame(width: cell, height: cell)
+[var body] RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
 [var body] .frame(width: size, height: size)
 [var body] .font(.system(size: 11, weight: .semibold))
 [var body] .padding(.horizontal, 7).padding(.vertical, 2.5)
@@ -1328,9 +1331,12 @@
 [func fileChosen] VStack(alignment: .leading, spacing: 5) {
 [func fileChosen] Text(file?.name ?? String(localized: "Застосунок не вибрано")).font(.title3.bold())
 [func fileChosen] .font(.footnote).foregroundStyle(.secondary)
-[func fileChosen] .font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
+[func fileChosen] .font(.caption).foregroundStyle(.secondary)
 [func fileChosen] .lineLimit(1)
 [func fileChosen] .minimumScaleFactor(0.8)
+[func fileChosen] Label("Сумісний", systemImage: "checkmark").font(.footnote).foregroundStyle(Color.okGreen)
+[func fileChosen] Label("Сумісність не гарантована", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
+[func fileChosen] Label("Не для браслета", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
 [func fileChosen] Text(message).font(.footnote)
 [func fileChosen] .lineLimit(2).minimumScaleFactor(0.8)
 [func fileChosen] .frame(maxWidth: .infinity, alignment: .leading)

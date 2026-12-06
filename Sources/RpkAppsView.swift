@@ -9,13 +9,18 @@ enum RpkFeature { static let enabled = true }
 /// Фіксований значок застосунку: чорний квадрат із сірою сіткою 2×2.
 struct RpkAppIcon: View {
     var size: CGFloat = 72
+    /// Значок із пакета; без нього — фіксована сітка
+    var image: UIImage? = nil
 
     var body: some View {
         let cell = size * 0.15, gap = size * 0.06
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(Color.black)
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                .strokeBorder(Color(white: 0.3), lineWidth: 1)
+            if let image {
+                Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+            } else {
             VStack(spacing: gap) {
                 ForEach(0..<2, id: \.self) { _ in
                     HStack(spacing: gap) {
@@ -26,6 +31,9 @@ struct RpkAppIcon: View {
                     }
                 }
             }
+            }
+            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+                .strokeBorder(Color(white: 0.3), lineWidth: 1)
         }
         .frame(width: size, height: size)
     }
@@ -64,6 +72,12 @@ struct RpkAppsView: View {
 
     private var ready: Bool {
         !busy && Hex.decode(authKey)?.count == 16 && ble.connectedID != nil && ble.servicesReady
+    }
+
+    /// Значок вибраного пакета (nil — фіксована сітка)
+    private var fileIcon: UIImage? {
+        guard let bytes = file?.icon else { return nil }
+        return UIImage(data: Data(bytes))
     }
 
     private var installCard: some View {
@@ -181,11 +195,27 @@ struct RpkAppsView: View {
             Text(file?.name ?? String(localized: "Застосунок не вибрано")).font(.title3.bold())
             Text(file.map { String(localized: "Версія \($0.versionName) · \(String($0.size / 1024)) КБ") } ?? String(localized: "Формат: .rpk"))
                 .font(.footnote).foregroundStyle(.secondary)
-            Text(file?.id ?? String(localized: "Натисніть «Вибрати файл»"))
-                .font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
+            if let file {
+                compatibilityLine(file.compatibility)
+            } else {
+                Text("Натисніть «Вибрати файл»")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+    }
+
+    /// Один рядок сумісності: інформація, установку не блокує
+    @ViewBuilder private func compatibilityLine(_ value: RpkCompatibility) -> some View {
+        switch value {
+        case .compatible:
+            Label("Сумісний", systemImage: "checkmark").font(.footnote).foregroundStyle(Color.okGreen)
+        case .notGuaranteed:
+            Label("Сумісність не гарантована", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
+        case .notForBand:
+            Label("Не для браслета", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
+        }
     }
 
     @ViewBuilder private var progressBlock: some View {

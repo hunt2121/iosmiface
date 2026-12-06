@@ -20,15 +20,42 @@ public enum RpkError: Error, Sendable {
     case deleteUnconfirmed
 }
 
-/// Reads only the manifest; the original signed archive is transmitted unchanged.
+/// How well a package matches what is known about the band (informational, never blocks installation).
+public enum RpkCompatibility: Sendable { case compatible, notGuaranteed, notForBand }
+
+/// Reads only the manifest (and the icon); the original signed archive is transmitted unchanged.
 public struct RpkFile: Sendable {
     public let data: [UInt8]
     public let id: String
     public let name: String
     public let versionName: String
     public let versionCode: UInt32
+    /// PNG of the app icon from the package, if any
+    public let icon: [UInt8]?
+    public let features: [String]
+    public let deviceTypes: [String]
+    public let minAPILevel: Int?
+    public let minPlatformVersion: Int?
     public var size: Int { data.count }
     public var md5: [UInt8] { BandCrypto.md5(data) }
+
+    /// Modules the band firmware is known to provide, and the newest platform / API level seen on working packages.
+    static let knownModules: Set<String> = [
+        "system.fetch", "system.request", "system.uploadtask", "system.sensor", "system.geolocation", "system.router",
+        "system.app", "system.configuration", "system.folme", "system.battery", "system.brightness", "system.interconnect",
+        "system.vibrator", "system.cipher", "system.crypto", "system.device", "system.event", "system.file",
+        "system.internal.messagecenter", "system.storage", "system.media", "system.prompt", "system.audio", "system.record",
+    ]
+    static let knownPlatformVersion = 1200
+    static let knownAPILevel = 1
+
+    public var compatibility: RpkCompatibility {
+        guard deviceTypes.contains("watch") else { return deviceTypes.isEmpty ? .notGuaranteed : .notForBand }
+        if features.contains(where: { !Self.knownModules.contains($0) }) { return .notGuaranteed }
+        if let api = minAPILevel, api > Self.knownAPILevel { return .notGuaranteed }
+        if let platform = minPlatformVersion, platform > Self.knownPlatformVersion { return .notGuaranteed }
+        return .compatible
+    }
 
     public init(data: Data) throws {
         guard data.count >= 22, data.count <= 64 * 1024 * 1024 else {
@@ -36,7 +63,12 @@ public struct RpkFile: Sendable {
         }
         let original = [UInt8](data)
         let manifest = try RpkZIP.manifest(in: original)
-        struct Manifest: Decodable { let package: String; let name: String; let versionName: String?; let versionCode: UInt32? }
+        struct Feature: Decodable { let name: String? }
+        struct Manifest: Decodable {
+            let package: String; let name: String; let versionName: String?; let versionCode: UInt32?
+            let icon: String?; let features: [Feature]?; let deviceTypeList: [String]?
+            let minAPILevel: Int?; let minPlatformVersion: Int?
+        }
         let parsed: Manifest
         do { parsed = try JSONDecoder().decode(Manifest.self, from: Data(manifest)) }
         catch { throw RpkError.invalidFile("cannot read manifest.json") }
@@ -47,6 +79,17 @@ public struct RpkFile: Sendable {
         }
         self.data = original; id = parsed.package; name = parsed.name
         versionName = parsed.versionName ?? ""; versionCode = parsed.versionCode ?? 1
+        features = (parsed.features ?? []).compactMap { $0.name }
+        deviceTypes = parsed.deviceTypeList ?? []
+        minAPILevel = parsed.minAPILevel; minPlatformVersion = parsed.minPlatformVersion
+        // The icon is optional: any problem reading it just means no icon.
+        if let path = parsed.icon?.drop(while: { $0 == "/" }), !path.isEmpty,
+           let png = try? RpkZIP.entry(named: String(path), maxSize: 512 * 1024, in: original),
+           png.starts(with: [0x89, 0x50, 0x4E, 0x47]) {
+            icon = png
+        } else {
+            icon = nil
+        }
     }
 }
 
@@ -55,6 +98,14 @@ public struct RpkFile: Sendable {
 // ZIP64, split archives and encrypted manifests are deliberately rejected.
 enum RpkZIP {
     static func manifest(in bytes: [UInt8]) throws -> [UInt8] {
+        guard let result = try entry(named: "manifest.json", maxSize: 1024 * 1024, in: bytes) else {
+            throw RpkError.invalidFile("manifest.json missing")
+        }
+        return result
+    }
+
+    /// Contents of one archive entry (nil if absent); size-limited, checksum-verified.
+    static func entry(named target: String, maxSize: Int, in bytes: [UInt8]) throws -> [UInt8]? {
         func fail(_ message: String) -> RpkError { .invalidFile(message) }
         func u16(_ at: Int) -> Int { Int(bytes[at]) | Int(bytes[at + 1]) << 8 }
         func u32(_ at: Int) -> Int { u16(at) | u16(at + 2) << 16 }
@@ -75,26 +126,26 @@ enum RpkZIP {
             let next = at + 46 + nameLength + u16(at + 30) + u16(at + 32)
             guard next <= start + length else { throw fail("truncated ZIP entry") }
             let name = String(bytes: bytes[(at + 46)..<(at + 46 + nameLength)], encoding: .utf8)
-            if name == "manifest.json" {
-                guard result == nil else { throw fail("several manifest.json") }
-                guard flags & 1 == 0, [0, 8].contains(method), size > 0, size <= 1024 * 1024, packed <= 2 * 1024 * 1024 else {
-                    throw fail("unsupported or oversized manifest.json")
+            if name == target {
+                guard result == nil else { throw fail("several entries \(target)") }
+                guard flags & 1 == 0, [0, 8].contains(method), size > 0, size <= maxSize, packed <= 2 * maxSize else {
+                    throw fail("unsupported or oversized \(target)")
                 }
                 let local = u32(at + 42)
                 guard local + 30 <= start, u32(local) == 0x04034b50,
-                      u16(local + 8) == method, u16(local + 6) & 1 == 0 else { throw fail("bad manifest.json header") }
+                      u16(local + 8) == method, u16(local + 6) & 1 == 0 else { throw fail("bad \(target) header") }
                 let dataStart = local + 30 + u16(local + 26) + u16(local + 28)
-                guard dataStart <= start, packed <= start - dataStart else { throw fail("truncated manifest.json") }
+                guard dataStart <= start, packed <= start - dataStart else { throw fail("truncated \(target)") }
                 let localName = bytes[(local + 30)..<(local + 30 + u16(local + 26))]
-                guard Array(localName) == Array("manifest.json".utf8) else { throw fail("manifest.json name mismatch") }
+                guard Array(localName) == Array(target.utf8) else { throw fail("\(target) name mismatch") }
                 let compressed = Array(bytes[dataStart..<(dataStart + packed)])
                 let output = method == 0 ? compressed : try inflate(compressed, size: size)
-                guard output.count == size, Checksum.crc32(output) == crc else { throw fail("manifest.json checksum mismatch") }
+                guard output.count == size, Checksum.crc32(output) == crc else { throw fail("\(target) checksum mismatch") }
                 result = output
             }
             at = next
         }
-        guard at == start + length, let result else { throw fail("manifest.json missing") }
+        guard at == start + length else { throw fail("corrupt ZIP directory") }
         return result
     }
 
