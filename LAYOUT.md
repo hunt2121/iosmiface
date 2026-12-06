@@ -1302,7 +1302,7 @@
 Статус: 🔒
 
 ```
-[var body] core(stroke: false).padding(3).background(Circle().fill(Color.gray.opacity(0.45)))
+[var body] core(stroke: false).padding(rim).background(Circle().fill(Color.gray.opacity(0.45)))
 [var body] Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
 [var body] .frame(width: size, height: size)
 [var body] VStack(spacing: gap) {

@@ -11,12 +11,13 @@ struct RpkAppIcon: View {
     var size: CGFloat = 72
     /// Значок із пакета; без нього — фіксована сітка
     var image: UIImage? = nil
-    /// Рамка ззовні, як у капсули циферблата (`FaceCapsule`): 3 pt, сіра. Розмір `size` — лише чорне коло.
-    var rim = false
+    /// Товщина рамки ззовні, як у капсули циферблата (`FaceCapsule`): сіра `gray.opacity(0.45)`. 0 — без рамки.
+    /// Розмір `size` — лише чорне коло; повний розмір значка `size + 2 * rim`.
+    var rim: CGFloat = 0
 
     var body: some View {
-        if rim {
-            core(stroke: false).padding(3).background(Circle().fill(Color.gray.opacity(0.45)))
+        if rim > 0 {
+            core(stroke: false).padding(rim).background(Circle().fill(Color.gray.opacity(0.45)))
         } else {
             core(stroke: true)
         }
@@ -104,7 +105,7 @@ struct RpkAppsView: View {
         Section("Встановлення застосунку") {
             VStack(spacing: 20) {
                 HStack(spacing: 20) {
-                    RpkAppIcon(size: 72, image: fileIcon, rim: true)
+                    RpkAppIcon(size: 72, image: fileIcon, rim: 3)
                     info.frame(maxWidth: .infinity, alignment: .leading)
                         .offset(y: -Self.inkShift)
                 }
