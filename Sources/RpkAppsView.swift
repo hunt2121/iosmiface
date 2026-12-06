@@ -52,6 +52,16 @@ struct BetaBadge: View {
     }
 }
 
+/// Останній прочитаний список застосунків пристрою: екран створюється заново при кожному вході,
+/// тож без кешу список читався б із браслета щоразу. Оновлює лише кнопка ↻, встановлення чи видалення.
+private enum RpkListCache {
+    static var deviceID: String?
+    static var apps: [RpkInfo] = []
+    static var loaded = false
+    static func store(_ id: String?, _ list: [RpkInfo]) { deviceID = id; apps = list; loaded = true }
+    static func clear() { deviceID = nil; apps = []; loaded = false }
+}
+
 /// Окремий екран: встановлення .rpk і список застосунків на браслеті (бета).
 struct RpkAppsView: View {
     @EnvironmentObject var ble: BLEManager
@@ -59,8 +69,8 @@ struct RpkAppsView: View {
     @Binding var busy: Bool
 
     @State private var file: RpkFile?
-    @State private var apps: [RpkInfo] = []
-    @State private var loaded = false
+    @State private var apps: [RpkInfo] = RpkListCache.apps
+    @State private var loaded = RpkListCache.loaded
     @State private var importing = false
     @State private var deleting: RpkInfo?
     @State private var working = false
@@ -172,9 +182,13 @@ struct RpkAppsView: View {
         } message: { _ in
             Text("Встановити його знову можна з файлу.")
         }
-        .onAppear { if ready && !loaded { run(.refresh) } }
+        .onAppear {
+            // кеш чинний лише для того самого підключеного пристрою
+            if RpkListCache.deviceID != ble.connectedID.map({ String(describing: $0) }) { RpkListCache.clear(); apps = []; loaded = false }
+            if ready && !loaded { run(.refresh) }
+        }
         .onChange(of: ready) { if $0 && !loaded { run(.refresh) } }
-        .onChange(of: ble.connectedID) { _ in apps = []; loaded = false }
+        .onChange(of: ble.connectedID) { _ in apps = []; loaded = false; RpkListCache.clear() }
     }
 
     private func fileChosen(_ result: Result<URL, Error>) {
@@ -299,6 +313,7 @@ struct RpkAppsView: View {
                 }
                 guard ble.connectedID == deviceID else { throw BandError.disconnected }
                 apps = result; loaded = true
+                RpkListCache.store(deviceID.map { String(describing: $0) }, result)
                 if let done { message = done; messageIsError = false; ble.addLog(done) }
             } catch {
                 message = error.localizedDescription; messageIsError = true
