@@ -17,11 +17,13 @@ namespace BandFace.Creator
             var now = DateTime.Now;
             bool liveTime = live || (demo != null && demo.RealTime), liveDate = live || (demo != null && demo.RealDate);
             int v;
-            if (s.StartsWith("time"))
+            if (s.StartsWith("time") || s.StartsWith("dualtime"))
             {
                 int oh = 9, om = 55;
                 if (demo != null && demo.TryTime(out var th, out var tm)) { oh = th; om = tm; }
-                if (s.Contains("Hour")) { v = liveTime ? now.Hour : oh; if (s.Contains("12")) v = v % 12 == 0 ? 12 : v % 12; }
+                // другий часовий пояс: той самий час, години на 3 більше
+                int zone = s.StartsWith("dualtime") ? 3 : 0;
+                if (s.Contains("Hour")) { v = ((liveTime ? now.Hour : oh) + zone) % 24; if (s.Contains("12")) v = v % 12 == 0 ? 12 : v % 12; }
                 else if (s.Contains("Minute")) v = liveTime ? now.Minute : om;
                 else if (s.Contains("Second")) v = liveTime ? now.Second : 36;
                 else v = 0;
@@ -50,6 +52,7 @@ namespace BandFace.Creator
                 return v;
             }
             if (demo != null && demo.Values.TryGetValue(s, out var own)) return own;
+            if (Defaults.TryGetValue(s, out var known)) return known;
             var l = s.ToLowerInvariant();
             // стани як у звичайному вигляді: «не турбувати» вимкнено, Bluetooth підключено
             if (l.Contains("disturb")) return 0;
@@ -68,9 +71,57 @@ namespace BandFace.Creator
             return 42;
         }
 
+        /// <summary>Стандартні значення за точною назвою джерела (перед загальними правилами). Така сама таблиця в BandFace для iOS (SampleData.swift)</summary>
+        static readonly Dictionary<string, int> Defaults = new Dictionary<string, int>
+        {
+            // схід і захід сонця
+            ["weatherCurrentSunRiseHour"] = 6, ["weatherCurrentSunRiseMinute"] = 12,
+            ["weatherCurrentSunSetHour"] = 20, ["weatherCurrentSunSetMinute"] = 8,
+            // погода (температура, °C — у загальному правилі нижче: 18)
+            ["weatherCurrentTemperatureFahrenheit"] = 64,
+            ["weatherTodayTemperatureMax"] = 22, ["weatherTodayTemperatureMin"] = 12,
+            ["weatherTodayTemperatureMaxFahrenheit"] = 72, ["weatherTodayTemperatureMinFahrenheit"] = 54,
+            ["weatherCurrentHumidity"] = 55, ["weatherCurrentPressure"] = 1013, ["weatherCurrentUVIndex"] = 3,
+            ["weatherCurrentAirQualityIndex"] = 45, ["weatherCurrentWindAngle"] = 225, ["weatherCurrentWindLevel"] = 3,
+            // здоров'я
+            ["healthBloodSystolicPressureMmhg"] = 120, ["healthBloodDiastolicPressureMmhg"] = 80,
+            ["healthBloodSystolicPressureKpa"] = 16, ["healthBloodDiastolicPressureKpa"] = 11,
+            ["healthBloodSugarValue"] = 5,
+            ["healthExerciseDuration"] = 25, ["healthExerciseTarget"] = 30,
+            ["healthMiscTodayVitalityValue"] = 24, ["healthMiscSevenDaysVitalityValue"] = 78,
+            // система й застосунки
+            ["systemStatusCharge"] = 0, ["systemStatusWifi"] = 0, ["systemStatusScreenLock"] = 0,
+            ["systemSensorFusionAltitude"] = 120,
+            ["appAlarmHour"] = 7, ["appAlarmMinute"] = 30,
+            // ознаки часу: звичайний час 9:55 — до обіду, 24-годинний формат
+            ["miscIsPM"] = 0, ["miscIs24H"] = 1,
+        };
+
+        /// <summary>Межі повзунка для джерел із таблиці вище (решта — загальні правила)</summary>
+        static readonly Dictionary<string, (int, int)> Ranges = new Dictionary<string, (int, int)>
+        {
+            ["weatherCurrentSunRiseHour"] = (0, 23), ["weatherCurrentSunSetHour"] = (0, 23),
+            ["weatherCurrentSunRiseMinute"] = (0, 59), ["weatherCurrentSunSetMinute"] = (0, 59),
+            ["weatherCurrentTemperatureFahrenheit"] = (-20, 115),
+            ["weatherTodayTemperatureMax"] = (-30, 45), ["weatherTodayTemperatureMin"] = (-30, 45),
+            ["weatherTodayTemperatureMaxFahrenheit"] = (-20, 115), ["weatherTodayTemperatureMinFahrenheit"] = (-20, 115),
+            ["weatherCurrentHumidity"] = (0, 100), ["weatherCurrentPressure"] = (900, 1100), ["weatherCurrentUVIndex"] = (0, 11),
+            ["weatherCurrentAirQualityIndex"] = (0, 500), ["weatherCurrentWindAngle"] = (0, 359), ["weatherCurrentWindLevel"] = (0, 12),
+            ["healthBloodSystolicPressureMmhg"] = (80, 200), ["healthBloodDiastolicPressureMmhg"] = (40, 130),
+            ["healthBloodSystolicPressureKpa"] = (10, 27), ["healthBloodDiastolicPressureKpa"] = (5, 17),
+            ["healthBloodSugarValue"] = (2, 20),
+            ["healthExerciseDuration"] = (0, 300), ["healthExerciseTarget"] = (0, 300),
+            ["healthMiscTodayVitalityValue"] = (0, 100), ["healthMiscSevenDaysVitalityValue"] = (0, 200),
+            ["systemStatusCharge"] = (0, 1), ["systemStatusWifi"] = (0, 1), ["systemStatusScreenLock"] = (0, 1),
+            ["systemSensorFusionAltitude"] = (-50, 5000),
+            ["appAlarmHour"] = (0, 23), ["appAlarmMinute"] = (0, 59),
+            ["miscIsPM"] = (0, 1), ["miscIs24H"] = (0, 1),
+        };
+
         /// <summary>Межі повзунка «Значення для перегляду»</summary>
         public static (int Min, int Max) DemoRange(string source)
         {
+            if (source != null && Ranges.TryGetValue(source, out var known)) return known;
             var l = (source ?? "").ToLowerInvariant();
             if (l.Contains("disturb") || l.Contains("bluetooth")) return (0, 1);
             if (l.Contains("progress") || l.Contains("percent") || l.Contains("battery") || l.Contains("stress")) return (0, 100);

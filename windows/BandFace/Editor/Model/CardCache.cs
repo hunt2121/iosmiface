@@ -18,7 +18,7 @@ namespace BandFace.Creator
         /// <summary>Ревізія компілятора: змінюється, коли змінюється результат збирання (розмір .bin) — стара вага недійсна</summary>
         const string CompilerRev = "c4";
         /// <summary>Ревізія рендерера: змінюється, коли змінюється малювання циферблата — старі мініатюри недійсні</summary>
-        const string RendererRev = "r1";
+        const string RendererRev = "r2";
         const int MaxSizes = 400;
 
         static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BandFace", "Creator", "Cache");
