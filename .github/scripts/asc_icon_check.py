@@ -30,3 +30,20 @@ for b in g(f"/builds?filter[app]={app_id}&sort=-uploadedDate&limit=4")["data"]:
         else:
             msg = f"іконка {r.status_code}"
     print("збірка", a["version"], a["uploadedDate"], a["processingState"], msg)
+
+# Переприв'язка (REBIND=1): відв'язати збірку від чернетки версії й прив'язати найновішу оброблену знову
+if os.environ.get("REBIND") == "1":
+    HJ = dict(H, **{"Content-Type": "application/json"})
+    ver = next(v for v in g(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&limit=10")["data"]
+               if v["attributes"]["appStoreState"] == "PREPARE_FOR_SUBMISSION")
+    b = g(f"/builds?filter[app]={app_id}&filter[processingState]=VALID&sort=-uploadedDate&limit=1")["data"][0]
+    r = requests.patch(f"{API}/appStoreVersions/{ver['id']}/relationships/build", headers=HJ, json={"data": None}, timeout=60)
+    print("відв'язано:", r.status_code)
+    time.sleep(10)
+    for _ in range(3):
+        r = requests.patch(f"{API}/appStoreVersions/{ver['id']}/relationships/build", headers=HJ,
+                           json={"data": {"type": "builds", "id": b["id"]}}, timeout=60)
+        print("прив'язано знову збірку", b["attributes"]["version"], ":", r.status_code)
+        if r.status_code < 400:
+            break
+        time.sleep(20)

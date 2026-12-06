@@ -4,6 +4,11 @@ name: ASC icon check
 
 on:
   workflow_dispatch:
+    inputs:
+      rebind:
+        description: "Відв'язати й знову прив'язати найновішу збірку до чернетки версії"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,4 +26,5 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           BUNDLE_ID: com.bandface.app
+          REBIND: ${{ inputs.rebind && '1' || '0' }}
         run: python3 .github/scripts/asc_icon_check.py
