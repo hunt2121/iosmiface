@@ -1347,3 +1347,10 @@
 [func rpkButtonText] .frame(maxWidth: .infinity)
 [func rpkButtonText] .padding(.vertical, 4)
 ```
+
+## Файл: Sources/RpkIconCache.swift — Sources/RpkIconCache.swift
+Статус: 🔒
+
+```
+
+```
