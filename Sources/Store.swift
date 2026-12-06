@@ -979,8 +979,11 @@ private enum MenuThumb {
                 cg.strokeEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
                 cg.setStrokeColor(UIColor(white: 200 / 255, alpha: 1).cgColor)
                 cg.setLineWidth(1.8 / 3)
-                cg.move(to: c); cg.addLine(to: CGPoint(x: c.x, y: c.y - 9 / 3))
-                cg.move(to: c); cg.addLine(to: CGPoint(x: c.x + 6 / 3, y: c.y + 3 / 3))
+                // одна лінія: стрілки зʼєднані в центрі без розриву, кінці круглі
+                cg.setLineJoin(.round)
+                cg.move(to: CGPoint(x: c.x, y: c.y - 9 / 3))
+                cg.addLine(to: c)
+                cg.addLine(to: CGPoint(x: c.x + 6 / 3, y: c.y + 3 / 3))
                 cg.strokePath()
             }
             cg.restoreGState()
