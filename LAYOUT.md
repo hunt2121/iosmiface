@@ -1312,13 +1312,15 @@
 [var body] .frame(width: size, height: size)
 [var body] .font(.system(size: 11, weight: .semibold))
 [var body] .padding(.horizontal, 7).padding(.vertical, 2.5)
-[struct RpkAppsView] VStack(spacing: 16) {
+[struct RpkAppsView] VStack(spacing: 20) {
 [struct RpkAppsView] HStack(spacing: 20) {
 [struct RpkAppsView] info.frame(maxWidth: .infinity, alignment: .leading)
-[struct RpkAppsView] installActions.frame(height: 36)
+[struct RpkAppsView] .offset(y: -Self.inkShift)
+[struct RpkAppsView] installActions.frame(height: 40)
 [struct RpkAppsView] .padding(20)
 [struct RpkAppsView] .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
 [struct RpkAppsView] .listRowInsets(EdgeInsets())
+[struct RpkAppsView] return ((title.ascender - title.capHeight) + caption.descender) / 2
 [struct RpkAppsView] HStack(spacing: 10) {
 [struct RpkAppsView] .controlSize(.regular)
 [struct RpkAppsView] HStack(spacing: 12) {

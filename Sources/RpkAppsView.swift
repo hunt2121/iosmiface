@@ -102,12 +102,13 @@ struct RpkAppsView: View {
     /// Картка: відступи 20 з усіх боків, скруглення 26 — як у картках магазину; значок з рамкою по центру блока тексту.
     private var installCard: some View {
         Section("Встановлення застосунку") {
-            VStack(spacing: 16) {
+            VStack(spacing: 20) {
                 HStack(spacing: 20) {
                     RpkAppIcon(size: 72, image: fileIcon, rim: true)
                     info.frame(maxWidth: .infinity, alignment: .leading)
+                        .offset(y: -Self.inkShift)
                 }
-                installActions.frame(height: 36)
+                installActions.frame(height: 40)
             }
             .padding(20)
             .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -117,7 +118,14 @@ struct RpkAppsView: View {
         }
     }
 
-    /// Ряд висотою 36: дві кнопки, а під час роботи прогрес на їхньому місці — картка не змінює висоту.
+    /// Система центрує рамки рядків, а не видимі літери: над великими літерами назви повітря більше, ніж під третім рядком.
+    /// Піднімаємо текст на пів різниці (за метриками шрифтів), щоб видимий текст був по центру значка.
+    private static let inkShift: CGFloat = {
+        let title = UIFont.preferredFont(forTextStyle: .title3), caption = UIFont.preferredFont(forTextStyle: .caption1)
+        return ((title.ascender - title.capHeight) + caption.descender) / 2
+    }()
+
+    /// Ряд висотою 40 (стільки займає кнопка): дві кнопки, а під час роботи прогрес на їхньому місці — картка не змінює висоту.
     @ViewBuilder private var installActions: some View {
         if working {
             InstallProgress(progress: progress, text: progressText)
