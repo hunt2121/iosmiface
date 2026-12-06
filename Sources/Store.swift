@@ -968,6 +968,20 @@ private enum MenuThumb {
                 let size = CGSize(width: preview.size.width * scale, height: preview.size.height * scale)
                 preview.draw(in: CGRect(x: capsule.midX - size.width / 2, y: capsule.midY - size.height / 2,
                                         width: size.width, height: size.height))
+            } else {
+                // Заглушка без превʼю: темно-сіра капсула з простим годинником (коло й дві стрілки)
+                UIColor(white: 28 / 255, alpha: 1).setFill()
+                path.fill()
+                let c = CGPoint(x: capsule.midX, y: capsule.midY), r: CGFloat = 13 / 3
+                cg.setLineCap(.round)
+                cg.setStrokeColor(UIColor(white: 150 / 255, alpha: 1).cgColor)
+                cg.setLineWidth(1.6 / 3)
+                cg.strokeEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+                cg.setStrokeColor(UIColor(white: 200 / 255, alpha: 1).cgColor)
+                cg.setLineWidth(1.8 / 3)
+                cg.move(to: c); cg.addLine(to: CGPoint(x: c.x, y: c.y - 9 / 3))
+                cg.move(to: c); cg.addLine(to: CGPoint(x: c.x + 6 / 3, y: c.y + 3 / 3))
+                cg.strokePath()
             }
             cg.restoreGState()
             // Обведення в 1 фізичний піксель усередині капсули — як у плиток налаштувань
