@@ -105,17 +105,10 @@ final class FaceInstaller {
         }
     }
 
-    /// Діагностика значків: розвідувальні запити 20/21 і 20/7 робляться один раз за запуск застосунку (при першому читанні списку)
-    private static var iconProbeDone = false
-
     func rpkList(authKey: [UInt8]) async throws -> [RpkInfo] {
-        let probe = !Self.iconProbeDone
-        Self.iconProbeDone = true
-        let ble = self.ble
-        return try await run(authKey: authKey) { options, session, key in
+        try await run(authKey: authKey) { options, session, key in
             var installer = RpkInstaller()
             installer.phoneInfo = options.phoneInfo; installer.commandsAfterAuth = options.commandsAfterAuth
-            if probe { installer.probeLog = { text in Task { @MainActor in ble.addLog(text) } } }
             return try await installer.list(authKey: key, session: session)
         }
     }

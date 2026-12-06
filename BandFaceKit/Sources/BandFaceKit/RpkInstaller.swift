@@ -15,28 +15,6 @@ extension Command {
     }
 }
 
-extension ProtoMessage {
-    /// Текстовий дамп для діагностики: номери полів, числа, рядки; байти — hex (до `limit`), вкладені повідомлення розбираються
-    public func dump(depth: Int = 0, limit: Int = 48) -> String {
-        let pad = String(repeating: "  ", count: depth)
-        return fields.map { f -> String in
-            switch f.value {
-            case .varint(let v): return "\(pad)\(f.number): \(v)"
-            case .fixed32(let v): return "\(pad)\(f.number): f32 \(v)"
-            case .fixed64(let v): return "\(pad)\(f.number): f64 \(v)"
-            case .lengthDelimited(let b):
-                if depth < 4, !b.isEmpty, let m = try? ProtoMessage(b), !m.fields.isEmpty,
-                   b.count > 4, !b.allSatisfy({ $0 >= 0x20 && $0 < 0x7F }) {
-                    return "\(pad)\(f.number): {\(b.count) Б}\n" + m.dump(depth: depth + 1, limit: limit)
-                }
-                if !b.isEmpty, b.allSatisfy({ $0 >= 0x20 && $0 < 0x7F }) { return "\(pad)\(f.number): \"\(String(decoding: b, as: UTF8.self))\"" }
-                let hex = b.prefix(limit).map { String(format: "%02X", $0) }.joined()
-                return "\(pad)\(f.number): \(b.count) Б \(hex)\(b.count > limit ? "…" : "")"
-            }
-        }.joined(separator: "\n")
-    }
-}
-
 public struct RpkInfo: Identifiable, Sendable, Equatable {
     public let id: String
     public let name: String
@@ -89,17 +67,6 @@ struct RpkOperations {
 
     func list() async throws -> [RpkInfo] {
         try RpkInfo.list(from: await session.command(Command.rpkListRequest(), timeout: .seconds(5)))
-    }
-
-    /// Лише читання: запити 20/21 і 20/7 (за описом протоколу — стан застосунків), відповіді в журнал.
-    /// Мета — побачити, чи віддає браслет значки встановлених застосунків. Помилки не впливають на список.
-    func probeIcons(_ log: @Sendable (String) -> Void) async {
-        for subtype in [UInt64(21), 7] {
-            do {
-                let reply = try await session.command(Command.build(20, subtype), timeout: .seconds(4))
-                log("20/\(subtype): тип \(reply.type)/\(reply.subtype), статус \(reply.status.map(String.init) ?? "—")\n" + reply.root.dump())
-            } catch { log("20/\(subtype): \(error)") }
-        }
     }
 
     /// `update`: оновлення поверх встановленого (без видалення). Дозволене лише коли браслет віддав версію
@@ -177,8 +144,6 @@ struct RpkOperations {
 public struct RpkInstaller: Sendable {
     public var phoneInfo: [UInt8]?
     public var commandsAfterAuth: [[UInt8]] = []
-    /// Діагностика: якщо задано, після читання списку надсилаються читальні запити про стан застосунків, відповіді йдуть сюди
-    public var probeLog: (@Sendable (String) -> Void)?
     public init() {}
 
     private func run<T>(authKey: [UInt8], session: BandSession,
@@ -195,12 +160,7 @@ public struct RpkInstaller: Sendable {
     }
 
     public func list(authKey: [UInt8], session: BandSession) async throws -> [RpkInfo] {
-        let probe = probeLog
-        return try await run(authKey: authKey, session: session) { (ops: RpkOperations) async throws -> [RpkInfo] in
-            let apps = try await ops.list()
-            if let probe { await ops.probeIcons(probe) }
-            return apps
-        }
+        try await run(authKey: authKey, session: session) { try await $0.list() }
     }
     public func install(_ file: RpkFile, update: Bool = false, authKey: [UInt8], session: BandSession,
                         progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> [RpkInfo] {
