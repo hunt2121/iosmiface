@@ -1,7 +1,7 @@
 import UIKit
 import ImageIO
 
-/// Мініатюри значків застосунків .rpk (64 × 64, PNG — стиснений формат), щоб показувати їх у списку встановлених.
+/// Мініатюри значків застосунків .rpk (78 × 78, PNG — стиснений формат), щоб показувати їх у списку встановлених.
 /// Браслет значків не віддає (RPK.md), тож єдине джерело — пакет під час встановлення. Ключ — id застосунку.
 /// Диск: Application Support (не Caches, щоб систему не очищала), поза резервними копіями.
 ///
@@ -9,7 +9,7 @@ import ImageIO
 /// декодування. Значки підвантажуються з диска у фоні й декодуються наперед (`preload`) до показу списку; запис і
 /// видалення файлів — у послідовній фоновій черзі, головний потік їх не чекає.
 enum RpkIconCache {
-    static let side = 64
+    static let side = 78  // 44 pt × 128 / 72: ті ж пікселі на pt, що й у картці встановлення
 
     private static let memory: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>(); cache.countLimit = 300; return cache
@@ -20,7 +20,9 @@ enum RpkIconCache {
     private static let directory: URL? = {
         guard var url = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                      appropriateFor: nil, create: true) else { return nil }
-        url.appendPathComponent("RpkIcons", isDirectory: true)
+        // стара тека 64 px більше не використовується
+        try? FileManager.default.removeItem(at: url.appendingPathComponent("RpkIcons", isDirectory: true))
+        url.appendPathComponent("RpkIcons78", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         var values = URLResourceValues(); values.isExcludedFromBackup = true
         try? url.setResourceValues(values)

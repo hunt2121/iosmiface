@@ -130,6 +130,12 @@ struct RpkAppsView: View {
 
     /// Система центрує рамки рядків, а не видимі літери: над великими літерами назви повітря більше, ніж під третім рядком.
     /// Піднімаємо текст на пів різниці (за метриками шрифтів), щоб видимий текст був по центру значка.
+    /// Два рядки списку (назва 17 + id 12): видима частина по центру значка — той самий розрахунок, що й для картки
+    private static let listInkShift: CGFloat = {
+        let body = UIFont.preferredFont(forTextStyle: .body), caption = UIFont.preferredFont(forTextStyle: .caption1)
+        return ((body.ascender - body.capHeight) + caption.descender) / 2
+    }()
+
     private static let inkShift: CGFloat = {
         let title = UIFont.preferredFont(forTextStyle: .title3), caption = UIFont.preferredFont(forTextStyle: .caption1)
         return ((title.ascender - title.capHeight) + caption.descender) / 2
@@ -168,12 +174,14 @@ struct RpkAppsView: View {
                 Text("На пристрої немає застосунків").foregroundStyle(.secondary)
             }
             ForEach(apps) { app in
-                HStack(spacing: 12) {
-                    RpkAppIcon(size: 36, image: RpkIconCache.image(for: app.id))
+                // як картка «Застосунки» на «Головній»: значок 44 + рамка 2, значок→текст 18, відступи 20 і 15 (рядок 78)
+                HStack(spacing: 18) {
+                    RpkAppIcon(size: 44, image: RpkIconCache.image(for: app.id), rim: 2)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(app.name).lineLimit(1)
                         Text(app.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
+                    .offset(y: -Self.listInkShift)
                     Spacer()
                     if !app.sha.isEmpty {
                         Menu {
@@ -184,6 +192,9 @@ struct RpkAppsView: View {
                         .disabled(!ready)
                     }
                 }
+                .listRowInsets(EdgeInsets(top: 15, leading: 20, bottom: 15, trailing: 20))
+                // роздільник від тексту (20 + 48 + 18 − 20 = 66 від початку вмісту), як на «Головній»
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + 66 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if !app.sha.isEmpty && ready {
                         Button(role: .destructive) { deleting = app } label: { Label("Видалити", systemImage: "trash") }

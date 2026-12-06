@@ -1320,15 +1320,18 @@
 [enum InstallKind] .padding(20)
 [enum InstallKind] .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
 [enum InstallKind] .listRowInsets(EdgeInsets())
+[enum InstallKind] return ((body.ascender - body.capHeight) + caption.descender) / 2
 [enum InstallKind] return ((title.ascender - title.capHeight) + caption.descender) / 2
 [enum InstallKind] HStack(spacing: 10) {
 [enum InstallKind] .controlSize(.regular)
-[enum InstallKind] HStack(spacing: 12) {
+[enum InstallKind] HStack(spacing: 18) {
 [enum InstallKind] VStack(alignment: .leading, spacing: 2) {
 [enum InstallKind] Text(app.name).lineLimit(1)
 [enum InstallKind] Text(app.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+[enum InstallKind] .offset(y: -Self.listInkShift)
 [enum InstallKind] Spacer()
 [enum InstallKind] Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 36)
+[enum InstallKind] .listRowInsets(EdgeInsets(top: 15, leading: 20, bottom: 15, trailing: 20))
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] HStack(alignment: .firstTextBaseline, spacing: 8) {
 [var body] Text("Застосунки").font(.headline)
