@@ -221,7 +221,8 @@ struct RpkAppsView: View {
     private enum Operation { case refresh, install(RpkFile), delete(RpkInfo) }
 
     @MainActor private func run(_ operation: Operation) {
-        guard ready, let key = Hex.decode(authKey) else { return }
+        // перше читання могли запустити двічі (відкриття екрана й зміна готовності): друга сесія збила б першу
+        guard !working, ready, let key = Hex.decode(authKey) else { return }
         busy = true; working = true; progress = 0; message = nil
         let deviceID = ble.connectedID
         switch operation {
