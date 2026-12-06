@@ -888,7 +888,7 @@
 Статус: 🔒
 
 ```
-[var body] HStack(spacing: 12) {
+[var body] HStack(spacing: 18) {
 [var body] HStack(alignment: .firstTextBaseline, spacing: 8) {
 [var body] .inlineLargeTitle()
 [func menuAction] Spacer()

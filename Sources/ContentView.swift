@@ -246,7 +246,8 @@ struct ContentView: View {
                         NavigationLink {
                             RpkAppsView(authKey: authKey, busy: $busy)
                         } label: {
-                            HStack(spacing: 12) {
+                            // значок→текст 18, як від капсули до кнопок у картці циферблата
+                            HStack(spacing: 18) {
                                 RpkAppIcon(size: 44)
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                                     Text("Застосунки")
