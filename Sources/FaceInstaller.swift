@@ -252,7 +252,7 @@ extension RpkError: @retroactive LocalizedError {
         case .invalidFile:
             return String(localized: "Некоректний файл: це не застосунок .rpk")
         case .alreadyInstalled:
-            return String(localized: "Цей застосунок уже встановлено. Щоб замінити його, спершу видаліть його зі списку")
+            return String(localized: "Цей застосунок уже встановлено. Щоб замінити його тією самою чи старішою версією, спершу видаліть його зі списку")
         case .rejected(let status):
             switch status {
             case -1: return String(localized: "Пристрій зайнятий іншою передачею. Спробуйте пізніше")
