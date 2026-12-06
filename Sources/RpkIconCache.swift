@@ -11,9 +11,11 @@ import ImageIO
 enum RpkIconCache {
     static let side = 78  // 44 pt × 128 / 72: ті ж пікселі на pt, що й у картці встановлення
 
-    private static let memory: NSCache<NSString, UIImage> = {
-        let cache = NSCache<NSString, UIImage>(); cache.countLimit = 300; return cache
-    }()
+    /// Звичайний словник, а не NSCache: система не вичищає його при згортанні застосунку (значків мало, ~25 КБ кожен)
+    private static let lock = NSLock()
+    private static var memory: [String: UIImage] = [:]
+    private static func cached(_ id: String) -> UIImage? { lock.lock(); defer { lock.unlock() }; return memory[id] }
+    private static func put(_ image: UIImage?, _ id: String) { lock.lock(); memory[id] = image; lock.unlock() }
     /// Послідовна черга запису/видалення: порядок «видалити → записати» для одного id не плутається
     private static let writes = DispatchQueue(label: "RpkIconCache.writes", qos: .utility)
 
@@ -36,17 +38,17 @@ enum RpkIconCache {
     }
 
     /// Лише з памʼяті — безпечно викликати з `body`
-    static func image(for id: String) -> UIImage? { memory.object(forKey: id as NSString) }
+    static func image(for id: String) -> UIImage? { cached(id) }
 
     /// Підвантажує з диска в памʼять відсутні значки (фоновий потік, декодування наперед).
     /// Викликати до того, як список покаже ці застосунки.
     static func preload(_ ids: [String]) async {
-        let missing = Array(Set(ids)).filter { memory.object(forKey: $0 as NSString) == nil }
+        let missing = Array(Set(ids)).filter { cached($0) == nil }
         guard !missing.isEmpty else { return }
         await Task.detached(priority: .utility) {
             for id in missing {
                 guard let url = file(id), let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { continue }
-                memory.setObject(image.preparingForDisplay() ?? image, forKey: id as NSString)
+                put(image.preparingForDisplay() ?? image, id)
             }
         }.value
     }
@@ -71,14 +73,14 @@ enum RpkIconCache {
     static func store(id: String, png: [UInt8]?) {
         guard let url = file(id) else { return }
         guard let png, let thumb = thumbnail(png) else { remove(id: id); return }
-        memory.setObject(thumb.image, forKey: id as NSString)
+        put(thumb.image, id)
         let data = thumb.data
         writes.async { try? data.write(to: url, options: .atomic) }
     }
 
     /// Видалення застосунку — видаляємо й значок
     static func remove(id: String) {
-        memory.removeObject(forKey: id as NSString)
+        put(nil, id)
         guard let url = file(id) else { return }
         writes.async { try? FileManager.default.removeItem(at: url) }
     }
