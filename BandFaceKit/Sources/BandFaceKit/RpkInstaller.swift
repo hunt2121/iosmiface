@@ -46,7 +46,10 @@ protocol RpkCommandSession: Sendable {
     func command(_ body: [UInt8], timeout: Duration?) async throws -> Command
     func sendCommandWithoutReply(_ body: [UInt8]) async throws
     func sendFileParts(_ parts: [[UInt8]], progress: (@Sendable (Int, Int) -> Void)?) async throws
+    /// Результат встановлення, який браслет надіслав сам (nil — ще не надсилав)
+    func rpkInstallResult() async -> Int?
 }
+extension RpkCommandSession { func rpkInstallResult() async -> Int? { nil } }
 extension BandSession: RpkCommandSession {}
 
 /// Operations on an already authenticated session, isolated for protocol tests.
@@ -111,6 +114,7 @@ struct RpkOperations {
         for attempt in 0..<total {
             try Task.checkCancellation()
             if attempt > 0 { try await Task.sleep(for: pause) }
+            if present, let result = await session.rpkInstallResult(), result != 0 { throw RpkError.installFailed(result) }
             do {
                 let apps = try await list()
                 failures = 0

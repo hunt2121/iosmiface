@@ -59,6 +59,9 @@ public actor BandSession {
     private var ackWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     /// Команди браслета, яких ніхто не чекав (від початку передачі файлу), — для `waitFor`.
     private var unsolicitedSeen: Set<String> = []
+    /// Останній результат встановлення .rpk, який браслет надіслав сам (20/2)
+    private var rpkResult: Int?
+    public func rpkInstallResult() -> Int? { rpkResult }
     /// Статус із 4/5 (6.7.2), який браслет надсилає після прийому файлу; nil — ще не надсилав.
     public private(set) var installStatus: UInt64?
     private var otherAppReported = false
@@ -473,6 +476,11 @@ public actor BandSession {
             return
         }
         unsolicitedSeen.insert(command.name)
+        // 20/2: браслет сам повідомляє результат встановлення застосунку (поле 22 → 4 → 1: 0 — успіх, інакше код відмови)
+        if command.matches(20, 2), let status = command.root.varint(at: [22, 4, 1]) {
+            rpkResult = Int(Int32(truncatingIfNeeded: status))
+            log("rpk install result \(rpkResult.map { "\($0)" } ?? "?")")
+        }
         if command.type == Command.Kind.watchface && command.subtype == 5 {
             installStatus = command.root.varint(at: [6, 7, 2])
             log("install status \(installStatus.map { "\($0)" } ?? "?")")

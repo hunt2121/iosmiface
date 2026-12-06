@@ -22218,6 +22218,29 @@
           }
         }
       }
+    },
+    "Пристрій не прийняв застосунок (код %@). Пакет може бути несумісним із пристроєм": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device did not accept the app (code %@). The package may be incompatible with the device"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройство не приняло приложение (код %@). Пакет может быть несовместим с устройством"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пристрій не прийняв застосунок (код %@). Пакет може бути несумісним із пристроєм"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

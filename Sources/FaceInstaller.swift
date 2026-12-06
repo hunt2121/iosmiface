@@ -262,6 +262,8 @@ extension RpkError: @retroactive LocalizedError {
             return String(localized: "Пристрій не надав даних для видалення цього застосунку")
         case .badResponse:
             return String(localized: "Пристрій відповів несподівано. Спробуйте ще раз")
+        case .installFailed(let code):
+            return String(localized: "Пристрій не прийняв застосунок (код \(String(code))). Пакет може бути несумісним із пристроєм")
         case .installUnconfirmed:
             return String(localized: "Файл передано, але пристрій не підтвердив встановлення. Можливо, він не приймає сторонні застосунки")
         case .deleteUnconfirmed:

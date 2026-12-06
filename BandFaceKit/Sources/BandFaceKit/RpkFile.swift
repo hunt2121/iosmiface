@@ -14,6 +14,8 @@ public enum RpkError: Error, Sendable {
     case missingSha
     /// Unexpected or malformed answer; short technical detail
     case badResponse(String)
+    /// Браслет сам повідомив, що не прийняв застосунок (код із 20/2)
+    case installFailed(Int)
     case installUnconfirmed
     case deleteUnconfirmed
 }
