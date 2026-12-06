@@ -6,12 +6,7 @@ import Foundation
 
 extension BandSession {
     func watchfaces() async throws -> [WatchfaceEntry] {
-        let reply = try await command(Command.watchfaceListRequest())
-        let entries = WatchfaceEntry.list(from: reply)
-        // Для журналу: скільки записів прийшло від браслета й скільки з них розібрано (розбіжність — розбір щось відкинув)
-        let raw = (reply.root.message(at: [6, 1])?.all(1).count ?? reply.root.message(6)?.all(1).count) ?? 0
-        configuration.log?("watchfaces: raw=\(raw) parsed=\(entries.count) ids=\(entries.map { $0.id + ($0.isActive ? "*" : "") })")
-        return entries
+        WatchfaceEntry.list(from: try await command(Command.watchfaceListRequest()))
     }
 
     func deleteWatchface(id: String) async throws {
