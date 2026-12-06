@@ -21667,29 +21667,6 @@
         }
       }
     },
-    "Вбудовані застосунки видалити не можна. Новіша версія встановлюється поверх старої (кнопка «Оновити»); щоб замінити застосунок тією самою чи старішою версією, спершу видаліть його.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Built-in apps can’t be removed. A newer version installs over the old one (the “Update” button); to replace an app with the same or an older version, delete it first."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Встроенные приложения удалить нельзя. Новая версия устанавливается поверх старой (кнопка «Обновить»); чтобы заменить приложение той же или более старой версией, сначала удалите его."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вбудовані застосунки видалити не можна. Новіша версія встановлюється поверх старої (кнопка «Оновити»); щоб замінити застосунок тією самою чи старішою версією, спершу видаліть його."
-          }
-        }
-      }
-    },
     "Встановити його знову можна з файлу.": {
       "extractionState": "manual",
       "localizations": {
