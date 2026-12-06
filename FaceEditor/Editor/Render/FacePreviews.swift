@@ -26,7 +26,7 @@ enum FacePreviews {
     /// Пікселів кадру на піксель браслета — рівно під капсулу у фізичних пікселях (3x: 520 → 708 px)
     static var scale: CGFloat { capsuleHeight * displayScale / 520 }
     /// Змінюється разом із рендером або розміром; файли інших версій видаляються
-    private static var version: String { "r4-\(Int(displayScale))x" }
+    private static var version: String { "r5-\(Int(displayScale))x" }
 
     private static let dir: URL = {
         let fm = FileManager.default

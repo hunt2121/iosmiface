@@ -12,9 +12,11 @@ enum SampleData {
         let s = source
         let liveTime = live || demo?.realTime == true, liveDate = live || demo?.realDate == true
         var v: Int
-        if s.hasPrefix("time") {
+        if s.hasPrefix("time") || s.hasPrefix("dualtime") {
             let own = demo?.hm
-            if s.contains("Hour") { v = liveTime ? cal.component(.hour, from: now) : own?.0 ?? 9; if s.contains("12") { v = v % 12 == 0 ? 12 : v % 12 } }
+            // другий часовий пояс: той самий час, години на 3 більше
+            let zone = s.hasPrefix("dualtime") ? 3 : 0
+            if s.contains("Hour") { v = ((liveTime ? cal.component(.hour, from: now) : own?.0 ?? 9) + zone) % 24; if s.contains("12") { v = v % 12 == 0 ? 12 : v % 12 } }
             else if s.contains("Minute") { v = liveTime ? cal.component(.minute, from: now) : own?.1 ?? 55 }
             else if s.contains("Second") { v = liveTime ? cal.component(.second, from: now) : 36 }
             else { v = 0 }
@@ -42,6 +44,7 @@ enum SampleData {
             return v
         }
         if let own = demo?.values[s] { return own }
+        if let known = defaults[s] { return known }
         let l = s.lowercased()
         // стани як у звичайному вигляді: «не турбувати» вимкнено, Bluetooth підключено
         if l.contains("disturb") { return 0 }
@@ -60,8 +63,55 @@ enum SampleData {
         return 42
     }
 
+    /// Стандартні значення за точною назвою джерела (перед загальними правилами нижче). Єдине місце: полотно редактора,
+    /// превʼю на «Головній» і Studio (воно бере цей файл з BandFace). Windows має таку саму таблицю в SampleData.cs.
+    static let defaults: [String: Int] = [
+        // схід і захід сонця
+        "weatherCurrentSunRiseHour": 6, "weatherCurrentSunRiseMinute": 12,
+        "weatherCurrentSunSetHour": 20, "weatherCurrentSunSetMinute": 8,
+        // погода (температура, °C — у загальному правилі нижче: 18)
+        "weatherCurrentTemperatureFahrenheit": 64,
+        "weatherTodayTemperatureMax": 22, "weatherTodayTemperatureMin": 12,
+        "weatherTodayTemperatureMaxFahrenheit": 72, "weatherTodayTemperatureMinFahrenheit": 54,
+        "weatherCurrentHumidity": 55, "weatherCurrentPressure": 1013, "weatherCurrentUVIndex": 3,
+        "weatherCurrentAirQualityIndex": 45, "weatherCurrentWindAngle": 225, "weatherCurrentWindLevel": 3,
+        // здоровʼя
+        "healthBloodSystolicPressureMmhg": 120, "healthBloodDiastolicPressureMmhg": 80,
+        "healthBloodSystolicPressureKpa": 16, "healthBloodDiastolicPressureKpa": 11,
+        "healthBloodSugarValue": 5,
+        "healthExerciseDuration": 25, "healthExerciseTarget": 30,
+        "healthMiscTodayVitalityValue": 24, "healthMiscSevenDaysVitalityValue": 78,
+        // система й застосунки
+        "systemStatusCharge": 0, "systemStatusWifi": 0, "systemStatusScreenLock": 0,
+        "systemSensorFusionAltitude": 120,
+        "appAlarmHour": 7, "appAlarmMinute": 30,
+        // ознаки часу: звичайний час 9:55 — до обіду, 24-годинний формат
+        "miscIsPM": 0, "miscIs24H": 1,
+    ]
+
+    /// Межі повзунка для джерел із таблиці вище (решта — загальні правила)
+    private static let ranges: [String: ClosedRange<Int>] = [
+        "weatherCurrentSunRiseHour": 0...23, "weatherCurrentSunSetHour": 0...23,
+        "weatherCurrentSunRiseMinute": 0...59, "weatherCurrentSunSetMinute": 0...59,
+        "weatherCurrentTemperatureFahrenheit": -20...115,
+        "weatherTodayTemperatureMax": -30...45, "weatherTodayTemperatureMin": -30...45,
+        "weatherTodayTemperatureMaxFahrenheit": -20...115, "weatherTodayTemperatureMinFahrenheit": -20...115,
+        "weatherCurrentHumidity": 0...100, "weatherCurrentPressure": 900...1100, "weatherCurrentUVIndex": 0...11,
+        "weatherCurrentAirQualityIndex": 0...500, "weatherCurrentWindAngle": 0...359, "weatherCurrentWindLevel": 0...12,
+        "healthBloodSystolicPressureMmhg": 80...200, "healthBloodDiastolicPressureMmhg": 40...130,
+        "healthBloodSystolicPressureKpa": 10...27, "healthBloodDiastolicPressureKpa": 5...17,
+        "healthBloodSugarValue": 2...20,
+        "healthExerciseDuration": 0...300, "healthExerciseTarget": 0...300,
+        "healthMiscTodayVitalityValue": 0...100, "healthMiscSevenDaysVitalityValue": 0...200,
+        "systemStatusCharge": 0...1, "systemStatusWifi": 0...1, "systemStatusScreenLock": 0...1,
+        "systemSensorFusionAltitude": -50...5000,
+        "appAlarmHour": 0...23, "appAlarmMinute": 0...59,
+        "miscIsPM": 0...1, "miscIs24H": 0...1,
+    ]
+
     /// Межі повзунка «Значення для перегляду»
     static func demoRange(_ source: String) -> ClosedRange<Int> {
+        if let r = ranges[source] { return r }
         let l = source.lowercased()
         if l.contains("disturb") || l.contains("bluetooth") { return 0...1 }
         if l.contains("progress") || l.contains("percent") || l.contains("battery") || l.contains("stress") { return 0...100 }
