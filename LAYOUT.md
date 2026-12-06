@@ -1338,9 +1338,9 @@
 [func fileChosen] Text(message).font(.footnote).foregroundStyle(messageIsError ? Color.errorRed : Color.okGreen)
 [func fileChosen] .font(.caption).foregroundStyle(.secondary)
 [func fileChosen] .lineLimit(1)
-[func fileChosen] Label("Сумісний", systemImage: "checkmark").font(.footnote).foregroundStyle(Color.okGreen)
-[func fileChosen] Label("Сумісність не гарантована", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
-[func fileChosen] Label("Не для браслета", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
+[func statusLine] HStack(spacing: 6) {
+[func statusLine] Image(systemName: symbol).imageScale(.small).frame(width: 14, alignment: .leading)
+[func statusLine] .font(.footnote).foregroundStyle(color)
 [func rpkButtonText] self.font(.subheadline.weight(.semibold))
 [func rpkButtonText] .lineLimit(1)
 [func rpkButtonText] .frame(maxWidth: .infinity)

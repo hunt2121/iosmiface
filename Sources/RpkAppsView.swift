@@ -246,16 +246,25 @@ struct RpkAppsView: View {
         .lineLimit(1)
     }
 
-    /// Один рядок сумісності: інформація, установку не блокує
+    /// Один рядок сумісності: інформація, установку не блокує.
+    /// Значок і текст — звичайний HStack (не Label: той резервує широку колонку під значок); значки однакового розміру.
     @ViewBuilder private func compatibilityLine(_ value: RpkCompatibility) -> some View {
         switch value {
         case .compatible:
-            Label("Сумісний", systemImage: "checkmark").font(.footnote).foregroundStyle(Color.okGreen)
+            statusLine("Сумісний", "checkmark", Color.okGreen)
         case .notGuaranteed:
-            Label("Сумісність не гарантована", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
+            statusLine("Сумісність не гарантована", "exclamationmark.triangle.fill", Color.orange)
         case .notForBand:
-            Label("Не для браслета", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.orange)
+            statusLine("Не для браслета", "exclamationmark.triangle.fill", Color.orange)
         }
+    }
+
+    private func statusLine(_ text: LocalizedStringKey, _ symbol: String, _ color: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).imageScale(.small).frame(width: 14, alignment: .leading)
+            Text(text)
+        }
+        .font(.footnote).foregroundStyle(color)
     }
 
     private final class Flag: @unchecked Sendable { var value = false }
