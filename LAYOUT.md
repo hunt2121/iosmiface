@@ -226,7 +226,7 @@
 
 ```
 [var body] .font(.body.monospacedDigit())
-[var body] Text("ID — від 5 до 20 цифр, перша не 0.").font(.footnote).foregroundStyle(.red)
+[var body] Text("ID — від 7 до 15 цифр, перша не 0.").font(.footnote).foregroundStyle(.red)
 [var body] Spacer()
 [var body] Spacer()
 [var body] .navigationBarTitleDisplayMode(.inline)
