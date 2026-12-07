@@ -207,11 +207,12 @@ enum FacePreviews {
         guard let first = sprites.first else { return nil }
         let count = sprites.map { renderer.frames(project.resource(ref: $0.string("ref"))).count }.max() ?? 0
         guard count > 1 else { return nil }
-        let ms = max(20, Int(first.int("interval", 100)))
+        let step = max(1, Int(first.int("interval", 100)))   // крок Sprite, мс
+        let ms = max(20, step)                               // тривалість кадру в GIF
         var frames: [GIFEncoder.Frame] = []
         var w = 0, h = 0
         for i in 0..<min(count, 60) {
-            renderer.time = (Double(i) + 0.5) * Double(ms) / 1000
+            renderer.time = (Double(i) + 0.5) * Double(step) / 1000
             guard let px = pixels(renderer, 0) else { return nil }
             w = px.w; h = px.h
             frames.append(GIFEncoder.Frame(rgba: px.rgba, durationMs: ms))
