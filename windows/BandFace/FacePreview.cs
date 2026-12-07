@@ -35,10 +35,11 @@ namespace BandFace
                 var sprites = p.Layouts(0).Select(p.ElementOf).Where(e => e != null && e.Tag == "Sprite").ToList();
                 int count = sprites.Count == 0 ? 1
                     : Math.Min(MaxFrames, sprites.Max(sp => Math.Max(1, r.Frames(p.ResourceRef(sp.Str("ref"))).Count)));
-                if (sprites.Count > 0) shots.IntervalMs = Math.Max(30, sprites[0].Int("interval", 100));
+                int step = 100;   // крок Sprite, мс: саме за ним вибирається кадр, тому знімки беруться без округлення до 30 мс
+                if (sprites.Count > 0) { step = Math.Max(1, sprites[0].Int("interval", 100)); shots.IntervalMs = Math.Max(30, step); }
                 for (int i = 0; i < count; i++)
                 {
-                    r.Time = i * shots.IntervalMs / 1000.0;
+                    r.Time = sprites.Count == 0 ? 0 : (i + 0.5) * step / 1000.0;
                     shots.Frames.Add(r.Render(0, scale).Image);
                 }
                 return shots;
