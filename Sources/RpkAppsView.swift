@@ -85,7 +85,7 @@ struct RpkAppsView: View {
     @State private var importing = false
     @State private var deleting: RpkInfo?
     @State private var working = false
-    /// Смуга прогресу лише для передачі файла (встановлення); читання списку й видалення її не показують
+    /// Смуга прогресу для встановлення й видалення; читання списку її не показує
     @State private var transferring = false
     @State private var progress: Double = 0
     @State private var progressText = ""
@@ -325,7 +325,7 @@ struct RpkAppsView: View {
         guard !working, ready, let key = Hex.decode(authKey) else { return }
         let updating = installKind == .update   // до початку: далі `apps` і `file` змінюються
         busy = true; working = true; progress = 0; message = nil
-        if case .install = operation { transferring = true }
+        switch operation { case .install, .delete: transferring = true; case .refresh: break }
         let deviceID = ble.connectedID
         switch operation {
         case .refresh: progressText = String(localized: "Читання списку…")
