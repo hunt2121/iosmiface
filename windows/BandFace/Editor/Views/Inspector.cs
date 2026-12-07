@@ -85,13 +85,13 @@ namespace BandFace.Creator
             var idRow = new Grid { Margin = new Thickness(0, 0, 0, 4) };
             idRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             idRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            // ID можна ввести вручну: від 7 до 15 цифр (у циферблатів інших авторів довжина різна), перша не 0
-            var idBox = new TextBox { Text = project.Root.Str("id") ?? "", MaxLength = 15, FontFamily = new FontFamily("Consolas"), FontSize = 14, Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
+            // ID можна ввести вручну: від 5 до 20 цифр (у циферблатів інших авторів довжина різна), перша не 0
+            var idBox = new TextBox { Text = project.Root.Str("id") ?? "", MaxLength = 20, FontFamily = new FontFamily("Consolas"), FontSize = 14, Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
             void CommitId()
             {
                 var t = idBox.Text.Trim();
                 if (t == (project.Root.Str("id") ?? "")) return;
-                if (System.Text.RegularExpressions.Regex.IsMatch(t, "^[1-9][0-9]{6,14}$")) project.Edit(p => p.Root.Set("id", t));
+                if (System.Text.RegularExpressions.Regex.IsMatch(t, "^[1-9][0-9]{4,19}$")) project.Edit(p => p.Root.Set("id", t));
                 else { MessageBox.Show(Owner, S.Get("idInvalid"), "BandFace", MessageBoxButton.OK, MessageBoxImage.Warning); idBox.Text = project.Root.Str("id") ?? ""; }
             }
             idBox.KeyDown += (s, e) => { if (e.Key == Key.Enter) { CommitId(); e.Handled = true; } };
