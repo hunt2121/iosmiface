@@ -872,7 +872,6 @@ struct InstalledMenu: View {
                         Button(role: .destructive) { onDeleteRequest(face) } label: {
                             Label("Видалити з пристрою", systemImage: "trash")
                         }
-                        .keepsMenuOpen()
                     } label: {
                         Text(item.name)
                         Text(verbatim: item.meta)
@@ -896,7 +895,6 @@ struct InstalledMenu: View {
                                 Button(role: .destructive) { onDeleteRequest(face) } label: {
                                     Label("Видалити з пристрою", systemImage: "trash")
                                 }
-                                .keepsMenuOpen()
                             }
                         } label: {
                             Text(face.name)
@@ -930,13 +928,6 @@ struct InstalledMenu: View {
                 .frame(width: 23, height: 23)
         }
         .accessibilityLabel(Text("Встановлені"))
-    }
-}
-
-private extension View {
-    /// Дія не закриває меню (iOS 16.4+): вікно підтвердження видалення зʼявляється, а меню лишається відкритим
-    @ViewBuilder func keepsMenuOpen() -> some View {
-        if #available(iOS 16.4, *) { self.menuActionDismissBehavior(.disabled) } else { self }
     }
 }
 
