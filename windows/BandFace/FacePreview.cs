@@ -35,20 +35,13 @@ namespace BandFace
                 var sprites = p.Layouts(0).Select(p.ElementOf).Where(e => e != null && e.Tag == "Sprite").ToList();
                 int total = sprites.Count == 0 ? 1
                     : sprites.Max(sp => Math.Max(1, r.Frames(p.ResourceRef(sp.Str("ref"))).Count));
-                int count = 1, ms = 100;
-                if (sprites.Count > 0)
-                {
-                    // знімки в РЕАЛЬНОМУ часі з кроком таймера: швидкість як на браслеті (кадри Sprite, що не влізли в крок, пропускаються), цикл повний
-                    int step = Math.Max(1, sprites[0].Int("interval", 100));
-                    int cycle = total * step;
-                    ms = Math.Max(30, (step + 5) / 10 * 10);
-                    if (cycle / ms > MaxFrames) ms = (cycle / MaxFrames + 10) / 10 * 10;
-                    count = Math.Max(2, cycle / ms);
-                    shots.IntervalMs = ms;
-                }
+                int stride = (total + MaxFrames - 1) / MaxFrames;   // довші анімації проріджуємо, цикл лишається повним
+                int count = (total + stride - 1) / stride;
+                int step = 100;   // крок Sprite, мс
+                if (sprites.Count > 0) { step = Math.Max(1, sprites[0].Int("interval", 100)); shots.IntervalMs = step * stride; }
                 for (int i = 0; i < count; i++)
                 {
-                    r.Time = sprites.Count == 0 ? 0 : (i + 0.5) * ms / 1000.0;
+                    r.Time = sprites.Count == 0 ? 0 : (i * stride + 0.5) * step / 1000.0;
                     shots.Frames.Add(r.Render(0, scale).Image);
                 }
                 return shots;

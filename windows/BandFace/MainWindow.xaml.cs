@@ -685,9 +685,17 @@ namespace BandFace
                 Sharp.Show(PreviewImage, shots.Frames[0]);
                 if (shots.Frames.Count > 1)
                 {
+                    // кадр за годинником, а не «по тіку»: справжній крок Sprite (17 мс тощо) менший за роздільність таймера,
+                    // тож швидкість як на браслеті, а кадр не пропускається, доки таймер встигає
                     int i = 0;
-                    _anim = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(shots.IntervalMs) };
-                    _anim.Tick += (s, e) => { i = (i + 1) % shots.Frames.Count; Sharp.Show(PreviewImage, shots.Frames[i]); };
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    _anim = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(5) };
+                    _anim.Tick += (s, e) =>
+                    {
+                        int n = (int)(clock.ElapsedMilliseconds / Math.Max(1, shots.IntervalMs) % shots.Frames.Count);
+                        if (n == i) return;
+                        i = n; Sharp.Show(PreviewImage, shots.Frames[i]);
+                    };
                     _anim.Start();
                 }
                 return;
