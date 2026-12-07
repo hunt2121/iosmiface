@@ -49,23 +49,39 @@ struct FaceImageView: UIViewRepresentable {
 /// Програє GIF покадрово (ImageIO декодує кадр перед показом), тож у пам'яті лише поточний кадр.
 /// Час рахується за годинником екрана, а не за затримками GIF: затримка менше 20 мс у GIF неможлива, тож справжній цикл
 /// анімації (BFC у коментарі файла) масштабує час. Усі кадри показуються по порядку, швидкість як на браслеті.
+/// Економія: годинник працює лише поки вигляд на екрані (у вікні), не частіше 60 Гц; кадр міняється лише коли змінився
+/// його номер; декодування йде не в головному потоці, і якщо не встигає — береться найновіший кадр, черги немає.
 struct FaceAnimationView: UIViewRepresentable {
     let gif: Data
+
+    final class AnimatedImageView: UIImageView {
+        var onWindow: ((Bool) -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            onWindow?(window != nil)
+        }
+    }
 
     final class Coordinator: NSObject {
         var playing: Data?
         weak var view: UIImageView?
-        var link: CADisplayLink?
-        var source: CGImageSource?
-        var ends: [Double] = []      // кінець кожного кадру в часі GIF, с
-        var scale = 1.0              // час GIF на секунду справжнього часу
-        var start: CFTimeInterval = 0
-        var last = -1
+        private var link: CADisplayLink?
+        private var source: CGImageSource?
+        private var ends: [Double] = []      // кінець кожного кадру в часі GIF, с
+        private var scale = 1.0              // час GIF на секунду справжнього часу
+        private var start: CFTimeInterval = 0
+        private var last = -1                // номер кадру, що вже замовлено
+        private var shown = -1               // номер кадру, що показано
+        private var wanted = -1
+        private var inFlight = false
+        private var generation = 0
+        private var visible = false
+        private let queue = DispatchQueue(label: "bandface.gif", qos: .userInteractive)
 
         func play(_ data: Data, in v: UIImageView) {
             stop()
             view = v
-            guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return }
+            guard let src = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return }
             let n = CGImageSourceGetCount(src)
             guard n > 0 else { return }
             var t = 0.0
@@ -78,38 +94,76 @@ struct FaceAnimationView: UIViewRepresentable {
             let real = GIFEncoder.cycleMs(in: data).map { Double($0) / 1000 } ?? t
             scale = real > 0 ? t / real : 1
             source = src
-            last = -1
-            start = 0
-            if n == 1 { v.image = CGImageSourceCreateImageAtIndex(src, 0, nil).map { UIImage(cgImage: $0) }; return }
+            generation += 1
+            last = -1; shown = -1; wanted = -1; inFlight = false; start = 0
+            // перший кадр одразу, щоб не було порожнього місця до першого тіку
+            if let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) { v.image = UIImage(cgImage: cg); shown = 0; last = 0 }
+            if n > 1, visible { startLink() }
+        }
+
+        /// Вигляд з'явився у вікні або зник: годинник лише поки його видно
+        func setVisible(_ on: Bool) {
+            visible = on
+            if on, source != nil, ends.count > 1 { start = 0; startLink() } else { link?.invalidate(); link = nil }
+        }
+
+        private func startLink() {
+            guard link == nil else { return }
             let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)   // кадри Sprite ≤ 60 на с: 120 Гц не потрібні
             l.add(to: .main, forMode: .common)
             link = l
         }
 
-        @objc func tick(_ l: CADisplayLink) {
-            guard let v = view, let src = source, let total = ends.last else { stop(); return }
+        @objc private func tick(_ l: CADisplayLink) {
+            guard view != nil, source != nil, let total = ends.last else { stop(); return }
             if start == 0 { start = l.timestamp }
             let pos = ((l.timestamp - start) * scale).truncatingRemainder(dividingBy: total)
             let i = ends.firstIndex { $0 > pos } ?? ends.count - 1
             guard i != last else { return }
             last = i
-            if let cg = CGImageSourceCreateImageAtIndex(src, i, nil) { v.image = UIImage(cgImage: cg) }
+            wanted = i
+            pump()
         }
 
-        func stop() { link?.invalidate(); link = nil; source = nil }
+        /// Декодує замовлений кадр у фоні; поки йде декодування, нові замовлення лише оновлюють `wanted`
+        private func pump() {
+            guard !inFlight, wanted != shown, wanted >= 0, let src = source else { return }
+            let i = wanted, gen = generation
+            inFlight = true
+            queue.async {
+                let cg = CGImageSourceCreateImageAtIndex(src, i, nil)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, gen == self.generation else { return }
+                    self.inFlight = false
+                    if let cg, let v = self.view { v.image = UIImage(cgImage: cg); self.shown = i }
+                    else { self.shown = i }
+                    self.pump()
+                }
+            }
+        }
+
+        func stop() {
+            generation += 1
+            link?.invalidate(); link = nil
+            source = nil
+            inFlight = false
+        }
         deinit { link?.invalidate() }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UIImageView {
-        let v = UIImageView()
+        let v = AnimatedImageView()
         v.contentMode = .scaleAspectFill
         v.clipsToBounds = true
         v.setContentHuggingPriority(.defaultLow, for: .horizontal)
         v.setContentHuggingPriority(.defaultLow, for: .vertical)
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         v.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        let c = context.coordinator
+        v.onWindow = { [weak c] on in c?.setVisible(on) }
         return v
     }
 
