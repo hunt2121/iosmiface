@@ -201,18 +201,19 @@ enum FacePreviews {
         return ok ? (px, w, h) : nil
     }
 
-    /// GIF основного екрана, якщо на ньому є Sprite: кадри з кроком інтервалу першої анімації (не більше 60)
+    /// GIF основного екрана, якщо на ньому є Sprite: кадри з кроком інтервалу першої анімації (не більше 120)
     private static func animation(_ project: FaceProject, _ renderer: FaceRenderer) -> Data? {
         let sprites = project.layouts(0).compactMap { project.resource(ref: $0.string("ref")) }.filter { $0.tag == "Sprite" }
         guard let first = sprites.first else { return nil }
         let count = sprites.map { renderer.frames(project.resource(ref: $0.string("ref"))).count }.max() ?? 0
         guard count > 1 else { return nil }
         let step = max(1, Int(first.int("interval", 100)))   // крок Sprite, мс
-        let ms = max(20, step)                               // тривалість кадру в GIF
+        let stride = (count + 119) / 120                     // кадрів не більше 120; довші анімації проріджуємо, але цикл лишається повним
+        let ms = max(20, step * stride)                      // тривалість кадру в GIF
         var frames: [GIFEncoder.Frame] = []
         var w = 0, h = 0
-        for i in 0..<min(count, 60) {
-            renderer.time = (Double(i) + 0.5) * Double(step) / 1000
+        for i in 0..<((count + stride - 1) / stride) {
+            renderer.time = (Double(i * stride) + 0.5) * Double(step) / 1000
             guard let px = pixels(renderer, 0) else { return nil }
             w = px.w; h = px.h
             frames.append(GIFEncoder.Frame(rgba: px.rgba, durationMs: ms))
