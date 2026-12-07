@@ -865,7 +865,7 @@ namespace BandFace.Creator
             ["metStatus_Unknown"] = new[] { "невідома", "unknown", "неизвестная" },
             ["metStatus_Unsupported"] = new[] { "не підтримується", "not supported", "не поддерживается" },
             ["unitKm"] = new[] { "км", "km", "км" },
-            ["idInvalid"] = new[] { "ID — від 5 до 20 цифр, перша не 0.", "The ID is 5 to 20 digits, not starting with 0.", "ID — от 5 до 20 цифр, первая не 0." },
+            ["idInvalid"] = new[] { "ID — від 7 до 15 цифр, перша не 0.", "The ID is 7 to 15 digits, not starting with 0.", "ID — от 7 до 15 цифр, первая не 0." },
         };
 
         public static bool Has(string key) => T.ContainsKey(key);
