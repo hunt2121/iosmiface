@@ -26,7 +26,7 @@ enum FacePreviews {
     /// Пікселів кадру на піксель браслета — рівно під капсулу у фізичних пікселях (3x: 520 → 708 px)
     static var scale: CGFloat { capsuleHeight * displayScale / 520 }
     /// Змінюється разом із рендером або розміром; файли інших версій видаляються
-    private static var version: String { "r7-\(Int(displayScale))x" }
+    private static var version: String { "r8-\(Int(displayScale))x" }
 
     private static let dir: URL = {
         let fm = FileManager.default
@@ -208,22 +208,21 @@ enum FacePreviews {
         let count = sprites.map { renderer.frames(project.resource(ref: $0.string("ref"))).count }.max() ?? 0
         guard count > 1 else { return nil }
         let step = max(1, Int(first.int("interval", 100)))   // крок Sprite, мс
-        // GIF зберігає затримку в соті секунди (≥ 2): знімки беруться в РЕАЛЬНОМУ часі з кроком затримки,
-        // тож швидкість збігається з браслетом (кадри Sprite, що не влізли в крок, пропускаються), цикл лишається повним
+        // Усі кадри Sprite по порядку (не більше 120: довші проріджуються кроком stride, цикл лишається повним).
+        // GIF не вміє затримку менше 20 мс, тому справжній цикл (кадри × interval) дописується в файл, а показ масштабує час.
+        let stride = (count + 119) / 120
+        let ms = step * stride
         let cycle = count * step
-        var ms = max(20, (step + 5) / 10 * 10)
-        if cycle / ms > 120 { ms = (cycle / 120 + 10) / 10 * 10 }   // не більше 120 кадрів
-        let shots = max(2, cycle / ms)                               // ціле число кроків у циклі (без зайвого кадру в кінці)
         var frames: [GIFEncoder.Frame] = []
         var w = 0, h = 0
-        for i in 0..<shots {
-            renderer.time = (Double(i) + 0.5) * Double(ms) / 1000
+        for i in 0..<((count + stride - 1) / stride) {
+            renderer.time = (Double(i * stride) + 0.5) * Double(step) / 1000
             guard let px = pixels(renderer, 0) else { return nil }
             w = px.w; h = px.h
             frames.append(GIFEncoder.Frame(rgba: px.rgba, durationMs: ms))
         }
         renderer.time = 0
-        return GIFEncoder.encode(frames, width: w, height: h)
+        return GIFEncoder.encode(frames, width: w, height: h, cycleMs: cycle)
     }
 
     // MARK: Мініатюри проєктів редактора

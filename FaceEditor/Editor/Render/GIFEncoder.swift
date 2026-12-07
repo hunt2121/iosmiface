@@ -7,6 +7,25 @@ import Foundation
 import CoreGraphics
 
 enum GIFEncoder {
+    /// Коментар GIF із справжнім циклом (мс), якщо є
+    static func cycleMs(in gif: Data) -> Int? {
+        let tag = Array("BFC=".utf8)
+        let bytes = [UInt8](gif.prefix(2048))
+        guard bytes.count > 20 else { return nil }
+        var i = 13 + 768   // заголовок + глобальна палітра
+        while i + 3 < bytes.count {
+            if bytes[i] == 0x21, bytes[i + 1] == 0xFE {
+                let n = Int(bytes[i + 2]); let end = min(bytes.count, i + 3 + n)
+                let body = Array(bytes[(i + 3)..<end])
+                if body.starts(with: tag) { return Int(String(decoding: body.dropFirst(4), as: UTF8.self)) }
+                return nil
+            }
+            if bytes[i] == 0x21, bytes[i + 1] == 0xFF { i += 3 + Int(bytes[i + 2]); while i < bytes.count, bytes[i] != 0 { i += 1 + Int(bytes[i]) }; i += 1; continue }
+            return nil
+        }
+        return nil
+    }
+
     /// Кадр: RGBA без розмноження (альфа ігнорується — превʼю непрозоре) і тривалість у мс
     struct Frame {
         let rgba: [UInt8]
@@ -14,11 +33,13 @@ enum GIFEncoder {
     }
 
     /// Кодує кадри w×h. Якщо файл більший за `budget`, палітра зменшується (255 → 192 → 128 → 96 → 64).
-    static func encode(_ frames: [Frame], width w: Int, height h: Int, budget: Int = 480 << 10) -> Data? {
+    /// `cycleMs` — справжня тривалість циклу анімації в мс (кадри Sprite × interval). GIF не вміє затримку менше 2 сотих (20 мс),
+    /// тож цикл дописується в коментар файла, а показ (FaceAnimationView) масштабує час під нього — швидкість як на браслеті.
+    static func encode(_ frames: [Frame], width w: Int, height h: Int, budget: Int = 480 << 10, cycleMs: Int? = nil) -> Data? {
         guard !frames.isEmpty, w > 0, h > 0, frames.allSatisfy({ $0.rgba.count == w * h * 4 }) else { return nil }
         var best: Data?
         for colors in [255, 192, 128, 96, 64] {
-            let d = encode(frames, w, h, colors: colors)
+            let d = encode(frames, w, h, colors: colors, cycleMs: cycleMs)
             best = d
             if d.count <= budget { break }
         }
@@ -92,7 +113,7 @@ enum GIFEncoder {
 
     private static let transparent: UInt8 = 255
 
-    private static func encode(_ frames: [Frame], _ w: Int, _ h: Int, colors: Int) -> Data {
+    private static func encode(_ frames: [Frame], _ w: Int, _ h: Int, colors: Int, cycleMs: Int?) -> Data {
         let (pal, map) = palette(frames, colors: min(colors, 255))
         let indexed: [[UInt8]] = frames.map { f in
             var out = [UInt8](repeating: 0, count: w * h)
@@ -105,6 +126,10 @@ enum GIFEncoder {
         b.append(0xF7); b.append(0); b.append(0)          // глобальна палітра на 256 кольорів
         b.append(contentsOf: pal)
         b.append(contentsOf: [0x21, 0xFF, 0x0B] + Array("NETSCAPE2.0".utf8) + [0x03, 0x01, 0x00, 0x00, 0x00])   // без кінця
+        if let cycleMs {   // коментар «BFC=<мс>»: справжній цикл анімації
+            let c = Array("BFC=\(cycleMs)".utf8)
+            b.append(contentsOf: [0x21, 0xFE, UInt8(c.count)] + c + [0x00])
+        }
 
         // кадри: перший цілий; далі прямокутник змін, незмінні пікселі прозорі; однакові кадри зливаються
         var prev: [UInt8]?

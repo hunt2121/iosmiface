@@ -47,13 +47,57 @@ struct FaceImageView: UIViewRepresentable {
 }
 
 /// Програє GIF покадрово (ImageIO декодує кадр перед показом), тож у пам'яті лише поточний кадр.
+/// Час рахується за годинником екрана, а не за затримками GIF: затримка менше 20 мс у GIF неможлива, тож справжній цикл
+/// анімації (BFC у коментарі файла) масштабує час. Усі кадри показуються по порядку, швидкість як на браслеті.
 struct FaceAnimationView: UIViewRepresentable {
     let gif: Data
 
-    final class Coordinator {
-        var stopped = false
+    final class Coordinator: NSObject {
         var playing: Data?
-        var token = 0
+        weak var view: UIImageView?
+        var link: CADisplayLink?
+        var source: CGImageSource?
+        var ends: [Double] = []      // кінець кожного кадру в часі GIF, с
+        var scale = 1.0              // час GIF на секунду справжнього часу
+        var start: CFTimeInterval = 0
+        var last = -1
+
+        func play(_ data: Data, in v: UIImageView) {
+            stop()
+            view = v
+            guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return }
+            let n = CGImageSourceGetCount(src)
+            guard n > 0 else { return }
+            var t = 0.0
+            ends = (0..<n).map { i in
+                let g = (CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any])?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+                let d = (g?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (g?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
+                t += max(0.01, d)
+                return t
+            }
+            let real = GIFEncoder.cycleMs(in: data).map { Double($0) / 1000 } ?? t
+            scale = real > 0 ? t / real : 1
+            source = src
+            last = -1
+            start = 0
+            if n == 1 { v.image = CGImageSourceCreateImageAtIndex(src, 0, nil).map { UIImage(cgImage: $0) }; return }
+            let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
+            l.add(to: .main, forMode: .common)
+            link = l
+        }
+
+        @objc func tick(_ l: CADisplayLink) {
+            guard let v = view, let src = source, let total = ends.last else { stop(); return }
+            if start == 0 { start = l.timestamp }
+            let pos = ((l.timestamp - start) * scale).truncatingRemainder(dividingBy: total)
+            let i = ends.firstIndex { $0 > pos } ?? ends.count - 1
+            guard i != last else { return }
+            last = i
+            if let cg = CGImageSourceCreateImageAtIndex(src, i, nil) { v.image = UIImage(cgImage: cg) }
+        }
+
+        func stop() { link?.invalidate(); link = nil; source = nil }
+        deinit { link?.invalidate() }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -73,16 +117,10 @@ struct FaceAnimationView: UIViewRepresentable {
         let c = context.coordinator
         guard c.playing != gif else { return }
         c.playing = gif
-        c.token += 1
-        let token = c.token
-        CGAnimateImageDataWithBlock(gif as CFData, nil) { [weak v] _, image, stop in
-            // вигляд прибрали або дали інший GIF — зупиняємось
-            guard let v, !c.stopped, c.token == token else { stop.pointee = true; return }
-            v.image = UIImage(cgImage: image)
-        }
+        c.play(gif, in: v)
     }
 
     static func dismantleUIView(_ v: UIImageView, coordinator: Coordinator) {
-        coordinator.stopped = true
+        coordinator.stop()
     }
 }
