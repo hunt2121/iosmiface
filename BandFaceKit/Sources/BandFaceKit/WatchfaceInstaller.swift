@@ -228,9 +228,9 @@ extension WatchfaceInstaller {
         }
     }
 
-    /// Список циферблатів і стан батареї за одну сесію. Стан батареї необов'язковий:
-    /// якщо браслет не відповів — nil. Сесію закриває завжди.
-    public func bandState(authKey: [UInt8], session: BandSession) async throws -> (faces: [WatchfaceInfo], info: BandInfo) {
+    /// Список циферблатів, стан батареї й список застосунків .rpk за одну сесію. Батарея й застосунки необов'язкові:
+    /// якщо браслет не відповів — nil (помилка списку застосунків не псує решту). Сесію закриває завжди.
+    public func bandState(authKey: [UInt8], session: BandSession) async throws -> (faces: [WatchfaceInfo], info: BandInfo, apps: [RpkInfo]?) {
         try await session.open()
         do {
             try await session.authenticate(authKey: authKey, phoneModel: phoneModel, region: region, phoneInfo: phoneInfo)
@@ -249,8 +249,9 @@ extension WatchfaceInstaller {
                 }
             }
             let list = try await session.watchfaces()
+            let apps = try? await RpkOperations(session: session).list()
             await session.close()
-            return (list.map(WatchfaceInfo.init(entry:)), info)
+            return (list.map(WatchfaceInfo.init(entry:)), info, apps)
         } catch {
             await session.close()
             throw error

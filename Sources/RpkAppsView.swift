@@ -65,7 +65,7 @@ struct BetaBadge: View {
 
 /// Останній прочитаний список застосунків пристрою: екран створюється заново при кожному вході,
 /// тож без кешу список читався б із браслета щоразу. Оновлюють лише встановлення, видалення чи нове підключення.
-private enum RpkListCache {
+enum RpkListCache {
     static var deviceID: String?
     static var apps: [RpkInfo] = []
     static var loaded = false

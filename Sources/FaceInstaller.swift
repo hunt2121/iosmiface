@@ -84,11 +84,13 @@ final class FaceInstaller {
         return session
     }
 
-    /// Циферблати й стан батареї за одну сесію.
-    func bandState(authKey: [UInt8]) async throws -> (faces: [WatchfaceInfo], info: BandInfo) {
-        try await run(authKey: authKey) { installer, session, key in
+    /// Циферблати, стан батареї й список застосунків .rpk за одну сесію (значки застосунків підвантажуються з диска одразу).
+    func bandState(authKey: [UInt8]) async throws -> (faces: [WatchfaceInfo], info: BandInfo, apps: [RpkInfo]?) {
+        let state = try await run(authKey: authKey) { installer, session, key in
             try await installer.bandState(authKey: key, session: session)
         }
+        if let apps = state.apps { await RpkIconCache.preload(apps.map(\.id)) }
+        return state
     }
 
     /// Робить циферблат активним; повертає оновлений список.

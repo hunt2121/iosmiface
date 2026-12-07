@@ -460,6 +460,8 @@ struct ContentView: View {
         guard let state = result else { return }
         launchSynced = true
         bandInfo = state.info
+        // список застосунків прочитано тією ж сесією: екран «Застосунки» відкриється одразу зі списком
+        if let apps = state.apps { RpkListCache.store(ble.connectedID.map { String(describing: $0) }, apps) }
         ble.debug("Батарея: \(state.info.battery.map { "\($0)%" } ?? "?"), заряджається: \(state.info.charging.map { $0 ? "так" : "ні" } ?? "?"), остання зарядка: \(state.info.lastCharge.map { "\($0)" } ?? "?")")
         applyDeviceList(state.faces)
     }
