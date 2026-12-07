@@ -23,8 +23,8 @@ struct FacePropertiesSheet: View {
     private func commitId() {
         let t = idText.trimmingCharacters(in: .whitespaces)
         guard t != (project.root.string("id") ?? "") else { idInvalid = false; return }
-        // ID — від 7 до 15 цифр (у циферблатів інших авторів довжина різна), перша не 0
-        if (7...15).contains(t.count), t.allSatisfy({ $0.isASCII && $0.isNumber }), t.first != "0" { project.edit { $0.root.set("id", t) }; idInvalid = false }
+        // ID — від 5 до 20 цифр (у циферблатів інших авторів довжина різна), перша не 0
+        if (5...20).contains(t.count), t.allSatisfy({ $0.isASCII && $0.isNumber }), t.first != "0" { project.edit { $0.root.set("id", t) }; idInvalid = false }
         else { idInvalid = true; idText = project.root.string("id") ?? "" }
     }
 
@@ -42,9 +42,9 @@ struct FacePropertiesSheet: View {
 
                 Section {
                     HStack {
-                        // ID можна ввести вручну: від 7 до 15 цифр
+                        // ID можна ввести вручну: від 5 до 20 цифр
                         InputRow(title: "ID", value: idText, numeric: true) { t in
-                            idText = String(t.filter { $0.isASCII && $0.isNumber }.prefix(15)); commitId()
+                            idText = String(t.filter { $0.isASCII && $0.isNumber }.prefix(20)); commitId()
                         }
                         .font(.body.monospacedDigit())
                         .onAppear { idText = project.root.string("id") ?? "" }
@@ -55,7 +55,7 @@ struct FacePropertiesSheet: View {
                         }
                     }
                     if idInvalid {
-                        Text("ID — від 7 до 15 цифр, перша не 0.").font(.footnote).foregroundStyle(.red)
+                        Text("ID — від 5 до 20 цифр, перша не 0.").font(.footnote).foregroundStyle(.red)
                     }
                 } header: {
                     Text("Ідентифікатор")
