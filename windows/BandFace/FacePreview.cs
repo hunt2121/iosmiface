@@ -15,11 +15,11 @@ namespace BandFace
 
     /// <summary>
     /// Превʼю циферблата для вкладки «Циферблати», як в iOS: малюється з ресурсів .bin рушієм редактора,
-    /// рівно під висоту капсули. Якщо на основному екрані є анімація (Sprite) — кадри з кроком її інтервалу (до 60).
+    /// рівно під висоту капсули. Якщо на основному екрані є анімація (Sprite) — кадри з кроком її інтервалу (до 120).
     /// </summary>
     static class FacePreview
     {
-        const int MaxFrames = 60;
+        const int MaxFrames = 120;
 
         /// <returns>null — не вдалося намалювати (тоді показуємо вбудоване у файл превʼю).</returns>
         public static PreviewShots Render(byte[] bin, double heightPx)
@@ -33,13 +33,15 @@ namespace BandFace
                 var shots = new PreviewShots();
 
                 var sprites = p.Layouts(0).Select(p.ElementOf).Where(e => e != null && e.Tag == "Sprite").ToList();
-                int count = sprites.Count == 0 ? 1
-                    : Math.Min(MaxFrames, sprites.Max(sp => Math.Max(1, r.Frames(p.ResourceRef(sp.Str("ref"))).Count)));
+                int total = sprites.Count == 0 ? 1
+                    : sprites.Max(sp => Math.Max(1, r.Frames(p.ResourceRef(sp.Str("ref"))).Count));
+                int stride = (total + MaxFrames - 1) / MaxFrames;   // довші анімації проріджуємо, цикл лишається повним
+                int count = (total + stride - 1) / stride;
                 int step = 100;   // крок Sprite, мс: саме за ним вибирається кадр, тому знімки беруться без округлення до 30 мс
-                if (sprites.Count > 0) { step = Math.Max(1, sprites[0].Int("interval", 100)); shots.IntervalMs = Math.Max(30, step); }
+                if (sprites.Count > 0) { step = Math.Max(1, sprites[0].Int("interval", 100)); shots.IntervalMs = Math.Max(30, step * stride); }
                 for (int i = 0; i < count; i++)
                 {
-                    r.Time = sprites.Count == 0 ? 0 : (i + 0.5) * step / 1000.0;
+                    r.Time = sprites.Count == 0 ? 0 : (i * stride + 0.5) * step / 1000.0;
                     shots.Frames.Add(r.Render(0, scale).Image);
                 }
                 return shots;
