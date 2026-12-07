@@ -170,7 +170,7 @@ struct RpkAppsView: View {
     private var appsList: some View {
         Section {
             if !loaded {
-                Text(ready ? "Читання списку…" : "Підключіть пристрій, щоб побачити список")
+                Text(Hex.decode(authKey)?.count == 16 ? "Список застосунків завантажується…" : "Підключіть пристрій, щоб побачити список")
                     .foregroundStyle(.secondary)
             } else if apps.isEmpty {
                 Text("На пристрої немає застосунків").foregroundStyle(.secondary)

@@ -21644,6 +21644,29 @@
         }
       }
     },
+    "Список застосунків завантажується…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading the list of apps…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список приложений загружается…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список застосунків завантажується…"
+          }
+        }
+      }
+    },
     "Читання списку…": {
       "extractionState": "manual",
       "localizations": {
