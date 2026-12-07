@@ -85,6 +85,8 @@ struct RpkAppsView: View {
     @State private var importing = false
     @State private var deleting: RpkInfo?
     @State private var working = false
+    /// Смуга прогресу лише для передачі файла (встановлення); читання списку й видалення її не показують
+    @State private var transferring = false
     @State private var progress: Double = 0
     @State private var progressText = ""
     @State private var message: String?
@@ -143,7 +145,7 @@ struct RpkAppsView: View {
 
     /// Ряд висотою 40 (стільки займає кнопка): дві кнопки, а під час роботи прогрес на їхньому місці — картка не змінює висоту.
     @ViewBuilder private var installActions: some View {
-        if working {
+        if transferring {
             InstallProgress(progress: progress, text: progressText)
         } else {
             HStack(spacing: 10) {
@@ -323,6 +325,7 @@ struct RpkAppsView: View {
         guard !working, ready, let key = Hex.decode(authKey) else { return }
         let updating = installKind == .update   // до початку: далі `apps` і `file` змінюються
         busy = true; working = true; progress = 0; message = nil
+        if case .install = operation { transferring = true }
         let deviceID = ble.connectedID
         switch operation {
         case .refresh: progressText = String(localized: "Читання списку…")
@@ -332,7 +335,7 @@ struct RpkAppsView: View {
         Task { @MainActor in
             let idle = UIApplication.shared.isIdleTimerDisabled
             UIApplication.shared.isIdleTimerDisabled = true
-            defer { busy = false; working = false; UIApplication.shared.isIdleTimerDisabled = idle }
+            defer { busy = false; working = false; transferring = false; UIApplication.shared.isIdleTimerDisabled = idle }
             do {
                 let installer = FaceInstaller(ble: ble)
                 let result: [RpkInfo]
