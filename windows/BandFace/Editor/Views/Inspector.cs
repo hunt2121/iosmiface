@@ -427,6 +427,16 @@ namespace BandFace.Creator
             BuildPosition(layout);
         }
 
+        /// <summary>Одиниця — своя картинка (Фото, Файл, інший циферблат): стоїть за числом, текст одиниці не діє</summary>
+        void PickUnitImage(string name, Generator gen, XNode res)
+        {
+            var imgs = PickImages(false, double.MaxValue, MaxImageSide);
+            if (imgs == null || imgs.Count == 0) return;
+            var img = imgs[0];
+            var g = gen.Copy(); g.UnitCustom = true; g.Unit = "";
+            project.Edit(p => { ElementFactory.Regenerate(p, name, g); ElementFactory.SetUnitImage(p, res, img); });
+        }
+
         void Regen(string name, Generator gen, Action<Generator> change)
         {
             var g = gen.Copy();
@@ -536,38 +546,47 @@ namespace BandFace.Creator
                 Add(Ui.Note(S.Get("fontSummary", gen.Font.Length > 0 ? gen.Font : S.Get("st" + char.ToUpper(gen.Style[0]) + gen.Style.Substring(1)), (int)gen.FontSize)));
                 Add(Ui.ColorRow(S.Get("color"), gen.Color, h => Regen(name, gen, g => g.Color = h)));
                 if (!string.IsNullOrEmpty(gen.Color2)) Add(Ui.ColorRow(S.Get("gradientTo"), gen.Color2, h => Regen(name, gen, g => g.Color2 = h)));
-                // одиниця біля числа — тим самим шрифтом
-                var unit = new TextBox { Text = gen.Unit };
-                void CommitUnit(string u) { if (u != gen.Unit) Regen(name, gen, g => g.Unit = u); }
-                unit.KeyDown += (s, e) => { if (e.Key == Key.Enter) { CommitUnit(unit.Text.Trim()); e.Handled = true; } };
-                unit.LostKeyboardFocus += (s, e) => CommitUnit(unit.Text.Trim());
-                // поле й кнопки ділять ширину панелі (раніше фіксовані розміри не влазили — «bpm» обрізалась)
-                var up = new Grid();
-                var units = new[] { "%", "°", S.Get("unitKm"), ":", "/", "bpm" };
-                up.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.6, GridUnitType.Star) });
-                up.Children.Add(unit);
-                for (int k = 0; k < units.Length; k++)
+                // одиниця після числа: браслет ставить її впритул за останньою цифрою (вирівнювання зліва, по центру, справа)
+                string umode = gen.UnitCustom ? "img" : gen.Unit.Length > 0 ? "text" : "none";
+                Add(Ui.Chips(S.Get("unit"), new[] { Ui.P("none", S.Get("unitNone")), Ui.P("text", S.Get("unitText")), Ui.P("img", S.Get("unitImg")) }, umode, k =>
                 {
-                    up.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(k == units.Length - 1 ? 1.3 : 1, GridUnitType.Star) });
-                    var b = new Button { Content = units[k], Style = (Style)FindResource("Btn"), Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
-                    var uu = units[k];
-                    b.Click += (s, e) => CommitUnit(uu);
-                    Grid.SetColumn(b, k + 1);
-                    up.Children.Add(b);
+                    if (k == "none") Regen(name, gen, g => { g.Unit = ""; g.UnitCustom = false; });
+                    else if (k == "text") Regen(name, gen, g => { g.UnitCustom = false; if (g.Unit.Length == 0) g.Unit = "%"; });
+                    else PickUnitImage(name, gen, res);
+                }, 3));
+                if (umode == "text")
+                {
+                    var unit = new TextBox { Text = gen.Unit };
+                    void CommitUnit(string u) { if (u != gen.Unit) Regen(name, gen, g => { g.Unit = u; g.UnitCustom = false; }); }
+                    unit.KeyDown += (s, e) => { if (e.Key == Key.Enter) { CommitUnit(unit.Text.Trim()); e.Handled = true; } };
+                    unit.LostKeyboardFocus += (s, e) => CommitUnit(unit.Text.Trim());
+                    unit.Margin = new Thickness(0, 0, 0, 6);
+                    Add(unit);
+                    var up = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+                    foreach (var uu in new[] { "%", "\u00B0", "\u00B0C", "\u00B0F", "K", S.Get("unitKm"), S.Get("unitM"), "bpm" })
+                    {
+                        var b = new Button { Content = uu, Style = (Style)FindResource("Btn"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 6) };
+                        var u2 = uu;
+                        b.Click += (s, e) => CommitUnit(u2);
+                        up.Children.Add(b);
+                    }
+                    Add(up);
+                    Add(Ui.NumberRow(S.Get("unitSize"), (int)gen.UnitSize, v => Regen(name, gen, g => g.UnitSize = v), 30, 200));
+                    Add(Ui.ColorRow(S.Get("unitColor"), string.IsNullOrEmpty(gen.UnitColor) ? gen.Color : gen.UnitColor, h => Regen(name, gen, g => g.UnitColor = h)));
+                    Add(Ui.Note(S.Get("unitNote")));
                 }
-                // підпис окремим рядком, поле й кнопки — на всю ширину панелі
-                var ul = Ui.Label(S.Get("unit")); ul.Margin = new Thickness(0, 0, 0, 6);
-                Add(ul);
-                up.Margin = new Thickness(0, 0, 0, 8);
-                Add(up);
+                else if (umode == "img")
+                {
+                    Add(Ui.Button(S.Get("unitImgPick") + "\u2026", () => PickUnitImage(name, gen, res)));
+                    Add(Ui.Note(S.Get("unitImgNote")));
+                }
             }
             else Add(Ui.Note(S.Get("digitsNoGen")));
             if (gen != null && gen.Drawn)
             {
                 // знаки — додаткові кадри того самого набору (10 — мінус, 11 — крапка): шрифт і вирівнювання спільні з цифрами
-                Add(Ui.Switch(S.Get("signMinus"), gen.Minus || gen.Dot, v => Regen(name, gen, g => { g.Minus = v; if (!v) { g.Dot = false; g.Signs = false; } })));
-                Add(Ui.Switch(S.Get("signDot"), gen.Dot, v => Regen(name, gen, g => { g.Dot = v; if (v) g.Minus = true; else g.Signs = false; })));
-                Add(Ui.Switch(S.Get("signAll"), gen.Signs, v => Regen(name, gen, g => { g.Signs = v; if (v) { g.Minus = true; g.Dot = true; } })));
+                Add(Ui.Switch(S.Get("signMinus"), gen.Minus || gen.Dot, v => Regen(name, gen, g => { g.Minus = v; if (!v) g.Dot = false; })));
+                Add(Ui.Switch(S.Get("signDot"), gen.Dot, v => Regen(name, gen, g => { g.Dot = v; if (v) g.Minus = true; })));
                 Add(Ui.Note(S.Get("signsNote")));
             }
             // «Число росте»: діє лише коли кількість цифр змінюється (без нулів попереду)

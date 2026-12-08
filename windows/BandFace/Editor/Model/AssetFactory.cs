@@ -301,9 +301,7 @@ namespace BandFace.Creator
             var c = g.Copy(); c.Badge = ""; c.Tracking = 0;
             // кадри знаків: 10 — мінус, 11 — крапка; шрифт, колір і висота ті самі, що й у цифр
             var texts = new List<string>(Digits);
-            if (g.Signs || g.Dot) { texts.Add("\u2212"); texts.Add("."); } else if (g.Minus) texts.Add("\u2212");
-            // усі знаки: кадри 12–24 (порядок — у Glyphs.Extra); широкі літери стискаються до ширини кадру цифри
-            if (g.Signs) texts.AddRange(Glyphs.Extra);
+            if (g.Dot) { texts.Add("\u2212"); texts.Add("."); } else if (g.Minus) texts.Add("\u2212");
             return TextFrames(c, texts, 10);
         }
 
@@ -333,14 +331,7 @@ namespace BandFace.Creator
             foreach (var s in texts)
             {
                 var t = Text(s.Length == 0 ? " " : s, tf, size, brush);
-                // знак ширший за кадр цифри (M, «−−») стискається по горизонталі до кадру, цифри лишаються як є
-                double avail = w - 2 - pad * 2, need = W(t, g) * K(g), sc = need > avail && need > 0 ? avail / need : 1;
-                full.Add(Imaging.Render(w, tall, dc =>
-                {
-                    if (sc < 1) dc.PushTransform(new ScaleTransform(sc, 1, w / 2.0, 0));
-                    Draw(dc, t, new Point((w - W(t, g)) / 2, top), g);
-                    if (sc < 1) dc.Pop();
-                }));
+                full.Add(Imaging.Render(w, tall, dc => Draw(dc, t, new Point((w - W(t, g)) / 2, top), g)));
             }
             int minY = tall, maxY = -1;
             foreach (var img in full.Take(measure))
@@ -382,7 +373,8 @@ namespace BandFace.Creator
             return WithBadge(g, new List<RgbaImage> { new RgbaImage(cw, ch, px) })[0];
         }
 
-        /// <summary>Значок одиниці («%», «°», «км») тим самим шрифтом і кольором, тієї ж висоти, що й цифри.</summary>
+        /// <summary>Значок одиниці («%», «°», «°C», «км») тієї ж висоти, що й цифри, на одній з ними базовій лінії.
+        /// Шрифт, розмір і колір за замовчуванням ті самі, що в цифр; UnitFont/UnitSize/UnitColor їх міняють окремо.</summary>
         public static RgbaImage UnitImage(string text, Generator g)
         {
             var t = (text ?? "").Trim();
@@ -390,18 +382,22 @@ namespace BandFace.Creator
             var digits = DigitFrames(g);
             if (digits.Count == 0) return null;
             var digit = digits[0];
+            var gu = g.Copy();
+            if (!string.IsNullOrEmpty(g.UnitFont)) gu.Font = g.UnitFont;
+            if (!string.IsNullOrEmpty(g.UnitColor)) gu.Color = g.UnitColor;
+            gu.FontSize = Math.Max(4, g.FontSize * Math.Max(10, Math.Min(300, g.UnitSize)) / 100.0);
             var tf = FontOf(g);
-            var brush = Imaging.Brush(g.Color);
-            double size = Math.Max(4, g.FontSize);
-            var s = Text(t, tf, size, brush);
-            var z = Text("0", tf, size, brush);
+            var z = Text("0", tf, Math.Max(4, g.FontSize), Imaging.Brush(g.Color));
+            var s = Text(t, FontOf(gu), gu.FontSize, Imaging.Brush(gu.Color));
             double lh = Math.Ceiling(Math.Max(s.Height, z.Height));
             int pad = Pad(g);
-            double sw = W(s, g);
-            int w = (int)Math.Ceiling(sw * K(g)) + 4 + pad * 2;
+            double sw = W(s, gu);
+            int w = (int)Math.Ceiling(sw * K(gu)) + 4 + pad * 2;
             int tall = (int)(lh * 2) + pad * 2;
             double top = lh / 2 + pad;
-            var full = Imaging.Render(w, tall, dc => Draw(dc, s, new Point((w - sw) / 2, top), g));
+            // базові лінії збігаються: менший шрифт одиниці стоїть на тій самій лінії, що й цифри
+            double sy = top + z.Baseline - s.Baseline;
+            var full = Imaging.Render(w, tall, dc => Draw(dc, s, new Point((w - sw) / 2, sy), gu));
             // та сама вертикальна вирізка, що й у цифр: шукаємо її за кадром «0»
             var zero = Imaging.Render(digit.W, tall, dc => Draw(dc, z, new Point((digit.W - W(z, g)) / 2, top), g));
             int y0 = tall;

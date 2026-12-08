@@ -113,6 +113,12 @@ namespace BandFace.Creator
 
         public static void AddDigits(FaceProject p, string source, Generator gen, int theme, int cx, int cy)
         {
+            // «Авто за джерелом»: мінус, крапка й одиниця за замовчуванням, якщо їх ще не задано
+            var preset = SignPresets.For(source);
+            if (!gen.Minus && !gen.Dot && gen.Unit.Length == 0 && !gen.UnitCustom)
+            {
+                gen = gen.Copy(); gen.Minus = preset.Minus; gen.Dot = preset.Dot; gen.Unit = preset.Unit;
+            }
             var frames = AssetFactory.DigitFrames(gen);
             var arr = AddFrames(p, frames, "digits");
             var name = p.UniqueName(source);
@@ -122,6 +128,7 @@ namespace BandFace.Creator
              .Set("rotation", 0).Set("decimalOffsetX", 0).Set("space", 0);
             p.Resources.Kids.Add(e);
             p.Meta.Generators[name] = gen;
+            if (gen.Unit.Length > 0) SetUnit(p, e, gen);
             int w = (frames.Count > 0 ? frames[0].W : 0) * 2, h = frames.Count > 0 ? frames[0].H : 0;
             AddLayout(p, name, theme, cx - w / 2, cy - h / 2);
         }
@@ -468,7 +475,7 @@ namespace BandFace.Creator
                         p.SetFile(src, frames[i].Png());
                         arr.Add("Image").Set("src", src);
                     }
-                    if (gen.Unit.Length > 0 || res.Has("unitIcon")) SetUnit(p, res, gen);
+                    if (!gen.UnitCustom && (gen.Unit.Length > 0 || res.Has("unitIcon"))) SetUnit(p, res, gen);
                     // інтервал між літерами для числа — відстань між цифрами; форма — одна навколо всього числа
                     res.Set("space", (int)Math.Round(gen.Tracking));
                     NumberBadge.Update(p, res, gen);
@@ -598,6 +605,16 @@ namespace BandFace.Creator
             if (old != null) Collect(p, old);
             var img = AssetFactory.UnitImage(gen.Unit, gen);
             if (img == null) return;
+            var name = AddImageResource(p, img, (res.Str("name") ?? "number") + "_unit");
+            res.Set("unitIcon", "@" + name);
+        }
+
+        /// <summary>Одиниця — своя картинка (Фото, Файл, інший циферблат): замінює намальовану, текст одиниці очищається</summary>
+        public static void SetUnitImage(FaceProject p, XNode res, RgbaImage img)
+        {
+            var old = res.Str("unitIcon");
+            res.Remove("unitIcon");
+            if (old != null) Collect(p, old);
             var name = AddImageResource(p, img, (res.Str("name") ?? "number") + "_unit");
             res.Set("unitIcon", "@" + name);
         }
