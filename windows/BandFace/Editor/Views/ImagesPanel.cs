@@ -188,6 +188,11 @@ namespace BandFace.Creator
             RgbaImage img;
             try { img = Imaging.Load(path, double.MaxValue); }
             catch (Exception ex) { MessageBox.Show(Owner, S.Get("imageFail", Path.GetFileName(path), ex.Message), "BandFace"); return; }
+            if (Math.Max(img.W, img.H) > MaxImageSide)
+            {
+                MessageBox.Show(Owner, S.Get("imageTooBig", Path.GetFileName(path), img.W, img.H, MaxImageSide), "BandFace");
+                return;
+            }
             var old = Imaging.Decode(project.File(im.Src));
             if (old != null && (old.W != img.W || old.H != img.H))
             {
