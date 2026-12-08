@@ -5,6 +5,7 @@
 
 import Foundation
 import UIKit
+import FaceCompiler
 
 enum LeftIcon {
     static func decodeImage(_ p: FaceProject, _ src: String?) -> RGBAImage? {
