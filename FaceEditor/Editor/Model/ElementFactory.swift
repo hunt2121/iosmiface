@@ -110,7 +110,13 @@ enum ElementFactory {
         }
     }
 
-    static func addDigits(_ p: FaceProject, source: String, gen: Generator, theme: Int, center: (Int, Int)) {
+    static func addDigits(_ p: FaceProject, source: String, gen g0: Generator, theme: Int, center: (Int, Int)) {
+        // «Авто за джерелом»: мінус і одиниця за видом даних (температура, відсотки, висота), якщо автор нічого не задавав
+        var gen = g0
+        if gen.kind == .digits, !gen.minus, !gen.dot, gen.unit.isEmpty, !gen.unitCustom {
+            let s = SignPresets.forSource(source)
+            gen.minus = s.minus; gen.dot = s.dot; gen.unit = s.unit
+        }
         let frames = AssetFactory.digitFrames(gen)
         let arr = addFrames(p, frames, base: "digits")
         let name = p.uniqueName(source)
@@ -120,6 +126,7 @@ enum ElementFactory {
             .set("rotation", int: 0).set("decimalOffsetX", int: 0).set("space", int: 0)
         p.resources.kids.append(e)
         p.meta.generators[name] = gen
+        if !gen.unit.isEmpty { setUnit(p, element: e, gen: gen) }
         let w = (frames.first?.w ?? 0) * 2, h = frames.first?.h ?? 0
         addLayout(p, ref: name, theme: theme, x: center.0 - w / 2, y: center.1 - h / 2)
     }
@@ -414,7 +421,7 @@ enum ElementFactory {
                 arr.add("Image").set("src", src)
             }
             // одиниця — тим самим шрифтом
-            if !gen.unit.isEmpty || res.has("unitIcon") { setUnit(p, element: res, gen: gen) }
+            if !gen.unitCustom, !gen.unit.isEmpty || res.has("unitIcon") { setUnit(p, element: res, gen: gen) }
             // інтервал між літерами для числа — відстань між цифрами; форма — одна навколо всього числа
             res.set("space", int: Int(gen.tracking.rounded()))
             NumberBadge.update(p, number: res, gen: gen)
@@ -469,6 +476,15 @@ enum ElementFactory {
         if let old { collect(p, ref: old) }
         guard let img = AssetFactory.unitImage(gen.unit, gen) else { return }
         let name = addImageResource(p, img, base: (res.string("name") ?? "number") + "_unit")
+        res.set("unitIcon", "@" + name)
+    }
+
+    /// Своя картинка-одиниця (з Фото/Файлів/іншого циферблата): текст більше не діє
+    static func setUnitImage(_ p: FaceProject, element res: XNode, image: RGBAImage) {
+        let old = res.string("unitIcon")
+        res.remove("unitIcon")
+        if let old { collect(p, ref: old) }
+        let name = addImageResource(p, image, base: (res.string("name") ?? "number") + "_unit")
         res.set("unitIcon", "@" + name)
     }
 

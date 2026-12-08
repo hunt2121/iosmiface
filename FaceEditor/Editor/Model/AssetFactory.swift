@@ -220,9 +220,7 @@ enum AssetFactory {
         var c = g; c.badge = ""; c.tracking = 0
         // кадри знаків: 10 — мінус, 11 — крапка; шрифт, колір і висота ті самі, що й у цифр
         var texts = (0...9).map { "\($0)" }
-        if g.signs || g.dot { texts += ["\u{2212}", "."] } else if g.minus { texts += ["\u{2212}"] }
-        // усі знаки: кадри 12–24 (порядок — у Glyphs.extra); широкі літери стискаються до ширини кадру цифри
-        if g.signs { texts += Glyphs.extra }
+        if g.dot { texts += ["\u{2212}", "."] } else if g.minus { texts += ["\u{2212}"] }
         return textFrames(c, texts, measure: 10)
     }
 
@@ -244,13 +242,7 @@ enum AssetFactory {
         let full = texts.map { t in
             render(w, tall) { ctx in
                 let sw = textWidth(t, f, g)
-                // знак ширший за кадр цифри (M, «−−») стискається по горизонталі до кадру; цифри лишаються як є
-                let avail = CGFloat(w - 2 - pd * 2), need = sw * widthK(g)
-                let sc = need > avail && need > 0 ? avail / need : 1
-                ctx.saveGState()
-                if sc < 1 { ctx.translateBy(x: CGFloat(w) / 2, y: 0); ctx.scaleBy(x: sc, y: 1); ctx.translateBy(x: -CGFloat(w) / 2, y: 0) }
                 drawStyled(t, font: f, at: CGPoint(x: (CGFloat(w) - sw) / 2, y: top), g: g, in: ctx)
-                ctx.restoreGState()
             }
         }
         // спільні верх і низ усіх цифр
@@ -299,22 +291,28 @@ enum AssetFactory {
         return withBadge(g, [RGBAImage(w: cw, h: ch, px: px)]).first
     }
 
-    /// Значок одиниці («%», «°», «км»…) тим самим шрифтом і кольором, що й цифри, тієї ж висоти —
-    /// щоб стояв на одній лінії з числом.
+    /// Значок одиниці («%», «°C», «км»…): шрифт і колір цифр, якщо не задано свої; розмір — % від цифр,
+    /// низ літер на лінії низу цифр. Висота картинки — як у кадрів цифр.
     static func unitImage(_ text: String, _ g: Generator) -> RGBAImage? {
         let t = text.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty, let digit = digitFrames(g).first else { return nil }
-        let f = font(g)
-        let sw = textWidth(t, f, g)
-        let pd = pad(g)
-        let w = Int(ceil(sw * widthK(g))) + 4 + pd * 2
-        let lh = ceil(f.lineHeight)
+        var gu = g
+        if !g.unitFont.isEmpty { gu.font = g.unitFont }
+        if !g.unitColor.isEmpty { gu.color = g.unitColor; gu.color2 = "" }
+        gu.fontSize = g.fontSize * max(0.3, min(2, g.unitSize / 100))
+        let fz = font(g), fu = font(gu)
+        let sw = textWidth(t, fu, gu)
+        let pd = pad(gu)
+        let w = Int(ceil(sw * widthK(gu))) + 4 + pd * 2
+        let lh = ceil(max(fz.lineHeight, fu.lineHeight))
         let tall = Int(lh * 2) + pd * 2
         let top = lh / 2 + CGFloat(pd)
-        let full = render(w, tall) { ctx in drawStyled(t, font: f, at: CGPoint(x: (CGFloat(w) - sw) / 2, y: top), g: g, in: ctx) }
+        // базові лінії збігаються: літери меншого розміру стоять на лінії цифр
+        let uy = top + (fz.ascender - fu.ascender)
+        let full = render(w, tall) { ctx in drawStyled(t, font: fu, at: CGPoint(x: (CGFloat(w) - sw) / 2, y: uy), g: gu, in: ctx) }
         // та сама вертикальна вирізка, що й у цифр: шукаємо її за кадром «0»
         let zero = render(digit.w, tall) { ctx in
-            drawStyled("0", font: f, at: CGPoint(x: (CGFloat(digit.w) - textWidth("0", f, g)) / 2, y: top), g: g, in: ctx)
+            drawStyled("0", font: fz, at: CGPoint(x: (CGFloat(digit.w) - textWidth("0", fz, g)) / 2, y: top), g: g, in: ctx)
         }
         var y0 = tall
         for y in 0..<tall where y0 == tall {

@@ -22449,29 +22449,6 @@
         }
       }
     },
-    "Знаки додаються до цифр того самого набору: той самий шрифт, колір і висота.": {
-      "extractionState": "manual",
-      "localizations": {
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Знаки додаються до цифр того самого набору: той самий шрифт, колір і висота."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Signs are added to the same digit set: same font, color and height."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Знаки добавляются к цифрам того же набора: тот же шрифт, цвет и высота."
-          }
-        }
-      }
-    },
     "Звідки взяти картинку?": {
       "extractionState": "manual",
       "localizations": {
@@ -22725,25 +22702,209 @@
         }
       }
     },
-    "Усі знаки: : / % ° + C F K M, прочерк, пробіл": {
+    "Немає": {
       "extractionState": "manual",
       "localizations": {
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Усі знаки: : / % ° + C F K M, прочерк, пробіл"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All signs: : / % ° + C F K M, dash, space"
+            "value": "None"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Все знаки: : / % ° + C F K M, прочерк, пробел"
+            "value": "Нет"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Немає"
+          }
+        }
+      }
+    },
+    "Картинка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picture"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинка"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинка"
+          }
+        }
+      }
+    },
+    "Одиниця біля числа": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit next to the number"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Единица рядом с числом"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одиниця біля числа"
+          }
+        }
+      }
+    },
+    "Введіть одиницю": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a unit"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите единицу"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введіть одиницю"
+          }
+        }
+      }
+    },
+    "Розмір одиниці, %": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit size, %"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер единицы, %"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розмір одиниці, %"
+          }
+        }
+      }
+    },
+    "Колір одиниці": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit colour"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цвет единицы"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Колір одиниці"
+          }
+        }
+      }
+    },
+    "Вибрати картинку одиниці…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose unit picture…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать картинку единицы…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вибрати картинку одиниці…"
+          }
+        }
+      }
+    },
+    "Картинка стане одразу після числа, низом на лінії низу цифр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The picture goes right after the number, its bottom on the digits' baseline."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинка встанет сразу после числа, низом на линии низа цифр."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинка стане одразу після числа, низом на лінії низу цифр."
+          }
+        }
+      }
+    },
+    "Мінус і крапка додаються до цифр того самого набору: той самий шрифт, колір і висота.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minus and dot are added to the same digit set: same font, colour and height."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Минус и точка добавляются к цифрам того же набора: тот же шрифт, цвет и высота."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мінус і крапка додаються до цифр того самого набору: той самий шрифт, колір і висота."
           }
         }
       }

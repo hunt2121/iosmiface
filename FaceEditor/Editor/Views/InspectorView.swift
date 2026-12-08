@@ -168,13 +168,14 @@ struct InspectorView: View {
         // «Число росте»: діє лише коли кількість цифр змінюється (без нулів попереду)
         let fixedWidth = r.bool("leadingZero") && r.int("totalDigits") > 0
         GrowChips(selected: r.string("align") ?? "left", enabled: !fixedWidth, digits: Int(r.int("totalDigits"))) { v in setNumberAlign(r, v) }
-        if gen != nil { UnitField(unit: gen?.unit ?? "") { u in regen { $0.unit = u } } }
+        if let g = gen {
+            UnitSection(project: project, res: r, gen: g) { change in regen(change) }
+        }
         if let g = gen {
             // знаки — додаткові кадри того самого набору (10 — мінус, 11 — крапка): шрифт і вирівнювання спільні з цифрами
-            Toggle("Мінус для від'ємних", isOn: Binding(get: { g.minus || g.dot }, set: { v in regen { $0.minus = v; if !v { $0.dot = false; $0.signs = false } } })).font(.subheadline)
-            Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } else { $0.signs = false } } })).font(.subheadline)
-            Toggle("Усі знаки: : / % ° + C F K M, прочерк, пробіл", isOn: Binding(get: { g.signs }, set: { v in regen { $0.signs = v; if v { $0.minus = true; $0.dot = true } } })).font(.subheadline)
-            Text("Знаки додаються до цифр того самого набору: той самий шрифт, колір і висота.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Мінус для від'ємних", isOn: Binding(get: { g.minus || g.dot }, set: { v in regen { $0.minus = v; if !v { $0.dot = false } } })).font(.subheadline)
+            Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } } })).font(.subheadline)
+            Text("Мінус і крапка додаються до цифр того самого набору: той самий шрифт, колір і висота.").font(.caption).foregroundStyle(.secondary)
         }
         StepperRow(title: "Кількість цифр", value: max(1, Int(r.int("totalDigits"))), range: 1...9) { v in edit { $0.set("totalDigits", int: v) } }
         StepperRow(title: "Відступ між цифрами", value: Int(r.int("space")), range: -20...40) { v in edit { $0.set("space", int: v) } }
@@ -707,36 +708,88 @@ struct LabelField: View {
     }
 }
 
-struct UnitField: View {
-    let unit: String
-    var onCommit: (String) -> Void
+/// Одиниця біля числа: немає / текст / картинка. Стоїть одразу після останньої цифри на лінії низу цифр.
+struct UnitSection: View {
+    @ObservedObject var project: FaceProject
+    let res: XNode
+    let gen: Generator
+    var regen: ((inout Generator) -> Void) -> Void
     @Environment(\.inputBar) private var bar
+    @State private var showPick = false
+    @State private var tooBig: String?
+    @State private var textMode = false
+
+    private enum Mode { case none, text, img }
+    private var mode: Mode {
+        if gen.unitCustom && res.has("unitIcon") { return .img }
+        if !gen.unit.isEmpty || textMode { return .text }
+        return .none
+    }
+
     var body: some View {
-        HStack(spacing: 6) {
-            Text("Одиниця").font(.subheadline)
-            Spacer()
-            Button {
-                bar?.begin("Одиниця", unit) { t in
-                    let v = t.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if v != unit { onCommit(v) }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Одиниця біля числа").font(.subheadline)
+            Picker("", selection: Binding(get: { mode }, set: { set($0) })) {
+                Text("Немає").tag(Mode.none)
+                Text("Текст").tag(Mode.text)
+                Text("Картинка").tag(Mode.img)
+            }
+            .pickerStyle(.segmented)
+            if mode == .text {
+                Button {
+                    bar?.begin("Одиниця", gen.unit) { t in
+                        let v = t.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if v != gen.unit { regen { $0.unit = v; $0.unitCustom = false } }
+                    }
+                } label: {
+                    HStack {
+                        Text(gen.unit.isEmpty ? loc("Введіть одиницю") : gen.unit)
+                            .foregroundStyle(gen.unit.isEmpty ? Color.secondary : Color.primary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10).frame(height: 36)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.editorTile))
                 }
-            } label: {
-                Text(unit.isEmpty ? loc("немає") : unit)
-                    .font(.subheadline)
-                    .foregroundStyle(unit.isEmpty ? Color.secondary : Color.primary)
-                    .frame(minWidth: 52)
+                .buttonStyle(.plain)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(["%", "°", "°C", "°F", "K", "км", "м", "bpm"], id: \.self) { u in
+                            Button(u) { regen { $0.unit = u; $0.unitCustom = false } }
+                                .font(.caption.weight(.semibold))
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                }
+                StepperRow(title: "Розмір одиниці, %", value: Int(gen.unitSize), range: 30...200) { v in regen { $0.unitSize = Double(v) } }
+                ColorRow(title: "Колір одиниці", hex: gen.unitColor.isEmpty ? gen.color : gen.unitColor) { h in regen { $0.unitColor = h } }
             }
-            .buttonStyle(.bordered)
-            ForEach(["%", "°", "км"], id: \.self) { u in
-                Button(u) { onCommit(u) }
-                    .font(.caption.weight(.semibold))
-                    .buttonStyle(.bordered)
+            if mode == .img {
+                Button { showPick = true } label: {
+                    Label("Вибрати картинку одиниці…", systemImage: "photo").font(.subheadline.weight(.semibold))
+                }
+                Text("Картинка стане одразу після числа, низом на лінії низу цифр.").font(.caption).foregroundStyle(.secondary)
             }
-            if !unit.isEmpty {
-                Button { onCommit("") } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("Прибрати одиницю"))
+        }
+        .imageTooBigAlert($tooBig)
+        .imageSource(isPresented: $showPick, maxCount: 1, current: project) { imgs in
+            guard let img = imgs.first else { return }
+            Task { @MainActor in
+                if let m = AssetFactory.tooBigMessage(img) { tooBig = m; return }
+                let rgba = AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide))
+                project.edit { p in
+                    ElementFactory.setUnitImage(p, element: res, image: rgba)
+                    let n = res.string("name") ?? ""
+                    if var g = p.meta.generators[n] { g.unit = ""; g.unitCustom = true; p.meta.generators[n] = g }
+                }
             }
+        }
+    }
+
+    private func set(_ m: Mode) {
+        switch m {
+        case .none: textMode = false; regen { $0.unit = ""; $0.unitCustom = false }
+        case .text: textMode = true; if gen.unitCustom { regen { $0.unitCustom = false } }
+        case .img: textMode = false; regen { $0.unit = ""; $0.unitCustom = true }
         }
     }
 }
