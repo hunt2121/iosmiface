@@ -285,13 +285,16 @@ namespace BandFace.Creator
             // кадрів може бути менше за 10: так роблять перемикачі стану (2 кадри для «не турбувати», Bluetooth)
             if (fr.Count == 0) return null;
             int total = res.Int("totalDigits");
+            // від'ємне число: перед цифрами — кадр 10 набору (мінус), якщо він є; як на браслеті
+            bool neg = Value(res) < 0 && fr.Count > 10;
             var s = Math.Abs(Value(res)).ToString(CultureInfo.InvariantCulture);
             if (res.Bool("leadingZero") && total > 0 && s.Length < total) s = new string('0', total - s.Length) + s;
             if (total > 0 && s.Length > total) s = s.Substring(s.Length - total);
             double space = (sbyte)res.Int("space");
             double fw = fr[0].PixelWidth, fh = fr[0].PixelHeight;
             var unit = Image(Pick(res.Str("unitIcon"))?.Str("src"));
-            double contentW = s.Length * fw + Math.Max(0, s.Length - 1) * space;
+            int cells = s.Length + (neg ? 1 : 0);
+            double contentW = cells * fw + Math.Max(0, cells - 1) * space;
             if (unit != null) contentW += unit.PixelWidth;
             // x макета — точка прив'язки, як на браслеті: left — лівий край числа, center — середина, right — правий край
             double x = o.X;
@@ -301,6 +304,7 @@ namespace BandFace.Creator
                 case "center": x = o.X - contentW / 2; break;
             }
             var r = new Rect(x, o.Y, contentW, fh);
+            if (neg) { Put(dc, fr[10], new Rect(x, o.Y, fw, fh)); x += fw + space; }
             foreach (var ch in s)
             {
                 int d = ch - '0';

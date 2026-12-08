@@ -299,7 +299,10 @@ namespace BandFace.Creator
         public static List<RgbaImage> DigitFrames(Generator g)
         {
             var c = g.Copy(); c.Badge = ""; c.Tracking = 0;
-            return TextFrames(c, Digits);
+            // кадри знаків: 10 — мінус, 11 — крапка; шрифт, колір і висота ті самі, що й у цифр
+            var texts = new List<string>(Digits);
+            if (g.Dot) { texts.Add("\u2212"); texts.Add("."); } else if (g.Minus) texts.Add("\u2212");
+            return TextFrames(c, texts);
         }
 
         /// <summary>Набір рядків одним шрифтом (цифри, дні тижня, місяці, AM/PM…): усі кадри однакової ширини

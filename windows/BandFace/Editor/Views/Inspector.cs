@@ -562,6 +562,13 @@ namespace BandFace.Creator
                 Add(up);
             }
             else Add(Ui.Note(S.Get("digitsNoGen")));
+            if (gen != null && gen.Drawn)
+            {
+                // знаки — додаткові кадри того самого набору (10 — мінус, 11 — крапка): шрифт і вирівнювання спільні з цифрами
+                Add(Ui.Switch(S.Get("signMinus"), gen.Minus || gen.Dot, v => Regen(name, gen, g => { g.Minus = v; if (!v) g.Dot = false; })));
+                Add(Ui.Switch(S.Get("signDot"), gen.Dot, v => Regen(name, gen, g => { g.Dot = v; if (v) g.Minus = true; })));
+                Add(Ui.Note(S.Get("signsNote")));
+            }
             // «Число росте»: діє лише коли кількість цифр змінюється (без нулів попереду)
             bool fixedWidth = res.Bool("leadingZero") && res.Int("totalDigits") > 0;
             Add(Ui.GrowChips(S.Get("grow"), new[] { S.Get("growRight"), S.Get("growCenter"), S.Get("growLeft") },

@@ -60,6 +60,9 @@ namespace BandFace.Creator
         public int GradDir = 0;
         /// <summary>Інтервал між літерами, px</summary>
         public double Tracking = 0;
+        /// <summary>Набір цифр: додаткові кадри знаків — 10 мінус, 11 десяткова крапка (браслет бере їх сам)</summary>
+        public bool Minus = false;
+        public bool Dot = false;
 
         public bool Styled => Outline > 0 || ShadowX != 0 || ShadowY != 0 || !string.IsNullOrEmpty(Color2) || Math.Abs(WidthPct - 100) > 0.01 || FillAlpha < 100 || Tracking != 0;
 
@@ -86,6 +89,7 @@ namespace BandFace.Creator
             ["color2"] = Color2, ["widthPct"] = WidthPct, ["texts"] = Texts.Cast<object>().ToList(),
             ["badge"] = Badge, ["badgeColor"] = BadgeColor,
             ["fillAlpha"] = FillAlpha, ["outlinePos"] = OutlinePos, ["outlineAlpha"] = OutlineAlpha, ["shadowAlpha"] = ShadowAlpha, ["gradDir"] = GradDir, ["tracking"] = Tracking,
+            ["minus"] = Minus, ["dot"] = Dot,
         };
 
         public static Generator FromJson(Dictionary<string, object> d)
@@ -107,6 +111,7 @@ namespace BandFace.Creator
                 Badge = Json.Str(d, "badge", ""), BadgeColor = Json.Str(d, "badgeColor", "#FF9F0A"),
                 FillAlpha = Json.Num(d, "fillAlpha", 100), OutlinePos = (int)Json.Num(d, "outlinePos", 0), OutlineAlpha = Json.Num(d, "outlineAlpha", 100),
                 ShadowAlpha = Json.Num(d, "shadowAlpha", 60), GradDir = (int)Json.Num(d, "gradDir", 0), Tracking = Json.Num(d, "tracking", 0),
+                Minus = Json.Bool(d, "minus", false), Dot = Json.Bool(d, "dot", false),
             };
             if (Json.Bool(d, "hollow", false))
             {

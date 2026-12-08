@@ -178,7 +178,9 @@ namespace BandFace.Creator
         /// <summary>Замінити всі картинки набору (усім, хто його бере). Розмір — як у першої нової картинки.</summary>
         public static void ReplaceAll(FaceProject p, XNode arr, List<RgbaImage> images)
         {
-            var slots = arr.All("Image");
+            var slots = arr.All("Image").ToList();
+            // більше картинок, ніж кадрів (знаки числа): додаємо кадри в кінці
+            while (slots.Count < images.Count) slots.Add(arr.Add("Image"));
             var f0 = images[0];
             int n = System.Math.Min(slots.Count, images.Count);
             for (int i = 0; i < n; i++)

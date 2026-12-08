@@ -329,6 +329,8 @@ namespace BandFace.Creator
                 return;
             }
             if (imgs.Count < need) { MessageBox.Show(Owner, S.Get("setNeed", need, imgs.Count), "BandFace"); return; }
+            // число: 10 цифр, далі 11-й кадр — мінус, 12-й — крапка
+            if (res.Tag == "DataItemImageNumber" && imgs.Count > 12) imgs = imgs.Take(12).ToList();
             project.Edit(p => ImageSets.ReplaceAll(p, arr, imgs));
         }
 
