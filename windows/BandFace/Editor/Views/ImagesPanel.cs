@@ -186,7 +186,7 @@ namespace BandFace.Creator
                 path = dlg.FileName;
             }
             RgbaImage img;
-            try { img = Imaging.Load(path, 2000); }
+            try { img = Imaging.Load(path, double.MaxValue); }
             catch (Exception ex) { MessageBox.Show(Owner, S.Get("imageFail", Path.GetFileName(path), ex.Message), "BandFace"); return; }
             var old = Imaging.Decode(project.File(im.Src));
             if (old != null && (old.W != img.W || old.H != img.H))
@@ -314,7 +314,7 @@ namespace BandFace.Creator
         /// <summary>Нові файли на весь набір: для числа — 10 цифр, для інших — стільки ж, скільки картинок зараз</summary>
         void ReplaceAllImages(XNode res, XNode arr)
         {
-            var imgs = PickImages(true, 2000);
+            var imgs = PickImages(true, double.MaxValue, MaxImageSide);
             if (imgs.Count == 0) return;
             int need = res.Tag == "DataItemImageNumber" ? 10 : ImageSets.Count(arr);
             if (res.Tag == "DataItemImageValues" && imgs.Count != need)

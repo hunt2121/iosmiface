@@ -367,7 +367,7 @@ namespace BandFace.Creator
                     Add(Ui.NumberRow(S.Get("repeats"), res.Int("repeatCount"), v => EditRes(() => res.Set("repeatCount", v)), 0, 1000));
                     Add(Ui.Button(S.Get("replaceFrames") + "…", () =>
                     {
-                        var imgs = PickImages(true, 1000);
+                        var imgs = PickImages(true, double.MaxValue, MaxImageSide);
                         var arr = project.ResourceRef(res.Str("ref"));
                         if (imgs.Count == 0 || arr == null) return;
                         var f0 = Imaging.Fit(imgs[0], 200);
@@ -393,7 +393,7 @@ namespace BandFace.Creator
                         Add(Ui.ColorRow(S.Get("color"), gen.Color, h => Regen(res.Str("name") ?? "", gen, g => g.Color = h)));
                     Add(Ui.Button(S.Get("replaceImages") + "…", () =>
                     {
-                        var imgs = PickImages(true, 200);
+                        var imgs = PickImages(true, double.MaxValue, MaxImageSide);
                         if (imgs.Count > 0) project.Edit(p => { ElementFactory.ReplaceValueImages(p, res, imgs); p.Meta.Generators.Remove(res.Str("name") ?? ""); });
                     }));
                     break;
@@ -628,7 +628,7 @@ namespace BandFace.Creator
                 Add(Ui.Note(S.Get("pivotHint")));
                 Add(Ui.Button(S.Get("handImage") + "…", () =>
                 {
-                    var imgs = PickImages(false, 260);
+                    var imgs = PickImages(false, double.MaxValue, MaxImageSide);
                     if (imgs.Count == 0) return;
                     var img = imgs[0];
                     project.Edit(p =>

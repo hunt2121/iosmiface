@@ -773,7 +773,7 @@ namespace BandFace.Creator
                     if (how == 0) { AddAndSelect(p => ElementFactory.AddDigits(p, src, new Generator(GenKind.Digits) { Color = "#FFFFFF", FontSize = 48, Weight = 700, Style = "rounded" }, theme, cx, cy)); break; }
                     if (how == 1)
                     {
-                        var imgs = PickImages(true, 400);
+                        var imgs = PickImages(true, double.MaxValue, MaxImageSide);
                         if (imgs.Count == 0) break;
                         if (imgs.Count < 10) { MessageBox.Show(Owner, S.Get("setNeed", 10, imgs.Count), "BandFace"); break; }
                         AddAndSelect(p => ElementFactory.AddDigitImages(p, src, imgs.Take(10).ToList(), theme, cx, cy));
@@ -805,7 +805,7 @@ namespace BandFace.Creator
                     if (how < 0) break;
                     if (how == 1)
                     {
-                        var imgs = PickImages(true, 200);
+                        var imgs = PickImages(true, double.MaxValue, MaxImageSide);
                         if (imgs.Count > 0) AddAndSelect(p => ElementFactory.AddValues(p, src, imgs, theme, cx, cy));
                         break;
                     }
@@ -899,10 +899,10 @@ namespace BandFace.Creator
 
         void AddAnimation()
         {
-            var imgs = PickImages(true, 1000);
+            var imgs = PickImages(true, double.MaxValue, MaxImageSide);
             if (imgs.Count == 0) return;
-            // кадри одного розміру: як перший, не ширше 200
-            var f0 = Imaging.Fit(imgs[0], 200);
+            // кадри одного розміру: як перший (без стискання)
+            var f0 = imgs[0];
             var frames = imgs.Select(i => Imaging.Contain(i, f0.W, f0.H)).ToList();
             Center(out var cx, out var cy);
             AddAndSelect(p => ElementFactory.AddAnimation(p, frames, 100, theme, cx, cy));
@@ -910,7 +910,7 @@ namespace BandFace.Creator
 
         void AddBackground()
         {
-            var imgs = PickImages(false, 2000);
+            var imgs = PickImages(false, double.MaxValue, MaxImageSide);
             if (imgs.Count == 0) return;
             project.Edit(p => ElementFactory.AddBackground(p, imgs[0], theme));
         }
