@@ -910,7 +910,8 @@ namespace BandFace.Creator
 
         void AddBackground()
         {
-            var imgs = PickImages(false, double.MaxValue, MaxImageSide);
+            // фон і так масштабується під екран (Cover), тому великі фото дозволені: лише зменшуються при читанні
+            var imgs = PickImages(false, 2000);
             if (imgs.Count == 0) return;
             project.Edit(p => ElementFactory.AddBackground(p, imgs[0], theme));
         }
