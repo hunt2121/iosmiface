@@ -134,7 +134,8 @@ struct AddElementSheet: View {
                 var imgs: [RGBAImage] = []
                 for it in items {
                     if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) {
-                        imgs.append(AssetFactory.fromUIImage(img, maxSide: 400))
+                        if let m = AssetFactory.tooBigMessage(img) { tooBigText = m; showTooBig = true; return }
+                        imgs.append(AssetFactory.fromUIImage(img, maxSide: CGFloat(Self.maxImageSide)))
                     }
                 }
                 guard imgs.count >= 10 else { return }
@@ -153,7 +154,8 @@ struct AddElementSheet: View {
                 var imgs: [RGBAImage] = []
                 for it in items {
                     if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) {
-                        imgs.append(AssetFactory.fromUIImage(img, maxSide: 200))
+                        if let m = AssetFactory.tooBigMessage(img) { tooBigText = m; showTooBig = true; return }
+                        imgs.append(AssetFactory.fromUIImage(img, maxSide: CGFloat(Self.maxImageSide)))
                     }
                 }
                 if !imgs.isEmpty {

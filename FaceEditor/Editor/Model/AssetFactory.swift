@@ -3,6 +3,7 @@
 // Пікселі — RGBA без розмноження на альфу; у файл пишеться PNG тим самим кодером, що й у компіляторі.
 
 import UIKit
+import SwiftUI
 import FaceCompiler
 
 struct RGBAImage {
@@ -379,11 +380,30 @@ enum AssetFactory {
         }
     }
 
+    /// Найбільша допустима сторона доданого зображення (більше — не додаємо, без стискання).
+    static let maxImageSide = 2000
+
+    /// Повідомлення з причиною, якщо зображення завелике; інакше nil.
+    static func tooBigMessage(_ img: UIImage) -> String? {
+        let w = Int(img.size.width * img.scale), h = Int(img.size.height * img.scale)
+        guard max(w, h) > maxImageSide else { return nil }
+        return String(format: loc("Розмір зображення — %d×%d px, а найбільша допустима сторона — %d px. Зменште його й додайте знову."), w, h, maxImageSide)
+    }
+
     /// Будь-яке зображення (з Фото/Файлів) -> RGBA; за потреби зменшення до maxSide.
     static func fromUIImage(_ img: UIImage, maxSide: CGFloat = 1000) -> RGBAImage {
         let s = min(1, maxSide / max(img.size.width, img.size.height))
         let w = Int((img.size.width * s).rounded()), h = Int((img.size.height * s).rounded())
         return render(w, h) { _ in img.draw(in: CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h))) }
+    }
+}
+
+extension View {
+    /// Повідомлення «Зображення завелике» з причиною.
+    func imageTooBigAlert(_ msg: Binding<String?>) -> some View {
+        alert(loc("Зображення завелике"), isPresented: Binding(get: { msg.wrappedValue != nil }, set: { if !$0 { msg.wrappedValue = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(msg.wrappedValue ?? "") }
     }
 }
 

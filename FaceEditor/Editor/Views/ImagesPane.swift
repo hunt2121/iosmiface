@@ -83,9 +83,11 @@ struct ImageReplacer: ViewModifier {
     @Binding var fromFiles: Bool
     @State private var photo: PhotosPickerItem?
     @State private var pending: UIImage?
+    @State private var tooBig: String?
 
     func body(content: Content) -> some View {
         content
+            .imageTooBigAlert($tooBig)
             .photosPicker(isPresented: Binding(get: { target != nil && !fromFiles }, set: { if !$0 && photo == nil && pending == nil { target = nil } }),
                           selection: $photo, matching: .images)
             .fileImporter(isPresented: Binding(get: { target != nil && fromFiles }, set: { if !$0 && pending == nil { fromFiles = false } }),
@@ -124,6 +126,7 @@ struct ImageReplacer: ViewModifier {
     }
 
     private func got(_ img: UIImage) {
+        if let m = AssetFactory.tooBigMessage(img) { tooBig = m; target = nil; return }
         guard let o = oldSize else { apply(img, fit: false); return }
         if Int(img.size.width * img.scale) == o.0 && Int(img.size.height * img.scale) == o.1 { apply(img, fit: false) } else { pending = img }
     }
@@ -134,7 +137,7 @@ struct ImageReplacer: ViewModifier {
         guard let t = target else { return }
         let rgba: RGBAImage
         if fit, let o = oldSize { rgba = ProjectImages.fit(img, o.0, o.1) }
-        else { rgba = AssetFactory.fromUIImage(img, maxSide: 2000) }
+        else { rgba = AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide)) }
         ProjectImages.replace(project, t, with: rgba)
         target = nil
     }
@@ -233,6 +236,7 @@ struct ElementImages: View {
     @State private var fromFiles = false
     @State private var fontArt = false
     @State private var needAlert: String?
+    @State private var tooBigMsg: String?
 
     private var canFont: Bool {
         let k = ElementKind.of(res, in: project)
@@ -272,6 +276,7 @@ struct ElementImages: View {
             }
             .modifier(ImageReplacer(project: project, target: $target, fromFiles: $fromFiles))
             .sheet(isPresented: $fontArt) { FontArtSheet(project: project, res: res) }
+            .imageTooBigAlert($tooBigMsg)
             .alert(needAlert ?? "", isPresented: Binding(get: { needAlert != nil }, set: { if !$0 { needAlert = nil } })) {
                 Button("OK", role: .cancel) {}
             }
@@ -331,10 +336,13 @@ struct ElementImages: View {
                         Button {
                             // нові картинки — з «Файлів» (за назвою файла: 0.png … 9.png)
                             FilesPicker.pickImages { urls in
+                                var big: String?
                                 let imgs = urls.compactMap { u -> RGBAImage? in
                                     guard let d = try? Data(contentsOf: u), let img = UIImage(data: d) else { return nil }
-                                    return AssetFactory.fromUIImage(img, maxSide: 400)
+                                    if let m = AssetFactory.tooBigMessage(img) { if big == nil { big = m }; return nil }
+                                    return AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide))
                                 }
+                                if let m = big { tooBigMsg = m; return }
                                 replaceAllImages(imgs)
                             }
                         } label: {
