@@ -81,6 +81,8 @@ struct ImageReplacer: ViewModifier {
     @ObservedObject var project: FaceProject
     @Binding var target: ImageRef?
     @Binding var fromFiles: Bool
+    @Binding var fromFace: Bool
+    @Environment(\.otherFaces) private var faces
     @State private var photo: PhotosPickerItem?
     @State private var pending: UIImage?
     @State private var tooBig: String?
@@ -88,7 +90,7 @@ struct ImageReplacer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .imageTooBigAlert($tooBig)
-            .photosPicker(isPresented: Binding(get: { target != nil && !fromFiles }, set: { if !$0 && photo == nil && pending == nil { target = nil } }),
+            .photosPicker(isPresented: Binding(get: { target != nil && !fromFiles && !fromFace }, set: { if !$0 && photo == nil && pending == nil { target = nil } }),
                           selection: $photo, matching: .images)
             .fileImporter(isPresented: Binding(get: { target != nil && fromFiles }, set: { if !$0 && pending == nil { fromFiles = false } }),
                           allowedContentTypes: [.png, .jpeg, .image]) { r in
@@ -104,6 +106,12 @@ struct ImageReplacer: ViewModifier {
                 Task { @MainActor in
                     if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) { got(img) }
                     photo = nil
+                }
+            }
+            .sheet(isPresented: Binding(get: { target != nil && fromFace }, set: { if !$0 { fromFace = false; if pending == nil { target = nil } } })) {
+                FaceImagePickerSheet(faces: faces.filter { $0 !== project }, multi: false) { imgs in
+                    fromFace = false
+                    if let u = imgs.first { got(u) }
                 }
             }
             .confirmationDialog(sizeQuestion, isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil; target = nil } }), titleVisibility: .visible) {
@@ -149,6 +157,8 @@ struct ImagesList: View {
     @Binding var selected: XNode?
     @State private var target: ImageRef?
     @State private var fromFiles = false
+    @State private var fromFace = false
+    @Environment(\.otherFaces) private var faces
     /// показати всі картинки, навіть коли вибрано шар
     @State private var showAll = false
 
@@ -176,8 +186,9 @@ struct ImagesList: View {
                     }
                     Spacer()
                     Menu {
-                        Button { fromFiles = false; target = im } label: { Label("Замінити з Фото", systemImage: "photo") }
-                        Button { fromFiles = true; target = im } label: { Label("Замінити з Файлів", systemImage: "folder") }
+                        Button { fromFiles = false; fromFace = false; target = im } label: { Label("Замінити з Фото", systemImage: "photo") }
+                        Button { fromFiles = true; fromFace = false; target = im } label: { Label("Замінити з Файлів", systemImage: "folder") }
+                        if !faces.isEmpty { Button { fromFiles = false; fromFace = true; target = im } label: { Label("Замінити з іншого циферблата", systemImage: "square.on.square") } }
                         if let url = ProjectImages.exportURL(project, im.src) {
                             ShareLink(item: url) { Label("Поділитися PNG", systemImage: "square.and.arrow.up") }
                         }
@@ -187,10 +198,10 @@ struct ImagesList: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { fromFiles = false; target = im }
+                .onTapGesture { fromFiles = false; fromFace = false; target = im }
             }
         }
-        .modifier(ImageReplacer(project: project, target: $target, fromFiles: $fromFiles))
+        .modifier(ImageReplacer(project: project, target: $target, fromFiles: $fromFiles, fromFace: $fromFace))
     }
 
     private func info(_ im: ImageRef) -> String {
@@ -234,9 +245,12 @@ struct ElementImages: View {
     var layout: XNode? = nil
     @State private var target: ImageRef?
     @State private var fromFiles = false
+    @State private var fromFace = false
+    @Environment(\.otherFaces) private var faces
     @State private var fontArt = false
     @State private var needAlert: String?
     @State private var tooBigMsg: String?
+    @State private var showAllSrc = false
 
     private var canFont: Bool {
         let k = ElementKind.of(res, in: project)
@@ -253,8 +267,9 @@ struct ElementImages: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 50, maximum: 60), spacing: 8)], alignment: .leading, spacing: 8) {
                         ForEach(list) { im in
                             Menu {
-                                Button { fromFiles = false; target = im } label: { Label("Замінити з Фото", systemImage: "photo") }
-                                Button { fromFiles = true; target = im } label: { Label("Замінити з Файлів", systemImage: "folder") }
+                                Button { fromFiles = false; fromFace = false; target = im } label: { Label("Замінити з Фото", systemImage: "photo") }
+                                Button { fromFiles = true; fromFace = false; target = im } label: { Label("Замінити з Файлів", systemImage: "folder") }
+                                if !faces.isEmpty { Button { fromFiles = false; fromFace = true; target = im } label: { Label("Замінити з іншого циферблата", systemImage: "square.on.square") } }
                                 if let url = ProjectImages.exportURL(project, im.src) {
                                     ShareLink(item: url) { Label("Поділитися PNG", systemImage: "square.and.arrow.up") }
                                 }
@@ -274,9 +289,17 @@ struct ElementImages: View {
                     .buttonStyle(.bordered)
                 }
             }
-            .modifier(ImageReplacer(project: project, target: $target, fromFiles: $fromFiles))
+            .modifier(ImageReplacer(project: project, target: $target, fromFiles: $fromFiles, fromFace: $fromFace))
             .sheet(isPresented: $fontArt) { FontArtSheet(project: project, res: res) }
             .imageTooBigAlert($tooBigMsg)
+            .imageSource(isPresented: $showAllSrc, maxCount: 30, current: project) { list in
+                var imgs: [RGBAImage] = []
+                for img in list {
+                    if let m = AssetFactory.tooBigMessage(img) { tooBigMsg = m; return }
+                    imgs.append(AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide)))
+                }
+                replaceAllImages(imgs)
+            }
             .alert(needAlert ?? "", isPresented: Binding(get: { needAlert != nil }, set: { if !$0 { needAlert = nil } })) {
                 Button("OK", role: .cancel) {}
             }
@@ -334,17 +357,8 @@ struct ElementImages: View {
                     }
                     if arr != nil {
                         Button {
-                            // нові картинки — з «Файлів» (за назвою файла: 0.png … 9.png)
-                            FilesPicker.pickImages { urls in
-                                var big: String?
-                                let imgs = urls.compactMap { u -> RGBAImage? in
-                                    guard let d = try? Data(contentsOf: u), let img = UIImage(data: d) else { return nil }
-                                    if let m = AssetFactory.tooBigMessage(img) { if big == nil { big = m }; return nil }
-                                    return AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide))
-                                }
-                                if let m = big { tooBigMsg = m; return }
-                                replaceAllImages(imgs)
-                            }
+                            // нові картинки — з Фото, Файлів (за назвою файла: 0.png … 9.png) або іншого циферблата
+                            showAllSrc = true
                         } label: {
                             Text("Замінити всі…").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 36)
                         }

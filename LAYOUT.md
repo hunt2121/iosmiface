@@ -1369,3 +1369,39 @@
 ```
 
 ```
+
+## Файл: FaceEditor/Editor/Views/ImageSource.swift — FaceEditor/Editor/Views/ImageSource.swift
+Статус: 🔒
+
+```
+[var body] .navigationBarTitleDisplayMode(.inline)
+[var body] HStack(spacing: 12) {
+[var body] if let thumb { Image(uiImage: thumb).resizable().scaledToFill() } else { Color.black }
+[var body] .frame(width: 34, height: 76).clipShape(Capsule())
+[var body] VStack(alignment: .leading, spacing: 2) {
+[var body] Text(face.displayName).font(.body.weight(.semibold))
+[var body] Text(String(format: loc("%d наборів · %d картинок"), sets.count, n)).font(.caption).foregroundStyle(.secondary)
+[var body] HStack(spacing: 10) {
+[var body] HStack(spacing: 2) {
+[var body] Image(uiImage: u).resizable().interpolation(.high).scaledToFit().frame(height: 26)
+[var body] .frame(maxWidth: 110, alignment: .leading)
+[var body] VStack(alignment: .leading, spacing: 2) {
+[var body] Text(title(a)).font(.subheadline.weight(.semibold)).lineLimit(1)
+[var body] Text(String(format: loc("%d кадрів · %@"), imgs.count, size(imgs))).font(.caption).foregroundStyle(.secondary)
+[var body] .navigationBarTitleDisplayMode(.inline)
+[var body] VStack(spacing: 0) {
+[var body] LazyVGrid(columns: [GridItem(.adaptive(minimum: 64, maximum: 80), spacing: 8)], spacing: 8) {
+[var body] Image(uiImage: u).resizable().interpolation(.high).scaledToFit()
+[var body] .padding(6).frame(height: 70).frame(maxWidth: .infinity)
+[var body] .background(RoundedRectangle(cornerRadius: 8).fill(Color.black))
+[var body] .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chosen.contains(i) ? Color.accentColor : Color.clear, lineWidth: 2))
+[var body] .padding(16)
+[var body] VStack(spacing: 8) {
+[var body] Text(String(format: loc("Вибрано: %d"), chosen.count)).font(.caption).foregroundStyle(.secondary)
+[var body] Text(loc("Додати вибрані")).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 40)
+[var body] .buttonStyle(.borderedProminent).disabled(chosen.isEmpty)
+[var body] Text(loc("Взяти весь набір")).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 40)
+[var body] .buttonStyle(.bordered)
+[var body] .padding(16)
+[var body] .navigationBarTitleDisplayMode(.inline)
+```

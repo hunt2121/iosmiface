@@ -744,18 +744,17 @@ struct UnitField: View {
 struct HandImageRow: View {
     @ObservedObject var project: FaceProject
     let res: XNode
-    @State private var item: PhotosPickerItem?
+    @State private var showPick = false
     @State private var tooBig: String?
     var body: some View {
-        PhotosPicker(selection: $item, matching: .images) {
+        Button { showPick = true } label: {
             Label("Своя картинка стрілки", systemImage: "photo").font(.subheadline.weight(.semibold))
         }
         .imageTooBigAlert($tooBig)
-        .onChange(of: item) { it in
-            guard let it else { return }
+        .imageSource(isPresented: $showPick, maxCount: 1, current: project) { imgs in
+            guard let img = imgs.first else { return }
             Task { @MainActor in
-                guard let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) else { return }
-                if let m = AssetFactory.tooBigMessage(img) { tooBig = m; item = nil; return }
+                if let m = AssetFactory.tooBigMessage(img) { tooBig = m; return }
                 let rgba = AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide))
                 project.edit { p in
                     guard let target = p.resource(ref: res.string("ref")) else { return }
@@ -773,7 +772,7 @@ struct HandImageRow: View {
 struct ValuesLook: View {
     @ObservedObject var project: FaceProject
     let res: XNode
-    @State private var items: [PhotosPickerItem] = []
+    @State private var showPick = false
     @State private var tooBig: String?
 
     var body: some View {
@@ -785,25 +784,19 @@ struct ValuesLook: View {
                     project.edit { _ in prm.set("value", int: v) }
                 }
             }
-            PhotosPicker(selection: $items, maxSelectionCount: 30, matching: .images) {
+            Button { showPick = true } label: {
                 Label("Замінити картинки", systemImage: "photo.stack").font(.subheadline.weight(.semibold))
             }
         }
         .imageTooBigAlert($tooBig)
-        .onChange(of: items) { list in
-            guard !list.isEmpty else { return }
-            Task { @MainActor in
-                var imgs: [RGBAImage] = []
-                for it in list {
-                    if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) {
-                        if let m = AssetFactory.tooBigMessage(img) { tooBig = m; items = []; return }
-                        imgs.append(AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide)))
-                    }
-                }
-                guard !imgs.isEmpty else { return }
-                project.edit { p in ElementFactory.replaceValueImages(p, element: res, images: imgs) }
-                items = []
+        .imageSource(isPresented: $showPick, maxCount: 30, current: project) { list in
+            var imgs: [RGBAImage] = []
+            for img in list {
+                if let m = AssetFactory.tooBigMessage(img) { tooBig = m; return }
+                imgs.append(AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide)))
             }
+            guard !imgs.isEmpty else { return }
+            project.edit { p in ElementFactory.replaceValueImages(p, element: res, images: imgs) }
         }
     }
 }

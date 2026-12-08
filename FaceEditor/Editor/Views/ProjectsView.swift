@@ -106,6 +106,7 @@ struct ProjectsView: View {
         }) { p in
             EditorView(project: p)
                 .environment(\.faceInstall, install)
+                .environment(\.otherFaces, store.projects.filter { $0 !== p })
         }
         // стандартне вікно «Поділитися» (показ UIKit, як в інших застосунках), а не SwiftUI-аркуш
         .onChange(of: share?.id) { _ in

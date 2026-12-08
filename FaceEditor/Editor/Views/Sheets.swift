@@ -18,24 +18,20 @@ struct AddElementSheet: View {
     @State private var query = ""
     @State private var pendingKind: ElementKind?
     @State private var showSource = false
-    @State private var photo: PhotosPickerItem?
     /// Найбільша сторона картинки, яку можна додати (без стискання; більші не додаються)
     private static let maxImageSide = 2000
     @State private var showTooBig = false
     @State private var tooBigText = ""
-    @State private var photos: [PhotosPickerItem] = []
     @State private var showPhoto = false
     @State private var showFrames = false
     /// «Значки за значенням»: після вибору джерела — вибір картинок
     @State private var valuesSource: String?
     @State private var showValuePhotos = false
-    @State private var valuePhotos: [PhotosPickerItem] = []
     /// Картинки значків: свої фото чи намальовані шрифтом (дні тижня, місяці, AM/PM, числа)
     @State private var askValuesHow = false
     /// Для якого елемента питаємо, звідки картинки (.digits чи .values)
     @State private var howKind: ElementKind = .values
     @State private var showDigitPhotos = false
-    @State private var digitPhotos: [PhotosPickerItem] = []
     @State private var askSet = false
     @State private var fontArtFor: XNode?
 
@@ -105,10 +101,33 @@ struct AddElementSheet: View {
                 DataSourcePicker(current: nil, onPick: { src in if let k = pendingKind { add(k, source: src) } }, keepOpen: true, kind: pendingKind)
             }
         }
-        .photosPicker(isPresented: $showPhoto, selection: $photo, matching: .images)
-        .photosPicker(isPresented: $showFrames, selection: $photos, maxSelectionCount: 60, matching: .images)
-        .photosPicker(isPresented: $showValuePhotos, selection: $valuePhotos, maxSelectionCount: 30, matching: .images)
-        .photosPicker(isPresented: $showDigitPhotos, selection: $digitPhotos, maxSelectionCount: 10, matching: .images)
+        .imageSource(isPresented: $showPhoto, maxCount: 1, current: project) { imgs in
+            // не стискати до розміру полотна: частина картинок має виходити за нього (шестерня тощо);
+            // більше за maxImageSide — не додаємо (без стискання)
+            guard let rgba = rgbaImages(imgs)?.first else { return }
+            project.edit { ElementFactory.addImage($0, rgba, theme: theme, center: center) }
+            finish()
+        }
+        .imageSource(isPresented: $showFrames, maxCount: 60, current: project) { imgs in
+            // кадри одного розміру — як перший, без стискання
+            guard let rgba = rgbaImages(imgs), let f0 = rgba.first else { return }
+            let frames = rgba.map { ElementFactory.fit($0, w: f0.w, h: f0.h) }
+            project.edit { ElementFactory.addAnimation($0, frames, interval: 100, theme: theme, center: center) }
+            finish()
+        }
+        .imageSource(isPresented: $showValuePhotos, maxCount: 30, current: project) { imgs in
+            guard let src = valuesSource, let rgba = rgbaImages(imgs), !rgba.isEmpty else { return }
+            let c = center
+            project.edit { ElementFactory.addValues($0, source: src, images: rgba, theme: theme, center: c) }
+            finish()
+        }
+        .imageSource(isPresented: $showDigitPhotos, maxCount: 12, current: project) { imgs in
+            guard let src = valuesSource, let rgba = rgbaImages(imgs), rgba.count >= 10 else { return }
+            let c = center
+            // 10 цифр, далі 11-й кадр — мінус, 12-й — крапка
+            project.edit { ElementFactory.addDigitImages($0, source: src, images: Array(rgba.prefix(12)), theme: theme, center: c) }
+            finish()
+        }
         .confirmationDialog("Картинки для елемента", isPresented: $askValuesHow, titleVisibility: .visible) {
             Button("Шрифт") { howKind == .digits ? addDigitsByFont() : addValuesByFont() }
             Button("Свої картинки") { if howKind == .digits { showDigitPhotos = true } else { showValuePhotos = true } }
@@ -127,83 +146,23 @@ struct AddElementSheet: View {
             }
             Button("Скасувати", role: .cancel) {}
         }
-        .onChange(of: digitPhotos) { items in
-            guard !items.isEmpty, let src = valuesSource else { return }
-            digitPhotos = []
-            Task { @MainActor in
-                var imgs: [RGBAImage] = []
-                for it in items {
-                    if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) {
-                        if let m = AssetFactory.tooBigMessage(img) { tooBigText = m; showTooBig = true; return }
-                        imgs.append(AssetFactory.fromUIImage(img, maxSide: CGFloat(Self.maxImageSide)))
-                    }
-                }
-                guard imgs.count >= 10 else { return }
-                let c = center
-                project.edit { ElementFactory.addDigitImages($0, source: src, images: Array(imgs.prefix(10)), theme: theme, center: c) }
-                finish()
-            }
-        }
         .sheet(item: Binding(get: { fontArtFor.map { NodeBox(node: $0) } }, set: { fontArtFor = $0?.node })) { box in
             FontArtSheet(project: project, res: box.node, onCancel: { project.undo() })
                 .onDisappear { finish() }
         }
-        .onChange(of: valuePhotos) { items in
-            guard !items.isEmpty, let src = valuesSource else { return }
-            Task { @MainActor in
-                var imgs: [RGBAImage] = []
-                for it in items {
-                    if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) {
-                        if let m = AssetFactory.tooBigMessage(img) { tooBigText = m; showTooBig = true; return }
-                        imgs.append(AssetFactory.fromUIImage(img, maxSide: CGFloat(Self.maxImageSide)))
-                    }
-                }
-                if !imgs.isEmpty {
-                    let c = center
-                    project.edit { ElementFactory.addValues($0, source: src, images: imgs, theme: theme, center: c) }
-                    finish()
-                }
-            }
-        }
         .alert(loc("Зображення завелике"), isPresented: $showTooBig) {
             Button("OK", role: .cancel) {}
         } message: { Text(tooBigText) }
-        .onChange(of: photo) { item in
-            guard let item else { return }
-            Task { @MainActor in
-                if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) {
-                    // не стискати до розміру полотна: частина картинок має виходити за нього (шестерня тощо);
-                    // більше за maxImageSide — не додаємо (без стискання)
-                    let w = Int(img.size.width * img.scale), h = Int(img.size.height * img.scale)
-                    guard max(w, h) <= Self.maxImageSide else {
-                        tooBigText = String(format: loc("Розмір зображення — %d×%d px, а найбільша допустима сторона — %d px. Зменште його й додайте знову."), w, h, Self.maxImageSide)
-                        showTooBig = true
-                        photo = nil
-                        return
-                    }
-                    let rgba = AssetFactory.fromUIImage(img, maxSide: CGFloat(Self.maxImageSide))
-                    project.edit { ElementFactory.addImage($0, rgba, theme: theme, center: center) }
-                    finish()
-                }
-            }
+    }
+
+    /// Картинки → RGBA без стискання; завелика (понад maxImageSide) — повідомлення й жодна не додається
+    private func rgbaImages(_ imgs: [UIImage]) -> [RGBAImage]? {
+        var out: [RGBAImage] = []
+        for img in imgs {
+            if let m = AssetFactory.tooBigMessage(img) { tooBigText = m; showTooBig = true; return nil }
+            out.append(AssetFactory.fromUIImage(img, maxSide: CGFloat(Self.maxImageSide)))
         }
-        .onChange(of: photos) { items in
-            guard !items.isEmpty else { return }
-            Task { @MainActor in
-                var frames: [RGBAImage] = []
-                var size: CGSize?
-                for it in items {
-                    guard let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) else { continue }
-                    let s = size ?? CGSize(width: min(img.size.width, 200), height: min(img.size.width, 200) * img.size.height / max(img.size.width, 1))
-                    size = s
-                    frames.append(AssetFactory.render(Int(s.width), Int(s.height)) { _ in img.draw(in: CGRect(origin: .zero, size: s)) })
-                }
-                if !frames.isEmpty {
-                    project.edit { ElementFactory.addAnimation($0, frames, interval: 100, theme: theme, center: center) }
-                    finish()
-                }
-            }
-        }
+        return out
     }
 
     private func tile(_ t: Tile) -> some View {
@@ -668,7 +627,7 @@ struct BackgroundSheet: View {
     /// «Вибрати на полотні» — виділити шар фону в редакторі
     var onSelect: (XNode) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
-    @State private var item: PhotosPickerItem?
+    @State private var showPick = false
 
     /// Шар фонового фото (ресурс «background…») цього екрана
     private var bgLayout: XNode? {
@@ -704,7 +663,7 @@ struct BackgroundSheet: View {
                         }
                         .padding(.vertical, 4)
                         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-                        PhotosPicker(selection: $item, matching: .images) {
+                        Button { showPick = true } label: {
                             Label("Замінити…", systemImage: "arrow.triangle.2.circlepath")
                         }
                         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
@@ -723,7 +682,7 @@ struct BackgroundSheet: View {
                     }
                 } else {
                     Section {
-                        PhotosPicker(selection: $item, matching: .images) {
+                        Button { showPick = true } label: {
                             Label("Фонове зображення", systemImage: "photo")
                         }
                     } footer: {
@@ -735,10 +694,9 @@ struct BackgroundSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
         }
-        .onChange(of: item) { it in
-            guard let it else { return }
+        .imageSource(isPresented: $showPick, maxCount: 1, current: project) { imgs in
+            guard let img = imgs.first else { return }
             Task { @MainActor in
-                guard let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) else { return }
                 let dev = project.meta.device
                 // зменшена так, щоб закрити весь екран, але ціла (не обрізана) і по центру — її можна рухати;
                 // те, що за межами екрана, обрізається лише під час збирання
@@ -756,7 +714,6 @@ struct BackgroundSheet: View {
                     let first = th.kids.firstIndex { $0.tag == "Layout" } ?? th.kids.count
                     th.kids.insert(l, at: first)
                 }
-                item = nil
                 dismiss()
             }
         }
