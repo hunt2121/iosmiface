@@ -234,40 +234,41 @@ enum StoreVariants {
         return fit.isEmpty ? variants : fit
     }
 
+    /// Серед варіантів мови: збігаються і час, і порядок дати → лише час → лише дата → будь-який.
+    /// «Будь-який» формат часу і «не важливо» для дати підходять до всього; точний збіг важливіший
+    static func best(_ variants: [String: RemoteCatalog.Variant], _ keys: [String]) -> String? {
+        let clock = phoneClock, date = phoneDate
+        func score(_ k: String) -> Int {
+            let v = variants[k]!
+            let c = v.clock == clock ? 2 : (v.clock == nil ? 1 : 0)
+            let d = v.date == date ? 2 : (v.date == nil ? 1 : 0)
+            return (c > 0 ? 100 : 0) + (d > 0 ? 10 : 0) + 2 * (c + d) + (d == 2 ? 1 : 0)   // нічия — за точним порядком дати
+        }
+        return keys.max { score($0) < score($1) || (score($0) == score($1) && $0 > $1) }
+    }
+
+    /// Мова циферблата: перша мова правил варіанта (не «*»); для старих записів — з ключа
+    static func lang(_ key: String, _ v: RemoteCatalog.Variant) -> String {
+        v.langs.first { $0 != "*" } ?? String(key.prefix(2))
+    }
+
     static func choose(_ all: [String: RemoteCatalog.Variant], band: Int) -> String? {
         let variants = forBand(all, band)
-        let clock = phoneClock, date = phoneDate
-        // серед варіантів мови: збігаються і час, і порядок дати → лише час → лише дата → будь-який.
-        // «Будь-який» формат часу і «не важливо» для дати підходять до всього; точний збіг важливіший
-        func best(_ keys: [String]) -> String? {
-            func score(_ k: String) -> Int {
-                let v = variants[k]!
-                let c = v.clock == clock ? 2 : (v.clock == nil ? 1 : 0)
-                let d = v.date == date ? 2 : (v.date == nil ? 1 : 0)
-                return (c > 0 ? 100 : 0) + (d > 0 ? 10 : 0) + 2 * (c + d) + (d == 2 ? 1 : 0)   // нічия — за точним порядком дати
-            }
-            return keys.max { score($0) < score($1) || (score($0) == score($1) && $0 > $1) }
-        }
+        func pick(_ keys: [String]) -> String? { best(variants, keys) }
         let keys = variants.keys.sorted()
         for lang in phoneLanguages {
             let match = keys.filter { variants[$0]!.langs.contains(lang) }
-            if !match.isEmpty { return best(match) }
+            if !match.isEmpty { return pick(match) }
         }
-        return best(keys.filter { variants[$0]!.langs.contains("*") }) ?? best(keys)
+        return pick(keys.filter { variants[$0]!.langs.contains("*") }) ?? pick(keys)
     }
 
-    /// «Англійська · 24 год»; англійська з датою місяць/день — «Англійська (США)» — назва мовою інтерфейсу
-    static func label(_ key: String, _ v: RemoteCatalog.Variant) -> String {
-        let code = String(key.prefix(2))
+    /// Лише мова («Українська») мовою інтерфейсу: формат часу й порядок дати телефон підбирає сам
+    static func label(_ key: String, _ v: RemoteCatalog.Variant) -> String { languageName(lang(key, v)) }
+
+    static func languageName(_ code: String) -> String {
         let name = Locale.current.localizedString(forLanguageCode: code) ?? code
-        var title = name.prefix(1).uppercased() + name.dropFirst()
-        // «(США)» — коротко, а не «(Сполучені Штати)»
-        if code == "en", v.date == "mdy" { title += " (" + String(localized: "США") + ")" }
-        switch v.clock {
-        case "12h": return title + " · " + String(localized: "12 год")
-        case "24h": return title + " · " + String(localized: "24 год")
-        default: return title
-        }
+        return name.prefix(1).uppercased() + name.dropFirst()
     }
 
     /// Текст мовою телефона, інакше першою мовою варіанта, інакше англійською чи українською
@@ -372,13 +373,18 @@ extension StoreCatalog {
                 item.priceText = prices[p]
                 item.owned = owned.contains(p)
             }
+            // один пункт на мову; яку з версій мови (12/24 год, порядок дати) взяти — підбирає телефон
             let options = StoreVariants.forBand(e.variants, band)
-            item.variantOptions = options.keys.sorted { a, b in
+            let groups = Dictionary(grouping: options.keys) { StoreVariants.lang($0, options[$0]!) }
+            let current = StoreVariants.lang(key, v)
+            item.variantOptions = groups.keys.sorted { a, b in
                 // спершу мова телефона, далі за назвою
-                let la = StoreVariants.phoneLanguages.contains(String(a.prefix(2)))
-                let lb = StoreVariants.phoneLanguages.contains(String(b.prefix(2)))
-                return la != lb ? la : StoreVariants.label(a, options[a]!) < StoreVariants.label(b, options[b]!)
-            }.map { StoreVariantOption(key: $0, label: StoreVariants.label($0, options[$0]!)) }
+                let la = StoreVariants.phoneLanguages.contains(a), lb = StoreVariants.phoneLanguages.contains(b)
+                return la != lb ? la : StoreVariants.languageName(a) < StoreVariants.languageName(b)
+            }.map { lang in
+                StoreVariantOption(key: lang == current ? key : (StoreVariants.best(options, groups[lang]!) ?? groups[lang]![0]),
+                                   label: StoreVariants.languageName(lang))
+            }
             let main = item.look(style: 0, color: 0)
             item.preview = cache.image(main?.main)
             item.animation = cache.gif(item.styles.first?.anim)
