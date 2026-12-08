@@ -620,18 +620,18 @@ namespace BandFace.Store
 
             // мова циферблата: один рядок на мову; який з варіантів мови взяти, вирішує телефон (формат часу, порядок дати)
             var options = StoreVariants.ForBand(e, Host?.BandModel ?? 10);
-            var groups = options.GroupBy(kv => StoreVariants.Lang(kv.Value)).ToList();
+            var groups = options.GroupBy(kv => StoreVariants.Group(kv.Value)).ToList();
             if (groups.Count > 1)
             {
                 var row = new DockPanel { LastChildFill = false };
                 var combo = new ComboBox { MinWidth = 180, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
-                string cur = StoreVariants.Lang(v);
-                foreach (var g in groups.OrderBy(g => StoreVariants.Languages.Contains(g.Key) ? 0 : 1).ThenBy(g => StoreVariants.LanguageName(g.Key)))
+                string cur = StoreVariants.Group(v);
+                foreach (var g in groups.OrderBy(g => StoreVariants.Languages.Contains(g.Key.Substring(0, 2)) ? 0 : 1).ThenBy(g => StoreVariants.GroupName(g.Key)))
                 {
                     var keys = g.Select(kv => kv.Key).ToList();
                     // у поточній мові лишається поточний варіант, в іншій — найкращий для телефона
                     string key = g.Key == cur ? v.Key : StoreVariants.Best(options, keys);
-                    combo.Items.Add(new ComboBoxItem { Content = StoreVariants.LanguageName(g.Key), Tag = key });
+                    combo.Items.Add(new ComboBoxItem { Content = StoreVariants.GroupName(g.Key), Tag = key });
                     if (g.Key == cur) combo.SelectedIndex = combo.Items.Count - 1;
                 }
                 combo.IsEnabled = Host == null || !Host.Busy;

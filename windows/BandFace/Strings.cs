@@ -150,6 +150,7 @@ namespace BandFace
             ["storeVersion"] = new[] { "Версія", "Version", "Версия" },
             ["storeSize"] = new[] { "Розмір", "Size", "Размер" },
             ["storeDevices"] = new[] { "Пристрої", "Devices", "Устройства" },
+            ["usShort"] = new[] { "США", "US", "США" },
             ["storeFaceLang"] = new[] { "Мова", "Language", "Язык" },
             ["storeWhatsNew"] = new[] { "Що нового у версії {0}", "What's new in version {0}", "Что нового в версии {0}" },
             ["storeNormal"] = new[] { "Звичайний", "Normal", "Обычный" },

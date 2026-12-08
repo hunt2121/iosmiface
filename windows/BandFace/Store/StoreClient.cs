@@ -388,8 +388,17 @@ namespace BandFace.Store
             return !string.IsNullOrEmpty(l) ? l : v.Key.Length >= 2 ? v.Key.Substring(0, 2) : v.Key;
         }
 
+        /// <summary>Пункт вибору: мова; англійська з датою місяць/день — окремий пункт «en-US» («Англійська (США)»)</summary>
+        public static string Group(StoreVariant v)
+        {
+            var l = Lang(v);
+            return l == "en" && v.Date == "mdy" ? "en-US" : l;
+        }
+
+        public static string GroupName(string g) => g == "en-US" ? LanguageName("en") + " (" + S.Get("usShort") + ")" : LanguageName(g);
+
         /// <summary>Лише мова («Українська»): формат часу й порядок дати телефон підбирає сам</summary>
-        public static string Label(StoreVariant v) => LanguageName(Lang(v));
+        public static string Label(StoreVariant v) => GroupName(Group(v));
 
         public static string LanguageName(string code)
         {
