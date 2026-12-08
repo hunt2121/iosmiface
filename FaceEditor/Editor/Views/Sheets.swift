@@ -19,6 +19,10 @@ struct AddElementSheet: View {
     @State private var pendingKind: ElementKind?
     @State private var showSource = false
     @State private var photo: PhotosPickerItem?
+    /// Найбільша сторона картинки, яку можна додати (без стискання; більші не додаються)
+    private static let maxImageSide = 2000
+    @State private var showTooBig = false
+    @State private var tooBigText = ""
     @State private var photos: [PhotosPickerItem] = []
     @State private var showPhoto = false
     @State private var showFrames = false
@@ -159,12 +163,23 @@ struct AddElementSheet: View {
                 }
             }
         }
+        .alert(loc("Картинку не додано"), isPresented: $showTooBig) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(tooBigText) }
         .onChange(of: photo) { item in
             guard let item else { return }
             Task { @MainActor in
                 if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) {
-                    // не стискати до розміру полотна: частина картинок має виходити за нього (шестерня тощо); межа 2000 — лише від величезних фото
-                    let rgba = AssetFactory.fromUIImage(img, maxSide: 2000)
+                    // не стискати до розміру полотна: частина картинок має виходити за нього (шестерня тощо);
+                    // більше за maxImageSide — не додаємо (без стискання)
+                    let w = Int(img.size.width * img.scale), h = Int(img.size.height * img.scale)
+                    guard max(w, h) <= Self.maxImageSide else {
+                        tooBigText = String(format: loc("Зображення %d×%d завелике: найбільша сторона — не більше %d px."), w, h, Self.maxImageSide)
+                        showTooBig = true
+                        photo = nil
+                        return
+                    }
+                    let rgba = AssetFactory.fromUIImage(img, maxSide: CGFloat(Self.maxImageSide))
                     project.edit { ElementFactory.addImage($0, rgba, theme: theme, center: center) }
                     finish()
                 }

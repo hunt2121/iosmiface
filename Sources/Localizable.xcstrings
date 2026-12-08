@@ -8672,6 +8672,52 @@
         }
       }
     },
+    "Картинку не додано": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image not added"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинка не добавлена"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинку не додано"
+          }
+        }
+      }
+    },
+    "Зображення %d×%d завелике: найбільша сторона — не більше %d px.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image is %d×%d, which is too large: the longest side can be at most %d px."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изображение %d×%d слишком большое: наибольшая сторона — не более %d px."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зображення %d×%d завелике: найбільша сторона — не більше %d px."
+          }
+        }
+      }
+    },
     "Новий ID": {
       "extractionState": "manual",
       "localizations": {
