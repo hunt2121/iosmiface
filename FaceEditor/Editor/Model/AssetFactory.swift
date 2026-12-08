@@ -221,17 +221,19 @@ enum AssetFactory {
         // кадри знаків: 10 — мінус, 11 — крапка; шрифт, колір і висота ті самі, що й у цифр
         var texts = (0...9).map { "\($0)" }
         if g.dot { texts += ["\u{2212}", "."] } else if g.minus { texts += ["\u{2212}"] }
-        return textFrames(c, texts)
+        return textFrames(c, texts, measure: 10)
     }
 
     /// Набір рядків одним шрифтом (цифри, дні тижня, місяці, AM/PM…): однакова ширина (рядок по центру)
     /// й однакова вирізка по висоті — щоб на браслеті не стрибали.
-    static func textFrames(_ g: Generator, _ texts: [String]) -> [RGBAImage] {
+    static func textFrames(_ g: Generator, _ texts: [String], measure: Int = Int.max) -> [RGBAImage] {
         guard !texts.isEmpty else { return [] }
         let texts = texts.map { $0.isEmpty ? " " : $0 }
         let f = font(g)
         var advance: CGFloat = 0
-        for t in texts { advance = max(advance, textWidth(t, f, g)) }
+        // ширину й вирізку по висоті дають лише перші `measure` рядків (цифри): тоді кадри 0–9 набору зі знаками
+        // збігаються з кадрами такого ж набору без знаків, і компілятор пише їх у файл один раз
+        for t in texts.prefix(measure) { advance = max(advance, textWidth(t, f, g)) }
         let pd = pad(g)
         let w = Int(ceil(advance * widthK(g))) + 2 + pd * 2
         let lh = ceil(f.lineHeight)
@@ -245,7 +247,7 @@ enum AssetFactory {
         }
         // спільні верх і низ усіх цифр
         var minY = tall, maxY = -1
-        for img in full {
+        for img in full.prefix(measure) {
             for y in 0..<tall {
                 var any = false
                 for x in 0..<w where img.px[(y * w + x) * 4 + 3] != 0 { any = true; break }
