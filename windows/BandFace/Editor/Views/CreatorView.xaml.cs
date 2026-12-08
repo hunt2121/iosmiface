@@ -72,6 +72,7 @@ namespace BandFace.Creator
         {
             InitializeComponent();
             ApplyTexts();
+            Editor.OtherFaces = cur => store.Projects.Where(x => x != cur);
             Editor.BackRequested += ShowList;
             Editor.InstallRequested += (bin, name) => InstallRequested?.Invoke(bin, name);
             Editor.CancelInstallRequested += () => CancelInstallRequested?.Invoke();

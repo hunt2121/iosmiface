@@ -856,8 +856,27 @@ namespace BandFace.Creator
         /// <summary>Найбільша сторона картинки, яку можна додати без стискання</summary>
         public const int MaxImageSide = 2000;
 
+        /// <summary>Інші циферблати редактора (для «З іншого циферблата»); задає CreatorView</summary>
+        public Func<FaceProject, IEnumerable<FaceProject>> OtherFaces;
+
         public List<RgbaImage> PickImages(bool many, double maxSide, int reject = 0)
         {
+            // джерело: Файли або інший циферблат редактора (якщо він є)
+            var others = OtherFaces?.Invoke(project)?.ToList();
+            if (others != null && others.Count > 0)
+            {
+                var c = ChoiceBox.Ask(Owner, S.Get("srcTitle"), new List<ChoiceBox.Item>
+                {
+                    new ChoiceBox.Item { Title = S.Get("srcFiles") },
+                    new ChoiceBox.Item { Title = S.Get("srcFace"), Sub = S.Get("srcFaceSub") },
+                });
+                if (c < 0) return new List<RgbaImage>();
+                if (c == 1)
+                {
+                    var got = FaceImagePicker.Pick(Owner, others, reject);
+                    return many || got.Count <= 1 ? got : got.Take(1).ToList();
+                }
+            }
             var dlg = new OpenFileDialog { Multiselect = many, Filter = S.Get("images") + "|" + ImageFilter };
             var o = new List<RgbaImage>();
             if (dlg.ShowDialog(Owner) != true) return o;
