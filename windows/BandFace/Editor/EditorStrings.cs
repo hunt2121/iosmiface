@@ -174,7 +174,7 @@ namespace BandFace.Creator
             ["colorShown"] = new[] { "Колір:", "Colour:", "Цвет:" },
             ["baseColor"] = new[] { "Основний колір", "Main colour", "Основной цвет" },
             ["images"] = new[] { "Зображення", "Images", "Изображения" },
-            ["imageTooBig"] = new[] { "Зображення «{0}» завелике: {1}×{2} px, найбільша сторона — не більше {3} px.", "Image “{0}” is too large: {1}×{2} px; the longest side can be at most {3} px.", "Изображение «{0}» слишком большое: {1}×{2} px, наибольшая сторона — не более {3} px." },
+            ["imageTooBig"] = new[] { "Зображення «{0}» не додано: воно завелике ({1}×{2} px). Найбільша допустима сторона — {3} px. Зменште зображення й додайте знову.", "Image “{0}” was not added: it is too large ({1}×{2} px). The longest side can be at most {3} px. Make it smaller and add it again.", "Изображение «{0}» не добавлено: оно слишком большое ({1}×{2} px). Наибольшая допустимая сторона — {3} px. Уменьшите изображение и добавьте снова." },
             ["imageFail"] = new[] { "Не вдалося прочитати {0}: {1}", "Couldn't read {0}: {1}", "Не удалось прочитать {0}: {1}" },
             ["clock"] = new[] { "Годинник", "Clock", "Часы" },
             ["untestedAsk"] = new[] { "У циферблаті є елементи, не перевірені на Smart Band 10: {0}. Такий циферблат може зламати прошивку пристрою.\n\nВсе одно зберегти .bin?", "The watch face has elements not tested on Smart Band 10: {0}. Such a face may break the device's firmware.\n\nSave the .bin anyway?", "В циферблате есть элементы, не проверенные на Smart Band 10: {0}. Такой циферблат может сломать прошивку устройства.\n\nВсё равно сохранить .bin?" },
