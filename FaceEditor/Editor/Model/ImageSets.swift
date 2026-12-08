@@ -161,7 +161,9 @@ enum ImageSets {
     /// Замінити всі картинки набору (усім, хто його бере). Розмір — як у першої нової картинки.
     static func replaceAll(_ p: FaceProject, _ arr: XNode, _ images: [RGBAImage]) {
         guard let f0 = images.first else { return }
-        let slots = arr.all("Image")
+        var slots = arr.all("Image")
+        // більше картинок, ніж кадрів (знаки числа): додаємо кадри в кінці
+        while slots.count < images.count { slots.append(arr.add("Image")) }
         for i in 0..<min(slots.count, images.count) {
             let src = slots[i].string("src") ?? "\(arr.string("name") ?? "images")/\(i).png"
             p.setFile(src, ElementFactory.fit(images[i], w: f0.w, h: f0.h).png)

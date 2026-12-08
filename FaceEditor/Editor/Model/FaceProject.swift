@@ -57,6 +57,9 @@ struct Generator: Codable, Equatable {
     var gradDir: Int = 0
     /// Інтервал між літерами, px
     var tracking: Double = 0
+    /// Набір цифр: додаткові кадри знаків — 10 мінус, 11 десяткова крапка (браслет бере їх сам)
+    var minus: Bool = false
+    var dot: Bool = false
 
     /// Картинки намальовані редактором з цих параметрів (а не свої картинки користувача)
     var drawn: Bool { kind != .image && kind != .frames }
@@ -108,6 +111,8 @@ struct Generator: Codable, Equatable {
         badge = (try? c.decodeIfPresent(String.self, forKey: .badge)) ?? ""
         badgeColor = (try? c.decodeIfPresent(String.self, forKey: .badgeColor)) ?? "#FF9F0A"
         hollow = (try? c.decodeIfPresent(Bool.self, forKey: .hollow)) ?? false
+        minus = (try? c.decodeIfPresent(Bool.self, forKey: .minus)) ?? false
+        dot = (try? c.decodeIfPresent(Bool.self, forKey: .dot)) ?? false
         fillAlpha = (try? c.decodeIfPresent(Double.self, forKey: .fillAlpha)) ?? 100
         outlinePos = (try? c.decodeIfPresent(Int.self, forKey: .outlinePos)) ?? 0
         outlineAlpha = (try? c.decodeIfPresent(Double.self, forKey: .outlineAlpha)) ?? 100

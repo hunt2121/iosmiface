@@ -382,7 +382,8 @@ struct ElementImages: View {
             return
         }
         if imgs.count < need { needAlert = String(format: loc("Потрібно %d картинок, вибрано %d."), need, imgs.count); return }
-        project.edit { ImageSets.replaceAll($0, arr, imgs) }
+        // число: 10 цифр, далі 11-й кадр — мінус, 12-й — крапка
+        project.edit { ImageSets.replaceAll($0, arr, res.tag == "DataItemImageNumber" ? Array(imgs.prefix(12)) : imgs) }
     }
 }
 

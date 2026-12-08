@@ -22402,6 +22402,75 @@
           }
         }
       }
+    },
+    "Мінус для від'ємних": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мінус для від'ємних"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minus for negatives"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Минус для отрицательных"
+          }
+        }
+      }
+    },
+    "Десяткова крапка": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Десяткова крапка"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decimal point"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Десятичная точка"
+          }
+        }
+      }
+    },
+    "Знаки додаються до цифр того самого набору: той самий шрифт, колір і висота.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Знаки додаються до цифр того самого набору: той самий шрифт, колір і висота."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signs are added to the same digit set: same font, color and height."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Знаки добавляются к цифрам того же набора: тот же шрифт, цвет и высота."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

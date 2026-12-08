@@ -218,7 +218,10 @@ enum AssetFactory {
     /// «space» елемента, тому в кожну цифру окремо вони не малюються.
     static func digitFrames(_ g: Generator) -> [RGBAImage] {
         var c = g; c.badge = ""; c.tracking = 0
-        return textFrames(c, (0...9).map { "\($0)" })
+        // кадри знаків: 10 — мінус, 11 — крапка; шрифт, колір і висота ті самі, що й у цифр
+        var texts = (0...9).map { "\($0)" }
+        if g.dot { texts += ["\u{2212}", "."] } else if g.minus { texts += ["\u{2212}"] }
+        return textFrames(c, texts)
     }
 
     /// Набір рядків одним шрифтом (цифри, дні тижня, місяці, AM/PM…): однакова ширина (рядок по центру)

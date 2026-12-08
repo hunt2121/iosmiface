@@ -385,6 +385,9 @@
 [func regen] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [func setTap] .font(.caption).foregroundStyle(.secondary)
 [func setTap] Text("Цифри — це картинки 0–9. Замінюйте їх по одній у блоці «Зображення» нижче.").font(.caption).foregroundStyle(.secondary)
+[func setTap] Toggle("Мінус для від'ємних", isOn: Binding(get: { g.minus || g.dot }, set: { v in regen { $0.minus = v; if !v { $0.dot = false } } })).font(.subheadline)
+[func setTap] Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } } })).font(.subheadline)
+[func setTap] Text("Знаки додаються до цифр того самого набору: той самий шрифт, колір і висота.").font(.caption).foregroundStyle(.secondary)
 [func setTap] .font(.subheadline)
 [func styleTitle] HStack(spacing: 8) {
 [func styleTitle] Text("Вісь — точка картинки стрілки, навколо якої вона обертається.").font(.caption).foregroundStyle(.secondary)

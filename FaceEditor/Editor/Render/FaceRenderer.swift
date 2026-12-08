@@ -282,13 +282,16 @@ final class FaceRenderer {
         // кадрів може бути менше за 10: так роблять перемикачі стану (2 кадри для «не турбувати», Bluetooth)
         guard !fr.isEmpty else { return nil }
         let total = Int(res.int("totalDigits"))
+        // від'ємне число: перед цифрами — кадр 10 набору (мінус), якщо він є; як на браслеті
+        let neg = value(res) < 0 && fr.count > 10
         var s = String(abs(value(res)))
         if res.bool("leadingZero"), total > 0, s.count < total { s = String(repeating: "0", count: total - s.count) + s }
         if total > 0, s.count > total { s = String(s.suffix(total)) }
         let space = CGFloat(Int8(truncatingIfNeeded: Int(res.int("space"))))
         let fw = CGFloat(fr[0].width), fh = CGFloat(fr[0].height)
         let unit = image(pick(res.string("unitIcon"))?.string("src"))
-        var contentW = CGFloat(s.count) * fw + CGFloat(max(0, s.count - 1)) * space
+        let cells = s.count + (neg ? 1 : 0)
+        var contentW = CGFloat(cells) * fw + CGFloat(max(0, cells - 1)) * space
         if let u = unit { contentW += CGFloat(u.width) }
         // x макета — точка прив'язки, як на браслеті: left — лівий край числа, center — його середина,
         // right — правий край (у BigWatch кроки: align="center", x=106 — середина екрана 212).
@@ -299,6 +302,7 @@ final class FaceRenderer {
         default: break
         }
         let r = CGRect(x: x, y: o.y, width: contentW, height: fh)
+        if neg { put(fr[10], CGRect(x: x, y: o.y, width: fw, height: fh), c); x += fw + space }
         for ch in s {
             let d = ch.wholeNumberValue ?? 0
             if d < fr.count { put(fr[d], CGRect(x: x, y: o.y, width: fw, height: fh), c) }
