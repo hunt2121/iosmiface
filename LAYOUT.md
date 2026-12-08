@@ -1438,3 +1438,21 @@
 [enum Kind] tracking = s.tracking; widthPct = s.widthPct
 [enum Kind] tracking = (try? c.decodeIfPresent(Double.self, forKey: .tracking)) ?? 0
 ```
+
+## Файл: FaceEditor/Tests/GlyphLayoutTests.swift — FaceEditor/Tests/GlyphLayoutTests.swift
+Статус: 🔒
+
+```
+[func testPercentFollowsDigits] let l = GlyphLayout.layout(s, frameWidth: full, spacing: 0, container: screen, align: 1)
+[func testPercentFollowsDigits] XCTAssertLessThan(GlyphLayout.layout("11%", frameWidth: full, spacing: 0, container: screen, align: 1).width,
+[func testPercentFollowsDigits] GlyphLayout.layout("88%", frameWidth: full, spacing: 0, container: screen, align: 1).width)
+[func testLinesFitAndKeepOrder] let l = GlyphLayout.layout(s, frameWidth: full, spacing: 0, container: screen, align: align)
+[func testSpacingBetweenGlyphsOnly] let l = GlyphLayout.layout("42", frameWidth: full, spacing: 3, container: screen, align: 0)
+[func testNoDataShowsDash] let d = GlyphLayout.layout(s, frameWidth: full, spacing: 0, container: screen, align: 1)
+[func testNoDataShowsDash] let m = GlyphLayout.layout(nil, frameWidth: onlyDigits, spacing: 0, container: screen, align: 1)
+[func testMissingSpriteNeverCrashes] let l = GlyphLayout.layout(s, frameWidth: onlyDigits, spacing: 0, container: screen, align: 1)
+[func testMissingSpriteNeverCrashes] let none = GlyphLayout.layout("12", frameWidth: { _ in 0 }, spacing: 0, container: screen, align: 1)
+[func testBlankKeepsGrid] let a = GlyphLayout.layout(" 8", frameWidth: uniform, spacing: 0, container: screen, align: 0)
+[func testBlankKeepsGrid] let b = GlyphLayout.layout("08", frameWidth: uniform, spacing: 0, container: screen, align: 0)
+[func testWideLineFlagged] let l = GlyphLayout.layout("1234567890", frameWidth: full, spacing: 0, container: 100, align: 1)
+```

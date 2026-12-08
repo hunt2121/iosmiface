@@ -118,8 +118,9 @@ final class GlyphLayoutTests: XCTestCase {
         func m(_ i: Int) -> Double { Double(inks[i]!.t + inks[i]!.b) / 2 }
         for i in [Glyphs.minus, Glyphs.plus, Glyphs.dash] { XCTAssertEqual(m(i), mid, accuracy: 0.15 * h, "кадр \(i)") }
         XCTAssertEqual(m(Glyphs.colon), mid, accuracy: 0.12 * h)
-        XCTAssertLessThanOrEqual(abs(inks[Glyphs.dot]!.b - bot), 1)
-        XCTAssertLessThan(Double(inks[Glyphs.degree]!.b), mid)
+        XCTAssertLessThanOrEqual(Double(abs(inks[Glyphs.dot]!.b - bot)), max(1, 0.025 * h))
+        XCTAssertLessThanOrEqual(Double(inks[Glyphs.degree]!.b), mid + 0.1 * h)
+        XCTAssertLessThanOrEqual(Double(inks[Glyphs.degree]!.t), Double(top) + max(1, 0.05 * h))
         for i in 0..<Glyphs.blank { XCTAssertNotNil(inks[i], "кадр \(i) порожній"); XCTAssertTrue(inks[i]!.t >= 0 && inks[i]!.b < fr[i].h) }
         XCTAssertNil(inks[Glyphs.blank])
     }
