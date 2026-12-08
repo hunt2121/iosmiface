@@ -301,7 +301,9 @@ namespace BandFace.Creator
             var c = g.Copy(); c.Badge = ""; c.Tracking = 0;
             // кадри знаків: 10 — мінус, 11 — крапка; шрифт, колір і висота ті самі, що й у цифр
             var texts = new List<string>(Digits);
-            if (g.Dot) { texts.Add("\u2212"); texts.Add("."); } else if (g.Minus) texts.Add("\u2212");
+            if (g.Signs || g.Dot) { texts.Add("\u2212"); texts.Add("."); } else if (g.Minus) texts.Add("\u2212");
+            // усі знаки: кадри 12–24 (порядок — у Glyphs.Extra); широкі літери стискаються до ширини кадру цифри
+            if (g.Signs) texts.AddRange(Glyphs.Extra);
             return TextFrames(c, texts, 10);
         }
 
@@ -331,7 +333,14 @@ namespace BandFace.Creator
             foreach (var s in texts)
             {
                 var t = Text(s.Length == 0 ? " " : s, tf, size, brush);
-                full.Add(Imaging.Render(w, tall, dc => Draw(dc, t, new Point((w - W(t, g)) / 2, top), g)));
+                // знак ширший за кадр цифри (M, «−−») стискається по горизонталі до кадру, цифри лишаються як є
+                double avail = w - 2 - pad * 2, need = W(t, g) * K(g), sc = need > avail && need > 0 ? avail / need : 1;
+                full.Add(Imaging.Render(w, tall, dc =>
+                {
+                    if (sc < 1) dc.PushTransform(new ScaleTransform(sc, 1, w / 2.0, 0));
+                    Draw(dc, t, new Point((w - W(t, g)) / 2, top), g);
+                    if (sc < 1) dc.Pop();
+                }));
             }
             int minY = tall, maxY = -1;
             foreach (var img in full.Take(measure))

@@ -377,6 +377,7 @@ namespace BandFace.Creator
             ["right"] = new[] { "Праворуч", "Right", "Справа" },
             ["totalDigits"] = new[] { "Кількість цифр", "Number of digits", "Количество цифр" },
             ["digitSpace"] = new[] { "Відступ між цифрами", "Digit spacing", "Отступ между цифрами" },
+            ["signAll"] = new[] { "Усі знаки: : / % ° + C F K M, прочерк, пробіл", "All signs: : / % ° + C F K M, dash, space", "Все знаки: : / % ° + C F K M, прочерк, пробел" },
             ["signMinus"] = new[] { "Мінус для від'ємних", "Minus for negatives", "Минус для отрицательных" },
             ["signDot"] = new[] { "Десяткова крапка", "Decimal point", "Десятичная точка" },
             ["signsNote"] = new[] { "Знаки додаються до цифр того самого набору: той самий шрифт, колір і висота.", "Signs are added to the same digit set: same font, color and height.", "Знаки добавляются к цифрам того же набора: тот же шрифт, цвет и высота." },
