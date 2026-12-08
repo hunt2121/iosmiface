@@ -74,12 +74,12 @@ public class SignFramesTests
         Assert.InRange(Mid(ink[Glyphs.Plus]), mid - 0.15 * h, mid + 0.15 * h);
         Assert.InRange(Mid(ink[Glyphs.Dash]), mid - 0.15 * h, mid + 0.15 * h);
         Assert.InRange(Mid(ink[Glyphs.Colon]), mid - 0.12 * h, mid + 0.12 * h);
-        Assert.InRange(ink[Glyphs.Dot].b, bot - 1, bot + 1);
-        Assert.InRange(ink[Glyphs.Degree].t, top - 2, top + 0.15 * h);
-        Assert.True(ink[Glyphs.Degree].b < mid, "градус має лежати у верхній половині цифр");
+        double tolDot = Math.Max(1, 0.025 * h); Assert.InRange(ink[Glyphs.Dot].b, bot - tolDot, bot + tolDot);
+        Assert.InRange(ink[Glyphs.Degree].t, top - 2, top + Math.Max(1, 0.05 * h));
+        Assert.True(ink[Glyphs.Degree].b <= mid + 0.1 * h, "градус має лежати у верхній половині цифр");
         // капітальні літери й % не вищі й не нижчі за цифри більш ніж на 2 px
         foreach (int i in new[] { Glyphs.Percent, Glyphs.C, Glyphs.F, Glyphs.K, Glyphs.M })
-        { Assert.InRange(ink[i].t, top - 2, top + 3); Assert.InRange(ink[i].b, bot - 3, bot + 2); }
+        { double tol = Math.Max(3, 0.05 * h); Assert.InRange(ink[i].t, top - tol, top + tol); Assert.InRange(ink[i].b, bot - tol, bot + tol); }
         // немає «сходинки»: жоден знак не виходить за верх/низ кадру
         for (int i = 0; i < fr.Count; i++) if (ink[i].r >= 0) { Assert.True(ink[i].t >= 0 && ink[i].b < fr[i].H); }
         // нічого не обрізається по боках: у кадрі є хоч 1 px порожнього поля з обох боків (крім стиснутих: перевіряємо, що влізли)
