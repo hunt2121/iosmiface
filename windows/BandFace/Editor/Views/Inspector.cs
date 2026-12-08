@@ -370,7 +370,7 @@ namespace BandFace.Creator
                         var imgs = PickImages(true, double.MaxValue, MaxImageSide);
                         var arr = project.ResourceRef(res.Str("ref"));
                         if (imgs.Count == 0 || arr == null) return;
-                        var f0 = Imaging.Fit(imgs[0], 200);
+                        var f0 = imgs[0];
                         var frames = imgs.Select(i => Imaging.Contain(i, f0.W, f0.H)).ToList();
                         project.Edit(p =>
                         {
