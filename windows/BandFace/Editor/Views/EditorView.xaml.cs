@@ -853,14 +853,26 @@ namespace BandFace.Creator
         public const string ImageFilter = "*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.ico";
 
         /// <summary>Вибір картинок (кілька — за назвою файла, як кадри); null у списку немає</summary>
-        public List<RgbaImage> PickImages(bool many, double maxSide)
+        /// <summary>Найбільша сторона картинки, яку можна додати без стискання</summary>
+        public const int MaxImageSide = 2000;
+
+        public List<RgbaImage> PickImages(bool many, double maxSide, int reject = 0)
         {
             var dlg = new OpenFileDialog { Multiselect = many, Filter = S.Get("images") + "|" + ImageFilter };
             var o = new List<RgbaImage>();
             if (dlg.ShowDialog(Owner) != true) return o;
             foreach (var f in dlg.FileNames.OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase))
             {
-                try { o.Add(Imaging.Load(f, maxSide)); }
+                try
+                {
+                    var img = Imaging.Load(f, maxSide);
+                    if (reject > 0 && Math.Max(img.W, img.H) > reject)
+                    {
+                        MessageBox.Show(Owner, S.Get("imageTooBig", System.IO.Path.GetFileName(f), img.W, img.H, reject), "BandFace");
+                        continue;
+                    }
+                    o.Add(img);
+                }
                 catch (Exception ex) { MessageBox.Show(Owner, S.Get("imageFail", System.IO.Path.GetFileName(f), ex.Message), "BandFace"); }
             }
             return o;
@@ -877,8 +889,9 @@ namespace BandFace.Creator
 
         void AddImage()
         {
-            // не стискати до розміру полотна: частина картинок має виходити за нього (шестерня тощо); межа 2000 — лише від величезних фото
-            var imgs = PickImages(false, 2000);
+            // не стискати до розміру полотна: частина картинок має виходити за нього (шестерня тощо);
+            // більше за MaxImageSide — не додаємо (без стискання)
+            var imgs = PickImages(false, double.MaxValue, MaxImageSide);
             if (imgs.Count == 0) return;
             Center(out var cx, out var cy);
             AddAndSelect(p => ElementFactory.AddImage(p, imgs[0], theme, cx, cy));
