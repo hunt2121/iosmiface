@@ -31,7 +31,7 @@ public class UnitImageTests
         return (t, b, l, r);
     }
 
-    static Generator G(double size = 100, string color = "") => new Generator { Kind = GenKind.Digits, FontSize = 48, Color = "#FFFFFF", Weight = 700, UnitSize = size, UnitColor = color };
+    static Generator G(double size = 100, string color = "") => new Generator(GenKind.Digits) { FontSize = 48, Color = "#FFFFFF", Weight = 700, UnitSize = size, UnitColor = color };
 
     [Theory]
     [InlineData("%", 100)] [InlineData("°C", 100)] [InlineData("K", 100)] [InlineData("km", 100)]
