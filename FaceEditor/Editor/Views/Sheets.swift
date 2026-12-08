@@ -163,7 +163,7 @@ struct AddElementSheet: View {
                 }
             }
         }
-        .alert(loc("Картинку не додано"), isPresented: $showTooBig) {
+        .alert(loc("Зображення завелике"), isPresented: $showTooBig) {
             Button("OK", role: .cancel) {}
         } message: { Text(tooBigText) }
         .onChange(of: photo) { item in
@@ -174,7 +174,7 @@ struct AddElementSheet: View {
                     // більше за maxImageSide — не додаємо (без стискання)
                     let w = Int(img.size.width * img.scale), h = Int(img.size.height * img.scale)
                     guard max(w, h) <= Self.maxImageSide else {
-                        tooBigText = String(format: loc("Зображення %d×%d завелике: найбільша сторона — не більше %d px."), w, h, Self.maxImageSide)
+                        tooBigText = String(format: loc("Розмір зображення — %d×%d px, а найбільша допустима сторона — %d px. Зменште його й додайте знову."), w, h, Self.maxImageSide)
                         showTooBig = true
                         photo = nil
                         return

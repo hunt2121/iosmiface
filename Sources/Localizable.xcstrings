@@ -8672,48 +8672,48 @@
         }
       }
     },
-    "Картинку не додано": {
+    "Зображення завелике": {
       "extractionState": "manual",
       "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зображення завелике"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Image not added"
+            "value": "Image too large"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Картинка не добавлена"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Картинку не додано"
+            "value": "Изображение слишком большое"
           }
         }
       }
     },
-    "Зображення %d×%d завелике: найбільша сторона — не більше %d px.": {
+    "Розмір зображення — %d×%d px, а найбільша допустима сторона — %d px. Зменште його й додайте знову.": {
       "extractionState": "manual",
       "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розмір зображення — %d×%d px, а найбільша допустима сторона — %d px. Зменште його й додайте знову."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The image is %d×%d, which is too large: the longest side can be at most %d px."
+            "value": "The image is %d×%d px, but the longest side can be at most %d px. Make it smaller and add it again."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Изображение %d×%d слишком большое: наибольшая сторона — не более %d px."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Зображення %d×%d завелике: найбільша сторона — не більше %d px."
+            "value": "Размер изображения — %d×%d px, а наибольшая допустимая сторона — %d px. Уменьшите его и добавьте снова."
           }
         }
       }
