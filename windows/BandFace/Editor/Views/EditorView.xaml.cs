@@ -877,8 +877,8 @@ namespace BandFace.Creator
 
         void AddImage()
         {
-            var dev = project.Meta.Device;
-            var imgs = PickImages(false, Math.Max(dev.Width, dev.Height));
+            // не стискати до розміру полотна: частина картинок має виходити за нього (шестерня тощо); межа 2000 — лише від величезних фото
+            var imgs = PickImages(false, 2000);
             if (imgs.Count == 0) return;
             Center(out var cx, out var cy);
             AddAndSelect(p => ElementFactory.AddImage(p, imgs[0], theme, cx, cy));
