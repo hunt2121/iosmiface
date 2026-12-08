@@ -161,6 +161,8 @@ namespace BandFace.Creator
         public Dictionary<string, SlotFrame> SlotFrames = new Dictionary<string, SlotFrame>();
         /// <summary>Запам'ятований «Набір знімків» (лише з «Запам'ятати для циферблата»)</summary>
         public ShotSet Shots;
+        /// <summary>Одиниця виміру й іконка ліворуч для чисел (за назвою числа). Формат editor.json спільний з iOS.</summary>
+        public Dictionary<string, DigitExtras> Extras = new Dictionary<string, DigitExtras>();
 
         public ProjectMeta Copy()
         {
@@ -171,6 +173,7 @@ namespace BandFace.Creator
             m.ManualSize = new HashSet<string>(ManualSize);
             m.SlotFrames = SlotFrames.ToDictionary(kv => kv.Key, kv => kv.Value.Copy());
             m.Shots = Shots?.Copy();
+            m.Extras = Extras.ToDictionary(kv => kv.Key, kv => kv.Value.Copy());
             return m;
         }
 
@@ -196,6 +199,7 @@ namespace BandFace.Creator
             if (SlotFrames.Count > 0) d["slotFrames"] = SlotFrames.ToDictionary(kv => kv.Key, kv => (object)kv.Value.ToJson());
             if (!Demo.IsEmpty) d["demo"] = Demo.ToJson();
             if (Shots != null) d["shots"] = Shots.ToJson();
+            if (Extras.Count > 0) d["extras"] = Extras.ToDictionary(kv => kv.Key, kv => (object)kv.Value.ToJson());
             return Json.Write(d);
         }
 
@@ -222,9 +226,49 @@ namespace BandFace.Creator
                         if (kv.Value is Dictionary<string, object> fd) m.SlotFrames[kv.Key] = SlotFrame.FromJson(fd);
                 m.Demo = DemoValues.FromJson(Json.Obj(d, "demo"));
                 m.Shots = ShotSet.FromJson(Json.Obj(d, "shots"));
+                var ex = Json.Obj(d, "extras");
+                if (ex != null)
+                    foreach (var kv in ex)
+                        if (kv.Value is Dictionary<string, object> ed) m.Extras[kv.Key] = DigitExtras.FromJson(ed);
             }
             catch (Exception) { }
             return m;
+        }
+    }
+
+    /// <summary>Додаткові картинки біля числа: одиниця виміру (праворуч) і іконка ліворуч</summary>
+    public sealed class DigitExtras
+    {
+        public bool ShowUnit, ShowLeft;
+        /// <summary>Відступ іконки до цифр, px</summary>
+        public int Gap = 6;
+        /// <summary>Група «іконка + число» по центру (для числа, вирівняного по центру)</summary>
+        public bool Group = true;
+        /// <summary>Ресурс-картинка іконки ліворуч</summary>
+        public string IconRes = "";
+        /// <summary>На скільки px зсунуто x числа цією групою</summary>
+        public int Shift;
+        /// <summary>Створені для іконки ресурси (заготовки за кількістю цифр), їх перебудовують</summary>
+        public List<string> Built = new List<string>();
+
+        public DigitExtras Copy() { var c = (DigitExtras)MemberwiseClone(); c.Built = new List<string>(Built); return c; }
+
+        public Dictionary<string, object> ToJson() => new Dictionary<string, object>
+        {
+            ["showUnit"] = ShowUnit, ["showLeft"] = ShowLeft, ["gap"] = Gap, ["group"] = Group,
+            ["iconRes"] = IconRes, ["shift"] = Shift, ["built"] = Built.Cast<object>().ToList(),
+        };
+
+        public static DigitExtras FromJson(Dictionary<string, object> d)
+        {
+            var e = new DigitExtras
+            {
+                ShowUnit = Json.Bool(d, "showUnit", false), ShowLeft = Json.Bool(d, "showLeft", false),
+                Gap = (int)Json.Num(d, "gap", 6), Group = Json.Bool(d, "group", true),
+                IconRes = Json.Str(d, "iconRes", ""), Shift = (int)Json.Num(d, "shift", 0),
+            };
+            if (d.TryGetValue("built", out var b) && b is List<object> bl) e.Built = bl.Select(o => o?.ToString() ?? "").ToList();
+            return e;
         }
     }
 

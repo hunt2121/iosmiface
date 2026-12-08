@@ -548,7 +548,8 @@ namespace BandFace.Creator
                 if (!string.IsNullOrEmpty(gen.Color2)) Add(Ui.ColorRow(S.Get("gradientTo"), gen.Color2, h => Regen(name, gen, g => g.Color2 = h)));
                 // одиниця після числа: браслет ставить її впритул за останньою цифрою (вирівнювання зліва, по центру, справа)
                 string umode = gen.UnitCustom ? "img" : gen.Unit.Length > 0 ? "text" : "none";
-                Add(Ui.Chips(S.Get("unit"), new[] { Ui.P("none", S.Get("unitNone")), Ui.P("text", S.Get("unitText")), Ui.P("img", S.Get("unitImg")) }, umode, k =>
+                bool unitShown = (project.Meta.Extras.TryGetValue(name, out var exu) && exu.ShowUnit) || res.Has("unitIcon") || gen.Unit.Length > 0;
+                if (unitShown) Add(Ui.Chips(S.Get("unit"), new[] { Ui.P("none", S.Get("unitNone")), Ui.P("text", S.Get("unitText")), Ui.P("img", S.Get("unitImg")) }, umode, k =>
                 {
                     if (k == "none") Regen(name, gen, g => { g.Unit = ""; g.UnitCustom = false; });
                     else if (k == "text") Regen(name, gen, g => { g.UnitCustom = false; if (g.Unit.Length == 0) g.Unit = "%"; });
@@ -594,21 +595,62 @@ namespace BandFace.Creator
             Add(Ui.GrowChips(S.Get("grow"), new[] { S.Get("growRight"), S.Get("growCenter"), S.Get("growLeft") },
                              res.Str("align") ?? "left", v => SetNumberAlign(layout, res, v), !fixedWidth,
                              fixedWidth ? S.Get("growNoEffect", res.Int("totalDigits")) : S.Get("growHint")));
-            Add(Ui.NumberRow(S.Get("totalDigits"), Math.Max(1, res.Int("totalDigits")), v => EditRes(() => res.Set("totalDigits", v)), 1, 9));
-            Add(Ui.NumberRow(S.Get("digitSpace"), res.Int("space"), v => EditRes(() => res.Set("space", v)), -20, 60));
-            Add(Ui.Switch(S.Get("leadingZero"), res.Bool("leadingZero"), v => EditRes(() => res.Set("leadingZero", v))));
+            void EditNum(Action a) => project.Edit(p => { a(); LeftIcon.Refresh(p, res); });
+            Add(Ui.NumberRow(S.Get("totalDigits"), Math.Max(1, res.Int("totalDigits")), v => EditNum(() => res.Set("totalDigits", v)), 1, 9));
+            Add(Ui.NumberRow(S.Get("digitSpace"), res.Int("space"), v => EditNum(() => res.Set("space", v)), -20, 60));
+            Add(Ui.Switch(S.Get("leadingZero"), res.Bool("leadingZero"), v => EditNum(() => res.Set("leadingZero", v))));
+            DigitExtrasLook(res, gen);
+        }
+
+        /// <summary>Одиниця виміру (праворуч) і іконка ліворуч: повзунки, а самі картинки — клітинками в блоці «Зображення»</summary>
+        void DigitExtrasLook(XNode res, Generator gen)
+        {
+            var name = res.Str("name") ?? "";
+            var ex = project.Meta.Extras.TryGetValue(name, out var e0) ? e0 : new DigitExtras();
+            bool unitOn = ex.ShowUnit || res.Has("unitIcon");
+            Add(Ui.Switch(S.Get("showUnit"), unitOn, v => project.Edit(p =>
+            {
+                var e = p.Meta.Extras.TryGetValue(name, out var cur) ? cur : new DigitExtras();
+                e.ShowUnit = v; p.Meta.Extras[name] = e;
+                if (!v)
+                {
+                    var old = res.Str("unitIcon");
+                    if (old != null) { res.Remove("unitIcon"); ElementFactory.Collect(p, old); }
+                    if (p.Meta.Generators.TryGetValue(name, out var g)) { g.Unit = ""; g.UnitCustom = false; }
+                }
+            })));
+            Add(Ui.Switch(S.Get("showLeftIcon"), ex.ShowLeft, v => project.Edit(p => LeftIcon.SetShow(p, res, v))));
+            if (ex.ShowLeft)
+            {
+                Add(Ui.NumberRow(S.Get("leftIconGap"), ex.Gap, v => project.Edit(p =>
+                {
+                    var e = p.Meta.Extras.TryGetValue(name, out var cur) ? cur : new DigitExtras();
+                    e.Gap = v; p.Meta.Extras[name] = e; LeftIcon.Refresh(p, res);
+                }), 0, 30));
+                if ((res.Str("align") ?? "left") == "center")
+                    Add(Ui.Switch(S.Get("leftIconGroup"), ex.Group, v => project.Edit(p =>
+                    {
+                        var e = p.Meta.Extras.TryGetValue(name, out var cur) ? cur : new DigitExtras();
+                        e.Group = v; p.Meta.Extras[name] = e; LeftIcon.Suspend(p, res); LeftIcon.Refresh(p, res);
+                    })));
+            }
         }
 
         /// <summary>x числа — точка прив'язки (лівий край / середина / правий край): при зміні вирівнювання число лишається на місці</summary>
         void SetNumberAlign(XNode layout, XNode res, string v)
         {
+            // іконка ліворуч на час зміни прибирається, щоб рамка числа була без її зсуву
+            project.Edit(p => LeftIcon.Suspend(p, res));
             var b = new FaceRenderer(project).Boxes(theme).FirstOrDefault(x => x.Layout == layout)?.Rect;
             project.Edit(p =>
             {
                 res.Set("align", v);
-                if (b == null) return;
-                double x = v == "center" ? b.Value.X + b.Value.Width / 2 : v == "right" ? b.Value.Right : b.Value.X;
-                layout.Set("x", (int)Math.Round(x));
+                if (b != null)
+                {
+                    double x = v == "center" ? b.Value.X + b.Value.Width / 2 : v == "right" ? b.Value.Right : b.Value.X;
+                    layout.Set("x", (int)Math.Round(x));
+                }
+                LeftIcon.Refresh(p, res);
             });
         }
 

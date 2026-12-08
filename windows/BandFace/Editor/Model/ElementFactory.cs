@@ -479,6 +479,7 @@ namespace BandFace.Creator
                     // інтервал між літерами для числа — відстань між цифрами; форма — одна навколо всього числа
                     res.Set("space", (int)Math.Round(gen.Tracking));
                     NumberBadge.Update(p, res, gen);
+                    LeftIcon.Refresh(p, res);
                     break;
                 }
                 case GenKind.Texts:

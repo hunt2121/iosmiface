@@ -334,6 +334,61 @@ namespace BandFace.Creator
             project.Edit(p => ImageSets.ReplaceAll(p, arr, imgs));
         }
 
+        /// <summary>Клітинки числа: порожні місця під мінус, крапку, одиницю виміру й іконку ліворуч</summary>
+        void BuildDigitExtraCells(XNode res)
+        {
+            if (res.Tag != "DataItemImageNumber") return;
+            var name = res.Str("name") ?? "";
+            bool hasGen = project.Meta.Generators.ContainsKey(name);
+            var ex = project.Meta.Extras.TryGetValue(name, out var e0) ? e0 : new DigitExtras();
+            int frames = project.ResourceRef(res.Str("ref"))?.All("Image").Count ?? 0;
+            bool unitOn = ex.ShowUnit || res.Has("unitIcon");
+            bool needMinus = !hasGen && frames < 11, needDot = !hasGen && frames < 12;
+            bool needUnit = !hasGen && unitOn && !res.Has("unitIcon");
+            if (!(needMinus || needDot || needUnit || ex.ShowLeft)) return;
+            var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+            void Slot(string title, RgbaImage img, string mark, Action<FaceProject, RgbaImage> apply, Action<FaceProject> remove)
+            {
+                var bmp = img?.ToBitmap();
+                var cell = new Border
+                {
+                    Width = 52, Height = 52, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, BorderThickness = new Thickness(1),
+                    BorderBrush = (Brush)FindResource("Sub"), Background = img != null ? Checker() : Brushes.Transparent,
+                    Child = img != null
+                        ? (UIElement)new Image { Source = bmp, Stretch = Stretch.Uniform, Margin = new Thickness(3) }
+                        : new TextBlock { Text = mark, FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Accent"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                };
+                var item = new StackPanel { Margin = new Thickness(0, 0, 6, 6), Width = 62 };
+                item.Children.Add(cell);
+                item.Children.Add(new TextBlock { Text = title, FontSize = 10, Foreground = (Brush)FindResource("Sub"), TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                cell.MouseLeftButtonUp += (s, e) =>
+                {
+                    var m = new ContextMenu();
+                    var add = new MenuItem { Header = S.Get(img == null ? "slotAdd" : "slotReplace") };
+                    add.Click += (s2, e2) =>
+                    {
+                        var imgs = PickImages(false, double.MaxValue, MaxImageSide);
+                        if (imgs != null && imgs.Count > 0) { var one = imgs[0]; project.Edit(p => apply(p, one)); }
+                    };
+                    m.Items.Add(add);
+                    if (img != null && remove != null)
+                    {
+                        var rem = new MenuItem { Header = S.Get("slotRemove") };
+                        rem.Click += (s2, e2) => project.Edit(p => remove(p));
+                        m.Items.Add(rem);
+                    }
+                    cell.ContextMenu = m; m.PlacementTarget = cell; m.IsOpen = true;
+                };
+                wrap.Children.Add(item);
+            }
+            if (needMinus) Slot(S.Get("slotMinus"), null, "\u2212", (p, i) => DigitSigns.Set(p, res, 10, i), null);
+            if (needDot) Slot(S.Get("slotDot"), null, "\u00B7", (p, i) => DigitSigns.Set(p, res, 11, i), null);
+            if (needUnit) Slot(S.Get("slotUnit"), null, "+", (p, i) => ElementFactory.SetUnitImage(p, res, i), null);
+            if (ex.ShowLeft) Slot(S.Get("slotLeft"), LeftIcon.Image(project, res), "+", (p, i) => LeftIcon.SetImage(p, res, i), p => LeftIcon.RemoveIcon(p, res));
+            Add(wrap);
+            Add(Ui.Note(S.Get("slotsNote")));
+        }
+
         /// <summary>Блок «Зображення» в інспекторі будь-якого елемента: усі його картинки мініатюрами
         /// (клік — замінити, перетягування PNG — замінити), «Відкрити теку», «Намалювати шрифтом…»</summary>
         void BuildImageActions(XNode res)
@@ -371,6 +426,7 @@ namespace BandFace.Creator
                 Add(wrap);
                 Add(Ui.Note(S.Get("elementImagesHint")));
             }
+            BuildDigitExtraCells(res);
             var acts = new System.Windows.Controls.Primitives.UniformGrid { Columns = canFont && list.Count > 0 ? 2 : 1, Margin = new Thickness(0, 0, 0, 10) };
             if (list.Count > 0)
             {
