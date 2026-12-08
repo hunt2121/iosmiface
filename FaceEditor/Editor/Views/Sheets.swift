@@ -163,7 +163,8 @@ struct AddElementSheet: View {
             guard let item else { return }
             Task { @MainActor in
                 if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) {
-                    let rgba = AssetFactory.fromUIImage(img, maxSide: CGFloat(max(project.meta.device.width, project.meta.device.height)))
+                    // не стискати до розміру полотна: частина картинок має виходити за нього (шестерня тощо); межа 2000 — лише від величезних фото
+                    let rgba = AssetFactory.fromUIImage(img, maxSide: 2000)
                     project.edit { ElementFactory.addImage($0, rgba, theme: theme, center: center) }
                     finish()
                 }
