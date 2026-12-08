@@ -263,8 +263,18 @@ enum StoreVariants {
         return pick(keys.filter { variants[$0]!.langs.contains("*") }) ?? pick(keys)
     }
 
+    /// Пункт вибору: мова; англійська з датою місяць/день — окремий пункт «en-US» («Англійська (США)»)
+    static func group(_ key: String, _ v: RemoteCatalog.Variant) -> String {
+        let l = lang(key, v)
+        return l == "en" && v.date == "mdy" ? "en-US" : l
+    }
+
     /// Лише мова («Українська») мовою інтерфейсу: формат часу й порядок дати телефон підбирає сам
-    static func label(_ key: String, _ v: RemoteCatalog.Variant) -> String { languageName(lang(key, v)) }
+    static func label(_ key: String, _ v: RemoteCatalog.Variant) -> String { groupName(group(key, v)) }
+
+    static func groupName(_ g: String) -> String {
+        g == "en-US" ? languageName("en") + " (" + String(localized: "США") + ")" : languageName(g)
+    }
 
     static func languageName(_ code: String) -> String {
         let name = Locale.current.localizedString(forLanguageCode: code) ?? code
@@ -375,15 +385,15 @@ extension StoreCatalog {
             }
             // один пункт на мову; яку з версій мови (12/24 год, порядок дати) взяти — підбирає телефон
             let options = StoreVariants.forBand(e.variants, band)
-            let groups = Dictionary(grouping: options.keys) { StoreVariants.lang($0, options[$0]!) }
-            let current = StoreVariants.lang(key, v)
+            let groups = Dictionary(grouping: options.keys) { StoreVariants.group($0, options[$0]!) }
+            let current = StoreVariants.group(key, v)
             item.variantOptions = groups.keys.sorted { a, b in
                 // спершу мова телефона, далі за назвою
-                let la = StoreVariants.phoneLanguages.contains(a), lb = StoreVariants.phoneLanguages.contains(b)
-                return la != lb ? la : StoreVariants.languageName(a) < StoreVariants.languageName(b)
+                let la = StoreVariants.phoneLanguages.contains(String(a.prefix(2))), lb = StoreVariants.phoneLanguages.contains(String(b.prefix(2)))
+                return la != lb ? la : StoreVariants.groupName(a) < StoreVariants.groupName(b)
             }.map { lang in
                 StoreVariantOption(key: lang == current ? key : (StoreVariants.best(options, groups[lang]!) ?? groups[lang]![0]),
-                                   label: StoreVariants.languageName(lang))
+                                   label: StoreVariants.groupName(lang))
             }
             let main = item.look(style: 0, color: 0)
             item.preview = cache.image(main?.main)
