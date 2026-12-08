@@ -22724,6 +22724,29 @@
           }
         }
       }
+    },
+    "Усі знаки: : / % ° + C F K M, прочерк, пробіл": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Усі знаки: : / % ° + C F K M, прочерк, пробіл"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All signs: : / % ° + C F K M, dash, space"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все знаки: : / % ° + C F K M, прочерк, пробел"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

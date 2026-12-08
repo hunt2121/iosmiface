@@ -220,7 +220,9 @@ enum AssetFactory {
         var c = g; c.badge = ""; c.tracking = 0
         // кадри знаків: 10 — мінус, 11 — крапка; шрифт, колір і висота ті самі, що й у цифр
         var texts = (0...9).map { "\($0)" }
-        if g.dot { texts += ["\u{2212}", "."] } else if g.minus { texts += ["\u{2212}"] }
+        if g.signs || g.dot { texts += ["\u{2212}", "."] } else if g.minus { texts += ["\u{2212}"] }
+        // усі знаки: кадри 12–24 (порядок — у Glyphs.extra); широкі літери стискаються до ширини кадру цифри
+        if g.signs { texts += Glyphs.extra }
         return textFrames(c, texts, measure: 10)
     }
 
@@ -242,7 +244,13 @@ enum AssetFactory {
         let full = texts.map { t in
             render(w, tall) { ctx in
                 let sw = textWidth(t, f, g)
+                // знак ширший за кадр цифри (M, «−−») стискається по горизонталі до кадру; цифри лишаються як є
+                let avail = CGFloat(w - 2 - pd * 2), need = sw * widthK(g)
+                let sc = need > avail && need > 0 ? avail / need : 1
+                ctx.saveGState()
+                if sc < 1 { ctx.translateBy(x: CGFloat(w) / 2, y: 0); ctx.scaleBy(x: sc, y: 1); ctx.translateBy(x: -CGFloat(w) / 2, y: 0) }
                 drawStyled(t, font: f, at: CGPoint(x: (CGFloat(w) - sw) / 2, y: top), g: g, in: ctx)
+                ctx.restoreGState()
             }
         }
         // спільні верх і низ усіх цифр

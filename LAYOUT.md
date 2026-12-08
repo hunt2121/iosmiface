@@ -385,8 +385,9 @@
 [func regen] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [func setTap] .font(.caption).foregroundStyle(.secondary)
 [func setTap] Text("Цифри — це картинки 0–9. Замінюйте їх по одній у блоці «Зображення» нижче.").font(.caption).foregroundStyle(.secondary)
-[func setTap] Toggle("Мінус для від'ємних", isOn: Binding(get: { g.minus || g.dot }, set: { v in regen { $0.minus = v; if !v { $0.dot = false } } })).font(.subheadline)
-[func setTap] Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } } })).font(.subheadline)
+[func setTap] Toggle("Мінус для від'ємних", isOn: Binding(get: { g.minus || g.dot }, set: { v in regen { $0.minus = v; if !v { $0.dot = false; $0.signs = false } } })).font(.subheadline)
+[func setTap] Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } else { $0.signs = false } } })).font(.subheadline)
+[func setTap] Toggle("Усі знаки: : / % ° + C F K M, прочерк, пробіл", isOn: Binding(get: { g.signs }, set: { v in regen { $0.signs = v; if v { $0.minus = true; $0.dot = true } } })).font(.subheadline)
 [func setTap] Text("Знаки додаються до цифр того самого набору: той самий шрифт, колір і висота.").font(.caption).foregroundStyle(.secondary)
 [func setTap] .font(.subheadline)
 [func styleTitle] HStack(spacing: 8) {
@@ -1404,4 +1405,36 @@
 [var body] .buttonStyle(.bordered)
 [var body] .padding(16)
 [var body] .navigationBarTitleDisplayMode(.inline)
+```
+
+## Файл: FaceEditor/Editor/Model/GlyphLayout.swift — FaceEditor/Editor/Model/GlyphLayout.swift
+Статус: 🔒
+
+```
+[func layout] static func layout(_ s: String?, frameWidth: (Int) -> Int, spacing: Int, container: Int, align: Int) -> GlyphLine {
+```
+
+## Файл: FaceEditor/Editor/Model/AssetFactory.swift — FaceEditor/Editor/Model/AssetFactory.swift
+Статус: 🔒
+
+```
+[func font] if !g.font.isEmpty, let uf = FontLibrary.font(g.font, size: size) { return uf }
+[func badgeImage] UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: bw, height: bh), cornerRadius: r).fill()
+[func withBadge] UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: bw, height: bh), cornerRadius: r).fill()
+[func textAttrs] if g.tracking != 0 { a[.kern] = CGFloat(g.tracking) }
+[func textWidth] return t.isEmpty ? w : w - CGFloat(g.tracking)
+[func drawStyled] let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: f, .kern: CGFloat(g.tracking)]))
+[func drawStyled] let base = CGPoint(x: p.x, y: p.y + f.ascender)
+[func strokeOutline] let top = p.y + f.ascender - f.capHeight, bottom = p.y + f.ascender
+[func digitFrames] var c = g; c.badge = ""; c.tracking = 0
+[func bar] ctx.addPath(UIBezierPath(roundedRect: r, cornerRadius: CGFloat(width) / 2).cgPath); ctx.fillPath()
+[func hand] ctx.addPath(UIBezierPath(roundedRect: r, cornerRadius: CGFloat(width) / 2).cgPath); ctx.fillPath()
+```
+
+## Файл: FaceEditor/Editor/Model/FaceProject.swift — FaceEditor/Editor/Model/FaceProject.swift
+Статус: 🔒
+
+```
+[enum Kind] tracking = s.tracking; widthPct = s.widthPct
+[enum Kind] tracking = (try? c.decodeIfPresent(Double.self, forKey: .tracking)) ?? 0
 ```

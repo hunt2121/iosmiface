@@ -60,6 +60,8 @@ struct Generator: Codable, Equatable {
     /// Набір цифр: додаткові кадри знаків — 10 мінус, 11 десяткова крапка (браслет бере їх сам)
     var minus: Bool = false
     var dot: Bool = false
+    /// Усі знаки специфікації: кадри 12–24 (: / % ° + C F K k M m, прочерк, пробіл)
+    var signs: Bool = false
 
     /// Картинки намальовані редактором з цих параметрів (а не свої картинки користувача)
     var drawn: Bool { kind != .image && kind != .frames }
@@ -113,6 +115,7 @@ struct Generator: Codable, Equatable {
         hollow = (try? c.decodeIfPresent(Bool.self, forKey: .hollow)) ?? false
         minus = (try? c.decodeIfPresent(Bool.self, forKey: .minus)) ?? false
         dot = (try? c.decodeIfPresent(Bool.self, forKey: .dot)) ?? false
+        signs = (try? c.decodeIfPresent(Bool.self, forKey: .signs)) ?? false
         fillAlpha = (try? c.decodeIfPresent(Double.self, forKey: .fillAlpha)) ?? 100
         outlinePos = (try? c.decodeIfPresent(Int.self, forKey: .outlinePos)) ?? 0
         outlineAlpha = (try? c.decodeIfPresent(Double.self, forKey: .outlineAlpha)) ?? 100

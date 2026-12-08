@@ -171,8 +171,9 @@ struct InspectorView: View {
         if gen != nil { UnitField(unit: gen?.unit ?? "") { u in regen { $0.unit = u } } }
         if let g = gen {
             // знаки — додаткові кадри того самого набору (10 — мінус, 11 — крапка): шрифт і вирівнювання спільні з цифрами
-            Toggle("Мінус для від'ємних", isOn: Binding(get: { g.minus || g.dot }, set: { v in regen { $0.minus = v; if !v { $0.dot = false } } })).font(.subheadline)
-            Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } } })).font(.subheadline)
+            Toggle("Мінус для від'ємних", isOn: Binding(get: { g.minus || g.dot }, set: { v in regen { $0.minus = v; if !v { $0.dot = false; $0.signs = false } } })).font(.subheadline)
+            Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } else { $0.signs = false } } })).font(.subheadline)
+            Toggle("Усі знаки: : / % ° + C F K M, прочерк, пробіл", isOn: Binding(get: { g.signs }, set: { v in regen { $0.signs = v; if v { $0.minus = true; $0.dot = true } } })).font(.subheadline)
             Text("Знаки додаються до цифр того самого набору: той самий шрифт, колір і висота.").font(.caption).foregroundStyle(.secondary)
         }
         StepperRow(title: "Кількість цифр", value: max(1, Int(r.int("totalDigits"))), range: 1...9) { v in edit { $0.set("totalDigits", int: v) } }
