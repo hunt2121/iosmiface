@@ -618,16 +618,21 @@ namespace BandFace.Store
             stripBox.Children.Add(StatsLine(e));
             sp.Children.Add(new Border { Style = StyleOf("CardBox"), Padding = new Thickness(0, 14, 0, 0), Child = stripBox });
 
-            // мова циферблата: кілька варіантів для цього браслета
+            // мова циферблата: один рядок на мову; який з варіантів мови взяти, вирішує телефон (формат часу, порядок дати)
             var options = StoreVariants.ForBand(e, Host?.BandModel ?? 10);
-            if (options.Count > 1)
+            var groups = options.GroupBy(kv => StoreVariants.Lang(kv.Value)).ToList();
+            if (groups.Count > 1)
             {
                 var row = new DockPanel { LastChildFill = false };
                 var combo = new ComboBox { MinWidth = 180, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
-                foreach (var kv in options.OrderBy(kv => StoreVariants.Languages.Contains(kv.Key.Substring(0, Math.Min(2, kv.Key.Length))) ? 0 : 1).ThenBy(kv => StoreVariants.Label(kv.Value)))
+                string cur = StoreVariants.Lang(v);
+                foreach (var g in groups.OrderBy(g => StoreVariants.Languages.Contains(g.Key) ? 0 : 1).ThenBy(g => StoreVariants.LanguageName(g.Key)))
                 {
-                    combo.Items.Add(new ComboBoxItem { Content = StoreVariants.Label(kv.Value), Tag = kv.Key });
-                    if (kv.Key == v.Key) combo.SelectedIndex = combo.Items.Count - 1;
+                    var keys = g.Select(kv => kv.Key).ToList();
+                    // у поточній мові лишається поточний варіант, в іншій — найкращий для телефона
+                    string key = g.Key == cur ? v.Key : StoreVariants.Best(options, keys);
+                    combo.Items.Add(new ComboBoxItem { Content = StoreVariants.LanguageName(g.Key), Tag = key });
+                    if (g.Key == cur) combo.SelectedIndex = combo.Items.Count - 1;
                 }
                 combo.IsEnabled = Host == null || !Host.Busy;
                 combo.SelectionChanged += (s, ev) =>

@@ -355,18 +355,23 @@ namespace BandFace.Store
             return fit.Count > 0 ? fit : e.Variants;
         }
 
-        public static string Choose(StoreEntry e, int band)
+        /// <summary>Найкращий варіант серед keys: збігаються і час, і порядок дати → лише час → лише дата → будь-який (як в iOS)</summary>
+        public static string Best(Dictionary<string, StoreVariant> variants, IEnumerable<string> keys)
         {
-            var variants = ForBand(e, band);
             string clock = Clock, date = DateOrder;
-            // серед варіантів мови: збігаються і час, і порядок дати → лише час → лише дата → будь-який (як в iOS)
             Func<string, int> score = k =>
             {
                 var v = variants[k];
                 int c = v.Clock == clock ? 2 : v.Clock == null ? 1 : 0, d = v.Date == date ? 2 : v.Date == null ? 1 : 0;
                 return (c > 0 ? 100 : 0) + (d > 0 ? 10 : 0) + 2 * (c + d) + (d == 2 ? 1 : 0);
             };
-            Func<List<string>, string> best = keys => keys.OrderByDescending(score).ThenBy(k => k, StringComparer.Ordinal).FirstOrDefault();
+            return keys.OrderByDescending(score).ThenBy(k => k, StringComparer.Ordinal).FirstOrDefault();
+        }
+
+        public static string Choose(StoreEntry e, int band)
+        {
+            var variants = ForBand(e, band);
+            Func<List<string>, string> best = keys => Best(variants, keys);
             var all = variants.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
             foreach (var lang in Languages)
             {
@@ -376,15 +381,15 @@ namespace BandFace.Store
             return best(all.Where(k => variants[k].Langs.Contains("*")).ToList()) ?? best(all);
         }
 
-        /// <summary>«Англійська · 12 год»; англійська з датою місяць/день — «Англійська (США)» — назва мовою інтерфейсу</summary>
-        public static string Label(StoreVariant v)
+        /// <summary>Мова циферблата — перша мова з правил варіанта (не «*»); для старих записів — з ключа</summary>
+        public static string Lang(StoreVariant v)
         {
-            var code = v.Key.Length >= 2 ? v.Key.Substring(0, 2) : v.Key;
-            var title = LanguageName(code);
-            // англійська з датою місяць/день — «Англійська (США)», коротко, а не «(Сполучені Штати)»
-            if (code == "en" && v.Date == "mdy") title += " (" + S.Get("usShort") + ")";
-            return v.Clock == "12h" ? title + " · " + S.Get("clock12short") : v.Clock == "24h" ? title + " · " + S.Get("clock24short") : title;
+            var l = v.Langs.FirstOrDefault(x => x != "*");
+            return !string.IsNullOrEmpty(l) ? l : v.Key.Length >= 2 ? v.Key.Substring(0, 2) : v.Key;
         }
+
+        /// <summary>Лише мова («Українська»): формат часу й порядок дати телефон підбирає сам</summary>
+        public static string Label(StoreVariant v) => LanguageName(Lang(v));
 
         public static string LanguageName(string code)
         {
