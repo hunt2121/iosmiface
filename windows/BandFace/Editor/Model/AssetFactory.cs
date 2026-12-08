@@ -302,19 +302,21 @@ namespace BandFace.Creator
             // кадри знаків: 10 — мінус, 11 — крапка; шрифт, колір і висота ті самі, що й у цифр
             var texts = new List<string>(Digits);
             if (g.Dot) { texts.Add("\u2212"); texts.Add("."); } else if (g.Minus) texts.Add("\u2212");
-            return TextFrames(c, texts);
+            return TextFrames(c, texts, 10);
         }
 
         /// <summary>Набір рядків одним шрифтом (цифри, дні тижня, місяці, AM/PM…): усі кадри однакової ширини
         /// (рядок по центру) і однаково обрізані по висоті — щоб на браслеті не стрибали.</summary>
-        public static List<RgbaImage> TextFrames(Generator g, IList<string> texts)
+        public static List<RgbaImage> TextFrames(Generator g, IList<string> texts, int measure = int.MaxValue)
         {
             var tf = FontOf(g);
             var brush = Imaging.Brush(g.Color);
             double size = Math.Max(4, g.FontSize);
             double adv = 0, lh = 0;
             if (texts.Count == 0) return new List<RgbaImage>();
-            foreach (var s in texts)
+            // ширину й вирізку по висоті дають лише перші `measure` рядків (цифри): тоді кадри 0–9 набору зі знаками
+            // збігаються з кадрами такого ж набору без знаків, і компілятор пише їх у файл один раз
+            foreach (var s in texts.Take(measure))
             {
                 var t = Text(s.Length == 0 ? " " : s, tf, size, brush);
                 adv = Math.Max(adv, W(t, g));
@@ -332,7 +334,7 @@ namespace BandFace.Creator
                 full.Add(Imaging.Render(w, tall, dc => Draw(dc, t, new Point((w - W(t, g)) / 2, top), g)));
             }
             int minY = tall, maxY = -1;
-            foreach (var img in full)
+            foreach (var img in full.Take(measure))
                 for (int y = 0; y < tall; y++)
                     for (int x = 0; x < w; x++)
                         if (img.Px[(y * w + x) * 4 + 3] != 0) { if (y < minY) minY = y; if (y > maxY) maxY = y; break; }
