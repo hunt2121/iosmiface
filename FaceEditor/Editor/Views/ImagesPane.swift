@@ -281,6 +281,7 @@ struct ElementImages: View {
                     Text("Торкніться картинки, щоб замінити її. Усі картинки — у «Файлах»: На iPhone → BandFace → FaceProjects.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                if res.tag == "DataItemImageNumber" { DigitExtraCells(project: project, res: res) }
                 if canFont {
                     Button { fontArt = true } label: {
                         Label("Намалювати шрифтом…", systemImage: "textformat").font(.subheadline.weight(.semibold))
@@ -476,5 +477,85 @@ struct GalleryPreviewCard: View {
         }
         .padding(16)
         .frame(width: 320)
+    }
+}
+
+// MARK: - Клітинки числа: мінус, крапка, одиниця виміру, іконка ліворуч
+
+// MARK: - Клітинки числа: мінус, крапка, одиниця виміру, іконка ліворуч
+// Порожні місця під картинки; торкання — те саме меню джерела (З Фото / З Файлів / З іншого циферблата).
+
+struct DigitExtraCells: View {
+    @ObservedObject var project: FaceProject
+    let res: XNode
+    @State private var slot: Slot?
+    @State private var showPick = false
+    @State private var tooBig: String?
+
+    private enum Slot { case minus, dot, unit, left }
+
+    private var name: String { res.string("name") ?? "" }
+    private var hasGen: Bool { project.meta.generators[name] != nil }
+    private var extras: DigitExtras { project.meta.extras[name] ?? DigitExtras() }
+    private var frameCount: Int { project.resource(ref: res.string("ref"))?.all("Image").count ?? 0 }
+
+    var body: some View {
+        let unitOn = extras.showUnit || res.has("unitIcon")
+        let needMinus = !hasGen && frameCount < 11
+        let needDot = !hasGen && frameCount < 12
+        let needUnit = !hasGen && unitOn && !res.has("unitIcon")
+        let leftOn = extras.showLeft
+        if needMinus || needDot || needUnit || leftOn {
+            VStack(alignment: .leading, spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 50, maximum: 60), spacing: 8)], alignment: .leading, spacing: 8) {
+                    if needMinus { cell(.minus, title: "мінус", image: nil, mark: "−") }
+                    if needDot { cell(.dot, title: "крапка", image: nil, mark: "·") }
+                    if needUnit { cell(.unit, title: "одиниця виміру", image: nil, mark: "+") }
+                    if leftOn { cell(.left, title: "іконка ліворуч", image: LeftIcon.image(project, res), mark: "+") }
+                }
+                Text("Порожні клітинки: торкніться, щоб додати картинку. Розмір довільний, а мінус і крапка вписуються в розмір цифри.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .imageTooBigAlert($tooBig)
+            .imageSource(isPresented: $showPick, maxCount: 1, current: project) { imgs in
+                guard let img = imgs.first, let s = slot else { return }
+                Task { @MainActor in
+                    if let m = AssetFactory.tooBigMessage(img) { tooBig = m; return }
+                    let rgba = AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide))
+                    project.edit { p in
+                        switch s {
+                        case .minus: DigitSigns.set(p, res, index: 10, image: rgba)
+                        case .dot: DigitSigns.set(p, res, index: 11, image: rgba)
+                        case .unit: ElementFactory.setUnitImage(p, element: res, image: rgba)
+                        case .left: LeftIcon.setImage(p, res, rgba)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func cell(_ s: Slot, title: String, image: RGBAImage?, mark: String) -> some View {
+        Menu {
+            Button { slot = s; showPick = true } label: {
+                Label { Text(verbatim: loc(image == nil ? "Додати картинку…" : "Замінити…")) } icon: { Image(systemName: "photo") }
+            }
+            if s == .left, image != nil {
+                Button(role: .destructive) { project.edit { LeftIcon.removeIcon($0, res) } } label: { Label("Прибрати", systemImage: "trash") }
+            }
+        } label: {
+            VStack(spacing: 2) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(.secondary)
+                    if let image, let cg = image.cgImage {
+                        Image(uiImage: UIImage(cgImage: cg)).resizable().scaledToFit().padding(6)
+                    } else {
+                        Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor)
+                    }
+                }
+                .frame(width: 52, height: 52)
+                Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)
+            }
+        }
     }
 }

@@ -166,6 +166,8 @@ struct ProjectMeta: Codable {
     var slotFrames: [String: SlotFrame] = [:]
     /// Запам'ятований «Набір знімків» (лише якщо ввімкнено «Запам'ятати для циферблата»)
     var shots: ShotSet?
+    /// Одиниця виміру й іконка ліворуч для чисел (за назвою числа). Формат editor.json спільний з Windows.
+    var extras: [String: DigitExtras] = [:]
 
     init() {}
 
@@ -182,6 +184,35 @@ struct ProjectMeta: Codable {
         demo = (try? c.decodeIfPresent(DemoValues.self, forKey: .demo)) ?? DemoValues()
         slotFrames = (try? c.decodeIfPresent([String: SlotFrame].self, forKey: .slotFrames)) ?? [:]
         shots = try? c.decodeIfPresent(ShotSet.self, forKey: .shots)
+        extras = (try? c.decodeIfPresent([String: DigitExtras].self, forKey: .extras)) ?? [:]
+    }
+}
+
+/// Додаткові картинки біля числа: одиниця виміру (праворуч) і іконка ліворуч (серцебиття, кроки…)
+struct DigitExtras: Codable, Equatable {
+    var showUnit = false
+    var showLeft = false
+    /// Відступ іконки до цифр, px
+    var gap = 6
+    /// Група «іконка + число» по центру (для числа, вирівняного по центру)
+    var group = true
+    /// Ресурс-картинка іконки ліворуч
+    var iconRes = ""
+    /// На скільки px зсунуто x числа цією групою
+    var shift = 0
+    /// Створені для іконки ресурси (заготовки за кількістю цифр), їх перебудовують
+    var built: [String] = []
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        showUnit = (try? c.decodeIfPresent(Bool.self, forKey: .showUnit)) ?? false
+        showLeft = (try? c.decodeIfPresent(Bool.self, forKey: .showLeft)) ?? false
+        gap = (try? c.decodeIfPresent(Int.self, forKey: .gap)) ?? 6
+        group = (try? c.decodeIfPresent(Bool.self, forKey: .group)) ?? true
+        iconRes = (try? c.decodeIfPresent(String.self, forKey: .iconRes)) ?? ""
+        shift = (try? c.decodeIfPresent(Int.self, forKey: .shift)) ?? 0
+        built = (try? c.decodeIfPresent([String].self, forKey: .built)) ?? []
     }
 }
 

@@ -333,6 +333,15 @@
 [var body] Text(verbatim: GalleryPreview.about(kind, clock: clock)).font(.footnote).foregroundStyle(.secondary)
 [var body] .padding(16)
 [var body] .frame(width: 320)
+[var body] VStack(alignment: .leading, spacing: 8) {
+[var body] LazyVGrid(columns: [GridItem(.adaptive(minimum: 50, maximum: 60), spacing: 8)], alignment: .leading, spacing: 8) {
+[var body] .font(.caption).foregroundStyle(.secondary)
+[var body] VStack(spacing: 2) {
+[var body] RoundedRectangle(cornerRadius: 8).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(.secondary)
+[var body] Image(uiImage: UIImage(cgImage: cg)).resizable().scaledToFit().padding(6)
+[var body] Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor)
+[var body] .frame(width: 52, height: 52)
+[var body] Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)
 ```
 
 ## Файл: FaceEditor/Editor/Views/InlineLargeTitle.swift — FaceEditor/Editor/Views/InlineLargeTitle.swift
@@ -389,6 +398,9 @@
 [func setTap] Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } } })).font(.subheadline)
 [func setTap] Text("Мінус і крапка додаються до цифр того самого набору: той самий шрифт, колір і висота.").font(.caption).foregroundStyle(.secondary)
 [func setTap] .font(.subheadline)
+[func setTap] })).font(.subheadline)
+[func setTap] Toggle("Показати іконку ліворуч", isOn: Binding(get: { ex.showLeft }, set: { v in project.edit { LeftIcon.setShow($0, r, v) } })).font(.subheadline)
+[func setTap] })).font(.subheadline)
 [func styleTitle] HStack(spacing: 8) {
 [func styleTitle] Text("Вісь — точка картинки стрілки, навколо якої вона обертається.").font(.caption).foregroundStyle(.secondary)
 [func norm] Text("Розріз лишається на місці (спочатку — угорі).").font(.caption).foregroundStyle(.secondary)
@@ -494,7 +506,7 @@
 [var body] .background(RoundedRectangle(cornerRadius: 8).fill(Color.editorTile))
 [var body] .font(.caption).foregroundStyle(.secondary)
 [var body] VStack(alignment: .leading, spacing: 8) {
-[var body] Text("Одиниця біля числа").font(.subheadline)
+[var body] Text("Одиниця виміру біля числа").font(.subheadline)
 [var body] Spacer()
 [var body] .padding(.horizontal, 10).frame(height: 36)
 [var body] .background(RoundedRectangle(cornerRadius: 8).fill(Color.editorTile))

@@ -58,18 +58,22 @@ struct InspectorView: View {
     /// x числа — точка прив'язки (лівий край / середина / правий край), тож при зміні вирівнювання
     /// переносимо її так, щоб число лишилося на місці.
     private func setNumberAlign(_ r: XNode, _ v: String) {
+        // іконка ліворуч на час зміни прибирається, щоб рамка числа була без її зсуву
+        project.edit { LeftIcon.suspend($0, r) }
         let b = FaceRenderer(project).boxes(theme: theme).first { $0.layout === layout }?.rect
-        project.edit { _ in
+        project.edit { p in
             r.set("align", v)
-            guard let b else { return }
-            let x = v == "center" ? b.midX : v == "right" ? b.maxX : b.minX
-            layout.set("x", int: Int(x.rounded()))
+            if let b {
+                let x = v == "center" ? b.midX : v == "right" ? b.maxX : b.minX
+                layout.set("x", int: Int(x.rounded()))
+            }
+            LeftIcon.refresh(p, r)
         }
     }
 
     private func edit(_ f: @escaping (XNode) -> Void) {
         guard let r = res else { return }
-        project.edit { _ in f(r) }
+        project.edit { p in f(r); LeftIcon.refresh(p, r) }
     }
 
     private func regen(_ change: (inout Generator) -> Void) {
@@ -169,9 +173,6 @@ struct InspectorView: View {
         let fixedWidth = r.bool("leadingZero") && r.int("totalDigits") > 0
         GrowChips(selected: r.string("align") ?? "left", enabled: !fixedWidth, digits: Int(r.int("totalDigits"))) { v in setNumberAlign(r, v) }
         if let g = gen {
-            UnitSection(project: project, res: r, gen: g) { change in regen(change) }
-        }
-        if let g = gen {
             // знаки — додаткові кадри того самого набору (10 — мінус, 11 — крапка): шрифт і вирівнювання спільні з цифрами
             Toggle("Мінус для від'ємних", isOn: Binding(get: { g.minus || g.dot }, set: { v in regen { $0.minus = v; if !v { $0.dot = false } } })).font(.subheadline)
             Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } } })).font(.subheadline)
@@ -181,6 +182,37 @@ struct InspectorView: View {
         StepperRow(title: "Відступ між цифрами", value: Int(r.int("space")), range: -20...40) { v in edit { $0.set("space", int: v) } }
         Toggle("Нулі попереду", isOn: Binding(get: { r.bool("leadingZero") }, set: { v in edit { $0.set("leadingZero", bool: v) } }))
             .font(.subheadline)
+        digitExtras(r)
+    }
+
+    /// Одиниця виміру (праворуч) і іконка ліворуч: повзунки, а самі картинки — клітинками в блоці «Зображення»
+    @ViewBuilder private func digitExtras(_ r: XNode) -> some View {
+        let name = r.string("name") ?? ""
+        let ex = project.meta.extras[name] ?? DigitExtras()
+        let unitOn = ex.showUnit || r.has("unitIcon")
+        Toggle("Показати одиницю виміру", isOn: Binding(get: { unitOn }, set: { v in
+            project.edit { p in
+                var e = p.meta.extras[name] ?? DigitExtras()
+                e.showUnit = v
+                p.meta.extras[name] = e
+                if !v {
+                    if let old = r.string("unitIcon") { r.remove("unitIcon"); ElementFactory.collect(p, ref: old) }
+                    if var g = p.meta.generators[name] { g.unit = ""; g.unitCustom = false; p.meta.generators[name] = g }
+                }
+            }
+        })).font(.subheadline)
+        if unitOn, let g = gen { UnitSection(project: project, res: r, gen: g) { change in regen(change) } }
+        Toggle("Показати іконку ліворуч", isOn: Binding(get: { ex.showLeft }, set: { v in project.edit { LeftIcon.setShow($0, r, v) } })).font(.subheadline)
+        if ex.showLeft {
+            StepperRow(title: "Відступ іконки до цифр", value: ex.gap, range: 0...30) { v in
+                project.edit { p in var e = p.meta.extras[name] ?? DigitExtras(); e.gap = v; p.meta.extras[name] = e; LeftIcon.refresh(p, r) }
+            }
+            if (r.string("align") ?? "left") == "center" {
+                Toggle("Група по центру екрана", isOn: Binding(get: { ex.group }, set: { v in
+                    project.edit { p in var e = p.meta.extras[name] ?? DigitExtras(); e.group = v; p.meta.extras[name] = e; LeftIcon.suspend(p, r); LeftIcon.refresh(p, r) }
+                })).font(.subheadline)
+            }
+        }
     }
 
     private func styleTitle(_ s: String) -> String {
@@ -728,7 +760,7 @@ struct UnitSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Одиниця біля числа").font(.subheadline)
+            Text("Одиниця виміру біля числа").font(.subheadline)
             Picker("", selection: Binding(get: { mode }, set: { set($0) })) {
                 Text("Немає").tag(Mode.none)
                 Text("Текст").tag(Mode.text)
