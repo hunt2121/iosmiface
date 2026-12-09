@@ -341,8 +341,14 @@ namespace BandFace.Creator
             var name = res.Str("name") ?? "";
             bool hasGen = project.Meta.Generators.ContainsKey(name);
             var ex = project.Meta.Extras.TryGetValue(name, out var e0) ? e0 : new DigitExtras();
-            int frames = project.ResourceRef(res.Str("ref"))?.All("Image").Count ?? 0;
-            bool needMinus = !hasGen && frames < 11, needDot = !hasGen && frames < 12;
+            // мінус і крапка (кадри 10 і 11) — фіксовані клітинки: завжди показані, з картинкою, якщо вона є
+            RgbaImage Sign(int i)
+            {
+                var fr = project.ResourceRef(res.Str("ref"))?.All("Image");
+                if (fr == null || fr.Count <= i) return null;
+                var im = LeftIcon.DecodeImage(project, fr[i].Str("src"));
+                return im == null || im.Px.All(b => b == 0) ? null : im;
+            }
             // клітинки одиниці й іконки є завжди; перемикачі лише вмикають і вимикають показ
             bool showUnitCell = !hasGen;
             var unitRef = res.Str("unitIcon") ?? (ex.UnitRes.Length > 0 ? "@" + ex.UnitRes : null);
@@ -383,8 +389,11 @@ namespace BandFace.Creator
                 };
                 wrap.Children.Add(item);
             }
-            if (needMinus) Slot(S.Get("slotMinus"), null, "\u2212", (p, i) => DigitSigns.Set(p, res, 10, i), null);
-            if (needDot) Slot(S.Get("slotDot"), null, "\u00B7", (p, i) => DigitSigns.Set(p, res, 11, i), null);
+            if (!hasGen)
+            {
+                Slot(S.Get("slotMinus"), Sign(10), "\u2212", (p, i) => DigitSigns.Set(p, res, 10, i), p => DigitSigns.Remove(p, res, 10));
+                Slot(S.Get("slotDot"), Sign(11), "\u00B7", (p, i) => DigitSigns.Set(p, res, 11, i), p => DigitSigns.Remove(p, res, 11));
+            }
             if (showUnitCell) Slot(S.Get("slotUnit"), unitImg, "+", (p, i) => ElementFactory.SetUnitImage(p, res, i), p => ElementFactory.RemoveUnitImage(p, res), 78);
             Slot(S.Get("slotLeft"), LeftIcon.Image(project, res), "+", (p, i) => LeftIcon.SetImage(p, res, i), p => LeftIcon.RemoveIcon(p, res), 78);
             Add(wrap);
@@ -399,6 +408,16 @@ namespace BandFace.Creator
             // одиниця виміру — у власній клітинці під цифрами, не в списку
             var unitRef0 = res.Tag == "DataItemImageNumber" ? res.Str("unitIcon") : null;
             if (unitRef0 != null && unitRef0.Length > 1) { var un = unitRef0.Substring(1); list = list.Where(i => i.Owner?.Str("name") != un).ToList(); }
+            if (res.Tag == "DataItemImageNumber" && !project.Meta.Generators.ContainsKey(res.Str("name") ?? ""))
+            {
+                // кадри мінуса й крапки мають власні клітинки
+                var frs = project.ResourceRef(res.Str("ref"))?.All("Image");
+                if (frs != null && frs.Count > 10)
+                {
+                    var hide = new HashSet<string>(frs.Skip(10).Select(f => MemoryStorage.Normalize(f.Str("src") ?? "")));
+                    list = list.Where(i => !hide.Contains(MemoryStorage.Normalize(i.Src))).ToList();
+                }
+            }
             var kind = Elements.Of(res, project);
             // шрифтом малюються лише текстові елементи: числа, написи, значки за значенням (дні тижня, місяці, AM/PM);
             // фон, картинки, стрілки, шкали, анімації — лише свої картинки
