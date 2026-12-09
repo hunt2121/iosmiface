@@ -517,11 +517,24 @@ struct DigitExtraCells: View {
         let showUnitCell = !hasGen
         let unitRef = res.string("unitIcon") ?? (extras.unitRes.isEmpty ? nil : "@" + extras.unitRes)
         // один ряд у стилі цифр: мінус і крапка — як клітинка цифри, одиниця й іконка — по півтори клітинки
+        VStack(alignment: .leading, spacing: 8) {
         HStack(spacing: 8) {
             if !hasGen { cell(.minus, title: "мінус", image: signImage(10), mark: "−", width: 52) }
             if !hasGen { cell(.dot, title: "крапка", image: signImage(11), mark: "·", width: 52) }
             if showUnitCell { cell(.unit, title: "одиниця виміру", image: unitImage(unitRef), mark: "+", width: 82) }
             cell(.left, title: "іконка ліворуч", image: LeftIcon.image(project, res), mark: "+", width: 82)
+        }
+        if !hasGen {
+            // підказки одразу видно, а не лише після натискання
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: "− " + loc("мінус · необов’язково"))
+                Text(verbatim: "· " + loc("крапка · необов’язково"))
+                Text(verbatim: "+ " + loc("одиниця · після цифр, будь-який розмір"))
+                Text(verbatim: "+ " + loc("іконка · ліворуч від цифр, будь-який розмір"))
+                Text(verbatim: loc("Цифри 0–9 обов’язкові. Клітинка: додати, замінити, прибрати.")).padding(.top, 3)
+            }
+            .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .imageTooBigAlert($tooBig)

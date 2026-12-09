@@ -23024,6 +23024,121 @@
         }
       }
     },
+    "мінус · необов’язково": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "minus · optional"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "минус · необязательно"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "мінус · необов’язково"
+          }
+        }
+      }
+    },
+    "крапка · необов’язково": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dot · optional"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "точка · необязательно"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "крапка · необов’язково"
+          }
+        }
+      }
+    },
+    "одиниця · після цифр, будь-який розмір": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unit · after the digits, any size"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "единица · после цифр, любой размер"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "одиниця · після цифр, будь-який розмір"
+          }
+        }
+      }
+    },
+    "іконка · ліворуч від цифр, будь-який розмір": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "icon · left of the digits, any size"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "иконка · слева от цифр, любой размер"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "іконка · ліворуч від цифр, будь-який розмір"
+          }
+        }
+      }
+    },
+    "Цифри 0–9 обов’язкові. Клітинка: додати, замінити, прибрати.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digits 0–9 are required. Cell: add, replace, remove."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цифры 0–9 обязательны. Ячейка: добавить, заменить, убрать."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цифри 0–9 обов’язкові. Клітинка: додати, замінити, прибрати."
+          }
+        }
+      }
+    },
     "мінус": {
       "extractionState": "manual",
       "localizations": {

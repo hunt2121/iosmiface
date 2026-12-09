@@ -333,7 +333,11 @@
 [var body] Text(verbatim: GalleryPreview.about(kind, clock: clock)).font(.footnote).foregroundStyle(.secondary)
 [var body] .padding(16)
 [var body] .frame(width: 320)
+[var body] VStack(alignment: .leading, spacing: 8) {
 [var body] HStack(spacing: 8) {
+[var body] VStack(alignment: .leading, spacing: 1) {
+[var body] Text(verbatim: loc("Цифри 0–9 обов’язкові. Клітинка: додати, замінити, прибрати.")).padding(.top, 3)
+[var body] .font(.system(size: 11)).foregroundStyle(.secondary)
 [var body] .frame(maxWidth: .infinity, alignment: .leading)
 [func unitImage] ZStack(alignment: .bottom) {
 [func unitImage] .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(Color.secondary))
