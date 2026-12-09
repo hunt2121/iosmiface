@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Search Results (3:2, 3840×2560, PNG без прозорості) для сторінки продукту App Store.
-Три екрани по центру. Беремо appstore/screenshots/<мова>/{1,2,3}.png (1290×2796); якщо для мови їх немає, тимчасово en-US.
+Три екрани по центру (Home темний, Store і Editor поки світлі). Беремо appstore/screenshots/<мова>/{1,2,3}.png (1290×2796); якщо для мови їх немає, тимчасово en-US.
 Використання: python3 tools/product_page_search.py [вихідна_тека]  (за замовчуванням appstore/screenshot-template-preview/product-page)"""
 import os, sys
 from PIL import Image, ImageDraw, ImageFilter
@@ -9,6 +9,7 @@ SHOTS = os.path.join(ROOT, "appstore", "screenshots")
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "appstore", "screenshot-template-preview", "product-page")
 LANGS = {"uk": "uk", "ru": "ru", "en": "en-US"}
 W, H = 3840, 2560
+DARK_HOME = os.path.join(OUT, "src", "home-dark-en.png")
 
 def bg():
     im = Image.new("RGB", (W, H), (0, 0, 0)); d = ImageDraw.Draw(im, "RGBA"); s = H / 1646
@@ -43,6 +44,8 @@ for code, folder in LANGS.items():
         d = os.path.join(SHOTS, "en-US"); print(f"{code}: немає скриншотів, тимчасово en-US")
     im = bg()
     for n, cx, h in [(1, W/2-1130, 2060), (3, W/2+1130, 2060), (2, W/2, 2280)]:
-        p, r = phone(os.path.join(d, f"{n}.png"), h); x = int(cx-p.width/2); y = int(H/2-p.height/2)
+        src = os.path.join(d, f"{n}.png")
+        if n == 1 and os.path.exists(DARK_HOME): src = DARK_HOME   # темний Home (поки лише англійський)
+        p, r = phone(src, h); x = int(cx-p.width/2); y = int(H/2-p.height/2)
         glow(im, x, y, p.width, p.height, r); im.paste(p, (x, y), p)
     f = os.path.join(OUT, f"search-{code}-3840x2560.png"); im.save(f); print(f)
