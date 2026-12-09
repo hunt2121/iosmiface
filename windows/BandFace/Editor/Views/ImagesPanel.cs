@@ -397,7 +397,7 @@ namespace BandFace.Creator
             if (showUnitCell) Slot(S.Get("slotUnit"), unitImg, "+", (p, i) => ElementFactory.SetUnitImage(p, res, i), p => ElementFactory.RemoveUnitImage(p, res), 78);
             Slot(S.Get("slotLeft"), LeftIcon.Image(project, res), "+", (p, i) => LeftIcon.SetImage(p, res, i), p => LeftIcon.RemoveIcon(p, res), 78);
             Add(wrap);
-            Add(Ui.Note(S.Get("slotsNote")));
+            if (!hasGen) Add(Ui.Note(S.Get("slotsLegend")));
         }
 
         /// <summary>Блок «Зображення» в інспекторі будь-якого елемента: усі його картинки мініатюрами
