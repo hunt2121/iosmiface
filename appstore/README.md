@@ -7,8 +7,9 @@
 |---|---|---|---|
 | Скриншоти iPhone (обов'язково, 6,7″/6,9″) | `appstore/screenshots/<мова>/1.png…` (завантажує `.github/scripts/appstore_media.py` через workflow `appstore-media.yml`) | 1290×2796, PNG | `python3 tools/appstore_template.py --all <папка зі знімками> appstore/screenshots` (знімки `home.png store.png face.png editor.png`; підписи з `CAPTIONS`). Окремі варіанти стилів: `tools/appstore_shots.py` |
 | Приклад шаблону скриншотів | `appstore/screenshot-template-preview/` | | лише для перегляду, НЕ вантажиться |
-| Header сторінки продукту (21:9) | `appstore/product-page/header-<uk|ru|en>-3840x1646.png` | 3840×1646, PNG без прозорості; безпечна зона 1646×661 по центру | поки вручну (скрипта немає): два циферблати (ARCH, Band 01) по боках, заголовок по центру в безпечній зоні |
+| Header сторінки продукту (21:9) | `appstore/product-page/header-<uk|ru|en>-3840x1646.png` | 3840×1646, PNG без прозорості; безпечна зона 1646×661 по центру | `python3 appstore/product-page/product_page_header.py` (два циферблати ARCH і Band 01 по боках, заголовок по центру в безпечній зоні; знімки циферблатів у `src/`) |
 | Search Results (3:2) | `appstore/product-page/search-<uk|ru|en>-3840x2560.png` | 3840×2560 (допустимо 1920×1280…3840×2560), PNG без прозорості; безпечна зона 2168×1030 по центру | `python3 appstore/product-page/product_page_search.py` |
+| Універсальна картинка (16:9, і для Header, і для Search Results) | `appstore/product-page/universal-<uk|ru|en>-5244x2950.png` | 5244×2950, PNG без прозорості; безпечна зона 1402×962 по центру | той самий `product_page_header.py` |
 | Іконка застосунку | `Sources/Assets.xcassets/AppIcon.appiconset` | 1024×1024 | вантажиться зі збіркою |
 
 Усі розміри Header і Search Results взято з документації Apple через переказ, перед завантаженням звірте їх в App Store Connect (розділ «Product Page Information»).
@@ -24,10 +25,9 @@
 - Без прозорості, лише PNG (Search Results ще JPEG).
 - Без логотипів інших платформ, цін, знижок, URL, символу copyright; текст короткий.
 - Головне зображення по центру, у безпечній зоні.
-- Можна замість двох окремих зробити одну універсальну 16:9 (5244×2950, PNG, безпечна зона 1402×962 по центру).
+- Замість двох окремих можна завантажити одну універсальну 16:9 (5244×2950, PNG, безпечна зона 1402×962 по центру), вона підходить і для Header, і для Search Results.
 
 ## Що ще може знадобитись
 - Скриншоти RU і EN (темні, як UA) для Search Results та звичайних скриншотів.
-- Універсальна картинка 16:9, якщо не хочемо два окремі формати.
-- Прев'ю-відео (App Preview) — необов'язково, 15–30 с, 886×1920.
+- Прев'ю-відео не потрібне (рішення автора).
 - Скриншоти під інші розміри iPhone (6,1″ тощо) Apple зазвичай масштабує з 6,9″, окремо не потрібні.
