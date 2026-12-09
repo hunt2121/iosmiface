@@ -35,4 +35,9 @@ jobs:
               a = b["attributes"]
               v = vers.get(b["relationships"]["preReleaseVersion"]["data"]["id"], "?") if b["relationships"]["preReleaseVersion"].get("data") else "?"
               print(f"build {a['version']} (v{v}) uploaded {a['uploadedDate']} processing={a['processingState']} expired={a['expired']} usesNonExemptEncryption={a.get('usesNonExemptEncryption')} beta={det.get((b['relationships'].get('buildBetaDetail',{}).get('data') or {}).get('id'))}")
+              print("   rel:", {k: bool((v or {}).get("data")) for k, v in b["relationships"].items()})
+          b0 = r["data"][0]["id"]
+          for path in (f"builds/{b0}/buildBetaDetail", f"builds/{b0}/betaGroups", f"builds/{b0}/individualTesters", f"apps/{app}/betaGroups"):
+              x = requests.get(f"{A}/{path}", headers=H)
+              print(path.split("/",2)[-1] if path.startswith("builds") else path, x.status_code, str(x.json())[:700])
           PY
