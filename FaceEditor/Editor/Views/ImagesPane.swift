@@ -275,7 +275,7 @@ struct ElementImages: View {
                 Text(verbatim: loc("ЗОБРАЖЕННЯ") + (list.count > 1 ? " · \(list.count)" : "")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 setRow
                 if !list.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 50, maximum: 60), spacing: 8)], alignment: .leading, spacing: 8) {
+                    LazyVGrid(columns: res.tag == "DataItemImageNumber" ? Array(repeating: GridItem(.flexible(), spacing: 8), count: 5) : [GridItem(.adaptive(minimum: 50, maximum: 60), spacing: 8)], alignment: .leading, spacing: 8) {
                         ForEach(list) { im in
                             Menu {
                                 Button { fromFiles = false; fromFace = false; target = im } label: { Label("Замінити з Фото", systemImage: "photo") }
@@ -285,7 +285,11 @@ struct ElementImages: View {
                                     ShareLink(item: url) { Label("Поділитися PNG", systemImage: "square.and.arrow.up") }
                                 }
                             } label: {
-                                Thumb(image: ProjectImages.uiImage(project, im.src)).frame(width: 52, height: 52)
+                                if res.tag == "DataItemImageNumber" {
+                                    Thumb(image: ProjectImages.uiImage(project, im.src)).frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                                } else {
+                                    Thumb(image: ProjectImages.uiImage(project, im.src)).frame(width: 52, height: 52)
+                                }
                             }
                         }
                     }
@@ -502,6 +506,7 @@ struct DigitExtraCells: View {
     @State private var slot: Slot?
     @State private var showPick = false
     @State private var tooBig: String?
+    @State private var rowWidth: CGFloat = 340
 
     private enum Slot { case minus, dot, unit, left }
 
@@ -520,21 +525,24 @@ struct DigitExtraCells: View {
         let showUnitCell = !hasGen
         let unitRef = res.string("unitIcon") ?? (extras.unitRes.isEmpty ? nil : "@" + extras.unitRes)
         // один ряд у стилі цифр: мінус і крапка — як клітинка цифри, одиниця й іконка — по півтори клітинки
+        // ширина клітинки цифри в сітці з 5 колонок; третій ряд займає всю ширину тієї ж висоти
+        let d = max(40, (rowWidth - 32) / 5)
+        let u = max(60, (rowWidth - 24 - 2 * d) / 2)
         VStack(alignment: .leading, spacing: 8) {
         HStack(spacing: 8) {
-            if !hasGen { cell(.minus, title: "мінус", image: signImage(10), mark: "−", width: 52) }
-            if !hasGen { cell(.dot, title: "крапка", image: signImage(11), mark: "·", width: 52) }
-            if showUnitCell { cell(.unit, title: "одиниця виміру", image: unitImage(unitRef), mark: "+", width: 82) }
-            cell(.left, title: "іконка ліворуч", image: LeftIcon.image(project, res), mark: "+", width: 82)
+            if !hasGen { cell(.minus, title: "мінус", image: signImage(10), mark: "−", width: d, height: d) }
+            if !hasGen { cell(.dot, title: "крапка", image: signImage(11), mark: "·", width: d, height: d) }
+            if showUnitCell { cell(.unit, title: "одиниця виміру", image: unitImage(unitRef), mark: "+", width: u, height: d) }
+            cell(.left, title: "іконка ліворуч", image: LeftIcon.image(project, res), mark: "+", width: u, height: d)
         }
+        .background(GeometryReader { g in
+            Color.clear.onAppear { rowWidth = g.size.width }.onChange(of: g.size.width) { rowWidth = $0 }
+        })
         if !hasGen {
             // підказки одразу видно, а не лише після натискання
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: "− " + loc("мінус · необов’язково"))
-                Text(verbatim: "· " + loc("крапка · необов’язково"))
-                Text(verbatim: "+ " + loc("одиниця · після цифр, будь-який розмір"))
-                Text(verbatim: "+ " + loc("іконка · ліворуч від цифр, будь-який розмір"))
-                Text(verbatim: loc("Цифри 0–9 обов’язкові. Клітинка: додати, замінити, прибрати.")).padding(.top, 3)
+                Text(verbatim: loc("Мінус і крапка необов’язкові; цифри 0–9 обов’язкові."))
+                Text(verbatim: loc("Одиниця — після цифр, іконка — ліворуч. Розмір будь-який."))
             }
             .font(.system(size: 11)).foregroundStyle(.secondary)
         }
@@ -563,7 +571,7 @@ struct DigitExtraCells: View {
         return LeftIcon.decodeImage(project, r.string("src"))
     }
 
-    @ViewBuilder private func cell(_ s: Slot, title: String, image: RGBAImage?, mark: String, width: CGFloat) -> some View {
+    @ViewBuilder private func cell(_ s: Slot, title: String, image: RGBAImage?, mark: String, width: CGFloat, height: CGFloat) -> some View {
         Menu {
             Button { slot = s; showPick = true } label: {
                 Label { Text(verbatim: loc(image == nil ? "Додати картинку…" : "Замінити…")) } icon: { Image(systemName: "photo") }
@@ -587,7 +595,7 @@ struct DigitExtraCells: View {
                 Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(Color(white: 0.75)).lineLimit(1).minimumScaleFactor(0.6)
                     .padding(.bottom, 3).padding(.horizontal, 2)
             }
-            .frame(width: width, height: 52)
+            .frame(width: width, height: height)
         }
     }
 }

@@ -299,7 +299,8 @@
 [var body] .clipShape(RoundedRectangle(cornerRadius: 6))
 [var body] VStack(alignment: .leading, spacing: 8) {
 [var body] Text(verbatim: loc("ЗОБРАЖЕННЯ") + (list.count > 1 ? " · \(list.count)" : "")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-[var body] LazyVGrid(columns: [GridItem(.adaptive(minimum: 50, maximum: 60), spacing: 8)], alignment: .leading, spacing: 8) {
+[var body] LazyVGrid(columns: res.tag == "DataItemImageNumber" ? Array(repeating: GridItem(.flexible(), spacing: 8), count: 5) : [GridItem(.adaptive(minimum: 50, maximum: 60), spacing: 8)], alignment: .leading, spacing: 8) {
+[var body] Thumb(image: ProjectImages.uiImage(project, im.src)).frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
 [var body] Thumb(image: ProjectImages.uiImage(project, im.src)).frame(width: 52, height: 52)
 [var body] .font(.caption).foregroundStyle(.secondary)
 [var body] Label("Намалювати шрифтом…", systemImage: "textformat").font(.subheadline.weight(.semibold))
@@ -336,7 +337,6 @@
 [var body] VStack(alignment: .leading, spacing: 8) {
 [var body] HStack(spacing: 8) {
 [var body] VStack(alignment: .leading, spacing: 1) {
-[var body] Text(verbatim: loc("Цифри 0–9 обов’язкові. Клітинка: додати, замінити, прибрати.")).padding(.top, 3)
 [var body] .font(.system(size: 11)).foregroundStyle(.secondary)
 [var body] .frame(maxWidth: .infinity, alignment: .leading)
 [func unitImage] ZStack(alignment: .bottom) {
@@ -344,7 +344,7 @@
 [func unitImage] Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor).frame(maxHeight: .infinity)
 [func unitImage] Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(Color(white: 0.75)).lineLimit(1).minimumScaleFactor(0.6)
 [func unitImage] .padding(.bottom, 3).padding(.horizontal, 2)
-[func unitImage] .frame(width: width, height: 52)
+[func unitImage] .frame(width: width, height: height)
 ```
 
 ## Файл: FaceEditor/Editor/Views/InlineLargeTitle.swift — FaceEditor/Editor/Views/InlineLargeTitle.swift
