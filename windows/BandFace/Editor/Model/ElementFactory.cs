@@ -606,7 +606,19 @@ namespace BandFace.Creator
             if (old != null) Collect(p, old);
             var img = AssetFactory.UnitImage(gen.Unit, gen);
             if (img == null) return;
-            var name = AddImageResource(p, img, (res.Str("name") ?? "number") + "_unit");
+            PutUnit(p, res, img);
+        }
+
+        /// <summary>Записати картинку одиниці з відступом з extras (нова картинка прозорої смуги ще не має)</summary>
+        static void PutUnit(FaceProject p, XNode res, RgbaImage img)
+        {
+            var n = res.Str("name") ?? "number";
+            var has = p.Meta.Extras.TryGetValue(n, out var e);
+            if (!has) e = new DigitExtras();
+            var outImg = UnitGap.Padded(img, e.UnitGap);
+            e.UnitPad = e.UnitGap;
+            if (has || e.UnitGap != 0) p.Meta.Extras[n] = e;
+            var name = AddImageResource(p, outImg, n + "_unit");
             res.Set("unitIcon", "@" + name);
         }
 
@@ -616,8 +628,7 @@ namespace BandFace.Creator
             var old = res.Str("unitIcon");
             res.Remove("unitIcon");
             if (old != null) Collect(p, old);
-            var name = AddImageResource(p, img, (res.Str("name") ?? "number") + "_unit");
-            res.Set("unitIcon", "@" + name);
+            PutUnit(p, res, img);
         }
 
         /// <summary>Крапка на кінці заповнення дуги</summary>

@@ -192,4 +192,48 @@ namespace BandFace.Creator
             ImageSets.ReplaceAll(p, arr, fr);
         }
     }
+
+    /// <summary>Відступ одиниці виміру від цифр: браслет ставить картинку впритул до числа,
+    /// тож відступ — прозора смуга ліворуч у самій картинці.</summary>
+    public static class UnitGap
+    {
+        public static RgbaImage Padded(RgbaImage img, int gap)
+        {
+            if (gap <= 0) return img;
+            int w = img.W + gap;
+            var px = new byte[w * img.H * 4];
+            for (int y = 0; y < img.H; y++)
+                Buffer.BlockCopy(img.Px, y * img.W * 4, px, (y * w + gap) * 4, img.W * 4);
+            return new RgbaImage(w, img.H, px);
+        }
+
+        static RgbaImage Stripped(RgbaImage img, int pad)
+        {
+            if (pad <= 0 || pad >= img.W) return img;
+            int w = img.W - pad;
+            var px = new byte[w * img.H * 4];
+            for (int y = 0; y < img.H; y++)
+                Buffer.BlockCopy(img.Px, (y * img.W + pad) * 4, px, y * w * 4, w * 4);
+            return new RgbaImage(w, img.H, px);
+        }
+
+        /// <summary>Змінити відступ: зняти стару смугу, додати нову</summary>
+        public static void Set(FaceProject p, XNode number, int gap)
+        {
+            var n = number.Str("name") ?? "";
+            var e = p.Meta.Extras.TryGetValue(n, out var cur) ? cur : new DigitExtras();
+            e.UnitGap = Math.Max(0, gap);
+            var old = number.Str("unitIcon");
+            var r = old == null ? null : p.Resource(old.TrimStart('@'));
+            var img = r == null ? null : LeftIcon.DecodeImage(p, r.Str("src"));
+            if (img == null) { p.Meta.Extras[n] = e; return; }
+            var baseImg = Stripped(img, e.UnitPad);
+            number.Remove("unitIcon");
+            ElementFactory.Collect(p, old);
+            e.UnitPad = e.UnitGap;
+            p.Meta.Extras[n] = e;
+            var name = ElementFactory.AddImageResource(p, Padded(baseImg, e.UnitGap), n + "_unit");
+            number.Set("unitIcon", "@" + name);
+        }
+    }
 }

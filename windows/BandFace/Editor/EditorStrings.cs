@@ -890,6 +890,7 @@ namespace BandFace.Creator
             ["unitImgNote"] = new[] { "Будь-яка картинка: з Фото, Файлів або іншого циферблата. Висоту краще робити як у цифр.", "Any image: from Photos, Files or another face. Best at the digit height.", "Любая картинка: из Фото, Файлов или другого циферблата. Высоту лучше делать как у цифр." },
             ["showUnit"] = new[] { "Показати одиницю виміру", "Show unit of measure", "Показать единицу измерения" },
             ["showLeftIcon"] = new[] { "Показати іконку ліворуч", "Show icon on the left", "Показать иконку слева" },
+            ["unitGap"] = new[] { "Відступ одиниці до цифр", "Unit gap to digits", "Отступ единицы до цифр" },
             ["leftIconGap"] = new[] { "Відступ іконки до цифр", "Icon gap to digits", "Отступ иконки до цифр" },
             ["leftIconGroup"] = new[] { "Група по центру екрана", "Group centred on screen", "Группа по центру экрана" },
             ["slotMinus"] = new[] { "мінус", "minus", "минус" },

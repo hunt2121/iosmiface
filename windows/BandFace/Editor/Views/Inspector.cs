@@ -619,6 +619,8 @@ namespace BandFace.Creator
                     if (p.Meta.Generators.TryGetValue(name, out var g)) { g.Unit = ""; g.UnitCustom = false; }
                 }
             })));
+            if (unitOn && res.Has("unitIcon"))
+                Add(Ui.NumberRow(S.Get("unitGap"), ex.UnitGap, v => project.Edit(p => UnitGap.Set(p, res, v)), 0, 30));
             Add(Ui.Switch(S.Get("showLeftIcon"), ex.ShowLeft, v => project.Edit(p => LeftIcon.SetShow(p, res, v))));
             if (ex.ShowLeft)
             {
