@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Header (21:9, 3840×1646) і універсальна картинка (16:9, 5244×2950) для сторінки продукту App Store.
+"""Header (21:9, 3840×1646) для сторінки продукту App Store.
 Два циферблати по боках (ARCH зі знімка src/arch-uk.jpg, Band 01 з src/band01-*.png), заголовок по центру в безпечній зоні Apple.
 Мови: uk, ru, en. PNG без прозорості. Використання: python3 appstore/product-page/product_page_header.py
 Підпис дати ARCH і «НА СВЯЗИ» в Band 01 для ru/en домальовані шрифтом Inter."""
@@ -61,7 +61,7 @@ def text(bg,safe,title,sub,tsz):
 
 T={"en":("Watch faces","in one tap"),"uk":("Циферблати","в один дотик"),"ru":("Циферблаты","в одно касание")}
 # (ім'я, W, H, безпечна зона, розмір заголовка, висота циферблатів)
-SIZES=[("header",3840,1646,(1097,493,1646,661),230,1155),("universal",5244,2950,(1921,660,1402,962),220,1500)]
+SIZES=[("header",3840,1646,(1097,493,1646,661),230,1155)]
 for lang,(t1,t2) in T.items():
     for name,W,H,safe,tsz,fh in SIZES:
         bg=bgfill(W,H)
