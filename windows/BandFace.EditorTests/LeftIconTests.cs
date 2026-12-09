@@ -48,6 +48,7 @@ public class LeftIconTests
         var l = ElementFactory.LayoutsOf(p, n)[0];
         int x0 = l.Int("x");
         LeftIcon.SetImage(p, n, Icon());
+        LeftIcon.SetShow(p, n, true);
         Assert.Equal(x0 + (20 + 6) / 2, l.Int("x"));
         var v = p.Resources.All("DataItemImageValues");
         Assert.Single(v);
@@ -63,6 +64,7 @@ public class LeftIconTests
     {
         var p = Project(); var n = Number(p, "left");
         LeftIcon.SetImage(p, n, Icon());
+        LeftIcon.SetShow(p, n, true);
         Assert.Empty(p.Resources.All("DataItemImageValues"));
         Assert.Single(p.Meta.Extras[n.Str("name")].Built);
     });
