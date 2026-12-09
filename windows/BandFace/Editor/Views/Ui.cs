@@ -18,6 +18,23 @@ namespace BandFace.Creator
     {
         static Brush Res(string k) => (Brush)Application.Current.Resources[k];
 
+        static Brush checker;
+        /// <summary>Підкладка-шахівниця під картинки: видно і білі, і чорні</summary>
+        public static Brush Checker()
+        {
+            if (checker != null) return checker;
+            var g = new DrawingGroup();
+            g.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromRgb(0x5A, 0x5A, 0x5A)), null, new RectangleGeometry(new Rect(0, 0, 12, 12))));
+            g.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromRgb(0x46, 0x46, 0x46)), null, new GeometryGroup { Children = { new RectangleGeometry(new Rect(0, 0, 6, 6)), new RectangleGeometry(new Rect(6, 6, 6, 6)) } }));
+            var b = new DrawingBrush(g) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 12, 12), ViewportUnits = BrushMappingMode.Absolute };
+            b.Freeze();
+            return checker = b;
+        }
+
+        /// <summary>Картинки на шахівниці (мініатюри наборів)</summary>
+        public static FrameworkElement OnChecker(FrameworkElement content, double minWidth = 0)
+            => new Border { Background = Checker(), CornerRadius = new CornerRadius(5), Padding = new Thickness(3, 2, 3, 2), MinWidth = minWidth, HorizontalAlignment = HorizontalAlignment.Left, ClipToBounds = true, Child = content };
+
         // ---------- Меню (однакові в усьому застосунку) ----------
 
         /// <summary>Пункт меню зі значком (символ Segoe MDL2); danger — червоний (видалення)</summary>

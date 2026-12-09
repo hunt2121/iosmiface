@@ -69,7 +69,7 @@ namespace BandFace.Creator
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
             foreach (var img in imgs.Take(4))
                 sp.Children.Add(new Image { Source = img.ToBitmap(), Height = 28, Margin = new Thickness(2, 0, 0, 0), Stretch = Stretch.Uniform });
-            return sp;
+            return Ui.OnChecker(sp, 90);
         }
 
         /// <summary>Картинки набору мініатюрами: клік вибирає, «Додати вибрані» або «Взяти весь набір»</summary>
@@ -102,7 +102,7 @@ namespace BandFace.Creator
                     var t = new ToggleButton
                     {
                         Style = (Style)FindResource("Chip"), Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(4), Width = 72, Height = 72,
-                        Content = new Image { Source = all[i].ToBitmap(), Stretch = Stretch.Uniform, MaxWidth = 60, MaxHeight = 60 },
+                        Content = new Border { Background = Ui.Checker(), CornerRadius = new CornerRadius(4), Child = new Image { Source = all[i].ToBitmap(), Stretch = Stretch.Uniform, MaxWidth = 60, MaxHeight = 60 } },
                     };
                     toggles.Add(t);
                     wrap.Children.Add(t);

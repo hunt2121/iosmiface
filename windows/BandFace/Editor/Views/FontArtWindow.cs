@@ -293,7 +293,7 @@ namespace BandFace.Creator
                 var c = g.Copy(); c.ApplyLook(st.Style); c.Badge = ""; c.FontSize = 22; c.Kind = GenKind.Texts;
                 var b = new Button { Style = (Style)FindResource("Btn"), Height = double.NaN, Padding = new Thickness(4, 6, 4, 5), Margin = new Thickness(0, 0, 6, 6), ToolTip = st.Name, HorizontalContentAlignment = HorizontalAlignment.Stretch };
                 var sp = new StackPanel();
-                var plate = new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(6), Height = 36, Margin = new Thickness(0, 0, 0, 4) };
+                var plate = new Border { Background = Ui.Checker(), CornerRadius = new CornerRadius(6), Height = 36, Margin = new Thickness(0, 0, 0, 4) };
                 var f = AssetFactory.TextFrames(c, new[] { text }).FirstOrDefault();
                 if (f != null)
                 {
@@ -362,7 +362,7 @@ namespace BandFace.Creator
             {
                 var sp = new StackPanel { Margin = new Thickness(0, 0, 8, 8) };
                 var img = new Image { Source = fr[i].ToBitmap(), Stretch = Stretch.Uniform, MaxWidth = dpiSafe(fr[i].W), MaxHeight = 40, HorizontalAlignment = HorizontalAlignment.Center };
-                sp.Children.Add(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Child = img });
+                sp.Children.Add(new Border { Background = Ui.Checker(), CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Child = img });
                 sp.Children.Add(new TextBlock { Text = i < prm.Count ? S.Get("fontArtWhen", prm[i].Int("value")) : "#" + (i + 1), FontSize = 10, Foreground = Brushes.Gray, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0) });
                 frames.Children.Add(sp);
             }

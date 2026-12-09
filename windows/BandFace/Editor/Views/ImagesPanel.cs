@@ -248,7 +248,7 @@ namespace BandFace.Creator
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
                 row.Children.Add(img);
             }
-            return row;
+            return Ui.OnChecker(row, 90);
         }
 
         /// <summary>Хто ще показує набір (крім цього шару): «Години, Хвилини (AOD)»</summary>
