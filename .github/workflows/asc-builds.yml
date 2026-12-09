@@ -1,0 +1,37 @@
+name: ASC builds (read-only)
+
+# Лише читання: показує останні збірки в App Store Connect і їх стан обробки. Нічого не змінює.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install pyjwt cryptography requests
+      - name: List builds
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_ID: com.bandface.app
+        run: |
+          python3 - <<'PY'
+          import os, time, jwt, requests
+          now = int(time.time())
+          t = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 1200, "aud": "appstoreconnect-v1"},
+                         os.environ["ASC_KEY_P8"], algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+          H = {"Authorization": f"Bearer {t}"}
+          A = "https://api.appstoreconnect.apple.com/v1"
+          app = requests.get(f"{A}/apps?filter[bundleId]={os.environ['BUNDLE_ID']}", headers=H).json()["data"][0]["id"]
+          r = requests.get(f"{A}/builds?filter[app]={app}&sort=-uploadedDate&limit=8&include=preReleaseVersion", headers=H).json()
+          vers = {x["id"]: x["attributes"]["version"] for x in r.get("included", [])}
+          for b in r["data"]:
+              a = b["attributes"]
+              v = vers.get(b["relationships"]["preReleaseVersion"]["data"]["id"], "?") if b["relationships"]["preReleaseVersion"].get("data") else "?"
+              print(f"build {a['version']} (v{v}) uploaded {a['uploadedDate']} processing={a['processingState']} expired={a['expired']}")
+          PY
