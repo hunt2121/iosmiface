@@ -121,7 +121,11 @@ struct CanvasView: View {
         if renderer == nil { DispatchQueue.main.async { renderer = rd } }
         rd.overrides = [:]
         rd.colorVariant = variant
-        if let l = dragLayout, let p = dragPos { rd.overrides[ObjectIdentifier(l)] = p }
+        if let l = dragLayout, let p = dragPos {
+            rd.overrides[ObjectIdentifier(l)] = p
+            let dx = p.x - CGFloat(l.int("x")), dy = p.y - CGFloat(l.int("y"))
+            for g in LeftIcon.iconLayouts(project, l) { rd.overrides[ObjectIdentifier(g)] = CGPoint(x: CGFloat(g.int("x")) + dx, y: CGFloat(g.int("y")) + dy) }
+        }
         return rd.render(theme: theme, scale: max(1, pixelScale))
     }
 
@@ -132,18 +136,29 @@ struct CanvasView: View {
         rd.overrides = [:]
         rd.colorVariant = variant
         let ps = max(1, pixelScale)
-        let below = rd.render(theme: theme, scale: ps, layers: { $0 < i }).0
-        let layer = rd.render(theme: theme, scale: ps, layers: { $0 == i }, opaque: false).0
-        let above = rd.render(theme: theme, scale: ps, layers: { $0 > i }, opaque: false).0
+        let ls0 = project.layouts(theme)
+        let group0 = Set(LeftIcon.iconLayouts(project, l).compactMap { g in ls0.firstIndex { $0 === g } })
+        let below = rd.render(theme: theme, scale: ps, layers: { $0 < i && !group0.contains($0) }).0
+        // число й іконка ліворуч — одне ціле: рухаються разом, лише готова картинка, без перемальовування варіантів
+        let ls = project.layouts(theme)
+        let group = Set(([l] + LeftIcon.iconLayouts(project, l)).compactMap { g in ls.firstIndex { $0 === g } })
+        let layer = rd.render(theme: theme, scale: ps, layers: { group.contains($0) }, opaque: false).0
+        let above = rd.render(theme: theme, scale: ps, layers: { $0 > i && !group.contains($0) }, opaque: false).0
         return DragCache(below: below, layer: layer, above: above, boxes: rd.boxes(theme: theme))
     }
 
     private func selectedBox(_ boxes: [LayerBox]) -> CGRect? {
         guard let s = selected else { return nil }
-        return boxes.first { $0.layout === s }?.rect
+        return LeftIcon.groupRect(project, s, boxes)
     }
 
+    /// Дотик на іконці ліворуч вибирає число: вони одне ціле
     private func hit(_ pt: CGPoint, _ boxes: [LayerBox]) -> XNode? {
+        guard let l = hitRaw(pt, boxes) else { return nil }
+        return LeftIcon.ownerLayout(project, l) ?? l
+    }
+
+    private func hitRaw(_ pt: CGPoint, _ boxes: [LayerBox]) -> XNode? {
         // шари під точкою, згори донизу; приглушення AOD не вибирається — воно у властивостях циферблата
         let cands = boxes.reversed().filter { !AodDim.isDim(project, $0.layout, theme: theme) && $0.rect.insetBy(dx: -4, dy: -4).contains(pt) }.map(\.layout)
         // спершу — ті, що справді намальовані в цьому місці: прозора частина рамки (середина дуги, поля картинки)
@@ -481,7 +496,7 @@ struct CanvasView: View {
                 let g = CGFloat(max(1, grid))
                 x = (x / g).rounded() * g; y = (y / g).rounded() * g
                 guideV = false; guideH = false
-                if snap, let b = boxes.first(where: { $0.layout === l })?.rect {
+                if snap, let b = LeftIcon.groupRect(project, l, boxes) {
                     let offX = b.minX - dragStart.x, offY = b.minY - dragStart.y
                     let cx = x + offX + b.width / 2, cy = y + offY + b.height / 2
                     if abs(cx - W / 2) < 4 { x = W / 2 - b.width / 2 - offX; guideV = true }
@@ -509,8 +524,8 @@ struct CanvasView: View {
                     selected = nil
                     return
                 }
-                if moved, let p = dragPos {
-                    project.edit { _ in l.set("x", int: Int(p.x)).set("y", int: Int(p.y)) }
+                if moved, let pos = dragPos {
+                    project.edit { pr in LeftIcon.move(pr, l, toX: Int(pos.x), toY: Int(pos.y)) }
                 }
             }
     }

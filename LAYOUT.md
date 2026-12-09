@@ -1473,3 +1473,10 @@
 [func testBlankKeepsGrid] let b = GlyphLayout.layout("08", frameWidth: uniform, spacing: 0, container: screen, align: 0)
 [func testWideLineFlagged] let l = GlyphLayout.layout("1234567890", frameWidth: full, spacing: 0, container: 100, align: 1)
 ```
+
+## Файл: FaceEditor/Editor/Model/LeftIcon.swift — FaceEditor/Editor/Model/LeftIcon.swift
+Статус: 🔒
+
+```
+
+```

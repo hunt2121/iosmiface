@@ -126,12 +126,19 @@ enum LeftIcon {
             }
         }
         let tw = relLeft(1) + iw
-        var tiles: [RGBAImage] = []
-        for k in 1...N {
-            let ox = relLeft(k)
-            tiles.append(AssetFactory.render(tw, ih) { _ in
-                if let cg = icon.cgImage { UIImage(cgImage: cg).draw(in: CGRect(x: ox, y: 0, width: iw, height: ih)) }
-            })
+        var hasher = Hasher(); hasher.combine(icon.px)
+        let key = "\(iw)x\(ih)|\(hasher.finalize())|\(tw)|" + (1...N).map { String(relLeft($0)) }.joined(separator: ",")
+        var tiles: [RGBAImage]
+        if let cached = tileCache[key] { tiles = cached } else {
+            tiles = []
+            for k in 1...N {
+                let ox = relLeft(k)
+                tiles.append(AssetFactory.render(tw, ih) { _ in
+                    if let cg = icon.cgImage { UIImage(cgImage: cg).draw(in: CGRect(x: ox, y: 0, width: iw, height: ih)) }
+                })
+            }
+            if tileCache.count > 6 { tileCache.removeAll() }
+            tileCache[key] = tiles
         }
         let arrName = ElementFactory.addFrames(p, tiles, base: genBase + "_tiles")
         let name = p.uniqueName(genBase)
@@ -153,6 +160,48 @@ enum LeftIcon {
         }
         e.shift = shift
     }
+
+    // MARK: Число й іконка як одне ціле
+
+    /// Шари іконки ліворуч, що належать цьому шару числа (у тій самій темі)
+    static func iconLayouts(_ p: FaceProject, _ layout: XNode) -> [XNode] {
+        guard let res = p.element(of: layout), res.tag == "DataItemImageNumber",
+              let e = p.meta.extras[res.string("name") ?? ""], !e.built.isEmpty, let th = themeOf(p, layout) else { return [] }
+        let refs = Set(e.built.map { "@" + $0 })
+        return th.kids.filter { $0.tag == "Layout" && refs.contains($0.string("ref") ?? "") }
+    }
+
+    /// Для шару іконки — шар числа, до якого вона прив'язана; для решти — nil
+    static func ownerLayout(_ p: FaceProject, _ layout: XNode) -> XNode? {
+        guard let ref = layout.string("ref"), ref.hasPrefix("@"), let th = themeOf(p, layout) else { return nil }
+        let name = String(ref.dropFirst())
+        guard let owner = p.meta.extras.first(where: { $0.value.built.contains(name) }) else { return nil }
+        let num = owner.key
+        return th.kids.first { $0.tag == "Layout" && p.element(of: $0)?.string("name") == num }
+    }
+
+    /// Рамка числа разом з іконкою
+    static func groupRect(_ p: FaceProject, _ layout: XNode, _ boxes: [LayerBox]) -> CGRect? {
+        guard var r = boxes.first(where: { $0.layout === layout })?.rect else { return nil }
+        for l in iconLayouts(p, layout) { if let b = boxes.first(where: { $0.layout === l })?.rect { r = r.union(b) } }
+        return r
+    }
+
+    /// Зсунути число й іконку разом
+    static func move(_ p: FaceProject, _ layout: XNode, dx: Int, dy: Int) {
+        guard dx != 0 || dy != 0 else { return }
+        for l in [layout] + iconLayouts(p, layout) {
+            l.set("x", int: Int(l.int("x")) + dx).set("y", int: Int(l.int("y")) + dy)
+        }
+    }
+
+    /// Поставити число в точку, іконка їде разом
+    static func move(_ p: FaceProject, _ layout: XNode, toX x: Int, toY y: Int) {
+        move(p, layout, dx: x - Int(layout.int("x")), dy: y - Int(layout.int("y")))
+    }
+
+    /// Готові заготовки іконки під різну кількість цифр: повторна перебудова з тими самими даними нічого не малює
+    private static var tileCache: [String: [RGBAImage]] = [:]
 
     private static func themeOf(_ p: FaceProject, _ layout: XNode) -> XNode? {
         p.themes.first { $0.kids.contains { $0 === layout } }

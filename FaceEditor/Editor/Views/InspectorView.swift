@@ -421,15 +421,15 @@ struct PositionPane: View {
     @Binding var grid: Int
 
     private var box: CGRect {
-        FaceRenderer(project).boxes(theme: theme).first { $0.layout === layout }?.rect ?? .zero
+        LeftIcon.groupRect(project, layout, FaceRenderer(project).boxes(theme: theme)) ?? .zero
     }
 
     var body: some View {
         let b = box
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                NumberField(title: "X", value: Int(layout.int("x"))) { v in project.edit { _ in layout.set("x", int: v) } }
-                NumberField(title: "Y", value: Int(layout.int("y"))) { v in project.edit { _ in layout.set("y", int: v) } }
+                NumberField(title: "X", value: Int(layout.int("x"))) { v in project.edit { p in LeftIcon.move(p, layout, dx: v - Int(layout.int("x")), dy: 0) } }
+                NumberField(title: "Y", value: Int(layout.int("y"))) { v in project.edit { p in LeftIcon.move(p, layout, dx: 0, dy: v - Int(layout.int("y"))) } }
                 InfoField(title: "Ш", value: Int(b.width))
                 InfoField(title: "В", value: Int(b.height))
             }
@@ -474,9 +474,7 @@ struct PositionPane: View {
             let b = box
             let (tx, ty) = target()
             let dx = tx.map { $0 - Int(b.minX) } ?? 0, dy = ty.map { $0 - Int(b.minY) } ?? 0
-            project.edit { _ in
-                layout.set("x", int: Int(layout.int("x")) + dx).set("y", int: Int(layout.int("y")) + dy)
-            }
+            project.edit { p in LeftIcon.move(p, layout, dx: dx, dy: dy) }
         } label: {
             Image(systemName: icon).font(.system(size: 16)).frame(maxWidth: .infinity).frame(height: 36)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.editorTile))
@@ -487,7 +485,7 @@ struct PositionPane: View {
 
     private func nudge(_ dx: Int, _ dy: Int) {
         let step = max(1, grid)
-        project.edit { _ in layout.set("x", int: Int(layout.int("x")) + dx * step).set("y", int: Int(layout.int("y")) + dy * step) }
+        project.edit { p in LeftIcon.move(p, layout, dx: dx * step, dy: dy * step) }
     }
 
     private func key(_ icon: String, _ label: String, _ dx: Int, _ dy: Int) -> some View {
