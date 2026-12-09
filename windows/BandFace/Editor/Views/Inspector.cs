@@ -870,7 +870,7 @@ namespace BandFace.Creator
                 return sp;
             }
             g.Children.Add(Cell("X", Ui.Number(layout.Int("x"), v => EditRes(() => LeftIcon.Move(project, layout, v - layout.Int("x"), 0)))));
-            g.Children.Add(Cell("Y", Ui.Number(layout.Int("y"), v => EditRes(() => LeftIcon.Move(project, layout, 0, v - layout.Int("y")))));
+            g.Children.Add(Cell("Y", Ui.Number(layout.Int("y"), v => EditRes(() => LeftIcon.Move(project, layout, 0, v - layout.Int("y"))))));
             g.Children.Add(Cell(S.Get("width"), new TextBox { Text = ((int)Math.Round(box.Width)).ToString(), IsReadOnly = true, Opacity = 0.7 }));
             g.Children.Add(Cell(S.Get("height"), new TextBox { Text = ((int)Math.Round(box.Height)).ToString(), IsReadOnly = true, Opacity = 0.7 }));
             Add(g);
