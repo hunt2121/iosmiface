@@ -364,15 +364,21 @@ namespace BandFace.Creator
                 var cell = new Border
                 {
                     Height = 56, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, BorderThickness = new Thickness(1),
-                    BorderBrush = (Brush)FindResource("Sub"), Background = img != null ? Checker() : Brushes.Transparent,
-                    Child = img != null
-                        ? (UIElement)new Image { Source = bmp, Stretch = Stretch.Uniform, Margin = new Thickness(3) }
-                        : new TextBlock { Text = mark, FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Accent"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                    BorderBrush = (Brush)FindResource("Sub"), Background = Checker(),
                 };
+                // заповнена клітинка: картинка 50% висоти по центру, без підпису; порожня: знак над підписом усередині
+                var inner = new Grid();
+                if (img != null)
+                    inner.Children.Add(new Image { Source = bmp, Stretch = Stretch.Uniform, Height = 28, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                else
+                {
+                    inner.Children.Add(new TextBlock { Text = mark, FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Accent"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) });
+                    inner.Children.Add(new TextBlock { Text = title, FontSize = 9, Foreground = (Brush)FindResource("Sub"), TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(2, 0, 2, 3), TextTrimming = TextTrimming.CharacterEllipsis });
+                }
+                cell.Child = inner;
                 var item = new StackPanel { Margin = new Thickness(0, 0, 6, 6) };
                 Grid.SetColumn(item, slotCol); Grid.SetColumnSpan(item, span); slotCol += span;
                 item.Children.Add(cell);
-                item.Children.Add(new TextBlock { Text = title, FontSize = 10, Foreground = (Brush)FindResource("Sub"), TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
                 cell.MouseLeftButtonUp += (s, e) =>
                 {
                     var m = new ContextMenu();
@@ -452,7 +458,7 @@ namespace BandFace.Creator
                         Width = isNum ? double.NaN : 52, Height = isNum ? 56 : 52, Margin = new Thickness(0, 0, 6, 6), CornerRadius = new CornerRadius(6), Background = Checker(),
                         Cursor = Cursors.Hand, AllowDrop = true, ClipToBounds = true,
                         ToolTip = im.Src + (bmp != null ? "\n" + bmp.PixelWidth + "×" + bmp.PixelHeight : "") + "\n" + S.Get("imageRowTip"),
-                        Child = new Image { Source = bmp, Stretch = Stretch.Uniform, Margin = new Thickness(3) },
+                        Child = new Image { Source = bmp, Stretch = Stretch.Uniform, Height = isNum ? 28 : 46, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
                     };
                     RenderOptions.SetBitmapScalingMode(cell.Child, BitmapScalingMode.HighQuality);
                     var r = im;
