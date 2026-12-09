@@ -40,12 +40,14 @@ def glow(img, x, y, w, h, rad, a=30):
 os.makedirs(OUT, exist_ok=True)
 for code, folder in LANGS.items():
     d = os.path.join(SHOTS, folder)
-    if not all(os.path.exists(os.path.join(d, f"{i}.png")) for i in (1, 2, 3)):
+    dark = os.path.join(OUT, "src", f"dark-{code}")   # повний темний набір мови, якщо є
+    if all(os.path.exists(os.path.join(dark, f"{i}.png")) for i in (1, 2, 3)): d = dark
+    elif not all(os.path.exists(os.path.join(d, f"{i}.png")) for i in (1, 2, 3)):
         d = os.path.join(SHOTS, "en-US"); print(f"{code}: немає скриншотів, тимчасово en-US")
     im = bg()
     for n, cx, h in [(1, W/2-1130, 2060), (3, W/2+1130, 2060), (2, W/2, 2280)]:
         src = os.path.join(d, f"{n}.png")
-        if n == 1 and os.path.exists(DARK_HOME): src = DARK_HOME   # темний Home (поки лише англійський)
+        if d != dark and n == 1 and os.path.exists(DARK_HOME): src = DARK_HOME   # темний Home (поки лише англійський)
         p, r = phone(src, h); x = int(cx-p.width/2); y = int(H/2-p.height/2)
         glow(im, x, y, p.width, p.height, r); im.paste(p, (x, y), p)
     f = os.path.join(OUT, f"search-{code}-3840x2560.png"); im.save(f); print(f)
