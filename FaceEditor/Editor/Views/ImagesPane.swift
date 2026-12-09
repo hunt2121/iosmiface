@@ -220,6 +220,8 @@ struct ImagesList: View {
 /// Мініатюра на «шаховому» тлі — видно прозорість
 struct Thumb: View {
     let image: UIImage?
+    /// частка клітинки, яку займає картинка (1 — на всю, 0.5 — половина)
+    var imageScale: CGFloat = 1
     var body: some View {
         ZStack {
             Canvas { ctx, size in
@@ -231,7 +233,7 @@ struct Thumb: View {
                     }
                 }
             }
-            if let image { Image(uiImage: image).resizable().interpolation(.high).scaledToFit().padding(2) }
+            if let image { Image(uiImage: image).resizable().interpolation(.high).scaledToFit().padding(2).scaleEffect(imageScale) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
     }
@@ -286,7 +288,7 @@ struct ElementImages: View {
                                 }
                             } label: {
                                 if res.tag == "DataItemImageNumber" {
-                                    Thumb(image: ProjectImages.uiImage(project, im.src)).frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                                    Thumb(image: ProjectImages.uiImage(project, im.src), imageScale: 0.5).frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
                                 } else {
                                     Thumb(image: ProjectImages.uiImage(project, im.src)).frame(width: 52, height: 52)
                                 }
@@ -529,15 +531,17 @@ struct DigitExtraCells: View {
         let d = max(40, (rowWidth - 32) / 5)
         let u = max(60, (rowWidth - 24 - 2 * d) / 2)
         VStack(alignment: .leading, spacing: 8) {
+        // ширину рядка міряємо по контейнеру, а не по вмісту
+        Color.clear.frame(maxWidth: .infinity).frame(height: 0)
+            .background(GeometryReader { g in
+                Color.clear.onAppear { rowWidth = g.size.width }.onChange(of: g.size.width) { rowWidth = $0 }
+            })
         HStack(spacing: 8) {
             if !hasGen { cell(.minus, title: "мінус", image: signImage(10), mark: "−", width: d, height: d) }
             if !hasGen { cell(.dot, title: "крапка", image: signImage(11), mark: "·", width: d, height: d) }
             if showUnitCell { cell(.unit, title: "одиниця виміру", image: unitImage(unitRef), mark: "+", width: u, height: d) }
             cell(.left, title: "іконка ліворуч", image: LeftIcon.image(project, res), mark: "+", width: u, height: d)
         }
-        .background(GeometryReader { g in
-            Color.clear.onAppear { rowWidth = g.size.width }.onChange(of: g.size.width) { rowWidth = $0 }
-        })
         if !hasGen {
             // підказки одразу видно, а не лише після натискання
             VStack(alignment: .leading, spacing: 1) {
@@ -587,13 +591,16 @@ struct DigitExtraCells: View {
             }
         } label: {
             ZStack(alignment: .bottom) {
-                Thumb(image: image.flatMap { $0.cgImage }.map { UIImage(cgImage: $0) })
+                Thumb(image: image.flatMap { $0.cgImage }.map { UIImage(cgImage: $0) }, imageScale: 0.5)
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(Color.secondary))
                 if image == nil {
-                    Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor).frame(maxHeight: .infinity)
+                    Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor).frame(maxHeight: .infinity).padding(.bottom, 12)
                 }
-                Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(Color(white: 0.75)).lineLimit(1).minimumScaleFactor(0.6)
-                    .padding(.bottom, 3).padding(.horizontal, 2)
+                if image == nil {
+                    // підпис лише в порожній клітинці; заповнена — картинка по центру
+                    Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(Color(white: 0.75)).lineLimit(1).minimumScaleFactor(0.6)
+                        .padding(.bottom, 3).padding(.horizontal, 2)
+                }
             }
             .frame(width: width, height: height)
         }

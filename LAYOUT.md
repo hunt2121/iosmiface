@@ -295,12 +295,12 @@
 [var body] Text(verbatim: info(im)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
 [var body] Spacer()
 [var body] Image(systemName: "ellipsis.circle").font(.system(size: 20))
-[var body] if let image { Image(uiImage: image).resizable().interpolation(.high).scaledToFit().padding(2) }
+[var body] if let image { Image(uiImage: image).resizable().interpolation(.high).scaledToFit().padding(2).scaleEffect(imageScale) }
 [var body] .clipShape(RoundedRectangle(cornerRadius: 6))
 [var body] VStack(alignment: .leading, spacing: 8) {
 [var body] Text(verbatim: loc("ЗОБРАЖЕННЯ") + (list.count > 1 ? " · \(list.count)" : "")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
 [var body] LazyVGrid(columns: res.tag == "DataItemImageNumber" ? Array(repeating: GridItem(.flexible(), spacing: 8), count: 5) : [GridItem(.adaptive(minimum: 50, maximum: 60), spacing: 8)], alignment: .leading, spacing: 8) {
-[var body] Thumb(image: ProjectImages.uiImage(project, im.src)).frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+[var body] Thumb(image: ProjectImages.uiImage(project, im.src), imageScale: 0.5).frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
 [var body] Thumb(image: ProjectImages.uiImage(project, im.src)).frame(width: 52, height: 52)
 [var body] .font(.caption).foregroundStyle(.secondary)
 [var body] Label("Намалювати шрифтом…", systemImage: "textformat").font(.subheadline.weight(.semibold))
@@ -335,13 +335,14 @@
 [var body] .padding(16)
 [var body] .frame(width: 320)
 [var body] VStack(alignment: .leading, spacing: 8) {
+[var body] Color.clear.frame(maxWidth: .infinity).frame(height: 0)
 [var body] HStack(spacing: 8) {
 [var body] VStack(alignment: .leading, spacing: 1) {
 [var body] .font(.system(size: 11)).foregroundStyle(.secondary)
 [var body] .frame(maxWidth: .infinity, alignment: .leading)
 [func unitImage] ZStack(alignment: .bottom) {
 [func unitImage] .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(Color.secondary))
-[func unitImage] Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor).frame(maxHeight: .infinity)
+[func unitImage] Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor).frame(maxHeight: .infinity).padding(.bottom, 12)
 [func unitImage] Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(Color(white: 0.75)).lineLimit(1).minimumScaleFactor(0.6)
 [func unitImage] .padding(.bottom, 3).padding(.horizontal, 2)
 [func unitImage] .frame(width: width, height: height)
