@@ -14,7 +14,7 @@ on:
       runner:
         description: "Машина для збірки"
         type: choice
-        options: [macos-15, macos-26, macos-15-intel, xcode-27]
+        options: [macos-15, macos-26, macos-15-intel]
         default: macos-15
 
 permissions:
@@ -42,8 +42,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          V=26; [ "${{ inputs.runner }}" = xcode-27 ] && V=27
-          XC=$(ls -d /Applications/Xcode_${V}*.app 2>/dev/null | sort -V | tail -1)
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
           xcodebuild -version
 
