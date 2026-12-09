@@ -258,6 +258,7 @@ struct ElementImages: View {
     }
 
     var body: some View {
+        let list = { () -> [ImageRef] in
         var list = ProjectImages.of(project, res)
         // одиниця виміру — у власній клітинці під цифрами, не в сітці
         if res.tag == "DataItemImageNumber", let u = res.string("unitIcon") { list.removeAll { $0.owner.string("name") == String(u.dropFirst()) } }
@@ -267,6 +268,8 @@ struct ElementImages: View {
             let own = Set(arr.all("Image").enumerated().filter { $0.offset >= 10 }.compactMap { $0.element.string("src") }.map { MemoryStorage.normalizedPath($0) })
             list.removeAll { $0.owner === arr && own.contains(MemoryStorage.normalizedPath($0.src)) }
         }
+        return list
+        }()
         if !list.isEmpty || canFont {
             VStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: loc("ЗОБРАЖЕННЯ") + (list.count > 1 ? " · \(list.count)" : "")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)

@@ -27,6 +27,7 @@ final class LeftIconTests: XCTestCase {
         let l = ElementFactory.layouts(of: n, in: p)[0]
         let x0 = Int(l.int("x"))
         LeftIcon.setImage(p, n, icon())
+        LeftIcon.setShow(p, n, true)
         XCTAssertEqual(Int(l.int("x")), x0 + (20 + 6) / 2)
         let v = p.resources.all("DataItemImageValues")
         XCTAssertEqual(v.count, 1)
@@ -41,6 +42,7 @@ final class LeftIconTests: XCTestCase {
     func testLeftAlignedIsStaticImage() {
         let p = project(); let n = number(p, align: "left")
         LeftIcon.setImage(p, n, icon())
+        LeftIcon.setShow(p, n, true)
         XCTAssertTrue(p.resources.all("DataItemImageValues").isEmpty)
         let built = p.meta.extras[n.string("name") ?? ""]?.built ?? []
         XCTAssertEqual(built.count, 1)
