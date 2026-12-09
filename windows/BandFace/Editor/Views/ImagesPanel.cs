@@ -342,23 +342,25 @@ namespace BandFace.Creator
             bool hasGen = project.Meta.Generators.ContainsKey(name);
             var ex = project.Meta.Extras.TryGetValue(name, out var e0) ? e0 : new DigitExtras();
             int frames = project.ResourceRef(res.Str("ref"))?.All("Image").Count ?? 0;
-            bool unitOn = ex.ShowUnit || res.Has("unitIcon");
             bool needMinus = !hasGen && frames < 11, needDot = !hasGen && frames < 12;
-            bool needUnit = !hasGen && unitOn && !res.Has("unitIcon");
-            if (!(needMinus || needDot || needUnit || ex.ShowLeft)) return;
+            // клітинки одиниці й іконки є завжди; перемикачі лише вмикають і вимикають показ
+            bool showUnitCell = !hasGen;
+            var unitRef = res.Str("unitIcon") ?? (ex.UnitRes.Length > 0 ? "@" + ex.UnitRes : null);
+            RgbaImage unitImg = null;
+            if (unitRef != null && unitRef.Length > 1) { var ur = project.Resource(unitRef.Substring(1)); if (ur != null) unitImg = LeftIcon.DecodeImage(project, ur.Str("src")); }
             var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-            void Slot(string title, RgbaImage img, string mark, Action<FaceProject, RgbaImage> apply, Action<FaceProject> remove)
+            void Slot(string title, RgbaImage img, string mark, Action<FaceProject, RgbaImage> apply, Action<FaceProject> remove, int w = 52)
             {
                 var bmp = img?.ToBitmap();
                 var cell = new Border
                 {
-                    Width = 52, Height = 52, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, BorderThickness = new Thickness(1),
+                    Width = w, Height = 52, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, BorderThickness = new Thickness(1),
                     BorderBrush = (Brush)FindResource("Sub"), Background = img != null ? Checker() : Brushes.Transparent,
                     Child = img != null
                         ? (UIElement)new Image { Source = bmp, Stretch = Stretch.Uniform, Margin = new Thickness(3) }
                         : new TextBlock { Text = mark, FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Accent"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
                 };
-                var item = new StackPanel { Margin = new Thickness(0, 0, 6, 6), Width = 62 };
+                var item = new StackPanel { Margin = new Thickness(0, 0, 6, 6), Width = w + 10 };
                 item.Children.Add(cell);
                 item.Children.Add(new TextBlock { Text = title, FontSize = 10, Foreground = (Brush)FindResource("Sub"), TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
                 cell.MouseLeftButtonUp += (s, e) =>
@@ -383,8 +385,8 @@ namespace BandFace.Creator
             }
             if (needMinus) Slot(S.Get("slotMinus"), null, "\u2212", (p, i) => DigitSigns.Set(p, res, 10, i), null);
             if (needDot) Slot(S.Get("slotDot"), null, "\u00B7", (p, i) => DigitSigns.Set(p, res, 11, i), null);
-            if (needUnit) Slot(S.Get("slotUnit"), null, "+", (p, i) => ElementFactory.SetUnitImage(p, res, i), null);
-            if (ex.ShowLeft) Slot(S.Get("slotLeft"), LeftIcon.Image(project, res), "+", (p, i) => LeftIcon.SetImage(p, res, i), p => LeftIcon.RemoveIcon(p, res));
+            if (showUnitCell) Slot(S.Get("slotUnit"), unitImg, "+", (p, i) => ElementFactory.SetUnitImage(p, res, i), p => ElementFactory.RemoveUnitImage(p, res), 78);
+            Slot(S.Get("slotLeft"), LeftIcon.Image(project, res), "+", (p, i) => LeftIcon.SetImage(p, res, i), p => LeftIcon.RemoveIcon(p, res), 78);
             Add(wrap);
             Add(Ui.Note(S.Get("slotsNote")));
         }
@@ -394,6 +396,9 @@ namespace BandFace.Creator
         void BuildImageActions(XNode res)
         {
             var list = ImagesOf(res);
+            // одиниця виміру — у власній клітинці під цифрами, не в списку
+            var unitRef0 = res.Tag == "DataItemImageNumber" ? res.Str("unitIcon") : null;
+            if (unitRef0 != null && unitRef0.Length > 1) { var un = unitRef0.Substring(1); list = list.Where(i => i.Owner?.Str("name") != un).ToList(); }
             var kind = Elements.Of(res, project);
             // шрифтом малюються лише текстові елементи: числа, написи, значки за значенням (дні тижня, місяці, AM/PM);
             // фон, картинки, стрілки, шкали, анімації — лише свої картинки

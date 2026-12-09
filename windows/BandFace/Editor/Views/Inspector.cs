@@ -612,11 +612,25 @@ namespace BandFace.Creator
             {
                 var e = p.Meta.Extras.TryGetValue(name, out var cur) ? cur : new DigitExtras();
                 e.ShowUnit = v; p.Meta.Extras[name] = e;
-                if (!v)
+                if (p.Meta.Generators.TryGetValue(name, out var g))
                 {
+                    // цифри, намальовані шрифтом: одиниця — це текст, вимкнення її прибирає
+                    if (!v)
+                    {
+                        var old = res.Str("unitIcon");
+                        if (old != null) { res.Remove("unitIcon"); ElementFactory.Collect(p, old); }
+                        g.Unit = ""; g.UnitCustom = false;
+                    }
+                }
+                else if (!v)
+                {
+                    // свої картинки: одиницю лише ховаємо, картинка лишається в клітинці
                     var old = res.Str("unitIcon");
-                    if (old != null) { res.Remove("unitIcon"); ElementFactory.Collect(p, old); }
-                    if (p.Meta.Generators.TryGetValue(name, out var g)) { g.Unit = ""; g.UnitCustom = false; }
+                    if (old != null) { res.Remove("unitIcon"); e.UnitRes = old.TrimStart('@'); }
+                }
+                else if (e.UnitRes.Length > 0 && p.Resource(e.UnitRes) != null)
+                {
+                    res.Set("unitIcon", "@" + e.UnitRes); e.UnitRes = "";
                 }
             })));
             if (unitOn && res.Has("unitIcon"))

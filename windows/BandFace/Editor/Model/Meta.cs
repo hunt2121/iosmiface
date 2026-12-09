@@ -254,13 +254,15 @@ namespace BandFace.Creator
         public int UnitGap;
         /// <summary>Скільки px такої смуги зараз у картинці одиниці</summary>
         public int UnitPad;
+        /// <summary>Картинка одиниці, поки показ вимкнено (лежить у ресурсах, але число на неї не посилається)</summary>
+        public string UnitRes = "";
 
         public DigitExtras Copy() { var c = (DigitExtras)MemberwiseClone(); c.Built = new List<string>(Built); return c; }
 
         public Dictionary<string, object> ToJson() => new Dictionary<string, object>
         {
             ["showUnit"] = ShowUnit, ["showLeft"] = ShowLeft, ["gap"] = Gap, ["group"] = Group,
-            ["iconRes"] = IconRes, ["shift"] = Shift, ["unitGap"] = UnitGap, ["unitPad"] = UnitPad, ["built"] = Built.Cast<object>().ToList(),
+            ["iconRes"] = IconRes, ["shift"] = Shift, ["unitGap"] = UnitGap, ["unitPad"] = UnitPad, ["unitRes"] = UnitRes, ["built"] = Built.Cast<object>().ToList(),
         };
 
         public static DigitExtras FromJson(Dictionary<string, object> d)
@@ -270,7 +272,7 @@ namespace BandFace.Creator
                 ShowUnit = Json.Bool(d, "showUnit", false), ShowLeft = Json.Bool(d, "showLeft", false),
                 Gap = (int)Json.Num(d, "gap", 6), Group = Json.Bool(d, "group", true),
                 IconRes = Json.Str(d, "iconRes", ""), Shift = (int)Json.Num(d, "shift", 0),
-                UnitGap = (int)Json.Num(d, "unitGap", 0), UnitPad = (int)Json.Num(d, "unitPad", 0),
+                UnitGap = (int)Json.Num(d, "unitGap", 0), UnitPad = (int)Json.Num(d, "unitPad", 0), UnitRes = Json.Str(d, "unitRes", ""),
             };
             if (d.TryGetValue("built", out var b) && b is List<object> bl) e.Built = bl.Select(o => o?.ToString() ?? "").ToList();
             return e;

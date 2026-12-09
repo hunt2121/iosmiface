@@ -36,7 +36,6 @@ namespace BandFace.Creator
             Teardown(p, number, e);
             if (e.IconRes.Length > 0 && p.Resource(e.IconRes) != null) ElementFactory.Collect(p, "@" + e.IconRes);
             e.IconRes = ElementFactory.AddImageResource(p, img, n + "_lefticon");
-            e.ShowLeft = true;
             p.Meta.Extras[n] = e;
             Rebuild(p, number);
         }
@@ -223,7 +222,8 @@ namespace BandFace.Creator
             var n = number.Str("name") ?? "";
             var e = p.Meta.Extras.TryGetValue(n, out var cur) ? cur : new DigitExtras();
             e.UnitGap = Math.Max(0, gap);
-            var old = number.Str("unitIcon");
+            var attached = number.Str("unitIcon");
+            var old = attached ?? (e.UnitRes.Length > 0 ? "@" + e.UnitRes : null);
             var r = old == null ? null : p.Resource(old.TrimStart('@'));
             var img = r == null ? null : LeftIcon.DecodeImage(p, r.Str("src"));
             if (img == null) { p.Meta.Extras[n] = e; return; }
@@ -231,9 +231,9 @@ namespace BandFace.Creator
             number.Remove("unitIcon");
             ElementFactory.Collect(p, old);
             e.UnitPad = e.UnitGap;
-            p.Meta.Extras[n] = e;
             var name = ElementFactory.AddImageResource(p, Padded(baseImg, e.UnitGap), n + "_unit");
-            number.Set("unitIcon", "@" + name);
+            if (attached != null) { number.Set("unitIcon", "@" + name); e.UnitRes = ""; } else e.UnitRes = name;
+            p.Meta.Extras[n] = e;
         }
     }
 }

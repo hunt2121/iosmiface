@@ -107,7 +107,7 @@ namespace BandFace.Creator
             foreach (var u in users)
             {
                 var n = u.Str("name") ?? "";
-                if (!p.Meta.Generators.ContainsKey(n)) { var g = p.Meta.Generators[donor].Copy(); g.Unit = ""; p.Meta.Generators[n] = g; }
+                if (!p.Meta.Generators.ContainsKey(n)) { var g = p.Meta.Generators[donor].Copy(); g.Unit = ""; g.UnitCustom = false; p.Meta.Generators[n] = g; }
             }
         }
 
@@ -606,11 +606,11 @@ namespace BandFace.Creator
             if (old != null) Collect(p, old);
             var img = AssetFactory.UnitImage(gen.Unit, gen);
             if (img == null) return;
-            PutUnit(p, res, img);
+            res.Set("unitIcon", "@" + PutUnit(p, res, img));
         }
 
         /// <summary>Записати картинку одиниці з відступом з extras (нова картинка прозорої смуги ще не має)</summary>
-        static void PutUnit(FaceProject p, XNode res, RgbaImage img)
+        static string PutUnit(FaceProject p, XNode res, RgbaImage img)
         {
             var n = res.Str("name") ?? "number";
             var has = p.Meta.Extras.TryGetValue(n, out var e);
@@ -618,17 +618,35 @@ namespace BandFace.Creator
             var outImg = UnitGap.Padded(img, e.UnitGap);
             e.UnitPad = e.UnitGap;
             if (has || e.UnitGap != 0) p.Meta.Extras[n] = e;
-            var name = AddImageResource(p, outImg, n + "_unit");
-            res.Set("unitIcon", "@" + name);
+            return AddImageResource(p, outImg, n + "_unit");
         }
 
         /// <summary>Одиниця — своя картинка (Фото, Файл, інший циферблат): замінює намальовану, текст одиниці очищається</summary>
+        /// Картинка кладеться завжди; число на неї посилається лише коли показ одиниці ввімкнено.
         public static void SetUnitImage(FaceProject p, XNode res, RgbaImage img)
         {
-            var old = res.Str("unitIcon");
-            res.Remove("unitIcon");
-            if (old != null) Collect(p, old);
-            PutUnit(p, res, img);
+            var n = res.Str("name") ?? "number";
+            var e0 = p.Meta.Extras.TryGetValue(n, out var c0) ? c0 : new DigitExtras();
+            bool visible = e0.ShowUnit || res.Has("unitIcon");
+            foreach (var old in new[] { res.Str("unitIcon"), e0.UnitRes.Length > 0 ? "@" + e0.UnitRes : null })
+                if (old != null) { res.Remove("unitIcon"); Collect(p, old); }
+            var name = PutUnit(p, res, img);
+            var e = p.Meta.Extras.TryGetValue(n, out var c1) ? c1 : new DigitExtras();
+            e.UnitRes = visible ? "" : name;
+            p.Meta.Extras[n] = e;
+            if (visible) res.Set("unitIcon", "@" + name);
+        }
+
+        /// <summary>Прибрати картинку одиниці зовсім (і показану, і приховану)</summary>
+        public static void RemoveUnitImage(FaceProject p, XNode res)
+        {
+            var n = res.Str("name") ?? "number";
+            var has = p.Meta.Extras.TryGetValue(n, out var e);
+            if (!has) e = new DigitExtras();
+            foreach (var old in new[] { res.Str("unitIcon"), e.UnitRes.Length > 0 ? "@" + e.UnitRes : null })
+                if (old != null) { res.Remove("unitIcon"); Collect(p, old); }
+            e.UnitRes = ""; e.UnitPad = 0;
+            if (has) p.Meta.Extras[n] = e;
         }
 
         /// <summary>Крапка на кінці заповнення дуги</summary>
