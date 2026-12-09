@@ -45,7 +45,10 @@ for code, folder in LANGS.items():
     elif not all(os.path.exists(os.path.join(d, f"{i}.png")) for i in (1, 2, 3)):
         d = os.path.join(SHOTS, "en-US"); print(f"{code}: немає скриншотів, тимчасово en-US")
     im = bg()
-    for n, cx, h in [(1, W/2-1130, 2060), (3, W/2+1130, 2060), (2, W/2, 2280)]:
+    hs, hc = int(2060*.95), int(2280*.95)          # бокові й центральний: -5%
+    cw = int(1290*hc/2796); sw = int(1290*hs/2796)
+    off = (cw + sw)//2 - 110                         # бокові трохи заходять під центральний
+    for n, cx, h in [(1, W/2-off, hs), (3, W/2+off, hs), (2, W/2, hc)]:
         src = os.path.join(d, f"{n}.png")
         if d != dark and n == 1 and os.path.exists(DARK_HOME): src = DARK_HOME   # темний Home (поки лише англійський)
         p, r = phone(src, h); x = int(cx-p.width/2); y = int(H/2-p.height/2)
