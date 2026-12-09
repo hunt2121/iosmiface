@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Search Results (3:2, 3840×2560, PNG без прозорості) для сторінки продукту App Store.
 Три екрани по центру (Home темний, Store і Editor поки світлі). Беремо appstore/screenshots/<мова>/{1,2,3}.png (1290×2796); якщо для мови їх немає, тимчасово en-US.
-Використання: python3 tools/product_page_search.py [вихідна_тека]  (за замовчуванням appstore/screenshot-template-preview/product-page)"""
+Використання: python3 appstore/product-page/product_page_search.py [вихідна_тека]  (за замовчуванням ця тека)"""
 import os, sys
 from PIL import Image, ImageDraw, ImageFilter
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
 SHOTS = os.path.join(ROOT, "appstore", "screenshots")
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "appstore", "screenshot-template-preview", "product-page")
+OUT = sys.argv[1] if len(sys.argv) > 1 else HERE
 LANGS = {"uk": "uk", "ru": "ru", "en": "en-US"}
 W, H = 3840, 2560
 DARK_HOME = os.path.join(OUT, "src", "home-dark-en.png")
