@@ -261,6 +261,12 @@ struct ElementImages: View {
         var list = ProjectImages.of(project, res)
         // одиниця виміру — у власній клітинці під цифрами, не в сітці
         if res.tag == "DataItemImageNumber", let u = res.string("unitIcon") { list.removeAll { $0.owner.string("name") == String(u.dropFirst()) } }
+        // мінус і крапка (кадри 10 і 11) — у власних клітинках під цифрами, не в сітці
+        if res.tag == "DataItemImageNumber", project.meta.generators[res.string("name") ?? ""] == nil,
+           let arr = project.resource(ref: res.string("ref")) {
+            let own = Set(arr.all("Image").enumerated().filter { $0.offset >= 10 }.compactMap { $0.element.string("src") }.map { MemoryStorage.normalizedPath($0) })
+            list.removeAll { $0.owner === arr && own.contains(MemoryStorage.normalizedPath($0.src)) }
+        }
         if !list.isEmpty || canFont {
             VStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: loc("ЗОБРАЖЕННЯ") + (list.count > 1 ? " · \(list.count)" : "")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -499,18 +505,21 @@ struct DigitExtraCells: View {
     private var name: String { res.string("name") ?? "" }
     private var hasGen: Bool { project.meta.generators[name] != nil }
     private var extras: DigitExtras { project.meta.extras[name] ?? DigitExtras() }
-    private var frameCount: Int { project.resource(ref: res.string("ref"))?.all("Image").count ?? 0 }
+    /// Кадр набору (10 — мінус, 11 — крапка); прозорий кадр-заповнювач вважається порожнім
+    private func signImage(_ i: Int) -> RGBAImage? {
+        let frames = project.resource(ref: res.string("ref"))?.all("Image") ?? []
+        guard i < frames.count, let img = LeftIcon.decodeImage(project, frames[i].string("src")) else { return nil }
+        return stride(from: 3, to: img.px.count, by: 4).contains { img.px[$0] != 0 } ? img : nil
+    }
 
     var body: some View {
-        let needMinus = !hasGen && frameCount < 11
-        let needDot = !hasGen && frameCount < 12
-        // клітинки одиниці й іконки є завжди; перемикачі лише вмикають і вимикають показ
+        // усі чотири клітинки фіксовані й показуються завжди; перемикачі лише вмикають і вимикають показ одиниці й іконки
         let showUnitCell = !hasGen
         let unitRef = res.string("unitIcon") ?? (extras.unitRes.isEmpty ? nil : "@" + extras.unitRes)
         // один ряд у стилі цифр: мінус і крапка — як клітинка цифри, одиниця й іконка — по півтори клітинки
         HStack(spacing: 8) {
-            if needMinus { cell(.minus, title: "мінус", image: nil, mark: "−", width: 52) }
-            if needDot { cell(.dot, title: "крапка", image: nil, mark: "·", width: 52) }
+            if !hasGen { cell(.minus, title: "мінус", image: signImage(10), mark: "−", width: 52) }
+            if !hasGen { cell(.dot, title: "крапка", image: signImage(11), mark: "·", width: 52) }
             if showUnitCell { cell(.unit, title: "одиниця виміру", image: unitImage(unitRef), mark: "+", width: 82) }
             cell(.left, title: "іконка ліворуч", image: LeftIcon.image(project, res), mark: "+", width: 82)
         }
@@ -545,6 +554,9 @@ struct DigitExtraCells: View {
             }
             if s == .left, image != nil {
                 Button(role: .destructive) { project.edit { LeftIcon.removeIcon($0, res) } } label: { Label("Прибрати", systemImage: "trash") }
+            }
+            if s == .minus || s == .dot, image != nil {
+                Button(role: .destructive) { project.edit { DigitSigns.remove($0, res, index: s == .minus ? 10 : 11) } } label: { Label("Прибрати", systemImage: "trash") }
             }
             if s == .unit, image != nil {
                 Button(role: .destructive) { project.edit { ElementFactory.removeUnitImage($0, element: res) } } label: { Label("Прибрати", systemImage: "trash") }
