@@ -28,10 +28,11 @@ jobs:
           H = {"Authorization": f"Bearer {t}"}
           A = "https://api.appstoreconnect.apple.com/v1"
           app = requests.get(f"{A}/apps?filter[bundleId]={os.environ['BUNDLE_ID']}", headers=H).json()["data"][0]["id"]
-          r = requests.get(f"{A}/builds?filter[app]={app}&sort=-uploadedDate&limit=8&include=preReleaseVersion", headers=H).json()
+          r = requests.get(f"{A}/builds?filter[app]={app}&sort=-uploadedDate&limit=8&include=preReleaseVersion,buildBetaDetail", headers=H).json()
           vers = {x["id"]: x["attributes"]["version"] for x in r.get("included", [])}
+          det = {x["id"]: x["attributes"] for x in r.get("included", []) if x["type"] == "buildBetaDetails"}
           for b in r["data"]:
               a = b["attributes"]
               v = vers.get(b["relationships"]["preReleaseVersion"]["data"]["id"], "?") if b["relationships"]["preReleaseVersion"].get("data") else "?"
-              print(f"build {a['version']} (v{v}) uploaded {a['uploadedDate']} processing={a['processingState']} expired={a['expired']}")
+              print(f"build {a['version']} (v{v}) uploaded {a['uploadedDate']} processing={a['processingState']} expired={a['expired']} usesNonExemptEncryption={a.get('usesNonExemptEncryption')} beta={det.get((b['relationships'].get('buildBetaDetail',{}).get('data') or {}).get('id'))}")
           PY
