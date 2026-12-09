@@ -1,5 +1,6 @@
 import XCTest
 @testable import BandFace
+import FaceCompiler
 
 final class LeftIconTests: XCTestCase {
     private func project() -> FaceProject {
