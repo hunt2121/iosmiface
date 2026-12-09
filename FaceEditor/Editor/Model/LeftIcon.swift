@@ -26,7 +26,6 @@ enum LeftIcon {
         teardown(p, number, &e)
         if !e.iconRes.isEmpty, p.resource(named: e.iconRes) != nil { ElementFactory.collect(p, ref: "@" + e.iconRes) }
         e.iconRes = ElementFactory.addImageResource(p, img, base: n + "_lefticon")
-        e.showLeft = true
         p.meta.extras[n] = e
         rebuild(p, number)
     }
@@ -234,7 +233,8 @@ enum UnitGap {
         let n = number.string("name") ?? ""
         var e = p.meta.extras[n] ?? DigitExtras()
         e.unitGap = max(0, gap)
-        guard let old = number.string("unitIcon"),
+        let attached = number.string("unitIcon")
+        guard let old = attached ?? (e.unitRes.isEmpty ? nil : "@" + e.unitRes),
               let r = p.resource(named: String(old.dropFirst())),
               let img = LeftIcon.decodeImage(p, r.string("src")) else {
             p.meta.extras[n] = e
@@ -244,8 +244,8 @@ enum UnitGap {
         number.remove("unitIcon")
         ElementFactory.collect(p, ref: old)
         e.unitPad = e.unitGap
-        p.meta.extras[n] = e
         let name = ElementFactory.addImageResource(p, padded(base, e.unitGap), base: n + "_unit")
-        number.set("unitIcon", "@" + name)
+        if attached != nil { number.set("unitIcon", "@" + name); e.unitRes = "" } else { e.unitRes = name }
+        p.meta.extras[n] = e
     }
 }

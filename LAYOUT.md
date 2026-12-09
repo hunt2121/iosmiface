@@ -335,12 +335,12 @@
 [var body] .frame(width: 320)
 [var body] HStack(spacing: 8) {
 [var body] .frame(maxWidth: .infinity, alignment: .leading)
-[var body] ZStack(alignment: .bottom) {
-[var body] .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(Color.secondary))
-[var body] Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor).frame(maxHeight: .infinity)
-[var body] Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(Color(white: 0.75)).lineLimit(1).minimumScaleFactor(0.6)
-[var body] .padding(.bottom, 3).padding(.horizontal, 2)
-[var body] .frame(width: width, height: 52)
+[func unitImage] ZStack(alignment: .bottom) {
+[func unitImage] .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(Color.secondary))
+[func unitImage] Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor).frame(maxHeight: .infinity)
+[func unitImage] Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(Color(white: 0.75)).lineLimit(1).minimumScaleFactor(0.6)
+[func unitImage] .padding(.bottom, 3).padding(.horizontal, 2)
+[func unitImage] .frame(width: width, height: 52)
 ```
 
 ## Файл: FaceEditor/Editor/Views/InlineLargeTitle.swift — FaceEditor/Editor/Views/InlineLargeTitle.swift

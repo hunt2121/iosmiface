@@ -106,7 +106,7 @@ enum ElementFactory {
               let dg = p.meta.generators[donor] else { return }
         for u in users {
             let n = u.string("name") ?? ""
-            if p.meta.generators[n] == nil { var g = dg; g.unit = ""; p.meta.generators[n] = g }
+            if p.meta.generators[n] == nil { var g = dg; g.unit = ""; g.unitCustom = false; p.meta.generators[n] = g }
         }
     }
 
@@ -476,26 +476,44 @@ enum ElementFactory {
         res.remove("unitIcon")
         if let old { collect(p, ref: old) }
         guard let img = AssetFactory.unitImage(gen.unit, gen) else { return }
-        put(p, element: res, image: img)
+        res.set("unitIcon", "@" + put(p, element: res, image: img))
     }
 
     /// Записати картинку одиниці з відступом, який задано в extras (нова картинка прозорої смуги ще не має)
-    private static func put(_ p: FaceProject, element res: XNode, image img: RGBAImage) {
+    private static func put(_ p: FaceProject, element res: XNode, image img: RGBAImage) -> String {
         let n = res.string("name") ?? "number"
         var e = p.meta.extras[n] ?? DigitExtras()
         let out = UnitGap.padded(img, e.unitGap)
         e.unitPad = e.unitGap
         if e.unitGap != 0 || p.meta.extras[n] != nil { p.meta.extras[n] = e }
-        let name = addImageResource(p, out, base: n + "_unit")
-        res.set("unitIcon", "@" + name)
+        return addImageResource(p, out, base: n + "_unit")
     }
 
     /// Своя картинка-одиниця (з Фото/Файлів/іншого циферблата): текст більше не діє
+    /// Прибрати картинку одиниці зовсім (і показану, і приховану)
+    static func removeUnitImage(_ p: FaceProject, element res: XNode) {
+        let n = res.string("name") ?? "number"
+        var e = p.meta.extras[n] ?? DigitExtras()
+        for old in [res.string("unitIcon"), e.unitRes.isEmpty ? nil : "@" + e.unitRes] {
+            if let old { res.remove("unitIcon"); collect(p, ref: old) }
+        }
+        e.unitRes = ""; e.unitPad = 0
+        if p.meta.extras[n] != nil { p.meta.extras[n] = e }
+    }
+
+    /// Картинка кладеться завжди; число на неї посилається лише коли показ одиниці ввімкнено («Показати одиницю виміру»)
     static func setUnitImage(_ p: FaceProject, element res: XNode, image: RGBAImage) {
-        let old = res.string("unitIcon")
-        res.remove("unitIcon")
-        if let old { collect(p, ref: old) }
-        put(p, element: res, image: image)
+        let n = res.string("name") ?? "number"
+        let e0 = p.meta.extras[n] ?? DigitExtras()
+        let visible = e0.showUnit || res.has("unitIcon")
+        for old in [res.string("unitIcon"), e0.unitRes.isEmpty ? nil : "@" + e0.unitRes] {
+            if let old { res.remove("unitIcon"); collect(p, ref: old) }
+        }
+        let name = put(p, element: res, image: image)
+        var e = p.meta.extras[n] ?? DigitExtras()
+        e.unitRes = visible ? "" : name
+        p.meta.extras[n] = e
+        if visible { res.set("unitIcon", "@" + name) }
     }
 
     // MARK: Аналоговий годинник

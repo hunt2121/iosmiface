@@ -258,7 +258,9 @@ struct ElementImages: View {
     }
 
     var body: some View {
-        let list = ProjectImages.of(project, res)
+        var list = ProjectImages.of(project, res)
+        // одиниця виміру — у власній клітинці під цифрами, не в сітці
+        if res.tag == "DataItemImageNumber", let u = res.string("unitIcon") { list.removeAll { $0.owner.string("name") == String(u.dropFirst()) } }
         if !list.isEmpty || canFont {
             VStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: loc("ЗОБРАЖЕННЯ") + (list.count > 1 ? " · \(list.count)" : "")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -500,37 +502,40 @@ struct DigitExtraCells: View {
     private var frameCount: Int { project.resource(ref: res.string("ref"))?.all("Image").count ?? 0 }
 
     var body: some View {
-        let unitOn = extras.showUnit || res.has("unitIcon")
         let needMinus = !hasGen && frameCount < 11
         let needDot = !hasGen && frameCount < 12
-        let needUnit = !hasGen && unitOn && !res.has("unitIcon")
-        let leftOn = extras.showLeft
-        if needMinus || needDot || needUnit || leftOn {
-            // один ряд у стилі цифр: мінус і крапка — як клітинка цифри, одиниця й іконка — по півтори клітинки
-            HStack(spacing: 8) {
-                if needMinus { cell(.minus, title: "мінус", image: nil, mark: "−", width: 52) }
-                if needDot { cell(.dot, title: "крапка", image: nil, mark: "·", width: 52) }
-                if needUnit { cell(.unit, title: "одиниця виміру", image: nil, mark: "+", width: 82) }
-                if leftOn { cell(.left, title: "іконка ліворуч", image: LeftIcon.image(project, res), mark: "+", width: 82) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .imageTooBigAlert($tooBig)
-            .imageSource(isPresented: $showPick, maxCount: 1, current: project) { imgs in
-                guard let img = imgs.first, let s = slot else { return }
-                Task { @MainActor in
-                    if let m = AssetFactory.tooBigMessage(img) { tooBig = m; return }
-                    let rgba = AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide))
-                    project.edit { p in
-                        switch s {
-                        case .minus: DigitSigns.set(p, res, index: 10, image: rgba)
-                        case .dot: DigitSigns.set(p, res, index: 11, image: rgba)
-                        case .unit: ElementFactory.setUnitImage(p, element: res, image: rgba)
-                        case .left: LeftIcon.setImage(p, res, rgba)
-                        }
+        // клітинки одиниці й іконки є завжди; перемикачі лише вмикають і вимикають показ
+        let showUnitCell = !hasGen
+        let unitRef = res.string("unitIcon") ?? (extras.unitRes.isEmpty ? nil : "@" + extras.unitRes)
+        // один ряд у стилі цифр: мінус і крапка — як клітинка цифри, одиниця й іконка — по півтори клітинки
+        HStack(spacing: 8) {
+            if needMinus { cell(.minus, title: "мінус", image: nil, mark: "−", width: 52) }
+            if needDot { cell(.dot, title: "крапка", image: nil, mark: "·", width: 52) }
+            if showUnitCell { cell(.unit, title: "одиниця виміру", image: unitImage(unitRef), mark: "+", width: 82) }
+            cell(.left, title: "іконка ліворуч", image: LeftIcon.image(project, res), mark: "+", width: 82)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .imageTooBigAlert($tooBig)
+        .imageSource(isPresented: $showPick, maxCount: 1, current: project) { imgs in
+            guard let img = imgs.first, let s = slot else { return }
+            Task { @MainActor in
+                if let m = AssetFactory.tooBigMessage(img) { tooBig = m; return }
+                let rgba = AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide))
+                project.edit { p in
+                    switch s {
+                    case .minus: DigitSigns.set(p, res, index: 10, image: rgba)
+                    case .dot: DigitSigns.set(p, res, index: 11, image: rgba)
+                    case .unit: ElementFactory.setUnitImage(p, element: res, image: rgba)
+                    case .left: LeftIcon.setImage(p, res, rgba)
                     }
                 }
             }
         }
+    }
+
+    private func unitImage(_ ref: String?) -> RGBAImage? {
+        guard let ref, ref.count > 1, let r = project.resource(named: String(ref.dropFirst())) else { return nil }
+        return LeftIcon.decodeImage(project, r.string("src"))
     }
 
     @ViewBuilder private func cell(_ s: Slot, title: String, image: RGBAImage?, mark: String, width: CGFloat) -> some View {
@@ -540,6 +545,9 @@ struct DigitExtraCells: View {
             }
             if s == .left, image != nil {
                 Button(role: .destructive) { project.edit { LeftIcon.removeIcon($0, res) } } label: { Label("Прибрати", systemImage: "trash") }
+            }
+            if s == .unit, image != nil {
+                Button(role: .destructive) { project.edit { ElementFactory.removeUnitImage($0, element: res) } } label: { Label("Прибрати", systemImage: "trash") }
             }
         } label: {
             ZStack(alignment: .bottom) {

@@ -195,9 +195,17 @@ struct InspectorView: View {
                 var e = p.meta.extras[name] ?? DigitExtras()
                 e.showUnit = v
                 p.meta.extras[name] = e
-                if !v {
-                    if let old = r.string("unitIcon") { r.remove("unitIcon"); ElementFactory.collect(p, ref: old) }
-                    if var g = p.meta.generators[name] { g.unit = ""; g.unitCustom = false; p.meta.generators[name] = g }
+                if p.meta.generators[name] != nil {
+                    // цифри, намальовані шрифтом: одиниця — це текст, вимкнення її прибирає
+                    if !v {
+                        if let old = r.string("unitIcon") { r.remove("unitIcon"); ElementFactory.collect(p, ref: old) }
+                        if var g = p.meta.generators[name] { g.unit = ""; g.unitCustom = false; p.meta.generators[name] = g }
+                    }
+                } else if !v {
+                    // свої картинки: одиницю лише ховаємо, картинка лишається в клітинці
+                    if let old = r.string("unitIcon") { r.remove("unitIcon"); e.unitRes = String(old.dropFirst()); p.meta.extras[name] = e }
+                } else if !e.unitRes.isEmpty, p.resource(named: e.unitRes) != nil {
+                    r.set("unitIcon", "@" + e.unitRes); e.unitRes = ""; p.meta.extras[name] = e
                 }
             }
         })).font(.subheadline)
