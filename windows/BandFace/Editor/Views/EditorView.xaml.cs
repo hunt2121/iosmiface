@@ -382,7 +382,7 @@ namespace BandFace.Creator
         Rect? SelectedBox()
         {
             if (selected == null) return null;
-            return boxes.FirstOrDefault(b => b.Layout == selected)?.Rect;
+            return LeftIcon.GroupRect(project, selected, boxes);
         }
 
         void DrawOverlay()
@@ -439,7 +439,14 @@ namespace BandFace.Creator
             if (guideH) Ui.GuideLine(Overlay, false, dev.Height * zoom / 2, dev.Width * zoom, guide);
         }
 
+        /// <summary>Дотик на іконці ліворуч вибирає число: вони одне ціле</summary>
         XNode Hit(Point pt)
+        {
+            var l = HitRaw(pt);
+            return l == null ? null : LeftIcon.OwnerLayout(project, l) ?? l;
+        }
+
+        XNode HitRaw(Point pt)
         {
             // шари під точкою, згори донизу; приглушення AOD не вибирається — воно у властивостях циферблата
             var cands = new List<XNode>();
@@ -579,10 +586,10 @@ namespace BandFace.Creator
             double g = Math.Max(1, grid);
             x = Math.Round(x / g) * g; y = Math.Round(y / g) * g;
             guideV = guideH = false;
-            var bx = boxes.FirstOrDefault(b => b.Layout == dragLayout);
-            if (snap && bx != null && !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+            var bxr = LeftIcon.GroupRect(project, dragLayout, boxes);
+            if (snap && bxr != null && !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
             {
-                var b = bx.Rect;
+                var b = bxr.Value;
                 double offX = b.X - dragStart.X, offY = b.Y - dragStart.Y;
                 double cx = x + offX + b.Width / 2, cy = y + offY + b.Height / 2;
                 if (Math.Abs(cx - W / 2) < 4) { x = W / 2 - b.Width / 2 - offX; guideV = true; }
@@ -609,20 +616,23 @@ namespace BandFace.Creator
             bool wasMoved = moved;
             dragLayout = null; dragPos = null; moved = false; guideV = guideH = false;
             if (wasMoved && p.HasValue && (p.Value.X != l.Int("x") || p.Value.Y != l.Int("y")))
-                project.Edit(x => l.Set("x", (int)p.Value.X).Set("y", (int)p.Value.Y));
+                project.Edit(x => LeftIcon.MoveTo(x, l, (int)p.Value.X, (int)p.Value.Y));
             else Redraw();
         }
 
         /// <summary>Три шари для перетягування: під вибраним, сам шар і над ним (далі лише зсувається картинка шару)</summary>
         void MakeCache(XNode l)
         {
-            int i = project.Layouts(theme).IndexOf(l);
+            var all = project.Layouts(theme);
+            int i = all.IndexOf(l);
             if (i < 0) return;
+            // число й іконка ліворуч — одне ціле: рухається лише готова картинка, варіанти іконки не перемальовуються
+            var group = new HashSet<int>(new[] { l }.Concat(LeftIcon.IconLayouts(project, l)).Select(g => all.IndexOf(g)).Where(k => k >= 0));
             double s = zoom * Dpi;
             renderer.Overrides.Clear();
-            ImgBelow.Source = renderer.Render(theme, s, j => j < i).Image;
-            ImgLayer.Source = renderer.Render(theme, s, j => j == i, false).Image;
-            ImgAbove.Source = renderer.Render(theme, s, j => j > i, false).Image;
+            ImgBelow.Source = renderer.Render(theme, s, j => j < i && !group.Contains(j)).Image;
+            ImgLayer.Source = renderer.Render(theme, s, j => group.Contains(j), false).Image;
+            ImgAbove.Source = renderer.Render(theme, s, j => j > i && !group.Contains(j), false).Image;
         }
 
         void Nudge(int dx, int dy)
@@ -630,7 +640,7 @@ namespace BandFace.Creator
             if (selected == null || locked) return;
             var l = selected;
             int step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : Math.Max(1, grid);
-            project.Edit(p => l.Set("x", l.Int("x") + dx * step).Set("y", l.Int("y") + dy * step));
+            project.Edit(p => LeftIcon.Move(p, l, dx * step, dy * step));
         }
 
         /// <summary>Клавіші редактора (викликає вікно, коли фокус не в полі введення)</summary>

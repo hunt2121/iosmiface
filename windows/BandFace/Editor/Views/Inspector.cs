@@ -860,7 +860,7 @@ namespace BandFace.Creator
         void BuildPosition(XNode layout)
         {
             Add(Ui.Header(S.Get("position")));
-            var box = new FaceRenderer(project).Boxes(theme).FirstOrDefault(b => b.Layout == layout)?.Rect ?? new Rect();
+            var box = LeftIcon.GroupRect(project, layout, new FaceRenderer(project).Boxes(theme)) ?? new Rect();
             var g = new UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 4) };
             FrameworkElement Cell(string label, FrameworkElement c)
             {
@@ -869,8 +869,8 @@ namespace BandFace.Creator
                 sp.Children.Add(c);
                 return sp;
             }
-            g.Children.Add(Cell("X", Ui.Number(layout.Int("x"), v => EditRes(() => layout.Set("x", v)))));
-            g.Children.Add(Cell("Y", Ui.Number(layout.Int("y"), v => EditRes(() => layout.Set("y", v)))));
+            g.Children.Add(Cell("X", Ui.Number(layout.Int("x"), v => EditRes(() => LeftIcon.Move(project, layout, v - layout.Int("x"), 0)))));
+            g.Children.Add(Cell("Y", Ui.Number(layout.Int("y"), v => EditRes(() => LeftIcon.Move(project, layout, 0, v - layout.Int("y")))));
             g.Children.Add(Cell(S.Get("width"), new TextBox { Text = ((int)Math.Round(box.Width)).ToString(), IsReadOnly = true, Opacity = 0.7 }));
             g.Children.Add(Cell(S.Get("height"), new TextBox { Text = ((int)Math.Round(box.Height)).ToString(), IsReadOnly = true, Opacity = 0.7 }));
             Add(g);
@@ -881,11 +881,11 @@ namespace BandFace.Creator
                 var b = new Button { Content = title, Style = (Style)FindResource("Btn"), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(4, 0, 4, 0), FontSize = 12 };
                 b.Click += (s, e) =>
                 {
-                    var bx = new FaceRenderer(project).Boxes(theme).FirstOrDefault(q => q.Layout == layout)?.Rect;
+                    var bx = LeftIcon.GroupRect(project, layout, new FaceRenderer(project).Boxes(theme));
                     if (bx == null) return;
                     int dx = tx() is int x ? x - (int)Math.Round(bx.Value.X) : 0;
                     int dy = ty() is int y ? y - (int)Math.Round(bx.Value.Y) : 0;
-                    if (dx != 0 || dy != 0) EditRes(() => layout.Set("x", layout.Int("x") + dx).Set("y", layout.Int("y") + dy));
+                    if (dx != 0 || dy != 0) EditRes(() => LeftIcon.Move(project, layout, dx, dy));
                 };
                 al.Children.Add(b);
             }

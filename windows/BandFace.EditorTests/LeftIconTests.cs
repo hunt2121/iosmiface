@@ -60,6 +60,22 @@ public class LeftIconTests
     });
 
     [Fact]
+    public void IconMovesWithNumber() => Sta(() =>
+    {
+        var p = Project(); var n = Number(p, "left");
+        LeftIcon.SetImage(p, n, Icon());
+        LeftIcon.SetShow(p, n, true);
+        var l = ElementFactory.LayoutsOf(p, n)[0];
+        var icons = LeftIcon.IconLayouts(p, l);
+        Assert.Single(icons);
+        Assert.Same(l, LeftIcon.OwnerLayout(p, icons[0]));
+        int x0 = l.Int("x"), y0 = l.Int("y"), ix = icons[0].Int("x"), iy = icons[0].Int("y");
+        LeftIcon.Move(p, l, 7, -4);
+        Assert.Equal(x0 + 7, l.Int("x")); Assert.Equal(y0 - 4, l.Int("y"));
+        Assert.Equal(ix + 7, icons[0].Int("x")); Assert.Equal(iy - 4, icons[0].Int("y"));
+    });
+
+    [Fact]
     public void LeftAlignedIsStaticImage() => Sta(() =>
     {
         var p = Project(); var n = Number(p, "left");

@@ -88,6 +88,61 @@ namespace BandFace.Creator
             }
         }
 
+        static readonly Dictionary<string, List<RgbaImage>> TileCache = new Dictionary<string, List<RgbaImage>>();
+
+        static long PxHash(RgbaImage img)
+        {
+            unchecked { long h = 1469598103934665603; foreach (var b in img.Px) h = (h ^ b) * 1099511628211; return h; }
+        }
+
+        // ── Число й іконка як одне ціле ──
+
+        static XNode ThemeOf(FaceProject p, XNode layout) => p.Themes.FirstOrDefault(t => t.Kids.Contains(layout));
+
+        /// <summary>Шари іконки ліворуч, що належать цьому шару числа (у тій самій темі)</summary>
+        public static List<XNode> IconLayouts(FaceProject p, XNode layout)
+        {
+            var res = p.ElementOf(layout);
+            var th = ThemeOf(p, layout);
+            if (res == null || res.Tag != "DataItemImageNumber" || th == null) return new List<XNode>();
+            if (!p.Meta.Extras.TryGetValue(res.Str("name") ?? "", out var e) || e.Built.Count == 0) return new List<XNode>();
+            var refs = new HashSet<string>(e.Built.Select(b => "@" + b));
+            return th.Kids.Where(k => k.Tag == "Layout" && refs.Contains(k.Str("ref") ?? "")).ToList();
+        }
+
+        /// <summary>Для шару іконки — шар числа, до якого вона прив'язана; для решти — null</summary>
+        public static XNode OwnerLayout(FaceProject p, XNode layout)
+        {
+            var r = layout.Str("ref");
+            var th = ThemeOf(p, layout);
+            if (r == null || !r.StartsWith("@") || th == null) return null;
+            var name = r.Substring(1);
+            var owner = p.Meta.Extras.FirstOrDefault(kv => kv.Value.Built.Contains(name));
+            if (owner.Key == null) return null;
+            return th.Kids.FirstOrDefault(k => k.Tag == "Layout" && p.ElementOf(k)?.Str("name") == owner.Key);
+        }
+
+        /// <summary>Рамка числа разом з іконкою</summary>
+        public static Rect? GroupRect(FaceProject p, XNode layout, IEnumerable<LayerBox> boxes)
+        {
+            var list = boxes.ToList();
+            var b0 = list.FirstOrDefault(b => b.Layout == layout);
+            if (b0 == null) return null;
+            var r = b0.Rect;
+            foreach (var l in IconLayouts(p, layout)) { var b = list.FirstOrDefault(q => q.Layout == l); if (b != null) r.Union(b.Rect); }
+            return r;
+        }
+
+        /// <summary>Зсунути число й іконку разом</summary>
+        public static void Move(FaceProject p, XNode layout, int dx, int dy)
+        {
+            if (dx == 0 && dy == 0) return;
+            foreach (var l in new[] { layout }.Concat(IconLayouts(p, layout)))
+                l.Set("x", l.Int("x") + dx).Set("y", l.Int("y") + dy);
+        }
+
+        public static void MoveTo(FaceProject p, XNode layout, int x, int y) => Move(p, layout, x - layout.Int("x"), y - layout.Int("y"));
+
         public static void Rebuild(FaceProject p, XNode number)
         {
             var n = number.Str("name") ?? "";
@@ -119,11 +174,18 @@ namespace BandFace.Creator
                     if (plan.Static) genName = ElementFactory.AddImageResource(p, icon, genBase);
                     else
                     {
-                        var tiles = new List<RgbaImage>();
-                        foreach (var off in plan.Offsets)
+                        // готові заготовки під різну кількість цифр: повторна перебудова з тими самими даними нічого не малює
+                        var key = iw + "x" + ih + "|" + PxHash(icon) + "|" + plan.TileWidth + "|" + string.Join(",", plan.Offsets);
+                        if (!TileCache.TryGetValue(key, out var tiles))
                         {
-                            int ox = off;
-                            tiles.Add(Imaging.Render(plan.TileWidth, ih, dc => dc.DrawImage(icon.ToBitmap(), new Rect(ox, 0, iw, ih))));
+                            tiles = new List<RgbaImage>();
+                            foreach (var off in plan.Offsets)
+                            {
+                                int ox = off;
+                                tiles.Add(Imaging.Render(plan.TileWidth, ih, dc => dc.DrawImage(icon.ToBitmap(), new Rect(ox, 0, iw, ih))));
+                            }
+                            if (TileCache.Count > 6) TileCache.Clear();
+                            TileCache[key] = tiles;
                         }
                         var arrName = ElementFactory.AddFrames(p, tiles, genBase + "_tiles");
                         genName = p.UniqueName(genBase);
