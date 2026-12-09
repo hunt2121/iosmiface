@@ -278,10 +278,10 @@ struct ElementImages: View {
                             }
                         }
                     }
+                    if res.tag == "DataItemImageNumber" { DigitExtraCells(project: project, res: res) }
                     Text("Торкніться картинки, щоб замінити її. Усі картинки — у «Файлах»: На iPhone → BandFace → FaceProjects.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if res.tag == "DataItemImageNumber" { DigitExtraCells(project: project, res: res) }
                 if canFont {
                     Button { fontArt = true } label: {
                         Label("Намалювати шрифтом…", systemImage: "textformat").font(.subheadline.weight(.semibold))
@@ -506,16 +506,14 @@ struct DigitExtraCells: View {
         let needUnit = !hasGen && unitOn && !res.has("unitIcon")
         let leftOn = extras.showLeft
         if needMinus || needDot || needUnit || leftOn {
-            VStack(alignment: .leading, spacing: 8) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 50, maximum: 60), spacing: 8)], alignment: .leading, spacing: 8) {
-                    if needMinus { cell(.minus, title: "мінус", image: nil, mark: "−") }
-                    if needDot { cell(.dot, title: "крапка", image: nil, mark: "·") }
-                    if needUnit { cell(.unit, title: "одиниця виміру", image: nil, mark: "+") }
-                    if leftOn { cell(.left, title: "іконка ліворуч", image: LeftIcon.image(project, res), mark: "+") }
-                }
-                Text("Порожні клітинки: торкніться, щоб додати картинку. Розмір довільний, а мінус і крапка вписуються в розмір цифри.")
-                    .font(.caption).foregroundStyle(.secondary)
+            // один ряд у стилі цифр: мінус і крапка — як клітинка цифри, одиниця й іконка — по півтори клітинки
+            HStack(spacing: 8) {
+                if needMinus { cell(.minus, title: "мінус", image: nil, mark: "−", width: 52) }
+                if needDot { cell(.dot, title: "крапка", image: nil, mark: "·", width: 52) }
+                if needUnit { cell(.unit, title: "одиниця виміру", image: nil, mark: "+", width: 82) }
+                if leftOn { cell(.left, title: "іконка ліворуч", image: LeftIcon.image(project, res), mark: "+", width: 82) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .imageTooBigAlert($tooBig)
             .imageSource(isPresented: $showPick, maxCount: 1, current: project) { imgs in
                 guard let img = imgs.first, let s = slot else { return }
@@ -535,7 +533,7 @@ struct DigitExtraCells: View {
         }
     }
 
-    @ViewBuilder private func cell(_ s: Slot, title: String, image: RGBAImage?, mark: String) -> some View {
+    @ViewBuilder private func cell(_ s: Slot, title: String, image: RGBAImage?, mark: String, width: CGFloat) -> some View {
         Menu {
             Button { slot = s; showPick = true } label: {
                 Label { Text(verbatim: loc(image == nil ? "Додати картинку…" : "Замінити…")) } icon: { Image(systemName: "photo") }
@@ -544,18 +542,16 @@ struct DigitExtraCells: View {
                 Button(role: .destructive) { project.edit { LeftIcon.removeIcon($0, res) } } label: { Label("Прибрати", systemImage: "trash") }
             }
         } label: {
-            VStack(spacing: 2) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(.secondary)
-                    if let image, let cg = image.cgImage {
-                        Image(uiImage: UIImage(cgImage: cg)).resizable().scaledToFit().padding(6)
-                    } else {
-                        Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor)
-                    }
+            ZStack(alignment: .bottom) {
+                Thumb(image: image.flatMap { $0.cgImage }.map { UIImage(cgImage: $0) })
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(Color.secondary))
+                if image == nil {
+                    Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor).frame(maxHeight: .infinity)
                 }
-                .frame(width: 52, height: 52)
-                Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)
+                Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(Color(white: 0.75)).lineLimit(1).minimumScaleFactor(0.6)
+                    .padding(.bottom, 3).padding(.horizontal, 2)
             }
+            .frame(width: width, height: 52)
         }
     }
 }

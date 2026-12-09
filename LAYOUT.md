@@ -333,15 +333,14 @@
 [var body] Text(verbatim: GalleryPreview.about(kind, clock: clock)).font(.footnote).foregroundStyle(.secondary)
 [var body] .padding(16)
 [var body] .frame(width: 320)
-[var body] VStack(alignment: .leading, spacing: 8) {
-[var body] LazyVGrid(columns: [GridItem(.adaptive(minimum: 50, maximum: 60), spacing: 8)], alignment: .leading, spacing: 8) {
-[var body] .font(.caption).foregroundStyle(.secondary)
-[var body] VStack(spacing: 2) {
-[var body] RoundedRectangle(cornerRadius: 8).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(.secondary)
-[var body] Image(uiImage: UIImage(cgImage: cg)).resizable().scaledToFit().padding(6)
-[var body] Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor)
-[var body] .frame(width: 52, height: 52)
-[var body] Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)
+[var body] HStack(spacing: 8) {
+[var body] .frame(maxWidth: .infinity, alignment: .leading)
+[var body] ZStack(alignment: .bottom) {
+[var body] .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [4])).foregroundStyle(Color.secondary))
+[var body] Text(mark).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor).frame(maxHeight: .infinity)
+[var body] Text(verbatim: loc(title)).font(.system(size: 9)).foregroundStyle(Color(white: 0.75)).lineLimit(1).minimumScaleFactor(0.6)
+[var body] .padding(.bottom, 3).padding(.horizontal, 2)
+[var body] .frame(width: width, height: 52)
 ```
 
 ## Файл: FaceEditor/Editor/Views/InlineLargeTitle.swift — FaceEditor/Editor/Views/InlineLargeTitle.swift
