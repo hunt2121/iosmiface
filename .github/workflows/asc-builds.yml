@@ -29,7 +29,7 @@ jobs:
           A = "https://api.appstoreconnect.apple.com/v1"
           app = requests.get(f"{A}/apps?filter[bundleId]={os.environ['BUNDLE_ID']}", headers=H).json()["data"][0]["id"]
           r = requests.get(f"{A}/builds?filter[app]={app}&sort=-uploadedDate&limit=8&include=preReleaseVersion,buildBetaDetail", headers=H).json()
-          vers = {x["id"]: x["attributes"]["version"] for x in r.get("included", [])}
+          vers = {x["id"]: x["attributes"]["version"] for x in r.get("included", []) if x["type"] == "preReleaseVersions"}
           det = {x["id"]: x["attributes"] for x in r.get("included", []) if x["type"] == "buildBetaDetails"}
           for b in r["data"]:
               a = b["attributes"]
