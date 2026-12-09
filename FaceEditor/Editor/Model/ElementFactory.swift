@@ -476,7 +476,17 @@ enum ElementFactory {
         res.remove("unitIcon")
         if let old { collect(p, ref: old) }
         guard let img = AssetFactory.unitImage(gen.unit, gen) else { return }
-        let name = addImageResource(p, img, base: (res.string("name") ?? "number") + "_unit")
+        put(p, element: res, image: img)
+    }
+
+    /// Записати картинку одиниці з відступом, який задано в extras (нова картинка прозорої смуги ще не має)
+    private static func put(_ p: FaceProject, element res: XNode, image img: RGBAImage) {
+        let n = res.string("name") ?? "number"
+        var e = p.meta.extras[n] ?? DigitExtras()
+        let out = UnitGap.padded(img, e.unitGap)
+        e.unitPad = e.unitGap
+        if e.unitGap != 0 || p.meta.extras[n] != nil { p.meta.extras[n] = e }
+        let name = addImageResource(p, out, base: n + "_unit")
         res.set("unitIcon", "@" + name)
     }
 
@@ -485,8 +495,7 @@ enum ElementFactory {
         let old = res.string("unitIcon")
         res.remove("unitIcon")
         if let old { collect(p, ref: old) }
-        let name = addImageResource(p, image, base: (res.string("name") ?? "number") + "_unit")
-        res.set("unitIcon", "@" + name)
+        put(p, element: res, image: image)
     }
 
     // MARK: Аналоговий годинник

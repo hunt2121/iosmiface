@@ -205,3 +205,47 @@ enum DigitSigns {
         ImageSets.replaceAll(p, arr, fr)
     }
 }
+
+/// Відступ одиниці виміру від цифр: браслет ставить картинку впритул до числа,
+/// тож відступ — це прозора смуга ліворуч у самій картинці.
+enum UnitGap {
+    static func padded(_ img: RGBAImage, _ gap: Int) -> RGBAImage {
+        guard gap > 0 else { return img }
+        let w = img.w + gap
+        var px = [UInt8](repeating: 0, count: w * img.h * 4)
+        for y in 0..<img.h {
+            for x in 0..<img.w * 4 { px[(y * w + gap) * 4 + x] = img.px[y * img.w * 4 + x] }
+        }
+        return RGBAImage(w: w, h: img.h, px: px)
+    }
+
+    private static func stripped(_ img: RGBAImage, _ pad: Int) -> RGBAImage {
+        guard pad > 0, pad < img.w else { return img }
+        let w = img.w - pad
+        var px = [UInt8](repeating: 0, count: w * img.h * 4)
+        for y in 0..<img.h {
+            for x in 0..<w * 4 { px[y * w * 4 + x] = img.px[(y * img.w + pad) * 4 + x] }
+        }
+        return RGBAImage(w: w, h: img.h, px: px)
+    }
+
+    /// Змінити відступ: зняти стару смугу, додати нову
+    static func set(_ p: FaceProject, _ number: XNode, _ gap: Int) {
+        let n = number.string("name") ?? ""
+        var e = p.meta.extras[n] ?? DigitExtras()
+        e.unitGap = max(0, gap)
+        guard let old = number.string("unitIcon"),
+              let r = p.resource(named: String(old.dropFirst())),
+              let img = LeftIcon.decodeImage(p, r.string("src")) else {
+            p.meta.extras[n] = e
+            return
+        }
+        let base = stripped(img, e.unitPad)
+        number.remove("unitIcon")
+        ElementFactory.collect(p, ref: old)
+        e.unitPad = e.unitGap
+        p.meta.extras[n] = e
+        let name = ElementFactory.addImageResource(p, padded(base, e.unitGap), base: n + "_unit")
+        number.set("unitIcon", "@" + name)
+    }
+}

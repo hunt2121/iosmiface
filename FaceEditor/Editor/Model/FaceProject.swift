@@ -202,10 +202,16 @@ struct DigitExtras: Codable, Equatable {
     var shift = 0
     /// Створені для іконки ресурси (заготовки за кількістю цифр), їх перебудовують
     var built: [String] = []
+    /// Відступ одиниці виміру від цифр, px (прозора смуга ліворуч у картинці одиниці)
+    var unitGap = 0
+    /// Скільки px такої смуги зараз у картинці одиниці
+    var unitPad = 0
 
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        unitGap = (try? c.decodeIfPresent(Int.self, forKey: .unitGap)) ?? 0
+        unitPad = (try? c.decodeIfPresent(Int.self, forKey: .unitPad)) ?? 0
         showUnit = (try? c.decodeIfPresent(Bool.self, forKey: .showUnit)) ?? false
         showLeft = (try? c.decodeIfPresent(Bool.self, forKey: .showLeft)) ?? false
         gap = (try? c.decodeIfPresent(Int.self, forKey: .gap)) ?? 6

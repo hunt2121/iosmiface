@@ -202,6 +202,11 @@ struct InspectorView: View {
             }
         })).font(.subheadline)
         if unitOn, let g = gen { UnitSection(project: project, res: r, gen: g) { change in regen(change) } }
+        if unitOn, r.has("unitIcon") {
+            StepperRow(title: "Відступ одиниці до цифр", value: ex.unitGap, range: 0...30) { v in
+                project.edit { p in UnitGap.set(p, r, v) }
+            }
+        }
         Toggle("Показати іконку ліворуч", isOn: Binding(get: { ex.showLeft }, set: { v in project.edit { LeftIcon.setShow($0, r, v) } })).font(.subheadline)
         if ex.showLeft {
             StepperRow(title: "Відступ іконки до цифр", value: ex.gap, range: 0...30) { v in

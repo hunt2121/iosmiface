@@ -22978,6 +22978,29 @@
         }
       }
     },
+    "Відступ одиниці до цифр": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit gap to digits"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отступ единицы до цифр"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відступ одиниці до цифр"
+          }
+        }
+      }
+    },
     "Група по центру екрана": {
       "extractionState": "manual",
       "localizations": {
