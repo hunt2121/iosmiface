@@ -1,4 +1,4 @@
-# Застосунки .rpk на Xiaomi Smart Band 10 (BETA): уся зібрана інформація
+# Застосунки .rpk на Xiaomi Smart Band 10 (NEW): уся зібрана інформація
 
 Усе нижче перевірено на Xiaomi Smart Band 10 (прошивка з журналів, сесії о 01:31–02:34), якщо не сказано «за документом» або «гіпотеза».
 Файли чужих застосунків у репозиторій не кладемо. Інструмент: `tools/rpk_tool.py`. Код: `BandFaceKit/Sources/BandFaceKit/Rpk*.swift`, `Sources/RpkAppsView.swift`, `Sources/FaceInstaller.swift` (методи `rpkList`, `installRpk`, `deleteRpk`).

@@ -256,7 +256,7 @@ struct ContentView: View {
                                 RpkAppIcon(size: 44, rim: 2)
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                                     Text("Застосунки")
-                                    BetaBadge()
+                                    NewBadge()
                                 }
                             }
                         }
