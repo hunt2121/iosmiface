@@ -218,6 +218,23 @@ struct ImagesList: View {
 }
 
 /// Мініатюра на «шаховому» тлі — видно прозорість
+/// Підкладка-шахівниця під картинки: видно і білі, і чорні (така сама, як у клітинках цифр)
+struct CheckerBackground: View {
+    var cornerRadius: CGFloat = 6
+    var body: some View {
+        Canvas { ctx, size in
+            let s: CGFloat = 6
+            for y in stride(from: 0, to: size.height, by: s) {
+                for x in stride(from: 0, to: size.width, by: s) {
+                    let dark = (Int(x / s) + Int(y / s)) % 2 == 0
+                    ctx.fill(Path(CGRect(x: x, y: y, width: s, height: s)), with: .color(dark ? Color(white: 0.35) : Color(white: 0.27)))
+                }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+    }
+}
+
 struct Thumb: View {
     let image: UIImage?
     /// частка клітинки, яку займає картинка (1 — на всю, 0.5 — половина)
@@ -401,7 +418,10 @@ struct ElementImages: View {
                 }
             }
         }
-        .frame(maxWidth: 90, alignment: .trailing)
+        .padding(.horizontal, 3).padding(.vertical, 2)
+        .frame(width: 90, alignment: .leading)
+        .background(CheckerBackground(cornerRadius: 5))
+        .clipped()
     }
 
     /// Нові файли на весь набір: для числа — 10 цифр, для інших — стільки ж, скільки картинок зараз

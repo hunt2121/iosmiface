@@ -149,7 +149,10 @@ private struct FaceSetsList: View {
                                 Image(uiImage: u).resizable().interpolation(.high).scaledToFit().frame(height: 26)
                             }
                         }
-                        .frame(maxWidth: 110, alignment: .leading)
+                        .padding(.horizontal, 3).padding(.vertical, 2)
+                        .frame(width: 110, alignment: .leading)
+                        .background(CheckerBackground(cornerRadius: 6))
+                        .clipped()
                         VStack(alignment: .leading, spacing: 2) {
                             Text(title(a)).font(.subheadline.weight(.semibold)).lineLimit(1)
                             Text(String(format: loc("%d кадрів · %@"), imgs.count, size(imgs))).font(.caption).foregroundStyle(.secondary)
@@ -193,7 +196,7 @@ private struct FaceSetImagesGrid: View {
                     ForEach(Array(images.enumerated()), id: \.offset) { i, u in
                         Image(uiImage: u).resizable().interpolation(.high).scaledToFit()
                             .padding(6).frame(height: 70).frame(maxWidth: .infinity)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.black))
+                            .background(CheckerBackground(cornerRadius: 8))
                             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chosen.contains(i) ? Color.accentColor : Color.clear, lineWidth: 2))
                             .onTapGesture {
                                 if multi { if chosen.contains(i) { chosen.remove(i) } else { chosen.insert(i) } }

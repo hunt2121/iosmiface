@@ -295,6 +295,8 @@
 [var body] Text(verbatim: info(im)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
 [var body] Spacer()
 [var body] Image(systemName: "ellipsis.circle").font(.system(size: 20))
+[struct CheckerBackground] var cornerRadius: CGFloat = 6
+[var body] .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
 [var body] if let image { Image(uiImage: image).resizable().interpolation(.high).scaledToFit().padding(2).scaleEffect(imageScale) }
 [var body] .clipShape(RoundedRectangle(cornerRadius: 6))
 [var body] VStack(alignment: .leading, spacing: 8) {
@@ -323,7 +325,9 @@
 [var body] .buttonStyle(.bordered)
 [func setPreview] HStack(spacing: 2) {
 [func setPreview] Image(uiImage: u).resizable().interpolation(.high).scaledToFit().frame(height: 22)
-[func setPreview] .frame(maxWidth: 90, alignment: .trailing)
+[func setPreview] .padding(.horizontal, 3).padding(.vertical, 2)
+[func setPreview] .frame(width: 90, alignment: .leading)
+[func setPreview] .background(CheckerBackground(cornerRadius: 5))
 [func art] let path = UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerRadius: 14).cgPath
 [var body] VStack(alignment: .leading, spacing: 10) {
 [var body] Text("Як це виглядає").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -1402,7 +1406,9 @@
 [var body] HStack(spacing: 10) {
 [var body] HStack(spacing: 2) {
 [var body] Image(uiImage: u).resizable().interpolation(.high).scaledToFit().frame(height: 26)
-[var body] .frame(maxWidth: 110, alignment: .leading)
+[var body] .padding(.horizontal, 3).padding(.vertical, 2)
+[var body] .frame(width: 110, alignment: .leading)
+[var body] .background(CheckerBackground(cornerRadius: 6))
 [var body] VStack(alignment: .leading, spacing: 2) {
 [var body] Text(title(a)).font(.subheadline.weight(.semibold)).lineLimit(1)
 [var body] Text(String(format: loc("%d кадрів · %@"), imgs.count, size(imgs))).font(.caption).foregroundStyle(.secondary)
@@ -1411,7 +1417,7 @@
 [var body] LazyVGrid(columns: [GridItem(.adaptive(minimum: 64, maximum: 80), spacing: 8)], spacing: 8) {
 [var body] Image(uiImage: u).resizable().interpolation(.high).scaledToFit()
 [var body] .padding(6).frame(height: 70).frame(maxWidth: .infinity)
-[var body] .background(RoundedRectangle(cornerRadius: 8).fill(Color.black))
+[var body] .background(CheckerBackground(cornerRadius: 8))
 [var body] .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chosen.contains(i) ? Color.accentColor : Color.clear, lineWidth: 2))
 [var body] .padding(16)
 [var body] VStack(spacing: 8) {
