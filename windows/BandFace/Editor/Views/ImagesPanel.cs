@@ -354,19 +354,23 @@ namespace BandFace.Creator
             var unitRef = res.Str("unitIcon") ?? (ex.UnitRes.Length > 0 ? "@" + ex.UnitRes : null);
             RgbaImage unitImg = null;
             if (unitRef != null && unitRef.Length > 1) { var ur = project.Resource(unitRef.Substring(1)); if (ur != null) unitImg = LeftIcon.DecodeImage(project, ur.Str("src")); }
-            var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-            void Slot(string title, RgbaImage img, string mark, Action<FaceProject, RgbaImage> apply, Action<FaceProject> remove, int w = 52)
+            // сітка з 10 рівних колонок: цифри по 2 колонки (5 в ряду), мінус і крапка по 2, одиниця й іконка по 3; висота однакова
+            var wrap = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            for (int ci = 0; ci < 10; ci++) wrap.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            int slotCol = 0;
+            void Slot(string title, RgbaImage img, string mark, Action<FaceProject, RgbaImage> apply, Action<FaceProject> remove, int span = 2)
             {
                 var bmp = img?.ToBitmap();
                 var cell = new Border
                 {
-                    Width = w, Height = 52, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, BorderThickness = new Thickness(1),
+                    Height = 56, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, BorderThickness = new Thickness(1),
                     BorderBrush = (Brush)FindResource("Sub"), Background = img != null ? Checker() : Brushes.Transparent,
                     Child = img != null
                         ? (UIElement)new Image { Source = bmp, Stretch = Stretch.Uniform, Margin = new Thickness(3) }
                         : new TextBlock { Text = mark, FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Accent"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
                 };
-                var item = new StackPanel { Margin = new Thickness(0, 0, 6, 6), Width = w + 10 };
+                var item = new StackPanel { Margin = new Thickness(0, 0, 6, 6) };
+                Grid.SetColumn(item, slotCol); Grid.SetColumnSpan(item, span); slotCol += span;
                 item.Children.Add(cell);
                 item.Children.Add(new TextBlock { Text = title, FontSize = 10, Foreground = (Brush)FindResource("Sub"), TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
                 cell.MouseLeftButtonUp += (s, e) =>
@@ -394,8 +398,8 @@ namespace BandFace.Creator
                 Slot(S.Get("slotMinus"), Sign(10), "\u2212", (p, i) => DigitSigns.Set(p, res, 10, i), p => DigitSigns.Remove(p, res, 10));
                 Slot(S.Get("slotDot"), Sign(11), "\u00B7", (p, i) => DigitSigns.Set(p, res, 11, i), p => DigitSigns.Remove(p, res, 11));
             }
-            if (showUnitCell) Slot(S.Get("slotUnit"), unitImg, "+", (p, i) => ElementFactory.SetUnitImage(p, res, i), p => ElementFactory.RemoveUnitImage(p, res), 78);
-            Slot(S.Get("slotLeft"), LeftIcon.Image(project, res), "+", (p, i) => LeftIcon.SetImage(p, res, i), p => LeftIcon.RemoveIcon(p, res), 78);
+            if (showUnitCell) Slot(S.Get("slotUnit"), unitImg, "+", (p, i) => ElementFactory.SetUnitImage(p, res, i), p => ElementFactory.RemoveUnitImage(p, res), 3);
+            Slot(S.Get("slotLeft"), LeftIcon.Image(project, res), "+", (p, i) => LeftIcon.SetImage(p, res, i), p => LeftIcon.RemoveIcon(p, res), 3);
             Add(wrap);
             if (!hasGen) Add(Ui.Note(S.Get("slotsLegend")));
         }
@@ -428,14 +432,24 @@ namespace BandFace.Creator
             BuildSetRow(res);
             if (list.Count > 0)
             {
-                var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+                bool isNum = res.Tag == "DataItemImageNumber";
+                Panel wrap;
+                if (isNum)
+                {
+                    // цифри двома рядами по 5; 10 рівних колонок, як у третьому ряду клітинок
+                    var g = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+                    for (int ci = 0; ci < 10; ci++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    wrap = g;
+                }
+                else wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+                int cellNo = 0;
                 foreach (var im in list)
                 {
                     var data = project.File(im.Src);
                     var bmp = project.Images.Get(MemoryStorage.Normalize(im.Src), () => Imaging.Decode(data)?.ToBitmap());
                     var cell = new Border
                     {
-                        Width = 52, Height = 52, Margin = new Thickness(0, 0, 6, 6), CornerRadius = new CornerRadius(6), Background = Checker(),
+                        Width = isNum ? double.NaN : 52, Height = isNum ? 56 : 52, Margin = new Thickness(0, 0, 6, 6), CornerRadius = new CornerRadius(6), Background = Checker(),
                         Cursor = Cursors.Hand, AllowDrop = true, ClipToBounds = true,
                         ToolTip = im.Src + (bmp != null ? "\n" + bmp.PixelWidth + "×" + bmp.PixelHeight : "") + "\n" + S.Get("imageRowTip"),
                         Child = new Image { Source = bmp, Stretch = Stretch.Uniform, Margin = new Thickness(3) },
@@ -445,6 +459,14 @@ namespace BandFace.Creator
                     cell.MouseLeftButtonUp += (s, e) => { var m = ImageMenu(r, cell); m.IsOpen = true; };
                     cell.DragEnter += ImageDragOver; cell.DragOver += ImageDragOver;
                     cell.Drop += (s, e) => { var f = DroppedImage(e); if (f != null) { ReplaceImageFile(r, f); e.Handled = true; } };
+                    if (isNum)
+                    {
+                        var g = (Grid)wrap;
+                        int row = cellNo / 5;
+                        while (g.RowDefinitions.Count <= row) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                        Grid.SetRow(cell, row); Grid.SetColumn(cell, cellNo % 5 * 2); Grid.SetColumnSpan(cell, 2);
+                    }
+                    cellNo++;
                     wrap.Children.Add(cell);
                 }
                 Add(wrap);

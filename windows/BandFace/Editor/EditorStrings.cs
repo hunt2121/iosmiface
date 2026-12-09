@@ -901,7 +901,7 @@ namespace BandFace.Creator
             ["slotReplace"] = new[] { "Замінити…", "Replace…", "Заменить…" },
             ["slotRemove"] = new[] { "Прибрати", "Remove", "Убрать" },
             ["slotsNote"] = new[] { "Порожні клітинки: клацніть, щоб додати картинку. Розмір довільний, а мінус і крапка вписуються в розмір цифри.", "Empty cells: click to add a picture. Any size; minus and dot fit the digit size.", "Пустые ячейки: щёлкните, чтобы добавить картинку. Размер любой, а минус и точка вписываются в размер цифры." },
-            ["slotsLegend"] = new[] { "− мінус · необов’язково\n· крапка · необов’язково\n+ одиниця · після цифр, будь-який розмір\n+ іконка · ліворуч від цифр, будь-який розмір\nЦифри 0–9 обов’язкові. Клітинка: додати, замінити, прибрати.", "− minus · optional\n· dot · optional\n+ unit · after the digits, any size\n+ icon · left of the digits, any size\nDigits 0–9 are required. Cell: add, replace, remove.", "− минус · необязательно\n· точка · необязательно\n+ единица · после цифр, любой размер\n+ иконка · слева от цифр, любой размер\nЦифры 0–9 обязательны. Ячейка: добавить, заменить, убрать." },
+            ["slotsLegend"] = new[] { "Мінус і крапка необов’язкові; цифри 0–9 обов’язкові.\nОдиниця — після цифр, іконка — ліворуч. Розмір будь-який.", "Minus and dot are optional; digits 0–9 are required.\nUnit goes after the digits, icon to the left. Any size.", "Минус и точка необязательны; цифры 0–9 обязательны.\nЕдиница — после цифр, иконка — слева. Размер любой." },
             ["unitKm"] = new[] { "км", "km", "км" },
             ["idInvalid"] = new[] { "ID — від 7 до 15 цифр, перша не 0.", "The ID is 7 to 15 digits, not starting with 0.", "ID — от 7 до 15 цифр, первая не 0." },
         };
