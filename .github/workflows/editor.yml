@@ -12,7 +12,7 @@ on:
       runner:
         description: "Машина (xcode-27 — лише діагностика, у збірки не входить)"
         type: choice
-        options: [macos-15, xcode-27]
+        options: [macos-15, macos-26, macos-15-intel, xcode-27]
         default: macos-15
 permissions:
   contents: write
