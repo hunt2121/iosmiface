@@ -56,6 +56,7 @@ namespace BandFace.Creator
         public FaceProject(string id, string folder, XNode root, Dictionary<string, byte[]> files, ProjectMeta meta)
         {
             Id = id; Folder = folder; Root = root; this.files = files; Meta = meta;
+            WidgetSlots.NormalizeNumberAlign(this);
         }
 
         /// <summary>Проєкт з диска: файли ще не прочитано (див. Files). На диску все збережено.</summary>
@@ -64,6 +65,7 @@ namespace BandFace.Creator
             Id = Path.GetFileName(folder); Folder = folder; Root = root; Meta = meta;
             files = new Dictionary<string, byte[]>();
             filesPending = true;
+            WidgetSlots.NormalizeNumberAlign(this);   // тихо: число у віджеті з розкладкою — «ліворуч», як вимагає браслет
             MarkSaved();
         }
 

@@ -35,6 +35,32 @@ namespace BandFace.Creator
         public static bool IsUserWidget(FaceProject p, XNode r) => r != null && r.Tag == "Widget" && ElementFactory.TapInner(p, r) == null;
 
         /// <summary>row / column / free</summary>
+        /// <summary>У віджеті з розкладкою (рядок чи колонка) число завжди вирівняне «ліворуч» у файлі: тоді браслет ставить групу
+        /// точно по центру рядка (число росте, група лишається посередині); інші вирівнювання він зсуває ліворуч.</summary>
+        public static void ForceNumberAlign(FaceProject p, XNode w)
+        {
+            if (Arrange(w) == "free") return;
+            foreach (var it in w.All("Item"))
+            {
+                var r = p.ResourceRef(it.Str("ref"));
+                if (r != null && r.Tag == "DataItemImageNumber" && r.Str("align") != "left") r.Set("align", "left");
+            }
+        }
+
+        /// <summary>Те саме для всіх віджетів проєкту (тихо, при відкритті)</summary>
+        public static void NormalizeNumberAlign(FaceProject p)
+        {
+            foreach (var w in p.Resources.All("Widget")) ForceNumberAlign(p, w);
+        }
+
+        /// <summary>Віджет з розкладкою, що містить цей елемент</summary>
+        public static XNode FlexParent(FaceProject p, XNode res)
+        {
+            var n = res.Str("name");
+            if (n == null) return null;
+            return p.Resources.All("Widget").FirstOrDefault(w => Arrange(w) != "free" && w.All("Item").Any(i => i.Str("ref") == "@" + n));
+        }
+
         public static string Arrange(XNode w)
         {
             var d = w.Str("flex_direction");
@@ -71,6 +97,7 @@ namespace BandFace.Creator
                 else w.Set("align_items", Flex(align)).Set("justify_content", "center");
                 w.Set("align_content", "center").Set("gap", Math.Max(0, gap));
                 foreach (var it in w.All("Item")) it.Set("x", 0).Set("y", 0);
+                ForceNumberAlign(p, w);
             }
             Fit(p, w, layout);
         }
@@ -273,7 +300,7 @@ namespace BandFace.Creator
                 foreach (var k in new[] { "flex_direction", "justify_content", "align_content", "align_items", "gap" }) w.Remove(k);
             var it = w.Add("Item").Set("ref", r);
             if (Arrange(w) == "free") it.Set("x", (int)Math.Round(layout.Int("x") - origin.X)).Set("y", (int)Math.Round(layout.Int("y") - origin.Y));
-            else it.Set("x", 0).Set("y", 0);
+            else { it.Set("x", 0).Set("y", 0); ForceNumberAlign(p, w); }
             th.Kids.Remove(layout);
             // віджет у слоті: область росте навколо вмісту, а слот зсувається разом із нею; елементи інших віджетів слота лишаються на місці
             var target = own ?? slotLayout;

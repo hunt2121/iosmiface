@@ -592,9 +592,11 @@ namespace BandFace.Creator
             }
             // «Число росте»: діє лише коли кількість цифр змінюється (без нулів попереду)
             bool fixedWidth = res.Bool("leadingZero") && res.Int("totalDigits") > 0;
+            // у віджеті з розкладкою число центрує сам віджет: вирівнювання зафіксоване («праворуч» = align left)
+            bool inFlex = WidgetSlots.FlexParent(project, res) != null;
             Add(Ui.GrowChips(S.Get("grow"), new[] { S.Get("growRight"), S.Get("growCenter"), S.Get("growLeft") },
-                             res.Str("align") ?? "left", v => SetNumberAlign(layout, res, v), !fixedWidth,
-                             fixedWidth ? S.Get("growNoEffect", res.Int("totalDigits")) : S.Get("growHint")));
+                             inFlex ? "left" : (res.Str("align") ?? "left"), v => SetNumberAlign(layout, res, v), !fixedWidth && !inFlex,
+                             inFlex ? S.Get("growInWidget") : fixedWidth ? S.Get("growNoEffect", res.Int("totalDigits")) : S.Get("growHint")));
             void EditNum(Action a) => project.Edit(p => { a(); LeftIcon.Refresh(p, res); });
             Add(Ui.NumberRow(S.Get("totalDigits"), Math.Max(1, res.Int("totalDigits")), v => EditNum(() => res.Set("totalDigits", v)), 1, 9));
             // дробова частина: decimalDigits > 0; для згенерованих цифр заодно вмикається кадр крапки
