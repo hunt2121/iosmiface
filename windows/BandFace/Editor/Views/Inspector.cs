@@ -607,6 +607,7 @@ namespace BandFace.Creator
                     if (v) res.Set("totalDigits", Math.Max(3, res.Int("totalDigits"))); else res.Set("decimalOffsetX", 0);
                 });
                 if (v && gen != null && gen.Drawn && !gen.Dot) Regen(name, gen, g => { g.Dot = true; g.Minus = true; });
+                if (!v && gen != null && gen.Drawn && gen.Dot) Regen(name, gen, g => g.Dot = false);
             }));
             if (decimals > 0)
             {

@@ -290,6 +290,14 @@ namespace BandFace.Creator
             var s = Math.Abs(Value(res)).ToString(CultureInfo.InvariantCulture);
             if (res.Bool("leadingZero") && total > 0 && s.Length < total) s = new string('0', total - s.Length) + s;
             if (total > 0 && s.Length > total) s = s.Substring(s.Length - total);
+            // дробова частина: значення — в одиницях 10^-decimalDigits; між цілою й дробовою — кадр 11 (крапка)
+            int dec = res.Int("decimalDigits");
+            if (dec > 0 && fr.Count > 11)
+            {
+                if (s.Length < dec + 1) s = new string('0', dec + 1 - s.Length) + s;
+                s = s.Insert(s.Length - dec, ".");
+            }
+            double dotShift = (sbyte)res.Int("decimalOffsetX");
             double space = (sbyte)res.Int("space");
             double fw = fr[0].PixelWidth, fh = fr[0].PixelHeight;
             var unit = Image(Pick(res.Str("unitIcon"))?.Str("src"));
@@ -307,6 +315,7 @@ namespace BandFace.Creator
             if (neg) { Put(dc, fr[10], new Rect(x, o.Y, fw, fh)); x += fw + space; }
             foreach (var ch in s)
             {
+                if (ch == '.') { Put(dc, fr[11], new Rect(x + dotShift, o.Y, fw, fh)); x += fw + space; continue; }
                 int d = ch - '0';
                 if (d >= 0 && d < fr.Count) Put(dc, fr[d], new Rect(x, o.Y, fw, fh));
                 x += fw + space;
