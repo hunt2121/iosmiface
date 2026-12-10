@@ -114,7 +114,18 @@ namespace BandFace.Creator
             {
                 bool same = File.Exists(dst) && new FileInfo(dst).Length == new FileInfo(path).Length
                             && System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(dst), File.ReadAllBytes(path));
-                if (!same) File.Copy(path, dst, true);
+                if (!same)
+                {
+                    try { File.Copy(path, dst, true); }
+                    catch (IOException)
+                    {
+                        // файл відкритий (шрифт уже використовується): кладемо поруч під вільною назвою, помилки не буде
+                        var ext = Path.GetExtension(dst); var stem = Path.GetFileNameWithoutExtension(dst);
+                        int n = 2; string alt;
+                        do { alt = Path.Combine(Folder, stem + " (" + n++ + ")" + ext); } while (File.Exists(alt));
+                        File.Copy(path, alt, false);
+                    }
+                }
             }
             var before = new HashSet<string>(User.Keys, StringComparer.OrdinalIgnoreCase);
             user = null;
