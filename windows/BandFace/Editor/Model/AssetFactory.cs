@@ -108,7 +108,14 @@ namespace BandFace.Creator
         public static List<string> Add(string path)
         {
             var dst = Path.Combine(Folder, Path.GetFileName(path));
-            if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase)) File.Copy(path, dst, true);
+            // шрифт, що вже в бібліотеці, WPF тримає відкритим (mapped section): перезапис дає помилку «операцію нельзя выполнить…».
+            // Той самий файл не копіюємо; інший з тим самим іменем — лише якщо вдалося перезаписати
+            if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase))
+            {
+                bool same = File.Exists(dst) && new FileInfo(dst).Length == new FileInfo(path).Length
+                            && File.ReadAllBytes(dst).AsSpan().SequenceEqual(File.ReadAllBytes(path));
+                if (!same) File.Copy(path, dst, true);
+            }
             var before = new HashSet<string>(User.Keys, StringComparer.OrdinalIgnoreCase);
             user = null;
             return User.Keys.Where(k => !before.Contains(k)).ToList();
