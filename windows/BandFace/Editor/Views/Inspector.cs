@@ -597,6 +597,26 @@ namespace BandFace.Creator
                              fixedWidth ? S.Get("growNoEffect", res.Int("totalDigits")) : S.Get("growHint")));
             void EditNum(Action a) => project.Edit(p => { a(); LeftIcon.Refresh(p, res); });
             Add(Ui.NumberRow(S.Get("totalDigits"), Math.Max(1, res.Int("totalDigits")), v => EditNum(() => res.Set("totalDigits", v)), 1, 9));
+            // дробова частина: decimalDigits > 0; для згенерованих цифр заодно вмикається кадр крапки
+            int decimals = res.Int("decimalDigits");
+            Add(Ui.Switch(S.Get("fraction"), decimals > 0, v =>
+            {
+                EditNum(() =>
+                {
+                    res.Set("decimalDigits", v ? 2 : 0);
+                    if (v) res.Set("totalDigits", Math.Max(3, res.Int("totalDigits"))); else res.Set("decimalOffsetX", 0);
+                });
+                if (v && gen != null && gen.Drawn && !gen.Dot) Regen(name, gen, g => { g.Dot = true; g.Minus = true; });
+            }));
+            if (decimals > 0)
+            {
+                Add(Ui.NumberRow(S.Get("fractionDigits"), decimals, v => EditNum(() =>
+                {
+                    res.Set("decimalDigits", v);
+                    res.Set("totalDigits", Math.Max(v + 1, res.Int("totalDigits")));
+                }), 1, 3));
+                Add(Ui.NumberRow(S.Get("fractionOffset"), res.Int("decimalOffsetX"), v => EditNum(() => res.Set("decimalOffsetX", v)), -20, 20));
+            }
             Add(Ui.NumberRow(S.Get("digitSpace"), res.Int("space"), v => EditNum(() => res.Set("space", v)), -20, 60));
             Add(Ui.Switch(S.Get("leadingZero"), res.Bool("leadingZero"), v => EditNum(() => res.Set("leadingZero", v))));
             DigitExtrasLook(res, gen);
