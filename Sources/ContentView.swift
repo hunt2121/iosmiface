@@ -717,26 +717,6 @@ struct ContentView: View {
                     .padding(.bottom, 0)
             }
             .padding(.top, 6)
-            if foundDevices.count > 1 {
-                ForEach(foundDevices, id: \.self) { d in
-                    Button {
-                        authKey = d.key
-                        keyStatus = String(localized: "Ключ для «\(d.name)» вибрано")
-                        keyStatusIsError = false
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(d.name.isEmpty ? String(localized: "Пристрій без назви") : d.name)
-                                if let mac = d.mac { Text(mac).font(.caption).foregroundStyle(.secondary) }
-                            }
-                            Spacer()
-                            if d.key == authKey.lowercased() {
-                                Image(systemName: "checkmark").foregroundStyle(Color.okGreen)
-                            }
-                        }
-                    }
-                }
-            }
         } header: {
             Text("Auth key пристрою")
         } footer: {
@@ -1004,18 +984,30 @@ struct ContentView: View {
     /// Пошук ключа вже йде — при запуску onAppear і повернення в застосунок спрацьовують майже одночасно
     private static var keyScanInFlight = false
 
-    /// Пристрій з ключем для браслета, до якого підключено зараз: за повною назвою, а якщо вона різна
-    /// (у Mi Fitness і в Bluetooth назви записані по-різному) — за моделлю «Band N».
-    /// Серед однакових моделей уже вибраний ключ не перебиваємо.
+    /// Пристрій з ключем для браслета, до якого підключено зараз. Основне правило: хвіст Bluetooth-назви
+    /// («Xiaomi Smart Band 11 4A85») — це останні 4 символи MAC-адреси екземпляра, а в Mi Fitness для пристрою є MAC.
+    /// Лише якщо MAC чи хвоста немає — за моделлю «Band N», і тільки коли така модель одна (кольори, NFC і назви різні).
     private func keyDevice(forConnected devices: [MiFitnessKey.Device]) -> MiFitnessKey.Device? {
         guard let name = ble.connectedName?.lowercased(), !name.isEmpty else { return nil }
-        let exact = devices.filter { !$0.name.isEmpty && $0.name.lowercased() == name }
+        if let tail = Self.macTail(ofBandName: name) {
+            let byMac = devices.filter { $0.mac.map { Self.macTail(ofMac: $0) == tail } ?? false }
+            if let d = byMac.first(where: { $0.key == authKey.lowercased() }) ?? byMac.first { return d }
+        }
         let model = Self.bandModel(name).replacingOccurrences(of: " ", with: "")
-        let sameModel = model.contains("band")
-            ? devices.filter { !$0.name.isEmpty && Self.bandModel($0.name.lowercased()).replacingOccurrences(of: " ", with: "") == model }
-            : []
-        let candidates = exact.isEmpty ? sameModel : exact
-        return candidates.first { $0.key == authKey.lowercased() } ?? candidates.first
+        guard model.contains("band") else { return nil }
+        let sameModel = devices.filter { !$0.name.isEmpty && Self.bandModel($0.name.lowercased()).replacingOccurrences(of: " ", with: "") == model }
+        return sameModel.count == 1 ? sameModel[0] : nil
+    }
+
+    /// Останні 4 символи MAC із назви Bluetooth: «xiaomi smart band 11 4a85» → «4a85»
+    static func macTail(ofBandName name: String) -> String? {
+        guard let r = name.range(of: #"[0-9a-fA-F]{4}$"#, options: .regularExpression), name[..<r.lowerBound].last == " " else { return nil }
+        return String(name[r]).lowercased()
+    }
+
+    static func macTail(ofMac mac: String) -> String? {
+        let hex = mac.lowercased().filter { $0.isHexDigit }
+        return hex.count >= 4 ? String(hex.suffix(4)) : nil
     }
 
     /// Підключилися до іншого браслета, а ключі вже знайдено — вибираємо ключ саме для нього.
@@ -1025,6 +1017,14 @@ struct ContentView: View {
         keyStatus = String(localized: "Ключ для «\(d.name)» вибрано")
         keyStatusIsError = false
         ble.addLog(String(localized: "Auth key оновлено з даних Mi Fitness"))
+        logKeyChoice(d)
+    }
+
+    /// У журнал: для якого пристрою вибрано ключ (лише хвости, не весь ключ)
+    private func logKeyChoice(_ d: MiFitnessKey.Device) {
+        let mac = d.mac.flatMap { Self.macTail(ofMac: $0) } ?? "?"
+        let tail = String(d.key.suffix(4))
+        ble.addLog(String(localized: "Auth key: «\(d.name)», MAC …\(mac), ключ …\(tail)"))
     }
 
     private func autoFindKey() {
@@ -1076,11 +1076,9 @@ struct ContentView: View {
                         ?? devices[0]
                     let changed = match.key != authKey.lowercased()
                     authKey = match.key
-                    keyStatus = devices.count == 1
-                        ? (match.name.isEmpty ? String(localized: "Ключ знайдено") : String(localized: "Ключ знайдено для «\(match.name)»"))
-                        : String(localized: "Знайдено пристроїв: \(String(devices.count)), вибрано «\(match.name)». За потреби виберіть інший")
+                    keyStatus = match.name.isEmpty ? String(localized: "Ключ знайдено") : String(localized: "Ключ знайдено для «\(match.name)»")
                     keyStatusIsError = false
-                    if changed { ble.addLog(String(localized: "Auth key оновлено з даних Mi Fitness")) }
+                    if changed { ble.addLog(String(localized: "Auth key оновлено з даних Mi Fitness")); logKeyChoice(match) }
                 case .failure(let error):
                     let folderLost = (error as? MiFitnessKey.SearchError).map { $0 != .noKey } ?? false
                     if folderLost {

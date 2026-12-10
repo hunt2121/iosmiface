@@ -23322,6 +23322,29 @@
           }
         }
       }
+    },
+    "Auth key: «%@», MAC …%@, ключ …%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auth key: “%@”, MAC …%@, key …%@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auth key: «%@», MAC …%@, ключ …%@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auth key: «%@», MAC …%@, ключ …%@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

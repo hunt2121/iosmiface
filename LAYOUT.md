@@ -941,9 +941,6 @@
 [func storeInstall] .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: .center)
 [func storeInstall] .padding(.bottom, 0)
 [func storeInstall] .padding(.top, 6)
-[func storeInstall] VStack(alignment: .leading, spacing: 2) {
-[func storeInstall] if let mac = d.mac { Text(mac).font(.caption).foregroundStyle(.secondary) }
-[func storeInstall] Spacer()
 [func storeInstall] ZStack(alignment: .topLeading) {
 [func storeInstall] VStack(spacing: 16) {
 [func storeInstall] HStack(alignment: .center, spacing: 18) {
