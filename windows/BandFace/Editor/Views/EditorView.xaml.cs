@@ -751,6 +751,7 @@ namespace BandFace.Creator
                     Select(d);
                     break;
                 }
+                case "scroll": RunScrollProbe(Environment.GetEnvironmentVariable("BF_SCROLL_OUT") ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "scroll-probe.txt")); break;
                 case "images": ShowImagesTab(true); break;
                 case "xml": Dispatcher.BeginInvoke(new Action(() => SetXmlMode(true)), System.Windows.Threading.DispatcherPriority.Loaded); break;
                 case "gallery": return AddGallery.Demo(Owner, 1);

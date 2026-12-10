@@ -15,6 +15,10 @@ on:
         description: "Зняти скріншоти вкладок"
         type: boolean
         default: false
+      scroll:
+        description: "Діагностика прокрутки правого стовпця (без релізу)"
+        type: boolean
+        default: false
   push:
     branches: [windows]
 
@@ -94,6 +98,16 @@ jobs:
           echo "--- out ---"
           ls -l out
           du -sk out
+      - name: Scroll probe
+        if: ${{ inputs.scroll }}
+        shell: pwsh
+        run: |
+          $env:BF_SCROLL_OUT = "$PWD\scroll-probe.txt"
+          $p = Start-Process -FilePath "$PWD\windows\out\BandFace.exe" -ArgumentList "--demo=scroll" -PassThru
+          $p.WaitForExit(90000) | Out-Null
+          if (!$p.HasExited) { Stop-Process $p -Force; Write-Output "::error::timeout" }
+          if (Test-Path $env:BF_SCROLL_OUT) { Get-Content $env:BF_SCROLL_OUT | ForEach-Object { Write-Output "::notice::$_" } } else { Write-Output "::error::no report" }
+          if (Test-Path "$env:TEMP\bandface-crash.txt") { Write-Output ("::warning::" + ((Get-Content "$env:TEMP\bandface-crash.txt" -Raw) -replace "`r?`n"," | ")) }
       - name: Screenshots
         if: ${{ inputs.shots || contains(github.event.head_commit.message, '[shot]') }}
         shell: pwsh
@@ -134,17 +148,19 @@ jobs:
           path: "*.png"
           if-no-files-found: ignore
       - name: Package
+        if: ${{ !inputs.scroll }}
         shell: pwsh
         working-directory: windows
         run: |
           Compress-Archive -Path out\* -DestinationPath ..\BandFace-windows.zip -CompressionLevel Optimal
           (Get-Item ..\BandFace-windows.zip).Length
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.scroll }}
         with:
           name: BandFace-windows
           path: BandFace-windows.zip
       - name: Release
-        if: ${{ inputs.release || github.ref == 'refs/heads/windows' }}
+        if: ${{ !inputs.scroll && (inputs.release || github.ref == 'refs/heads/windows') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
