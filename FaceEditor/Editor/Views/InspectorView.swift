@@ -184,7 +184,7 @@ struct InspectorView: View {
         Toggle("Дробова частина", isOn: Binding(get: { decimals > 0 }, set: { v in
             edit { n in
                 n.set("decimalDigits", int: v ? 2 : 0)
-                if v { n.set("totalDigits", int: max(3, Int(n.int("totalDigits")))) } else { n.set("decimalOffsetX", int: 0) }
+                if v { n.set("totalDigits", int: max(4, Int(n.int("totalDigits")))) } else { n.set("decimalOffsetX", int: 0) }
             }
             if v, let g = gen, !g.dot { regen { $0.dot = true; $0.minus = true } }
             if !v, let g = gen, g.dot { regen { $0.dot = false } }
@@ -193,7 +193,7 @@ struct InspectorView: View {
             StepperRow(title: "Цифр після крапки", value: decimals, range: 1...3) { v in
                 edit { n in
                     n.set("decimalDigits", int: v)
-                    n.set("totalDigits", int: max(v + 1, Int(n.int("totalDigits"))))
+                    n.set("totalDigits", int: max(v + 2, Int(n.int("totalDigits"))))
                 }
             }
             StepperRow(title: "Зсув крапки", value: Int(r.int("decimalOffsetX")), range: -20...20) { v in edit { $0.set("decimalOffsetX", int: v) } }

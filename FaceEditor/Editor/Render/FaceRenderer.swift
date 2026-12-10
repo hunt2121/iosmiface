@@ -284,16 +284,13 @@ final class FaceRenderer {
         let total = Int(res.int("totalDigits"))
         // від'ємне число: перед цифрами — кадр 10 набору (мінус), якщо він є; як на браслеті
         let neg = value(res) < 0 && fr.count > 10
-        var s = String(abs(value(res)))
-        if res.bool("leadingZero"), total > 0, s.count < total { s = String(repeating: "0", count: total - s.count) + s }
-        if total > 0, s.count > total { s = String(s.suffix(total)) }
-        // дробова частина: значення — в одиницях 10^-decimalDigits; між цілою й дробовою — кадр 11 (крапка)
+        // дробова частина: прошивка форматує значення як справжнє число (4.941 км при 2 знаках → «4.94»),
+        // кадр 11 — крапка, і вона займає клітинку, тому totalDigits рахує й її
         let dec = Int(res.int("decimalDigits"))
         let hasDot = dec > 0 && fr.count > 11
-        if hasDot {
-            if s.count < dec + 1 { s = String(repeating: "0", count: dec + 1 - s.count) + s }
-            s.insert(".", at: s.index(s.endIndex, offsetBy: -dec))
-        }
+        var s = hasDot ? String(format: "%.\(dec)f", Double(abs(value(res)))) : String(abs(value(res)))
+        if res.bool("leadingZero"), total > 0, s.count < total { s = String(repeating: "0", count: total - s.count) + s }
+        if total > 0, s.count > total { s = String(s.suffix(total)) }
         let dotShift = CGFloat(Int8(truncatingIfNeeded: Int(res.int("decimalOffsetX"))))
         let space = CGFloat(Int8(truncatingIfNeeded: Int(res.int("space"))))
         let fw = CGFloat(fr[0].width), fh = CGFloat(fr[0].height)
