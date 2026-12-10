@@ -113,7 +113,7 @@ namespace BandFace.Creator
             if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase))
             {
                 bool same = File.Exists(dst) && new FileInfo(dst).Length == new FileInfo(path).Length
-                            && File.ReadAllBytes(dst).AsSpan().SequenceEqual(File.ReadAllBytes(path));
+                            && System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(dst), File.ReadAllBytes(path));
                 if (!same) File.Copy(path, dst, true);
             }
             var before = new HashSet<string>(User.Keys, StringComparer.OrdinalIgnoreCase);
