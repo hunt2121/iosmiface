@@ -604,7 +604,7 @@ namespace BandFace.Creator
                 EditNum(() =>
                 {
                     res.Set("decimalDigits", v ? 2 : 0);
-                    if (v) res.Set("totalDigits", Math.Max(3, res.Int("totalDigits"))); else res.Set("decimalOffsetX", 0);
+                    if (v) res.Set("totalDigits", Math.Max(4, res.Int("totalDigits"))); else res.Set("decimalOffsetX", 0);
                 });
                 if (v && gen != null && gen.Drawn && !gen.Dot) Regen(name, gen, g => { g.Dot = true; g.Minus = true; });
                 if (!v && gen != null && gen.Drawn && gen.Dot) Regen(name, gen, g => g.Dot = false);
@@ -614,7 +614,7 @@ namespace BandFace.Creator
                 Add(Ui.NumberRow(S.Get("fractionDigits"), decimals, v => EditNum(() =>
                 {
                     res.Set("decimalDigits", v);
-                    res.Set("totalDigits", Math.Max(v + 1, res.Int("totalDigits")));
+                    res.Set("totalDigits", Math.Max(v + 2, res.Int("totalDigits")));
                 }), 1, 3));
                 Add(Ui.NumberRow(S.Get("fractionOffset"), res.Int("decimalOffsetX"), v => EditNum(() => res.Set("decimalOffsetX", v)), -20, 20));
             }

@@ -287,16 +287,14 @@ namespace BandFace.Creator
             int total = res.Int("totalDigits");
             // від'ємне число: перед цифрами — кадр 10 набору (мінус), якщо він є; як на браслеті
             bool neg = Value(res) < 0 && fr.Count > 10;
-            var s = Math.Abs(Value(res)).ToString(CultureInfo.InvariantCulture);
+            // дробова частина: прошивка форматує значення як справжнє число (4.941 км при 2 знаках → «4.94»),
+            // кадр 11 — крапка, і вона займає клітинку, тому totalDigits рахує й її
+            int dec = res.Int("decimalDigits");
+            bool hasDot = dec > 0 && fr.Count > 11;
+            var s = hasDot ? Math.Abs((double)Value(res)).ToString("F" + dec, CultureInfo.InvariantCulture)
+                           : Math.Abs(Value(res)).ToString(CultureInfo.InvariantCulture);
             if (res.Bool("leadingZero") && total > 0 && s.Length < total) s = new string('0', total - s.Length) + s;
             if (total > 0 && s.Length > total) s = s.Substring(s.Length - total);
-            // дробова частина: значення — в одиницях 10^-decimalDigits; між цілою й дробовою — кадр 11 (крапка)
-            int dec = res.Int("decimalDigits");
-            if (dec > 0 && fr.Count > 11)
-            {
-                if (s.Length < dec + 1) s = new string('0', dec + 1 - s.Length) + s;
-                s = s.Insert(s.Length - dec, ".");
-            }
             double dotShift = (sbyte)res.Int("decimalOffsetX");
             double space = (sbyte)res.Int("space");
             double fw = fr[0].PixelWidth, fh = fr[0].PixelHeight;
