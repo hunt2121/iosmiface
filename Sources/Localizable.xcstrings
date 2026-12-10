@@ -23299,6 +23299,29 @@
           }
         }
       }
+    },
+    "У віджеті число центрує сам віджет: вибір зафіксований на «праворуч», число росте й група лишається посередині.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In a widget the widget itself centers the number: the choice is fixed to “right”, the number grows and the group stays centered."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В виджете число центрирует сам виджет: выбор зафиксирован на «вправо», число растёт, а группа остаётся по центру."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У віджеті число центрує сам віджет: вибір зафіксований на «праворуч», число росте й група лишається посередині."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

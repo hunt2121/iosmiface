@@ -337,12 +337,14 @@ final class FaceProject: ObservableObject, Identifiable {
 
     init(id: String, folder: URL, root: XNode, files: [String: Data], meta: ProjectMeta) {
         self.id = id; self.folder = folder; self.root = root; self.storedFiles = files; self.meta = meta
+        WidgetSlots.normalizeNumberAlign(self)
     }
 
     /// Проєкт з диска: файли ще не прочитано (див. `files`)
     private init(lazyFolder folder: URL, root: XNode, meta: ProjectMeta) {
         self.id = folder.lastPathComponent; self.folder = folder; self.root = root; self.storedFiles = [:]; self.meta = meta
         filesPending = true
+        WidgetSlots.normalizeNumberAlign(self)   // тихо: число у віджеті з розкладкою — «ліворуч», як вимагає браслет
         markSaved()
     }
 

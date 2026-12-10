@@ -26,6 +26,26 @@ enum WidgetSlots {
         return d == "row" || d == "column" ? d! : "free"
     }
 
+    /// У віджеті з розкладкою (рядок чи колонка) число завжди вирівняне «ліворуч» у файлі: тоді браслет ставить групу
+    /// точно по центру рядка (число росте, група лишається посередині); інші вирівнювання він зсуває ліворуч.
+    static func forceNumberAlign(_ p: FaceProject, _ w: XNode) {
+        guard arrange(w) != "free" else { return }
+        for it in w.all("Item") {
+            if let r = p.resource(ref: it.string("ref")), r.tag == "DataItemImageNumber", r.string("align") != "left" { r.set("align", "left") }
+        }
+    }
+
+    /// Те саме для всіх віджетів проєкту (тихо, при відкритті)
+    static func normalizeNumberAlign(_ p: FaceProject) {
+        for w in p.resources.all("Widget") { forceNumberAlign(p, w) }
+    }
+
+    /// Віджет з розкладкою, що містить цей елемент
+    static func flexParent(_ p: FaceProject, _ res: XNode) -> XNode? {
+        guard let n = res.string("name") else { return nil }
+        return p.resources.all("Widget").first { arrange($0) != "free" && $0.all("Item").contains { $0.string("ref") == "@" + n } }
+    }
+
     /// start / center / end — по горизонталі
     static func align(_ w: XNode) -> String {
         let v = w.string(arrange(w) == "column" ? "align_items" : "justify_content") ?? "flex-start"
@@ -48,6 +68,7 @@ enum WidgetSlots {
             else { w.set("align_items", flex(al)).set("justify_content", "center") }
             w.set("align_content", "center").set("gap", int: max(0, g))
             for it in w.all("Item") { it.set("x", int: 0).set("y", int: 0) }
+            forceNumberAlign(p, w)
         }
         fit(p, w, layout: layout)
     }
@@ -247,7 +268,7 @@ enum WidgetSlots {
         }
         let it = w.add("Item").set("ref", r)
         if arrange(w) == "free" { it.set("x", int: Int(CGFloat(layout.int("x")) - origin.x)).set("y", int: Int(CGFloat(layout.int("y")) - origin.y)) }
-        else { it.set("x", int: 0).set("y", int: 0) }
+        else { it.set("x", int: 0).set("y", int: 0); forceNumberAlign(p, w) }
         th.kids.removeAll { $0 === layout }
         // віджет у слоті: область росте навколо вмісту, а слот зсувається разом із нею; елементи інших віджетів слота лишаються на місці
         let target = own ?? slotLayout

@@ -171,7 +171,9 @@ struct InspectorView: View {
         }
         // «Число росте»: діє лише коли кількість цифр змінюється (без нулів попереду)
         let fixedWidth = r.bool("leadingZero") && r.int("totalDigits") > 0
-        GrowChips(selected: r.string("align") ?? "left", enabled: !fixedWidth, digits: Int(r.int("totalDigits"))) { v in setNumberAlign(r, v) }
+        // у віджеті з розкладкою число центрує сам віджет: вирівнювання зафіксоване («праворуч» = align left)
+        let inFlex = WidgetSlots.flexParent(project, r) != nil
+        GrowChips(selected: inFlex ? "left" : (r.string("align") ?? "left"), enabled: !fixedWidth && !inFlex, digits: Int(r.int("totalDigits")), widgetNote: inFlex) { v in setNumberAlign(r, v) }
         if let g = gen {
             // знаки — додаткові кадри того самого набору (10 — мінус, 11 — крапка): шрифт і вирівнювання спільні з цифрами
             Toggle("Мінус для від'ємних", isOn: Binding(get: { g.minus || g.dot }, set: { v in regen { $0.minus = v; if !v { $0.dot = false } } })).font(.subheadline)
@@ -573,6 +575,7 @@ struct GrowChips: View {
     let selected: String
     let enabled: Bool
     let digits: Int
+    var widgetNote = false
     var onSelect: (String) -> Void
 
     private let keys: [(String, String)] = [("left", "праворуч"), ("center", "від центру"), ("right", "ліворуч")]
@@ -601,7 +604,8 @@ struct GrowChips: View {
                 }
             }
             .disabled(!enabled).opacity(enabled ? 1 : 0.4)
-            Text(enabled ? loc("Червона риска — точка X. Пунктир — цифра, що додається, коли «5» стає «15».")
+            Text(widgetNote ? loc("У віджеті число центрує сам віджет: вибір зафіксований на «праворуч», число росте й група лишається посередині.")
+                 : enabled ? loc("Червона риска — точка X. Пунктир — цифра, що додається, коли «5» стає «15».")
                          : String(format: loc("Не діє: з нулями попереду цифр завжди %d, число не росте. Вимкніть «Нулі попереду», щоб це мало сенс."), digits))
                 .font(.caption).foregroundStyle(.secondary)
         }
