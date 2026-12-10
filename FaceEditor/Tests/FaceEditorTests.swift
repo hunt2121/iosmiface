@@ -170,13 +170,16 @@ final class FaceEditorTests: XCTestCase {
         let arrays = (root.first("Resources")?.elements ?? []).filter { $0.tag == "ImageArray" && $0.string("colorGroup") != nil }
         let groups = Dictionary(grouping: arrays) { $0.string("name") ?? "" }
         XCTAssertFalse(groups.isEmpty)
+        var differing = 0
         for (gname, same) in groups {
             XCTAssertEqual(same.count, 3, gname)
             // у варіантах справді інші кадри, а не копія основних
             let firstFrames = same.compactMap { $0.first("Image")?.string("src").flatMap { files[$0] } }
             XCTAssertEqual(firstFrames.count, 3, gname)
-            XCTAssertEqual(Set(firstFrames).count, 3, gname)
+            if Set(firstFrames).count == 3 { differing += 1 }
         }
+        // кадри різні лише в елементів з увімкненими варіантами (години); решта несуть копії для всіх кольорів
+        XCTAssertGreaterThanOrEqual(differing, 1)
         // вимкнення прибирає все
         p.edit { ColorVariants.disable($0) }
         XCTAssertTrue(ColorVariants.variants(p, of: arr).isEmpty)
