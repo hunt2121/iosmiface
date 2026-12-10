@@ -28,7 +28,10 @@ final class LocalizationTests: XCTestCase {
 
     private func placeholders(_ s: String) -> [String] {
         let re = try! NSRegularExpression(pattern: "%(?:\\d+\\$)?(?:lld|ld|lu|d|@|f|\\.\\d+f|u)")
-        return re.matches(in: s, range: NSRange(s.startIndex..., in: s)).map { String(s[Range($0.range, in: s)!]) }.sorted()
+        // позиційні «%1$@» і звичайні «%@» — той самий тип: порівнюємо лише типи
+        return re.matches(in: s, range: NSRange(s.startIndex..., in: s)).map {
+            String(s[Range($0.range, in: s)!]).replacingOccurrences(of: "\\d+\\$", with: "", options: .regularExpression)
+        }.sorted()
     }
 
     func testEveryKeyHasAllLanguagesAndMatchingPlaceholders() throws {
