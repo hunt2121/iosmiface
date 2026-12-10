@@ -179,6 +179,24 @@ struct InspectorView: View {
             Text("Мінус і крапка додаються до цифр того самого набору: той самий шрифт, колір і висота.").font(.caption).foregroundStyle(.secondary)
         }
         StepperRow(title: "Кількість цифр", value: max(1, Int(r.int("totalDigits"))), range: 1...9) { v in edit { $0.set("totalDigits", int: v) } }
+        // дробова частина: decimalDigits > 0; для згенерованих цифр заодно вмикається кадр крапки
+        let decimals = Int(r.int("decimalDigits"))
+        Toggle("Дробова частина", isOn: Binding(get: { decimals > 0 }, set: { v in
+            edit { n in
+                n.set("decimalDigits", int: v ? 2 : 0)
+                if v { n.set("totalDigits", int: max(3, Int(n.int("totalDigits")))) } else { n.set("decimalOffsetX", int: 0) }
+            }
+            if v, let g = gen, !g.dot { regen { $0.dot = true; $0.minus = true } }
+        })).font(.subheadline)
+        if decimals > 0 {
+            StepperRow(title: "Цифр після крапки", value: decimals, range: 1...3) { v in
+                edit { n in
+                    n.set("decimalDigits", int: v)
+                    n.set("totalDigits", int: max(v + 1, Int(n.int("totalDigits"))))
+                }
+            }
+            StepperRow(title: "Зсув крапки", value: Int(r.int("decimalOffsetX")), range: -20...20) { v in edit { $0.set("decimalOffsetX", int: v) } }
+        }
         StepperRow(title: "Відступ між цифрами", value: Int(r.int("space")), range: -20...40) { v in edit { $0.set("space", int: v) } }
         Toggle("Нулі попереду", isOn: Binding(get: { r.bool("leadingZero") }, set: { v in edit { $0.set("leadingZero", bool: v) } }))
             .font(.subheadline)
