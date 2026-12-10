@@ -166,17 +166,17 @@ final class FaceEditorTests: XCTestCase {
         let bin = try p.compile().0
         let (root, files) = try FaceProject.unpack(bin)
         XCTAssertNotNil(root.string("colorGroupTable"))
-        let name = try XCTUnwrap(arr.string("name"))
-        let same = root.first("Resources")?.elements.filter { $0.string("name") == name } ?? []
-        if same.count != 3 {   // діагностика: що справді в зібраному .bin
-            let all = (root.first("Resources")?.elements ?? []).map { "\($0.tag):\($0.string("name") ?? "-"):\($0.string("colorGroup") ?? "-")" }
-            XCTFail("name=\(name) resources(\(all.count)): \(all.prefix(40).joined(separator: " | "))")
+        // компілятор перейменовує ресурси (ImageArray_0_3000000…), тож групуємо зібрані масиви за новим ім'ям
+        let arrays = (root.first("Resources")?.elements ?? []).filter { $0.tag == "ImageArray" && $0.string("colorGroup") != nil }
+        let groups = Dictionary(grouping: arrays) { $0.string("name") ?? "" }
+        XCTAssertFalse(groups.isEmpty)
+        for (gname, same) in groups {
+            XCTAssertEqual(same.count, 3, gname)
+            // у варіантах справді інші кадри, а не копія основних
+            let firstFrames = same.compactMap { $0.first("Image")?.string("src").flatMap { files[$0] } }
+            XCTAssertEqual(firstFrames.count, 3, gname)
+            XCTAssertEqual(Set(firstFrames).count, 3, gname)
         }
-        XCTAssertEqual(same.count, 3)
-        // у варіантах справді інші кадри, а не копія основних
-        let firstFrames = same.compactMap { $0.first("Image")?.string("src").flatMap { files[$0] } }
-        XCTAssertEqual(firstFrames.count, 3)
-        XCTAssertEqual(Set(firstFrames).count, 3)
         // вимкнення прибирає все
         p.edit { ColorVariants.disable($0) }
         XCTAssertTrue(ColorVariants.variants(p, of: arr).isEmpty)
