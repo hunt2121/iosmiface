@@ -187,6 +187,7 @@ struct InspectorView: View {
                 if v { n.set("totalDigits", int: max(3, Int(n.int("totalDigits")))) } else { n.set("decimalOffsetX", int: 0) }
             }
             if v, let g = gen, !g.dot { regen { $0.dot = true; $0.minus = true } }
+            if !v, let g = gen, g.dot { regen { $0.dot = false } }
         })).font(.subheadline)
         if decimals > 0 {
             StepperRow(title: "Цифр після крапки", value: decimals, range: 1...3) { v in

@@ -287,6 +287,14 @@ final class FaceRenderer {
         var s = String(abs(value(res)))
         if res.bool("leadingZero"), total > 0, s.count < total { s = String(repeating: "0", count: total - s.count) + s }
         if total > 0, s.count > total { s = String(s.suffix(total)) }
+        // дробова частина: значення — в одиницях 10^-decimalDigits; між цілою й дробовою — кадр 11 (крапка)
+        let dec = Int(res.int("decimalDigits"))
+        let hasDot = dec > 0 && fr.count > 11
+        if hasDot {
+            if s.count < dec + 1 { s = String(repeating: "0", count: dec + 1 - s.count) + s }
+            s.insert(".", at: s.index(s.endIndex, offsetBy: -dec))
+        }
+        let dotShift = CGFloat(Int8(truncatingIfNeeded: Int(res.int("decimalOffsetX"))))
         let space = CGFloat(Int8(truncatingIfNeeded: Int(res.int("space"))))
         let fw = CGFloat(fr[0].width), fh = CGFloat(fr[0].height)
         let unit = image(pick(res.string("unitIcon"))?.string("src"))
@@ -304,6 +312,7 @@ final class FaceRenderer {
         let r = CGRect(x: x, y: o.y, width: contentW, height: fh)
         if neg { put(fr[10], CGRect(x: x, y: o.y, width: fw, height: fh), c); x += fw + space }
         for ch in s {
+            if ch == "." { put(fr[11], CGRect(x: x + dotShift, y: o.y, width: fw, height: fh), c); x += fw + space; continue }
             let d = ch.wholeNumberValue ?? 0
             if d < fr.count { put(fr[d], CGRect(x: x, y: o.y, width: fw, height: fh), c) }
             x += fw + space
