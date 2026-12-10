@@ -32,6 +32,48 @@ namespace BandFace
             catch (Exception) { }
         }
 
+        // ---- Ключі за браслетами: «адреса(hex)=ключ» по рядку, усе під DPAPI ----
+        static System.Collections.Generic.Dictionary<string, string> LoadKeys()
+        {
+            var d = new System.Collections.Generic.Dictionary<string, string>();
+            try
+            {
+                var p = PathOf("keys.bin");
+                if (!File.Exists(p)) return d;
+                var text = Encoding.ASCII.GetString(ProtectedData.Unprotect(File.ReadAllBytes(p), null, DataProtectionScope.CurrentUser));
+                foreach (var line in text.Split('\n'))
+                {
+                    var kv = line.Trim().Split('=');
+                    if (kv.Length == 2 && kv[0].Length > 0 && kv[1].Length == 32) d[kv[0]] = kv[1];
+                }
+            }
+            catch (Exception) { }
+            return d;
+        }
+
+        /// <summary>Ключ цього браслета (порожньо, якщо невідомий)</summary>
+        public static string LoadKeyFor(ulong address)
+        {
+            string k; return LoadKeys().TryGetValue(address.ToString("X"), out k) ? k : "";
+        }
+
+        /// <summary>Чи збережено ключ хоч для одного браслета</summary>
+        public static bool HasAnyBandKey() { return LoadKeys().Count > 0; }
+
+        public static void SaveKeyFor(ulong address, string hex)
+        {
+            try
+            {
+                var d = LoadKeys();
+                var a = address.ToString("X");
+                if (string.IsNullOrEmpty(hex)) d.Remove(a); else d[a] = hex;
+                var sb = new StringBuilder();
+                foreach (var kv in d) sb.Append(kv.Key).Append('=').Append(kv.Value).Append('\n');
+                File.WriteAllBytes(PathOf("keys.bin"), ProtectedData.Protect(Encoding.ASCII.GetBytes(sb.ToString()), null, DataProtectionScope.CurrentUser));
+            }
+            catch (Exception) { }
+        }
+
         public static string LogPath => PathOf("log.txt");
 
         /// <summary>Журнал дописується у файл, щоб його можна було надіслати й після закриття програми.</summary>

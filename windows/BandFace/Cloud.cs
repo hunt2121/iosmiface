@@ -13,7 +13,7 @@ namespace BandFace
 {
     sealed class CloudDevice
     {
-        public string Name, Model, Key;
+        public string Name, Model, Key, Mac;
         public override string ToString() => (string.IsNullOrEmpty(Name) ? Model : Name);
     }
 
@@ -186,6 +186,18 @@ namespace BandFace
             return new List<CloudDevice>();
         }
 
+        static readonly Regex MacRe = new Regex("^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$");
+        static string FindMac(Dictionary<string, object> src, Dictionary<string, object> detail)
+        {
+            foreach (var d in new[] { src, detail })
+                foreach (var f in new[] { "mac", "MAC", "bt_mac", "btMac", "bssid", "address" })
+                {
+                    var v = Str(d, f).Trim();
+                    if (MacRe.IsMatch(v)) return v.ToUpperInvariant();
+                }
+            return "";
+        }
+
         static List<CloudDevice> ParseList(Dictionary<string, object> res)
         {
             var outp = new List<CloudDevice>();
@@ -210,7 +222,7 @@ namespace BandFace
                     if (raw.StartsWith("0x")) raw = raw.Substring(2);
                     if (Regex.IsMatch(raw, "^[0-9a-f]{32}$"))
                     {
-                        outp.Add(new CloudDevice { Name = Str(src, "name").Trim(), Model = Str(src, "model"), Key = raw });
+                        outp.Add(new CloudDevice { Name = Str(src, "name").Trim(), Model = Str(src, "model"), Key = raw, Mac = FindMac(src, detail) });
                         break;
                     }
                 }

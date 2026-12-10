@@ -41,7 +41,12 @@ namespace BandFace
             InitializeComponent();
             _dev = Storage.LoadDev();
             DevSwitch.IsChecked = _dev;
-            KeyBox.Text = Storage.LoadKey();
+            {
+                ulong sa; string sn;
+                var legacy = Storage.LoadKey();
+                if (SavedBand(out sa, out sn)) { _keyAddr = sa; var bk = Storage.LoadKeyFor(sa); KeyBox.Text = bk.Length > 0 ? bk : (Storage.HasAnyBandKey() ? "" : legacy); }
+                else KeyBox.Text = legacy;
+            }
             var v = Assembly.GetExecutingAssembly().GetName().Version;
             _version = v.Major + "." + v.Minor + "." + v.Build;
             VersionText.Text = "v" + _version;
@@ -180,6 +185,30 @@ namespace BandFace
 
         /// <summary>Список циферблатів на браслеті прочитано в цьому запуску</summary>
         bool _launchSynced;
+
+        /// <summary>Адреса браслета, чий ключ зараз у полі (0 — ще невідома)</summary>
+        ulong _keyAddr;
+
+        /// <summary>Після підключення: у полі ключ саме цього браслета. Невідомий браслет: старий єдиний ключ переходить до нього (якщо ключів за браслетами ще нема), інакше просимо ввести ключ.</summary>
+        bool ApplyBandKey(ulong address, string name)
+        {
+            _keyAddr = address;
+            var k = Storage.LoadKeyFor(address);
+            if (k.Length == 0 && !Storage.HasAnyBandKey() && KeyValid) { k = Bytes.ToHexLower(Bytes.ParseHex(KeyBox.Text)); Storage.SaveKeyFor(address, k); AddLog("key: old single key assigned to " + name); }
+            if (k.Length == 0)
+            {
+                AddLog("key: no key for " + name + " (" + address.ToString("X") + ")");
+                KeyBox.Text = "";
+                NavSettings.IsChecked = true;
+                ShowSettingsPage(PageKey);
+                KeyMessage.Text = S.Get("keyNewBand");
+                KeyMessage.Foreground = (Brush)FindResource("Err");
+                return false;
+            }
+            if (KeyBox.Text != k) KeyBox.Text = k;
+            AddLog("key: " + name + " → ..." + k.Substring(k.Length - 4));
+            return true;
+        }
 
         bool KeyValid { get { var k = Bytes.ParseHex(KeyBox.Text); return k != null && k.Length == 16; } }
 
@@ -562,6 +591,7 @@ namespace BandFace
                 ok = true;
                 _connecting = false;
                 RefreshBand();
+                ApplyBandKey(address, name);
                 await ActivateAsync();
             }
             catch (Exception ex)
@@ -1060,6 +1090,7 @@ namespace BandFace
             if (KeyBox.Text.Length == 0) return;
             AddLog("key rejected by the band: cleared");
             Storage.SaveKey("");
+            if (_keyAddr != 0) Storage.SaveKeyFor(_keyAddr, "");
             KeyBox.Text = "";
             Storage.SaveText("auto", "0");
             try { if (_ble.IsConnected) _ble.Disconnect(); } catch (Exception) { }
@@ -1073,7 +1104,7 @@ namespace BandFace
         void KeyBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             var b = Bytes.ParseHex(KeyBox.Text);
-            if (b != null && b.Length == 16) { Storage.SaveKey(Bytes.ToHexLower(b)); KeyMessage.Text = S.Get("keySaved"); KeyMessage.Foreground = (Brush)FindResource("Ok"); }
+            if (b != null && b.Length == 16) { Storage.SaveKey(Bytes.ToHexLower(b)); if (_keyAddr != 0) Storage.SaveKeyFor(_keyAddr, Bytes.ToHexLower(b)); KeyMessage.Text = S.Get("keySaved"); KeyMessage.Foreground = (Brush)FindResource("Ok"); }
             else if (KeyBox.Text.Length > 0) { KeyMessage.Text = S.Get("keyInvalid"); KeyMessage.Foreground = (Brush)FindResource("Err"); }
             else KeyMessage.Text = "";
             if (KeyBadge != null) RefreshKeyState();
@@ -1130,7 +1161,15 @@ namespace BandFace
                 QrImage.Visibility = Visibility.Collapsed;
                 CloudStatusSet(S.Get("cloudGet"));
                 var devs = await XiaomiCloud.DevicesAsync(login, m => Dispatcher.BeginInvoke(new Action(() => AddLog("cloud " + m))));
-                if (devs.Count == 0) CloudStatusSet(S.Get("cloudNone"), true);
+                foreach (var dv in devs)
+                {
+                    ulong ma;
+                    if (!string.IsNullOrEmpty(dv.Mac) && ulong.TryParse(dv.Mac.Replace(":", "").Replace("-", ""), System.Globalization.NumberStyles.HexNumber, null, out ma)) { Storage.SaveKeyFor(ma, dv.Key); AddLog("cloud key stored for ..." + dv.Mac.Substring(Math.Max(0, dv.Mac.Length - 5))); }
+                }
+                CloudDevice mine = null;
+                if (_keyAddr != 0) foreach (var dv in devs) { ulong ma; if (!string.IsNullOrEmpty(dv.Mac) && ulong.TryParse(dv.Mac.Replace(":", "").Replace("-", ""), System.Globalization.NumberStyles.HexNumber, null, out ma) && ma == _keyAddr) mine = dv; }
+                if (mine != null) { KeyBox.Text = mine.Key; CloudStatusSet(S.Get("keyFound")); }
+                else if (devs.Count == 0) CloudStatusSet(S.Get("cloudNone"), true);
                 else if (devs.Count == 1) { KeyBox.Text = devs[0].Key; CloudStatusSet(S.Get("keyFound")); }
                 else
                 {

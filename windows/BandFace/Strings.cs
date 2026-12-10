@@ -65,6 +65,7 @@ namespace BandFace
             ["cloudGet"] = new[] { "Отримую ключ…", "Fetching the key…", "Получаю ключ…" },
             ["cloudNone"] = new[] { "У акаунті не знайдено пристроїв із ключем", "No devices with a key were found in the account", "В аккаунте не найдено устройств с ключом" },
             ["cloudFail"] = new[] { "Не вдалося: {0}", "Failed: {0}", "Не удалось: {0}" },
+            ["keyNewBand"] = new[] { "Новий браслет: введіть його ключ. Для старих ключ запам'ятовується.", "New band: enter its key. Keys of known bands are remembered.", "Новый браслет: введите его ключ. Для известных ключ запоминается." },
             ["cloudPick"] = new[] { "Оберіть пристрій:", "Choose your device:", "Выберите устройство:" },
             ["cloudCancel"] = new[] { "Скасувати", "Cancel", "Отмена" },
             ["cloudNote"] = new[] { "Вхід потрібен лише щоб прочитати ключ пристрою. Дані входу не зберігаються й нікуди не надсилаються, крім серверів Xiaomi.", "Sign-in is only used to read the device key. Sign-in data is not stored and is sent nowhere except Xiaomi's servers.", "Вход нужен только чтобы прочитать ключ устройства. Данные входа не сохраняются и никуда не отправляются, кроме серверов Xiaomi." },
