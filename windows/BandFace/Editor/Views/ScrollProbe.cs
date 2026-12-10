@@ -36,9 +36,27 @@ namespace BandFace.Creator
                 label, kids.Count, contentH, sv.ExtentHeight, sv.ViewportHeight, sv.ScrollableHeight, offAfter, lastBottom, reachable);
         }
 
+
+        void Wheel(int delta)
+        {
+            var src = (UIElement)InspectorPanel.Children[Math.Min(2, InspectorPanel.Children.Count - 1)];
+            var e = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, delta)
+            { RoutedEvent = UIElement.PreviewMouseWheelEvent, Source = src };
+            src.RaiseEvent(e);
+        }
+
+        async Task WheelTest(StringBuilder sb, string label, int clicks = 40)
+        {
+            InspectorScroll.ScrollToTop(); InspectorScroll.UpdateLayout();
+            for (int i = 0; i < clicks; i++) { Wheel(-120); await Task.Delay(15); }
+            await Task.Delay(2500);
+            bool atEnd = InspectorScroll.VerticalOffset >= InspectorScroll.ScrollableHeight - 1.0;
+            sb.AppendLine(string.Format("{0,-32} offset={1:F0} scrollable={2:F0} reachedEnd={3}", label, InspectorScroll.VerticalOffset, InspectorScroll.ScrollableHeight, atEnd));
+        }
+
         public void RunScrollProbe(string outFile)
         {
-            Dispatcher.BeginInvoke(new Action(() =>
+            Dispatcher.BeginInvoke(new Action(async () =>
             {
                 var sb = new StringBuilder();
                 try
@@ -66,7 +84,22 @@ namespace BandFace.Creator
                     var ownLayout = wl;
                     project.Edit(p => WidgetSlots.Ungroup(p, ownLayout, theme));
                     sb.AppendLine(ProbeState("after ungroup"));
-                    sb.AppendLine("-- scroll wheel: try to reach the end --");
+                    await WheelTest(sb, "wheel after ungroup (face panel)");
+                    // колесо, коли вміст змінюється: докрутити до кінця вузької панелі, обрати довшу, знову колесо
+                    Select(null); await WheelTest(sb, "wheel on face panel", 40);
+                    var anyL = project.Layouts(theme).First();
+                    Select(anyL);
+                    await WheelTest(sb, "wheel on element 1 (longer)", 60);
+                    sb.AppendLine("-- wheel while content changes under it --");
+                    Select(null);
+                    InspectorScroll.ScrollToTop(); InspectorScroll.UpdateLayout();
+                    for (int i = 0; i < 5; i++) Wheel(-120);
+                    await Task.Delay(60);
+                    Select(anyL);   // довша панель під час руху
+                    for (int i = 0; i < 80; i++) { Wheel(-120); await Task.Delay(15); }
+                    await Task.Delay(2500);
+                    sb.AppendLine(string.Format("final: offset={0:F0} scrollable={1:F0} extent={2:F0}", InspectorScroll.VerticalOffset, InspectorScroll.ScrollableHeight, InspectorScroll.ExtentHeight));
+                    sb.AppendLine("-- LineDown --");
                     InspectorScroll.ScrollToVerticalOffset(0); InspectorScroll.UpdateLayout();
                     for (int i = 0; i < 400; i++) InspectorScroll.LineDown();
                     InspectorScroll.UpdateLayout();
