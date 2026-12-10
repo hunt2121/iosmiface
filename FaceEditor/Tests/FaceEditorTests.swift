@@ -159,15 +159,19 @@ final class FaceEditorTests: XCTestCase {
         p.edit { ColorVariants.setColors($0, ["#FFFFFF", "#FF9500", "#30B455"]) }
         let arr = try XCTUnwrap(p.resource(ref: hours.string("ref")))
         XCTAssertEqual(ColorVariants.variants(p, of: arr).count, 2)
-        // текст (дата) — недоступно
+        // дата тут — згенеровані цифри, тож для неї варіанти теж доступні (недоступний лише текст браслета DataItemText)
         let date = try XCTUnwrap(p.resource(ref: p.layouts(0)[3].string("ref")))
-        XCTAssertFalse(ColorVariants.availability(p, element: date).isAvailable)
+        XCTAssertEqual(ColorVariants.availability(p, element: date), .generator)
         // збирання без помилок і розпакування назад з тими самими варіантами
         let bin = try p.compile().0
         let (root, files) = try FaceProject.unpack(bin)
         XCTAssertNotNil(root.string("colorGroupTable"))
         let name = try XCTUnwrap(arr.string("name"))
         let same = root.first("Resources")?.elements.filter { $0.string("name") == name } ?? []
+        if same.count != 3 {   // діагностика: що справді в зібраному .bin
+            let all = (root.first("Resources")?.elements ?? []).map { "\($0.tag):\($0.string("name") ?? "-"):\($0.string("colorGroup") ?? "-")" }
+            XCTFail("name=\(name) resources(\(all.count)): \(all.prefix(40).joined(separator: " | "))")
+        }
         XCTAssertEqual(same.count, 3)
         // у варіантах справді інші кадри, а не копія основних
         let firstFrames = same.compactMap { $0.first("Image")?.string("src").flatMap { files[$0] } }
