@@ -150,7 +150,7 @@ struct ContentView: View {
         }
         .onChange(of: activeFaceID) { editorInstall.activeID = $0 }
         // магазин: інший браслет — інші варіанти; куплене — без ціни на кнопці
-        .onChange(of: ble.connectedName) { _ in applyCatalog(); Task { await loadStorePreviews() } }
+        .onChange(of: ble.connectedName) { _ in applyCatalog(); Task { await loadStorePreviews() }; selectKeyForConnected() }
         .onChange(of: purchases.owned) { _ in applyCatalog() }
         .onChange(of: ble.connectedID) { if $0 == nil { editorInstall.activeID = nil; editorInstall.onBand = [] } }
         .onChange(of: ble.servicesReady) { ready in
@@ -1004,6 +1004,29 @@ struct ContentView: View {
     /// Пошук ключа вже йде — при запуску onAppear і повернення в застосунок спрацьовують майже одночасно
     private static var keyScanInFlight = false
 
+    /// Пристрій з ключем для браслета, до якого підключено зараз: за повною назвою, а якщо вона різна
+    /// (у Mi Fitness і в Bluetooth назви записані по-різному) — за моделлю «Band N».
+    /// Серед однакових моделей уже вибраний ключ не перебиваємо.
+    private func keyDevice(forConnected devices: [MiFitnessKey.Device]) -> MiFitnessKey.Device? {
+        guard let name = ble.connectedName?.lowercased(), !name.isEmpty else { return nil }
+        let exact = devices.filter { !$0.name.isEmpty && $0.name.lowercased() == name }
+        let model = Self.bandModel(name).replacingOccurrences(of: " ", with: "")
+        let sameModel = model.contains("band")
+            ? devices.filter { !$0.name.isEmpty && Self.bandModel($0.name.lowercased()).replacingOccurrences(of: " ", with: "") == model }
+            : []
+        let candidates = exact.isEmpty ? sameModel : exact
+        return candidates.first { $0.key == authKey.lowercased() } ?? candidates.first
+    }
+
+    /// Підключилися до іншого браслета, а ключі вже знайдено — вибираємо ключ саме для нього.
+    private func selectKeyForConnected() {
+        guard !foundDevices.isEmpty, let d = keyDevice(forConnected: foundDevices), d.key != authKey.lowercased() else { return }
+        authKey = d.key
+        keyStatus = String(localized: "Ключ для «\(d.name)» вибрано")
+        keyStatusIsError = false
+        ble.addLog(String(localized: "Auth key оновлено з даних Mi Fitness"))
+    }
+
     private func autoFindKey() {
         guard !busy, !Self.keyScanInFlight, let folder = MiFitnessKey.savedFolder() else { return }
         searchKey(in: folder, quiet: true)
@@ -1046,11 +1069,9 @@ struct ContentView: View {
                 switch result {
                 case .success(let devices):
                     foundDevices = devices
-                    // Якщо браслет підключено, беремо ключ саме для нього
-                    let connected = ble.connectedName?.lowercased()
-                    // Ключ, який уже вибрано й досі є в Mi Fitness, не перебиваємо
-                    let match = devices.first { $0.key == authKey.lowercased() }
-                        ?? devices.first { !$0.name.isEmpty && $0.name.lowercased() == connected }
+                    // Якщо браслет підключено, беремо ключ саме для нього (навіть коли вже вибрано ключ іншого браслета)
+                    let match = keyDevice(forConnected: devices)
+                        ?? devices.first { $0.key == authKey.lowercased() }
                         ?? devices.first { $0.name.lowercased().contains("band") }
                         ?? devices[0]
                     let changed = match.key != authKey.lowercased()
