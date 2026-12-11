@@ -421,6 +421,21 @@ namespace BandFace.Creator
                     Canvas.SetLeft(hnd, pt.X - 4.5); Canvas.SetTop(hnd, pt.Y - 4.5);
                     Overlay.Children.Add(hnd);
                 }
+                // повернуте число: крапка в точці повороту (точка макета), біля кутової ручки — зсунута всередину рамки
+                if (!gauge)
+                {
+                    var prs = project.Resource((selected.Str("ref") ?? "").TrimStart('@'));
+                    if (prs != null && prs.Tag == "DataItemImageNumber" && prs.Int("rotation") != 0 && WidgetSlots.FlexParent(project, prs) == null)
+                    {
+                        double sx = dragPos.HasValue && moved ? dragPos.Value.X - dragStart.X : 0, sy = dragPos.HasValue && moved ? dragPos.Value.Y - dragStart.Y : 0;
+                        var pv = new Point((selected.Int("x") + sx) * zoom, (selected.Int("y") + sy) * zoom);
+                        foreach (var cn in new[] { r.TopLeft, r.TopRight, r.BottomLeft, r.BottomRight })
+                            if ((pv - cn).LengthSquared < 64) { pv = new Point(cn.X + (cn.X < r.X + r.Width / 2 ? 5 : -5), cn.Y + (cn.Y < r.Y + r.Height / 2 ? 5 : -5)); break; }
+                        var pd = new Ellipse { Width = 8, Height = 8, Fill = Brushes.LimeGreen, Stroke = Brushes.White, StrokeThickness = 1.5, IsHitTestVisible = false };
+                        Canvas.SetLeft(pd, pv.X - 4); Canvas.SetTop(pd, pv.Y - 4);
+                        Overlay.Children.Add(pd);
+                    }
+                }
                 if (dragPos.HasValue && moved)
                 {
                     var tag = new Border
