@@ -421,7 +421,6 @@
 [func norm] Button("+15°") { regen(from: g) { $0.start = Self.norm($0.start + 15) } }.buttonStyle(.bordered)
 [func norm] .font(.caption).foregroundStyle(.secondary)
 [func norm] .font(.subheadline)
-[func norm] .font(.caption).foregroundStyle(.orange)
 [func norm] Text("Кінці лінії").font(.subheadline)
 [func norm] HStack(spacing: 6) {
 [func norm] .font(.caption).foregroundStyle(.secondary)

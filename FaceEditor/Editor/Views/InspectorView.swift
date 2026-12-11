@@ -369,10 +369,6 @@ struct InspectorView: View {
         CommitSlider(title: "Довжина", value: g.length, range: 4...600, step: 1) { v in regen(from: g) { $0.length = v } }
         CommitSlider(title: "Товщина", value: g.width, range: 2...60, step: 1) { v in regen(from: g) { $0.width = v } }
         endsChips(g.round) { v in regen(from: g) { $0.round = v } }
-        if Self.norm(ang).truncatingRemainder(dividingBy: 180) > 0.05 {
-            Label("Похилі й вертикальні лінії ще не перевірені на Smart Band 10: на браслеті заповнення може йти інакше, ніж на полотні.", systemImage: "exclamationmark.triangle")
-                .font(.caption).foregroundStyle(.orange)
-        }
         let x1 = Int(layout.int("x") + r.int("startX")), y1 = Int(layout.int("y") + r.int("startY"))
         let x2 = Int(layout.int("x") + r.int("endX")), y2 = Int(layout.int("y") + r.int("endY"))
         Text("Кінці лінії").font(.subheadline)
