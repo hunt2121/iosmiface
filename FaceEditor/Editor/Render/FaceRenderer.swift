@@ -331,12 +331,19 @@ final class FaceRenderer {
     /// Рамка виділення повернутого елемента: обмежувальний прямокутник його кутів після повороту навколо точки макета
     private func rotatedBounds(_ r: CGRect, about p: CGPoint, degrees: CGFloat) -> CGRect {
         guard degrees != 0 else { return r }
-        let a = degrees * .pi / 180, cs = cos(a), sn = sin(a)
-        let pts = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)].map {
-            CGPoint(x: p.x + ($0.x - p.x) * cs - ($0.y - p.y) * sn, y: p.y + ($0.x - p.x) * sn + ($0.y - p.y) * cs)
+        let a: CGFloat = degrees * .pi / 180
+        let cs: CGFloat = cos(a), sn: CGFloat = sin(a)
+        let corners: [CGPoint] = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+                                  CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
+        var x0 = CGFloat.greatestFiniteMagnitude, y0 = CGFloat.greatestFiniteMagnitude
+        var x1 = -CGFloat.greatestFiniteMagnitude, y1 = -CGFloat.greatestFiniteMagnitude
+        for c in corners {
+            let dx: CGFloat = c.x - p.x, dy: CGFloat = c.y - p.y
+            let nx: CGFloat = p.x + dx * cs - dy * sn
+            let ny: CGFloat = p.y + dx * sn + dy * cs
+            x0 = min(x0, nx); y0 = min(y0, ny); x1 = max(x1, nx); y1 = max(y1, ny)
         }
-        let xs = pts.map { $0.x }, ys = pts.map { $0.y }
-        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+        return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
     }
 
     private func drawPointer(_ res: XNode, _ o: CGPoint, _ c: CGContext) -> CGRect? {
