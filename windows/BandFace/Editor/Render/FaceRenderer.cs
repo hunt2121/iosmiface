@@ -310,21 +310,29 @@ namespace BandFace.Creator
                 case "center": x = o.X - contentW / 2; break;
             }
             var r = new Rect(x, o.Y, contentW, fh);
-            if (neg) { Put(dc, fr[10], new Rect(x, o.Y, fw, fh)); x += fw + space; }
-            foreach (var ch in s)
+            // поворот: за годинниковою, навколо лівого верхнього кута числа, як на браслеті (перевірено фото Band 10)
+            double rot = res.Int("rotation");
+            bool rotated = rot != 0 && dc != null;
+            if (rotated) dc.PushTransform(new RotateTransform(rot, x, o.Y));
+            try
             {
-                if (ch == '.') { Put(dc, fr[11], new Rect(x + dotShift, o.Y, fw, fh)); x += fw + space; continue; }
-                int d = ch - '0';
-                if (d >= 0 && d < fr.Count) Put(dc, fr[d], new Rect(x, o.Y, fw, fh));
-                x += fw + space;
+                if (neg) { Put(dc, fr[10], new Rect(x, o.Y, fw, fh)); x += fw + space; }
+                foreach (var ch in s)
+                {
+                    if (ch == '.') { Put(dc, fr[11], new Rect(x + dotShift, o.Y, fw, fh)); x += fw + space; continue; }
+                    int d = ch - '0';
+                    if (d >= 0 && d < fr.Count) Put(dc, fr[d], new Rect(x, o.Y, fw, fh));
+                    x += fw + space;
+                }
+                if (unit != null)
+                {
+                    var ur = new Rect(x - space, o.Y, unit.PixelWidth, unit.PixelHeight);
+                    Put(dc, unit, ur);
+                    return Rect.Union(r, ur);
+                }
+                return r;
             }
-            if (unit != null)
-            {
-                var ur = new Rect(x - space, o.Y, unit.PixelWidth, unit.PixelHeight);
-                Put(dc, unit, ur);
-                return Rect.Union(r, ur);
-            }
-            return r;
+            finally { if (rotated) dc.Pop(); }
         }
 
         Rect? DrawPointer(XNode res, Point o, DrawingContext dc)
@@ -502,7 +510,7 @@ namespace BandFace.Creator
             double dx = 0;
             if (!wrap) dx = align == "center" ? (w - tw) / 2 : align == "right" ? w - tw : 0;
             double rot = res.Int("rotation");
-            if (rot != 0) dc.PushTransform(new RotateTransform(rot, r.X + r.Width / 2, r.Y + r.Height / 2));
+            if (rot != 0) dc.PushTransform(new RotateTransform(rot, r.X, r.Y));   // навколо лівого верхнього кута, як у документації
             dc.PushClip(new RectangleGeometry(r));
             dc.DrawText(ft, new Point(r.X + dx, r.Y + Math.Max(0, (h - th) / 2)));
             dc.Pop();
