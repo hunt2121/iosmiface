@@ -421,10 +421,29 @@ final class FaceRenderer {
         return u.union(r)
     }
 
+    /// Значення джерела для тексту: числове — число, рядкове (назва містить «String») — назва дня чи місяця англійською, як на браслеті
+    private func textValue(_ src: String) -> String {
+        guard src.contains("String") else { return String(value(res: src)) }
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX")
+        let cal = Calendar(identifier: .gregorian), now = Date()
+        var t: String
+        if src.contains("Week") {
+            let names: [String] = src.contains("Full") ? f.weekdaySymbols : f.shortWeekdaySymbols
+            t = names[cal.component(.weekday, from: now) - 1]
+        } else if src.contains("Month") {
+            let names: [String] = src.contains("Full") ? f.monthSymbols : f.shortMonthSymbols
+            t = names[cal.component(.month, from: now) - 1]
+        } else { return src }
+        if src.contains("Upper") { t = t.uppercased() } else if src.contains("Lower") { t = t.lowercased() }
+        return t
+    }
+
     private func drawText(_ res: XNode, _ o: CGPoint, _ c: CGContext) -> CGRect? {
         var s = res.string("string") ?? ""
         for src in res.all("Content").compactMap({ $0.string("source") }) {
-            if let r = s.range(of: "%s") ?? s.range(of: "%d") { s.replaceSubrange(r, with: String(value(res: src))) }
+            let rs = s.range(of: "%s"), rd = s.range(of: "%d")
+            let first: Range<String.Index>? = (rs != nil && rd != nil) ? (rs!.lowerBound < rd!.lowerBound ? rs : rd) : (rs ?? rd)
+            if let r = first { s.replaceSubrange(r, with: textValue(src)) }
         }
         let arc = (res.string("style") ?? "normal") != "normal"
         let h0 = CGFloat(max(res.int("h"), 1))

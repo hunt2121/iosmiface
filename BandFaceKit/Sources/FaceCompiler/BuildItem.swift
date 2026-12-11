@@ -271,6 +271,8 @@ final class BuildItem {
             }
             string = try required("string")
             contents = try e.all("Content").map { try Lookup.sourceId($0.raw("source")) }
+            // Band 10: «%s» із числовим джерелом ламає прошивку (перевірено на браслеті), числу потрібен «%d», а рядковому джерелу — «%s»
+            string = fixTextPlaceholders(string, contents)
         case 1:
             ref = try required("ref")
             total = e.int("totalDigits"); dec = e.int("decimalDigits")
@@ -467,4 +469,23 @@ final class BuildItem {
         }
         return o.bytes
     }
+}
+
+
+/// Підставляє у рядку тексту браслета «%d» для числових джерел і «%s» для рядкових (назва джерела містить «String»).
+func fixTextPlaceholders(_ text: [UInt8], _ sources: [UInt16]) -> [UInt8] {
+    var out = text
+    var i = 0, n = 0
+    while i + 1 < out.count {
+        if out[i] == 0x25 {                                   // «%»
+            let c = out[i + 1]
+            if c == 0x25 { i += 2; continue }                // «%%» — сам знак відсотка
+            if (c == 0x73 || c == 0x64), n < sources.count {  // «s» або «d»
+                out[i + 1] = Lookup.sourceName(sources[n]).contains("String") ? 0x73 : 0x64
+                n += 1
+            }
+        }
+        i += 1
+    }
+    return out
 }
