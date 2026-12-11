@@ -831,12 +831,6 @@ namespace BandFace.Creator
             Add(Ui.Slider(S.Get("thickness"), gen.Width, 2, 60, 1, v => Regen(name, gen, g => g.Width = v)));
             Add(Ui.Chips(S.Get("ends"), new[] { P("round", S.Get("endsRound")), P("normal", S.Get("endsFlat")) }, gen.Round ? "round" : "normal",
                          v => Regen(name, gen, g => g.Round = v == "round")));
-            if (Math.Abs(Norm(ang) % 180) > 0.05)
-            {
-                var warn = Ui.Note(S.Get("lineUntested"));
-                warn.Foreground = (Brush)FindResource("Err");
-                Add(warn);
-            }
             // кінці лінії в координатах циферблата
             if (layout != null)
             {
