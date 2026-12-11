@@ -335,7 +335,7 @@ namespace BandFace
             DropText1.Text = S.Get("dropZone");
             DropText2.Text = S.Get("dropZoneSub");
             DropText.Text = S.Get("dropHint");
-            Title = "BandFace";
+            Title = "BandFace " + _version;
         }
 
         // ---------- Вкладки й бічне меню ----------
