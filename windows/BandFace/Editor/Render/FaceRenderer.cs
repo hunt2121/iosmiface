@@ -452,17 +452,19 @@ namespace BandFace.Creator
                 }
                 return Union(u, r);
             }
+            // заповнення від початку лінії: початковий кінець (заокруглений теж) лишається цілим, обрізається лише кінець за f
             Rect clip;
             if (Math.Abs(ex - sx) >= Math.Abs(ey - sy))
             {
-                double a = Math.Min(sx, sx + (ex - sx) * f), b = Math.Max(sx, sx + (ex - sx) * f);
-                clip = new Rect(o.X + a, r.Y, b - a, r.Height);
+                double e = o.X + sx + (ex - sx) * f;
+                clip = ex >= sx ? new Rect(r.X, r.Y, Math.Max(0, e - r.X), r.Height) : new Rect(e, r.Y, Math.Max(0, r.Right - e), r.Height);
             }
             else
             {
-                double a = Math.Min(sy, sy + (ey - sy) * f), b = Math.Max(sy, sy + (ey - sy) * f);
-                clip = new Rect(r.X, o.Y + a, r.Width, b - a);
+                double e = o.Y + sy + (ey - sy) * f;
+                clip = ey >= sy ? new Rect(r.X, r.Y, r.Width, Math.Max(0, e - r.Y)) : new Rect(r.X, e, r.Width, Math.Max(0, r.Bottom - e));
             }
+            if (f <= 0) clip = Rect.Empty;
             if (dc != null && clip.Width > 0 && clip.Height > 0)
             {
                 dc.PushClip(new RectangleGeometry(clip));
