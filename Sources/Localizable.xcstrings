@@ -23345,6 +23345,52 @@
           }
         }
       }
+    },
+    "Поворот, °": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поворот, °"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotation, °"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поворот, °"
+          }
+        }
+      }
+    },
+    "За годинниковою, від лівого верхнього кута числа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "За годинниковою, від лівого верхнього кута числа."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clockwise, around the number’s top-left corner."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По часовой стрелке, от левого верхнего угла числа."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

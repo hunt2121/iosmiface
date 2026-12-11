@@ -406,6 +406,7 @@
 [func setTap] Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } } })).font(.subheadline)
 [func setTap] Text("Мінус і крапка додаються до цифр того самого набору: той самий шрифт, колір і висота.").font(.caption).foregroundStyle(.secondary)
 [func setTap] })).font(.subheadline)
+[func setTap] Text("За годинниковою, від лівого верхнього кута числа.").font(.caption).foregroundStyle(.secondary)
 [func setTap] .font(.subheadline)
 [func setTap] })).font(.subheadline)
 [func setTap] Toggle("Показати іконку ліворуч", isOn: Binding(get: { ex.showLeft }, set: { v in project.edit { LeftIcon.setShow($0, r, v) } })).font(.subheadline)

@@ -201,6 +201,8 @@ struct InspectorView: View {
             StepperRow(title: "Зсув крапки", value: Int(r.int("decimalOffsetX")), range: -20...20) { v in edit { $0.set("decimalOffsetX", int: v) } }
         }
         StepperRow(title: "Відступ між цифрами", value: Int(r.int("space")), range: -20...40) { v in edit { $0.set("space", int: v) } }
+        StepperRow(title: "Поворот, °", value: Int(r.int("rotation")), range: 0...359) { v in edit { $0.set("rotation", int: v) } }
+        Text("За годинниковою, від лівого верхнього кута числа.").font(.caption).foregroundStyle(.secondary)
         Toggle("Нулі попереду", isOn: Binding(get: { r.bool("leadingZero") }, set: { v in edit { $0.set("leadingZero", bool: v) } }))
             .font(.subheadline)
         digitExtras(r)
