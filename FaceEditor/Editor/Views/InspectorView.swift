@@ -96,7 +96,7 @@ struct InspectorView: View {
             case .digits: digitsLook(r)
             case .label: labelLook()
             case .text:
-                Text("Текст, який малює сам браслет, редактор не підтримує: на Smart Band 10 він не перевірений і може зламати прошивку. Видаліть його й додайте «Напис» — рядок картинкою.")
+                Text("Текст малює сам браслет. На Smart Band 10 він працює: редактор поки його не редагує, а компілятор сам підбирає запис для чисел і назв.")
                     .font(.footnote).foregroundStyle(.secondary)
             case .pointer, .arc, .line: gaugeLook(r)
             case .animation:

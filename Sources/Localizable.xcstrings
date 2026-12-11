@@ -13433,25 +13433,25 @@
         }
       }
     },
-    "Текст, який малює сам браслет, редактор не підтримує: на Smart Band 10 він не перевірений і може зламати прошивку. Видаліть його й додайте «Напис» — рядок картинкою.": {
+    "Текст малює сам браслет. На Smart Band 10 він працює: редактор поки його не редагує, а компілятор сам підбирає запис для чисел і назв.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The editor doesn't support text drawn by the band itself: it hasn't been tested on Smart Band 10 and may break the firmware. Delete it and add a “Label” — a line as an image."
+            "value": "The text is drawn by the band itself. It works on Smart Band 10: the editor doesn't edit it yet, and the compiler picks the right format for numbers and names on its own."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Текст, который рисует сам браслет, редактор не поддерживает: на Smart Band 10 он не проверен и может сломать прошивку. Удалите его и добавьте «Надпись» — строку картинкой."
+            "value": "Текст рисует сам браслет. На Smart Band 10 он работает: редактор пока его не редактирует, а компилятор сам подбирает запись для чисел и названий."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Текст, який малює сам браслет, редактор не підтримує: на Smart Band 10 він не перевірений і може зламати прошивку. Видаліть його й додайте «Напис» — рядок картинкою."
+            "value": "Текст малює сам браслет. На Smart Band 10 він працює: редактор поки його не редагує, а компілятор сам підбирає запис для чисел і назв."
           }
         }
       }
