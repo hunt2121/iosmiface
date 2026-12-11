@@ -64,6 +64,25 @@ namespace BandFace.Faces
         uint color, fontId, fontWeight; int fontSize, letterSpace;
         int talign, longMode; bool arc; int lineSpace, tw, th, rot;
         int radius, valign, a0, a1; byte[] text = new byte[0]; List<ushort> contents = new List<ushort>();
+
+        /// <summary>Підставляє «%d» для числових джерел і «%s» для рядкових (назва джерела містить «String»).</summary>
+        static byte[] FixTextPlaceholders(byte[] src, List<ushort> sources)
+        {
+            var o = (byte[])src.Clone();
+            int n = 0;
+            for (int i = 0; i + 1 < o.Length; i++)
+            {
+                if (o[i] != 0x25) continue;                       // «%»
+                byte c = o[i + 1];
+                if (c == 0x25) { i++; continue; }                 // «%%» — сам знак відсотка
+                if ((c == 0x73 || c == 0x64) && n < sources.Count)
+                {
+                    o[i + 1] = Lookup.SourceName(sources[n]).Contains("String") ? (byte)0x73 : (byte)0x64;
+                    n++;
+                }
+            }
+            return o;
+        }
         int total, dec, dalign; bool lz, tz; int decoff, space;
         byte[] unit = new byte[0]; List<int> vals = new List<int>();
         bool vsSrc, vrSrc; int vs, vr;
@@ -331,6 +350,8 @@ namespace BandFace.Faces
                     }
                     text = Required("string");
                     contents = E.All("Content").Select(c => Lookup.SourceId(c.Raw("source"))).ToList();
+                    // Band 10: «%s» із числовим джерелом ламає прошивку (перевірено на браслеті): числу — «%d», рядковому джерелу — «%s»
+                    text = FixTextPlaceholders(text, contents);
                     break;
                 }
                 case 1:

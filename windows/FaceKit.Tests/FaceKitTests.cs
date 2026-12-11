@@ -745,4 +745,32 @@ public class FaceKitTests
                 if (!lits.Contains(key) && !prefixes.Any(p => key.StartsWith(p, System.StringComparison.Ordinal))) unused.Add(file + ": " + key);
         System.Console.WriteLine("Ключі перекладу, яких не видно в коді (" + unused.Count + "):\n" + string.Join("\n", unused));
     }
+
+    /// <summary>Band 10: числове джерело в тексті браслета — «%d» (із «%s» прошивка падала), рядкове — «%s».</summary>
+    [Fact]
+    public void TextPlaceholdersMatchSourceType()
+    {
+        var manifest = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Watchface id=""123456789"" name=""T"">
+    <Resources>
+        <DataItemText name=""a"" color=""#FFFFFF"" opacity=""100"" fontId=""misans"" fontWeight=""normal"" fontSize=""18"" letterSpace=""0"" align=""left"" longMode=""clip"" style=""normal"" lineSpace=""0"" w=""100"" h=""20"" rotation=""0"" string=""Min %s"">
+            <Content source=""timeMinute""/>
+        </DataItemText>
+        <DataItemText name=""b"" color=""#FFFFFF"" opacity=""100"" fontId=""misans"" fontWeight=""normal"" fontSize=""18"" letterSpace=""0"" align=""left"" longMode=""clip"" style=""normal"" lineSpace=""0"" w=""100"" h=""20"" rotation=""0"" string=""%d %d 100%%"">
+            <Content source=""dateWeekStringShortPascalEN""/>
+            <Content source=""timeHour""/>
+        </DataItemText>
+    </Resources>
+    <Theme type=""normal"" name=""m"" bgColor=""#000000"">
+        <Layout ref=""@a"" x=""0"" y=""0""/>
+        <Layout ref=""@b"" x=""0"" y=""30""/>
+    </Theme>
+</Watchface>";
+        var bin = WatchfaceCompiler.Build(new MemoryStorage(new Dictionary<string, byte[]> { ["manifest.xml"] = U(manifest) }));
+        var o = new MemoryStorage();
+        WatchfaceCompiler.Unpack(bin, o);
+        var m = Encoding.UTF8.GetString(o.Files["manifest.xml"]);
+        Assert.Contains("string=\"Min %d\"", m);
+        Assert.Contains("string=\"%s %d 100%%\"", m);
+    }
 }
