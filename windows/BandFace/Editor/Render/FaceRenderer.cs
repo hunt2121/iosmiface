@@ -310,10 +310,11 @@ namespace BandFace.Creator
                 case "center": x = o.X - contentW / 2; break;
             }
             var r = new Rect(x, o.Y, contentW, fh);
-            // поворот: за годинниковою, навколо лівого верхнього кута числа, як на браслеті (перевірено фото Band 10)
+            // поворот: за годинниковою, навколо точки макета (x, y) — точки прив'язки (left: лівий край, center: середина,
+            // right: правий край), як на браслеті (перевірено фото Band 10: left/center/right × 45/90/180/270)
             double rot = res.Int("rotation");
             bool rotated = rot != 0 && dc != null;
-            if (rotated) dc.PushTransform(new RotateTransform(rot, x, o.Y));
+            if (rotated) dc.PushTransform(new RotateTransform(rot, o.X, o.Y));
             try
             {
                 if (neg) { Put(dc, fr[10], new Rect(x, o.Y, fw, fh)); x += fw + space; }
@@ -328,11 +329,25 @@ namespace BandFace.Creator
                 {
                     var ur = new Rect(x - space, o.Y, unit.PixelWidth, unit.PixelHeight);
                     Put(dc, unit, ur);
-                    return Rect.Union(r, ur);
+                    return RotatedBounds(Rect.Union(r, ur), o, rot);
                 }
-                return r;
+                return RotatedBounds(r, o, rot);
             }
             finally { if (rotated) dc.Pop(); }
+        }
+
+        /// <summary>Рамка виділення повернутого елемента: обмежувальний прямокутник його кутів після повороту навколо точки макета</summary>
+        static Rect RotatedBounds(Rect r, Point p, double degrees)
+        {
+            if (degrees == 0) return r;
+            double a = degrees * Math.PI / 180, cs = Math.Cos(a), sn = Math.Sin(a);
+            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+            foreach (var c in new[] { r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft })
+            {
+                double nx = p.X + (c.X - p.X) * cs - (c.Y - p.Y) * sn, ny = p.Y + (c.X - p.X) * sn + (c.Y - p.Y) * cs;
+                x0 = Math.Min(x0, nx); y0 = Math.Min(y0, ny); x1 = Math.Max(x1, nx); y1 = Math.Max(y1, ny);
+            }
+            return new Rect(x0, y0, x1 - x0, y1 - y0);
         }
 
         Rect? DrawPointer(XNode res, Point o, DrawingContext dc)
