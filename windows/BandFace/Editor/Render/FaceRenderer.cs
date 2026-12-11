@@ -493,6 +493,19 @@ namespace BandFace.Creator
         static FormattedText Fmt(string s, Typeface tf, double size, Brush b)
             => new FormattedText(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, tf, size, b, 1.0);
 
+        /// <summary>Значення джерела для тексту: числове — число, рядкове (назва містить «String») — назва дня/місяця англійською, як на браслеті.</summary>
+        string TextVal(string src)
+        {
+            if (!src.Contains("String")) return Val(src).ToString();
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            var now = DateTime.Now;
+            string t;
+            if (src.Contains("Week")) t = src.Contains("Full") ? now.ToString("dddd", ci) : now.ToString("ddd", ci);
+            else if (src.Contains("Month")) t = src.Contains("Full") ? now.ToString("MMMM", ci) : now.ToString("MMM", ci);
+            else return src;
+            return src.Contains("Upper") ? t.ToUpperInvariant() : src.Contains("Lower") ? t.ToLowerInvariant() : t;
+        }
+
         Rect? DrawText(XNode res, Point o, DrawingContext dc)
         {
             var s = res.Str("string") ?? "";
@@ -500,9 +513,9 @@ namespace BandFace.Creator
             {
                 var src = c.Str("source");
                 if (src == null) continue;
-                int i = s.IndexOf("%s", StringComparison.Ordinal);
-                if (i < 0) i = s.IndexOf("%d", StringComparison.Ordinal);
-                if (i >= 0) s = s.Substring(0, i) + Val(src) + s.Substring(i + 2);
+                int i = s.IndexOf("%s", StringComparison.Ordinal), j = s.IndexOf("%d", StringComparison.Ordinal);
+                if (i < 0 || (j >= 0 && j < i)) i = j;
+                if (i >= 0) s = s.Substring(0, i) + TextVal(src) + s.Substring(i + 2);
             }
             bool arc = (res.Str("style") ?? "normal") != "normal";
             double h0 = Math.Max(res.Int("h"), 1);
