@@ -307,11 +307,12 @@ final class FaceRenderer {
         default: break
         }
         let r = CGRect(x: x, y: o.y, width: contentW, height: fh)
-        // поворот: за годинниковою, навколо лівого верхнього кута числа, як на браслеті (перевірено фото Band 10)
+        // поворот: за годинниковою, навколо точки макета (x, y) — точки прив'язки (left: лівий край, center: середина,
+        // right: правий край), як на браслеті (перевірено фото Band 10: left/center/right × 45/90/180/270)
         let rot = CGFloat(res.int("rotation"))
         c.saveGState()
         defer { c.restoreGState() }
-        if rot != 0 { c.translateBy(x: x, y: o.y); c.rotate(by: rot * .pi / 180); c.translateBy(x: -x, y: -o.y) }
+        if rot != 0 { c.translateBy(x: o.x, y: o.y); c.rotate(by: rot * .pi / 180); c.translateBy(x: -o.x, y: -o.y) }
         if neg { put(fr[10], CGRect(x: x, y: o.y, width: fw, height: fh), c); x += fw + space }
         for ch in s {
             if ch == "." { put(fr[11], CGRect(x: x + dotShift, y: o.y, width: fw, height: fh), c); x += fw + space; continue }
@@ -322,9 +323,20 @@ final class FaceRenderer {
         if let u = unit {
             let ur = CGRect(x: x - space, y: o.y, width: CGFloat(u.width), height: CGFloat(u.height))
             put(u, ur, c)
-            return r.union(ur)
+            return rotatedBounds(r.union(ur), about: o, degrees: rot)
         }
-        return r
+        return rotatedBounds(r, about: o, degrees: rot)
+    }
+
+    /// Рамка виділення повернутого елемента: обмежувальний прямокутник його кутів після повороту навколо точки макета
+    private func rotatedBounds(_ r: CGRect, about p: CGPoint, degrees: CGFloat) -> CGRect {
+        guard degrees != 0 else { return r }
+        let a = degrees * .pi / 180, cs = cos(a), sn = sin(a)
+        let pts = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)].map {
+            CGPoint(x: p.x + ($0.x - p.x) * cs - ($0.y - p.y) * sn, y: p.y + ($0.x - p.x) * sn + ($0.y - p.y) * cs)
+        }
+        let xs = pts.map { $0.x }, ys = pts.map { $0.y }
+        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
     }
 
     private func drawPointer(_ res: XNode, _ o: CGPoint, _ c: CGContext) -> CGRect? {
