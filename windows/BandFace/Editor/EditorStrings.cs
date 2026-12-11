@@ -371,6 +371,7 @@ namespace BandFace.Creator
             ["growLeft"] = new[] { "ліворуч", "left", "влево" },
             ["growHint"] = new[] { "Червона риска — точка X. Пунктир — цифра, що додається, коли «5» стає «15».", "The red mark is the X point. The dashed box is the digit added when “5” becomes “15”.", "Красная черта — точка X. Пунктир — цифра, которая добавляется, когда «5» становится «15»." },
             ["growNoEffect"] = new[] { "Не діє: з нулями попереду цифр завжди {0}, число не росте. Вимкніть «Нулі попереду», щоб це мало сенс.", "No effect: with leading zeros there are always {0} digits, so the number doesn't grow. Turn off “Leading zeros” to use it.", "Не действует: с нулями впереди цифр всегда {0}, число не растёт. Выключите «Нули впереди», чтобы это имело смысл." },
+            ["rotationHint"] = new[] { "За годинниковою, від лівого верхнього кута числа.", "Clockwise, around the number’s top-left corner.", "По часовой стрелке, от левого верхнего угла числа." },
             ["growInWidget"] = new[] { "У віджеті число центрує сам віджет: вибір зафіксований на «праворуч», число росте й група лишається посередині.", "In a widget the widget itself centers the number: the choice is fixed to “right”, the number grows and the group stays centered.", "В виджете число центрирует сам виджет: выбор зафиксирован на «вправо», число растёт, а группа остаётся по центру." },
             ["align"] = new[] { "Вирівнювання", "Alignment", "Выравнивание" },
             ["left"] = new[] { "Ліворуч", "Left", "Слева" },
