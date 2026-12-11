@@ -159,15 +159,8 @@ namespace BandFace.Faces
             return rep;
         }
 
-        /// <summary>Елементи, яких немає в жодному відомому циферблаті Band 10 (не перевірені на браслеті): назва тегу → кількість.</summary>
-        public static Dictionary<string, int> Untested(XNode root)
-        {
-            var o = new Dictionary<string, int>();
-            var res = root?.First("Resources");
-            if (res == null) return o;
-            foreach (var e in res.Elements)
-                if (e.Tag == "DataItemText") o[e.Tag] = (o.TryGetValue(e.Tag, out var c) ? c : 0) + 1;
-            return o;
-        }
+        /// <summary>Елементи, не перевірені на браслеті: назва тегу → кількість. Текст браслета (DataItemText) перевірено на Band 10
+        /// («%d» для числових джерел, «%s» для рядкових — компілятор підставляє сам), тож у списку його немає.</summary>
+        public static Dictionary<string, int> Untested(XNode root) => new Dictionary<string, int>();
     }
 }
