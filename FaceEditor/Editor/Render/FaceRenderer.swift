@@ -307,6 +307,11 @@ final class FaceRenderer {
         default: break
         }
         let r = CGRect(x: x, y: o.y, width: contentW, height: fh)
+        // поворот: за годинниковою, навколо лівого верхнього кута числа, як на браслеті (перевірено фото Band 10)
+        let rot = CGFloat(res.int("rotation"))
+        c.saveGState()
+        defer { c.restoreGState() }
+        if rot != 0 { c.translateBy(x: x, y: o.y); c.rotate(by: rot * .pi / 180); c.translateBy(x: -x, y: -o.y) }
         if neg { put(fr[10], CGRect(x: x, y: o.y, width: fw, height: fh), c); x += fw + space }
         for ch in s {
             if ch == "." { put(fr[11], CGRect(x: x + dotShift, y: o.y, width: fw, height: fh), c); x += fw + space; continue }
@@ -424,9 +429,9 @@ final class FaceRenderer {
         let bound = CGSize(width: wrap ? w : 10_000, height: 1000)
         let tb = str.boundingRect(with: bound, options: [.usesLineFragmentOrigin], context: nil)
         c.saveGState()
-        // поворот навколо середини поля
+        // поворот навколо лівого верхнього кута поля, як у документації й як числа на браслеті
         let rot = CGFloat(res.int("rotation"))
-        if rot != 0 { c.translateBy(x: r.midX, y: r.midY); c.rotate(by: rot * .pi / 180); c.translateBy(x: -r.midX, y: -r.midY) }
+        if rot != 0 { c.translateBy(x: r.minX, y: r.minY); c.rotate(by: rot * .pi / 180); c.translateBy(x: -r.minX, y: -r.minY) }
         c.clip(to: r)
         var dx: CGFloat = 0
         if !wrap {
