@@ -88,6 +88,13 @@ struct CanvasView: View {
                     SelectionFrame(rect: rect, corners: gauge == nil,
                                    screen: sizeTarget == nil ? nil : CGSize(width: CGFloat(project.meta.device.width) * scale, height: CGFloat(project.meta.device.height) * scale),
                                    corner: CGFloat(project.meta.device.corner) * scale, softRadius: WidgetSlots.cornerRadius * scale)
+                    // повернуте число: крапка в точці повороту (точка макета), біля кутової ручки — зсунута всередину рамки
+                    if gauge == nil, let s = selected, let res = project.resource(ref: s.string("ref")),
+                       res.tag == "DataItemImageNumber", res.int("rotation") != 0, WidgetSlots.flexParent(project, res) == nil {
+                        let px: CGFloat = (CGFloat(s.int("x")) + shift.width) * scale
+                        let py: CGFloat = (CGFloat(s.int("y")) + shift.height) * scale
+                        PivotDot(point: CGPoint(x: px, y: py), rect: rect)
+                    }
                     if let pos = dragPos {
                         Text("X \(Int(pos.x)) · Y \(Int(pos.y))")
                             .font(.system(size: 10, weight: .bold)).monospacedDigit()
@@ -561,5 +568,35 @@ struct SelectionFrame: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Крапка точки повороту числа. Якщо точка потрапляє під кутову ручку рамки, крапка зсувається всередину рамки на мінімум
+struct PivotDot: View {
+    let point: CGPoint
+    let rect: CGRect
+
+    private var spot: CGPoint {
+        let xs: [CGFloat] = [rect.minX, rect.maxX]
+        let ys: [CGFloat] = [rect.minY, rect.maxY]
+        for cx in xs {
+            for cy in ys {
+                let dx: CGFloat = point.x - cx
+                let dy: CGFloat = point.y - cy
+                if dx * dx + dy * dy < 64 {
+                    let ix: CGFloat = cx < rect.midX ? 5 : -5
+                    let iy: CGFloat = cy < rect.midY ? 5 : -5
+                    return CGPoint(x: cx + ix, y: cy + iy)
+                }
+            }
+        }
+        return point
+    }
+
+    var body: some View {
+        Circle().fill(Color.green).overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+            .frame(width: 8, height: 8)
+            .position(spot)
+            .allowsHitTesting(false)
     }
 }
