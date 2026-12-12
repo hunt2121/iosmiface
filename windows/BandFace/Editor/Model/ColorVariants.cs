@@ -120,18 +120,18 @@ namespace BandFace.Creator
             if (all.Count < 2) return;
             var main = all[0];
             var nw = Unique(list.Select(Normalize).Where(s => s.Length > 0 && s != main)).Take(MaxColors - 1).ToList();   // у стилі: основний + до 9
-            var global = new List<string>(all);
+            // кольори, які потрібні іншим стилям (колір, що був лише в цьому стилі й прибраний, звільняє місце в таблиці)
+            var aod = p.AodOf(style);
+            var mine = new[] { p.Theme(style), aod >= 0 ? p.Theme(aod) : null };
+            var others = new HashSet<string>();
+            foreach (var th in p.Themes) if (!mine.Contains(th)) foreach (var c in ThemeList(th, all, null).Split(',')) others.Add(c);
+            var global = all.Where(c => c == main || others.Contains(c) || nw.Contains(c)).ToList();
             foreach (var c in nw) if (!global.Contains(c) && global.Count < MaxTotal) global.Add(c);
             nw = nw.Where(global.Contains).ToList();
             if (!global.SequenceEqual(all)) SetColors(p, global);
             var value = string.Join(",", new[] { main }.Concat(nw));
             p.Theme(style)?.Set("colorGroup", value);
-            int aod = p.AodOf(style);
             if (aod >= 0) p.Theme(aod)?.Set("colorGroup", value);
-            var used = new HashSet<string>();
-            foreach (var th in p.Themes) foreach (var c in ThemeList(th, global, null).Split(',')) used.Add(c);
-            var pruned = global.Where(c => c == main || used.Contains(c)).ToList();
-            if (!pruned.SequenceEqual(global)) SetColors(p, pruned);
         }
 
         /// <summary>Чи є колір (номер у таблиці) серед кольорів стилю (номер стилю за порядком, без AOD)</summary>

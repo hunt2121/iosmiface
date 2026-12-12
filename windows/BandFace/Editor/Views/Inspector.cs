@@ -285,7 +285,8 @@ namespace BandFace.Creator
                 Add(row);
             }
             if (cols.Count < ColorVariants.MaxColors)
-                Add(Ui.Button("+ " + S.Get("addColor"), () =>
+            {
+                var addBtn = Ui.Button("+ " + S.Get("addColor"), () =>
                 {
                     var list = ColorVariants.Colors(project, style);
                     // новий колір: з палітри, якої ще немає в циферблаті; далі — колір іншого стилю, якого немає в цьому; інакше — новий відтінок
@@ -299,7 +300,11 @@ namespace BandFace.Creator
                     list.Add(next);
                     variant = all.Contains(next) ? all.IndexOf(next) : all.Count;
                     project.Edit(p => ColorVariants.SetColors(p, style, list));
-                }));
+                });
+                // у циферблаті вже найбільше різних кольорів — нові додавати не можна
+                addBtn.IsEnabled = all.Count < ColorVariants.MaxTotal;
+                Add(addBtn);
+            }
             Add(Ui.Note(S.Get("cvHowTo")));
             Add(Ui.Button(S.Get("cvDisable"), () => { variant = 0; project.Edit(ColorVariants.Disable); }, "DangerBtn"));
         }
