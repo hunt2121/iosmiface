@@ -47,7 +47,12 @@ struct ColorVariantsPanel: View {
                     // стилів може бути багато: системне меню зі списком (галочка — поточний), капсула як решта кнопок редактора
                     HStack {
                         Menu {
-                            Picker("", selection: Binding(get: { curStyle }, set: { style = $0; variant = 0 })) {
+                            Picker("", selection: Binding(get: { curStyle }, set: { n in
+                                // колір на полотні лишається, якщо він є в новому стилі, інакше — основний
+                                let cur = allColors.indices.contains(variant) ? allColors[variant] : nil
+                                style = n
+                                if variant > 0, let c = cur, !ColorVariants.colors(project, style: n).contains(c) { variant = 0 }
+                            })) {
                                 ForEach(project.styleThemes, id: \.self) { Text(project.styleTitle($0)).tag($0) }
                             }
                         } label: {

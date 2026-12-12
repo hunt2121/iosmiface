@@ -783,7 +783,13 @@ struct ContentView: View {
 
     /// Перемикач стилів, кружечки кольорів і підпис — як на сторінці циферблата в магазині
     private func looksRow(_ looks: FacePreviews.Looks) -> some View {
-        LookPicker(styles: looks.styles.map { $0.name }, colors: styleColors(looks), style: $lookStyle, color: $lookColor)
+        LookPicker(styles: looks.styles.map { $0.name }, colors: styleColors(looks), style: Binding(get: { lookStyle }, set: { n in
+            // колір лишається, якщо він є в новому стилі, інакше — основний (перший) цього стилю
+            let cur = styleColors(looks), next = styleColors(looks, style: n)
+            let hex = cur.indices.contains(lookColor) ? cur[lookColor] : nil
+            lookStyle = n
+            lookColor = hex.flatMap { next.firstIndex(of: $0) } ?? 0
+        }), color: $lookColor)
         // у іншому стилі може бути менше кольорів: вибраний колір, якого там немає, скидається на основний
         .onChange(of: lookStyle) { _ in
             if lookColor >= styleColors(looks).count { lookColor = 0 }
@@ -793,8 +799,8 @@ struct ContentView: View {
     }
 
     /// Кольори вибраного стилю (номер кольору в перемикачі — у цьому списку)
-    private func styleColors(_ looks: FacePreviews.Looks) -> [String] {
-        let s = min(lookStyle, looks.styles.count - 1)
+    private func styleColors(_ looks: FacePreviews.Looks, style: Int? = nil) -> [String] {
+        let s = min(style ?? lookStyle, looks.styles.count - 1)
         return looks.styleColors.indices.contains(s) && !looks.styleColors[s].isEmpty ? looks.styleColors[s] : looks.colors
     }
 
