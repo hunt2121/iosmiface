@@ -86,6 +86,7 @@
 [var body] .buttonStyle(.plain)
 [var body] .font(.footnote).foregroundStyle(.secondary)
 [var body] .font(.footnote).foregroundStyle(.secondary)
+[var body] .font(.footnote).foregroundStyle(.secondary)
 [var body] Text("Вимкнути кольорові варіанти").font(.subheadline)
 [var body] .buttonStyle(.plain)
 ```

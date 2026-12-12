@@ -4049,6 +4049,29 @@
         }
       }
     },
+    "Досягнуто 32 різні кольори. Можна повторювати вже наявні": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reached 32 different colors. You can repeat existing ones"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Достигнуто 32 разных цвета. Можно повторять уже имеющиеся"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Досягнуто 32 різні кольори. Можна повторювати вже наявні"
+          }
+        }
+      }
+    },
     "Додати колір": {
       "extractionState": "manual",
       "localizations": {

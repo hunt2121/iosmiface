@@ -141,6 +141,20 @@ enum ColorVariants {
         if let aod = p.aodTheme(forStyle: style) { p.theme(aod)?.set("colorGroup", value) }
     }
 
+    /// Чи вміщується список кольорів стилю в таблицю (до maxTotal різних): новий колір при повній таблиці не приймається
+    static func accepts(_ p: FaceProject, style: Int, _ list: [String]) -> Bool {
+        let all = colors(p)
+        guard all.count > 1, let main = all.first else { return false }
+        let new0 = Array(unique(list.map(normalize).filter { !$0.isEmpty && $0 != main }).prefix(maxColors - 1))
+        let mine = [p.theme(style), p.aodTheme(forStyle: style).flatMap { p.theme($0) }].compactMap { $0 }
+        var others = Set<String>()
+        for th in p.themes where !mine.contains(where: { $0 === th }) {
+            others.formUnion(themeList(th, all: all, oldFirst: nil).split(separator: ",").map(String.init))
+        }
+        let kept = all.filter { $0 == main || others.contains($0) || new0.contains($0) }
+        return kept.count + new0.filter { !kept.contains($0) }.count <= maxTotal
+    }
+
     private static func unique(_ l: [String]) -> [String] {
         var seen = Set<String>()
         return l.filter { seen.insert($0).inserted }

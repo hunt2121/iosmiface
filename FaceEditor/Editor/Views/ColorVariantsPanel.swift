@@ -25,6 +25,8 @@ struct ColorVariantsPanel: View {
     private var allColors: [String] { ColorVariants.colors(project) }
     /// Новий колір: з палітри, якого ще немає в циферблаті; далі — колір іншого стилю, якого немає в цьому; інакше — новий відтінок
     private var newColor: String {
+        // таблиця повна — лише повтор кольору, який уже є в циферблаті (в іншому стилі)
+        if allColors.count >= ColorVariants.maxTotal { return allColors.first { !colors.contains($0) } ?? "#FFFFFF" }
         if let c = Self.palette.first(where: { !allColors.contains($0) }) { return c }
         if let c = allColors.first(where: { !colors.contains($0) }) { return c }
         let h = Double((allColors.count * 47) % 360) / 360
@@ -127,9 +129,11 @@ struct ColorVariantsPanel: View {
                         Label("Додати колір", systemImage: "plus").font(.subheadline.weight(.semibold))
                     }
                     .buttonStyle(.plain)
-                    // у циферблаті вже найбільше різних кольорів — нові додавати не можна
-                    .disabled(allColors.count >= ColorVariants.maxTotal)
-                    .foregroundStyle(allColors.count >= ColorVariants.maxTotal ? Color.secondary : Color.accentColor)
+                    .foregroundStyle(Color.accentColor)
+                    if allColors.count >= ColorVariants.maxTotal {
+                        Text("Досягнуто 32 різні кольори. Можна повторювати вже наявні")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 Text("Основний — вигляд, як намальовано; він показується у виборі кольору на браслеті. Око — показати колір на полотні.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -153,6 +157,8 @@ struct ColorVariantsPanel: View {
         guard list.indices.contains(i), !list.contains(ColorVariants.normalize(hex)) else { return }
         list[i] = hex
         let st = curStyle
+        // таблиця повна й такого кольору в циферблаті ще нема — не приймаємо (рядок лишається як був)
+        guard ColorVariants.accepts(project, style: st, list) else { return }
         project.edit { ColorVariants.setColors($0, style: st, list) }
     }
 
