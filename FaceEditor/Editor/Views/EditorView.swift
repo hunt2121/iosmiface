@@ -214,15 +214,12 @@ struct EditorView: View {
     private var styleMenu: some View {
         let current = project.styleTheme(of: theme)
         return Menu {
-            // один стиль — вибирати нема з чого, секції немає
-            if project.styleThemes.count > 1 {
-                Section(loc("Стиль")) {
-                    ForEach(project.styleThemes, id: \.self) { s in
-                        Button {
-                            theme = s; selected = nil
-                        } label: {
-                            if s == current { Label(project.styleTitle(s), systemImage: "checkmark") } else { Text(project.styleTitle(s)) }
-                        }
+            Section(loc("Стиль")) {
+                ForEach(project.styleThemes, id: \.self) { s in
+                    Button {
+                        theme = s; selected = nil
+                    } label: {
+                        if s == current { Label(project.styleTitle(s), systemImage: "checkmark") } else { Text(project.styleTitle(s)) }
                     }
                 }
             }
