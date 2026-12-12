@@ -618,7 +618,11 @@ struct StoreDetailView: View {
     }
 
     /// Є що вибирати: кілька стилів або кольорів
-    private var hasLooks: Bool { item.styles.count > 1 || item.colors.count > 1 }
+    private var styleColors: [String] {
+        guard item.styles.indices.contains(style), !item.styles[style].colors.isEmpty else { return item.colors }
+        return item.styles[style].colors
+    }
+    private var hasLooks: Bool { item.styles.count > 1 || styleColors.count > 1 }
 
     /// Превʼю вибраного стилю й кольору; на головній завантажено лише основне — решта тут, усі одразу після відкриття
     private var previews: some View {
@@ -644,7 +648,10 @@ struct StoreDetailView: View {
             // перемикач стилів, кольори й підпис — з однаковими відступами між собою;
             // без вибору стилю й кольору блоку немає зовсім (інакше під превʼю зайвий відступ)
             if hasLooks {
-            LookPicker(styles: item.styles.map { $0.name }, colors: item.colors, style: $style, color: $color, pickerInset: 16)
+            LookPicker(styles: item.styles.map { $0.name }, colors: styleColors, style: $style, color: $color, pickerInset: 16)
+                .onChange(of: style) { _ in
+                    if color >= styleColors.count { color = 0 }
+                }
             }
         }
         .frame(maxWidth: .infinity)

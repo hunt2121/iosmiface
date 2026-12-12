@@ -45,8 +45,17 @@ struct RemoteCatalog: Codable {
 
     struct Style: Codable {
         let name: String
+        let colors: [String]
         let previews: [Preview]
         let anim: String?
+
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            name = try c.decode(String.self, forKey: .name)
+            colors = try c.decodeIfPresent([String].self, forKey: .colors) ?? []
+            previews = try c.decode([Preview].self, forKey: .previews)
+            anim = try c.decodeIfPresent(String.self, forKey: .anim)
+        }
     }
 
     struct Preview: Codable {
@@ -331,11 +340,13 @@ final class StorePreviewCache {
 /// Стиль варіанта: назва з файла, превʼю для кожного кольору, анімація основного кольору
 struct StoreStyle: Equatable {
     let name: String
+    /// Кольори цього стилю (перший — основний вигляд); перемикач кольорів показує саме їх
+    let colors: [String]
     let previews: [(main: String, aod: String?)]
     let anim: String?
 
     static func == (a: StoreStyle, b: StoreStyle) -> Bool {
-        a.name == b.name && a.anim == b.anim && a.previews.map(\.main) == b.previews.map(\.main)
+        a.name == b.name && a.colors == b.colors && a.anim == b.anim && a.previews.map(\.main) == b.previews.map(\.main)
     }
 }
 
@@ -377,7 +388,7 @@ extension StoreCatalog {
             item.bands = e.bands
             item.variantKey = key
             item.colors = v.colors
-            item.styles = v.styles.map { s in StoreStyle(name: s.name, previews: s.previews.map { ($0.main, $0.aod) }, anim: s.anim) }
+            item.styles = v.styles.map { s in StoreStyle(name: s.name, colors: s.colors, previews: s.previews.map { ($0.main, $0.aod) }, anim: s.anim) }
             item.whatsNew = e.whatsNew.map { StoreVariants.text($0, variant: v) } ?? ""
             if let p = e.price {
                 item.priceText = prices[p]
