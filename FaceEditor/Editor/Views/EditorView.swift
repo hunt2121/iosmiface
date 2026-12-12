@@ -47,6 +47,7 @@ struct EditorView: View {
         editor.inputBarHost()
             // стиль чи AOD зник (видалили, «Скасувати») — на перший стиль
             .onChange(of: project.themes.count) { n in if theme >= n { theme = 0; selected = nil } }
+            .onChange(of: theme) { _ in fixVariant() }
     }
 
     private var editor: some View {
@@ -312,11 +313,22 @@ struct EditorView: View {
         .accessibilityLabel(Text(loc("Знімок циферблата")))
     }
 
+    /// Колір полотна має бути в списку поточного стилю; інакше основний
+    private func fixVariant() {
+        let all = ColorVariants.colors(project)
+        guard variant < all.count, variant > 0 else { variant = 0; return }
+        if !ColorVariants.colors(project, style: project.styleTheme(of: theme)).contains(all[variant]) { variant = 0 }
+    }
+
     /// Набір: запам'ятований для циферблата або поточний стиль у поточному кольорі
     private var shotStart: ShotSet {
         if var s = project.meta.shots {
             let n = project.styleThemes.count, c = ColorVariants.isEnabled(project) ? ColorVariants.colors(project).count : 1
-            s.screens = s.screens.filter { $0.style < n && $0.color < c }
+            let all = ColorVariants.colors(project)
+            s.screens = s.screens.filter {
+                guard $0.style < n && $0.color < c else { return false }
+                return $0.color == 0 || ColorVariants.colors(project, style: project.styleThemes[$0.style]).contains(all[$0.color])
+            }
             if !s.screens.isEmpty { return s }
         }
         let style = project.styleThemes.firstIndex(of: project.styleTheme(of: theme)) ?? 0

@@ -116,6 +116,12 @@ private struct ShotSetContent: View {
 
     private var styles: [Int] { project.styleThemes }
     private var colors: [String] { ColorVariants.isEnabled(project) ? ColorVariants.colors(project) : [] }
+    /// Номери кольорів (у спільній таблиці), які є в стилі екрана; у кожного стилю свій список
+    private func styleColors(_ style: Int) -> [Int] {
+        guard !colors.isEmpty, styles.indices.contains(style) else { return Array(colors.indices) }
+        let own = ColorVariants.colors(project, style: styles[style])
+        return colors.indices.filter { own.contains(colors[$0]) }
+    }
     /// Стани, які цей екран справді показує (інакше кнопки стану немає)
     private func has(_ key: String, _ sc: ShotScreen) -> Bool { project.usesSource(key, theme: ShotComposer.theme(project, sc)) }
 
@@ -155,7 +161,7 @@ private struct ShotSetContent: View {
                 // назва за замовчуванням — сірою підказкою; така сама вписана — те саме, що порожня
                 .onSubmit { if sc.wrappedValue.name == ShotComposer.defaultName(project, sc.wrappedValue) { sc.wrappedValue.name = "" } }
             // під назвою — лише кружечок кольору (якщо кольори є); AOD видно в назві й по мініатюрі
-            if !colors.isEmpty {
+            if !colors.isEmpty, !styleColors(sc.wrappedValue.style).isEmpty {
                 Circle().fill(ProjectColorDots.color(colors[min(sc.wrappedValue.color, colors.count - 1)])).frame(width: 12, height: 12)
                     .padding(.top, 4)
             }
@@ -196,7 +202,10 @@ private struct ShotSetContent: View {
         Divider()
         if styles.count > 1 {
             Menu {
-                Picker("", selection: sc.style) {
+                Picker("", selection: Binding(get: { sc.wrappedValue.style }, set: {
+                    sc.wrappedValue.style = $0
+                    if !styleColors($0).contains(sc.wrappedValue.color) { sc.wrappedValue.color = styleColors($0).first ?? 0 }
+                })) {
                     ForEach(styles.indices, id: \.self) { i in Text(verbatim: project.styleTitle(styles[i])).tag(i) }
                 }
             } label: {
@@ -207,7 +216,7 @@ private struct ShotSetContent: View {
         if !colors.isEmpty {
             Menu {
                 Picker("", selection: sc.color) {
-                    ForEach(colors.indices, id: \.self) { i in
+                    ForEach(styleColors(sc.wrappedValue.style), id: \.self) { i in
                         Label { Text(ShotComposer.colorName(i)) } icon: { Image(uiImage: Self.dot(colors[i])) }.tag(i)
                     }
                 }
@@ -274,7 +283,7 @@ private struct ShotSetContent: View {
             Button(title) { shots.screens.append(ShotScreen(style: i, aod: aod)) }
         } else {
             Menu(title) {
-                ForEach(colors.indices, id: \.self) { c in
+                ForEach(styleColors(i), id: \.self) { c in
                     Button { shots.screens.append(ShotScreen(style: i, aod: aod, color: c)) } label: {
                         Label { Text(ShotComposer.colorName(c)) } icon: { Image(uiImage: Self.dot(colors[c])) }
                     }
