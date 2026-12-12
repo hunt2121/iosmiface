@@ -134,6 +134,21 @@ namespace BandFace.Creator
             if (aod >= 0) p.Theme(aod)?.Set("colorGroup", value);
         }
 
+        /// <summary>Чи вміщується список кольорів стилю в таблицю (до MaxTotal різних): новий колір при повній таблиці не приймається</summary>
+        public static bool Accepts(FaceProject p, int style, List<string> list)
+        {
+            var all = Colors(p);
+            if (all.Count < 2) return false;
+            var main = all[0];
+            var nw = Unique(list.Select(Normalize).Where(s => s.Length > 0 && s != main)).Take(MaxColors - 1).ToList();
+            var aod = p.AodOf(style);
+            var mine = new[] { p.Theme(style), aod >= 0 ? p.Theme(aod) : null };
+            var others = new HashSet<string>();
+            foreach (var th in p.Themes) if (!mine.Contains(th)) foreach (var c in ThemeList(th, all, null).Split(',')) others.Add(c);
+            var kept = all.Where(c => c == main || others.Contains(c) || nw.Contains(c)).ToList();
+            return kept.Count + nw.Count(c => !kept.Contains(c)) <= MaxTotal;
+        }
+
         /// <summary>Чи є колір (номер у таблиці) серед кольорів стилю (номер стилю за порядком, без AOD)</summary>
         public static bool StyleHas(FaceProject p, int styleIndex, int colorIndex)
         {

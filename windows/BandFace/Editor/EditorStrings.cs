@@ -323,6 +323,7 @@ namespace BandFace.Creator
             ["colorN"] = new[] { "Колір {0}", "Colour {0}", "Цвет {0}" },
             ["deleteColor"] = new[] { "Видалити цей колір", "Delete this colour", "Удалить этот цвет" },
             ["addColor"] = new[] { "Додати колір", "Add colour", "Добавить цвет" },
+            ["colorsFull"] = new[] { "Досягнуто 32 різні кольори. Можна повторювати вже наявні", "Reached 32 different colours. You can repeat existing ones", "Достигнуто 32 разных цвета. Можно повторять уже имеющиеся" },
             ["cvHowTo"] = new[] { "Основний — вигляд, як намальовано. Елементам, які мають змінювати колір, увімкніть «Змінюється з кольором циферблата».", "The main colour is the face as drawn. For elements that should change colour, turn on “Follows the face colour”.", "Основной — вид, как нарисовано. Элементам, которые должны менять цвет, включите «Меняется с цветом циферблата»." },
             ["cvDisable"] = new[] { "Вимкнути кольорові варіанти", "Turn off colour variants", "Выключить цветовые варианты" },
             ["cvFollows"] = new[] { "Змінюється з кольором циферблата", "Follows the face colour", "Меняется с цветом циферблата" },
