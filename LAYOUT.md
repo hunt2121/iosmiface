@@ -63,8 +63,8 @@
 [var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [var body] .buttonStyle(.plain)
 [var body] HStack(spacing: 8) {
-[var body] Image(systemName: i == variant ? "eye.fill" : "eye").font(.system(size: 14))
-[var body] .foregroundStyle(i == variant ? Color.accentColor : Color.secondary).frame(width: 26)
+[var body] Image(systemName: on ? "eye.fill" : "eye").font(.system(size: 14))
+[var body] .foregroundStyle(on ? Color.accentColor : Color.secondary).frame(width: 26)
 [var body] .buttonStyle(.plain)
 [var body] HStack(spacing: 10) {
 [var body] Text("Основний колір").font(.subheadline).lineLimit(2)

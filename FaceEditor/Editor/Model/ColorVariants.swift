@@ -3,7 +3,7 @@
 //
 // Формат маніфесту:
 //  • <Watchface colorGroupTable="#C0,#C1,…"> — кольори; перший — основний вигляд;
-//  • <Theme colorGroup="#C0,#C1,…"> — які з них доступні в темі (у нас — усі);
+//  • <Theme colorGroup="#C0,#C1,…"> — які з них доступні в темі (у кожного стилю свій список; основний завжди перший);
 //  • картинка елемента (Image / ImageArray) без colorGroup — основний вигляд, а її варіанти — елементи з тим самим
 //    іменем і colorGroup="#Ci" зі своїми файлами. Елементи без варіантів браслет показує однаково в усіх кольорах.
 //
@@ -63,13 +63,14 @@ enum ColorVariants {
         // варіанти беремо до запису таблиці: «основним» ще вважається старий перший колір
         let existing = targetsWithVariants(p, colors: old).map { ($0, variants(p, of: $0)) }
         guard new.count > 1 else { write(p, new); return }
+        let oldFirst = old.first
         // ресурси, що позначені як основний колір, переходять на новий основний
         if let o = old.first, let n = new.first, o != n {
             for r in p.resources.elements where (r.tag == "Image" || r.tag == "ImageArray") && normalize(r.string("colorGroup") ?? "") == o {
                 r.set("colorGroup", n)
             }
         }
-        write(p, new)
+        write(p, new, oldFirst: oldFirst)
         let keep = Set(new.dropFirst())
         for (t, vs) in existing {
             var have = Set<String>()
@@ -96,21 +97,65 @@ enum ColorVariants {
         for r in p.resources.elements where r.tag == "Image" || r.tag == "ImageArray" { r.remove("colorGroup") }
     }
 
-    /// Таблиці тем за поточними кольорами (циферблати, де кольори вмикали ще для «Завжди на екрані»)
+    /// Таблиці тем за поточними кольорами: тема без списку отримує всі кольори, у решти список лише звіряється з таблицею
     static func syncThemes(_ p: FaceProject) {
         let c = colors(p)
         guard c.count > 1 else { return }
-        let joined = c.joined(separator: ",")
-        if p.themes.contains(where: { $0.string("colorGroup") != joined }) { write(p, c) }
+        p.root.set("colorGroupTable", c.joined(separator: ","))
+        for th in p.themes {
+            let j = themeList(th, all: c, oldFirst: nil)
+            if th.string("colorGroup") != j { th.set("colorGroup", j) }
+        }
     }
 
-    private static func write(_ p: FaceProject, _ list: [String]) {
+    // MARK: Кольори стилю (у кожного стилю свій список; таблиця циферблата — їх об'єднання)
+
+    /// Кольори стилю: основний перший, далі ті, що вибрані для цього стилю (без списку — усі)
+    static func colors(_ p: FaceProject, style: Int) -> [String] {
+        let all = colors(p)
+        guard all.count > 1, let th = p.theme(style) else { return all }
+        return themeList(th, all: all, oldFirst: nil).split(separator: ",").map(String.init)
+    }
+
+    /// Задає кольори стилю (і його «Завжди на екрані»). Нові кольори потрапляють у спільну таблицю (варіанти
+    /// малюються), колір, який більше не потрібен жодному стилю, прибирається з таблиці разом з варіантами.
+    static func setColors(_ p: FaceProject, style: Int, _ list: [String]) {
+        let all = colors(p)
+        guard all.count > 1, let main = all.first else { return }
+        var new = unique(list.map(normalize).filter { !$0.isEmpty && $0 != main })
+        var global = all
+        for c in new where !global.contains(c) && global.count < maxColors { global.append(c) }
+        new = new.filter { global.contains($0) }
+        if global != all { setColors(p, global) }
+        let value = ([main] + new).joined(separator: ",")
+        p.theme(style)?.set("colorGroup", value)
+        if let aod = p.aodTheme(forStyle: style) { p.theme(aod)?.set("colorGroup", value) }
+        var used = Set<String>()
+        for th in p.themes { used.formUnion(themeList(th, all: global, oldFirst: nil).split(separator: ",").map(String.init)) }
+        let pruned = global.filter { $0 == main || used.contains($0) }
+        if pruned != global { setColors(p, pruned) }
+    }
+
+    private static func unique(_ l: [String]) -> [String] {
+        var seen = Set<String>()
+        return l.filter { seen.insert($0).inserted }
+    }
+
+    /// Список кольорів теми: без списку — усі; решта звіряється з таблицею (основний завжди перший)
+    private static func themeList(_ th: XNode, all: [String], oldFirst: String?) -> String {
+        guard let raw = th.string("colorGroup") else { return all.joined(separator: ",") }
+        var l = raw.split(separator: ",").map { normalize(String($0)) }.filter { !$0.isEmpty }
+        if let o = oldFirst, let n = all.first, o != n { l = l.map { $0 == o ? n : $0 } }
+        l = unique(l.filter { all.contains($0) })
+        l = [all[0]] + l.filter { $0 != all[0] }
+        return l.joined(separator: ",")
+    }
+
+    private static func write(_ p: FaceProject, _ list: [String], oldFirst: String? = nil) {
         guard list.count > 1 else { disable(p); return }
-        let joined = list.joined(separator: ",")
-        p.root.set("colorGroupTable", joined)
-        // кольори в усіх темах, як у робочих циферблатах (експеримент без кольорів у «Завжди на екрані»
-        // разом із пропуском копій перезавантажував браслет)
-        for th in p.themes { th.set("colorGroup", joined) }
+        p.root.set("colorGroupTable", list.joined(separator: ","))
+        // у кожної теми свій список (підмножина таблиці); тема без списку отримує всі кольори
+        for th in p.themes { th.set("colorGroup", themeList(th, all: list, oldFirst: oldFirst)) }
     }
 
     // MARK: Пошук

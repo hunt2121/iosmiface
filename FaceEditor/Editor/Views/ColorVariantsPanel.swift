@@ -9,12 +9,20 @@ struct ColorVariantsPanel: View {
     @ObservedObject var project: FaceProject
     /// Варіант, який зараз показує полотно
     @Binding var variant: Int
+    /// Стиль, кольори якого редагуються (тема стилю)
+    @State private var style: Int? = nil
 
     /// Кольори, що пропонуються для нового варіанта (перший ще не використаний)
     private static let palette = ["#FF9500", "#30B455", "#0A84FF", "#FF375F", "#BF5AF2", "#FFD60A",
                                   "#64D2FF", "#FF453A", "#AC8E68", "#8E8E93"]
 
-    private var colors: [String] { ColorVariants.colors(project) }
+    private var curStyle: Int {
+        if let s = style, project.styleThemes.contains(s) { return s }
+        return project.styleThemes.first ?? 0
+    }
+    /// Кольори вибраного стилю
+    private var colors: [String] { ColorVariants.colors(project, style: curStyle) }
+    private var allColors: [String] { ColorVariants.colors(project) }
     private var enabled: Bool { ColorVariants.isEnabled(project) }
 
     var body: some View {
@@ -35,12 +43,19 @@ struct ColorVariantsPanel: View {
                 }
                 .buttonStyle(.plain)
             } else {
+                if project.styleThemes.count > 1 {
+                    Picker("", selection: Binding(get: { curStyle }, set: { style = $0; variant = 0 })) {
+                        ForEach(project.styleThemes, id: \.self) { Text(project.styleTitle($0)).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
                 // як у Windows: кожен колір — рядок; квадратик (дотик — палітра) і поле з кодом, дотик по назві — показати на полотні
                 ForEach(Array(colors.enumerated()), id: \.offset) { i, c in
                     HStack(spacing: 8) {
-                        Button { variant = i } label: {
-                            Image(systemName: i == variant ? "eye.fill" : "eye").font(.system(size: 14))
-                                .foregroundStyle(i == variant ? Color.accentColor : Color.secondary).frame(width: 26)
+                        Button { variant = allColors.firstIndex(of: c) ?? 0 } label: {
+                            let on = (allColors.firstIndex(of: c) ?? 0) == variant
+                            Image(systemName: on ? "eye.fill" : "eye").font(.system(size: 14))
+                                .foregroundStyle(on ? Color.accentColor : Color.secondary).frame(width: 26)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Text("Показати на полотні"))
@@ -62,8 +77,9 @@ struct ColorVariantsPanel: View {
                             Button(role: .destructive) {
                                 var list = colors
                                 list.remove(at: i)
-                                project.edit { ColorVariants.setColors($0, list) }
-                                variant = min(variant, list.count - 1)
+                                let st = curStyle
+                                project.edit { ColorVariants.setColors($0, style: st, list) }
+                                variant = min(variant, allColors.count - 1)
                             } label: { Image(systemName: "trash").font(.system(size: 14)) }
                             .buttonStyle(.plain).foregroundStyle(.red)
                             .accessibilityLabel(Text("Видалити цей колір"))
@@ -74,10 +90,11 @@ struct ColorVariantsPanel: View {
                 }
                 if colors.count < ColorVariants.maxColors {
                     Button {
-                        let next = Self.palette.first { !colors.contains($0) } ?? "#FFFFFF"
+                        let next = Self.palette.first { !allColors.contains($0) } ?? "#FFFFFF"
                         let list = colors + [next]
-                        project.edit { ColorVariants.setColors($0, list) }
-                        variant = list.count - 1
+                        let st = curStyle
+                        project.edit { ColorVariants.setColors($0, style: st, list) }
+                        variant = allColors.firstIndex(of: next) ?? 0
                     } label: {
                         Label("Додати колір", systemImage: "plus").font(.subheadline.weight(.semibold))
                     }
@@ -98,14 +115,15 @@ struct ColorVariantsPanel: View {
                 .foregroundStyle(.red)
             }
         }
-        .onChange(of: colors.count) { n in if variant >= n { variant = max(0, n - 1) } }
+        .onChange(of: allColors.count) { n in if variant >= n { variant = max(0, n - 1) } }
     }
 
     private func setColor(_ i: Int, _ hex: String) {
         var list = colors
         guard list.indices.contains(i), !list.contains(ColorVariants.normalize(hex)) else { return }
         list[i] = hex
-        project.edit { ColorVariants.setColors($0, list) }
+        let st = curStyle
+        project.edit { ColorVariants.setColors($0, style: st, list) }
     }
 
     /// Колір першого елемента, намальованого редактором (зазвичай колір цифр) — як основний

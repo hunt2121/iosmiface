@@ -156,7 +156,7 @@ final class FaceEditorTests: XCTestCase {
         XCTAssertEqual(ColorVariants.availability(p, element: hours), .generator)
         p.edit { ColorVariants.set($0, element: hours, on: true) }
         XCTAssertTrue(ColorVariants.isOn(p, element: hours))
-        p.edit { ColorVariants.setColors($0, ["#FFFFFF", "#FF9500", "#30B455"]) }
+        p.edit { ColorVariants.setColors($0, style: 0, ["#FFFFFF", "#FF9500", "#30B455"]) }
         let arr = try XCTUnwrap(p.resource(ref: hours.string("ref")))
         XCTAssertEqual(ColorVariants.variants(p, of: arr).count, 2)
         // дата тут — згенеровані цифри, тож для неї варіанти теж доступні (недоступний лише текст браслета DataItemText)
@@ -184,5 +184,28 @@ final class FaceEditorTests: XCTestCase {
         p.edit { ColorVariants.disable($0) }
         XCTAssertTrue(ColorVariants.variants(p, of: arr).isEmpty)
         XCTAssertNil(p.root.string("colorGroupTable"))
+    }
+
+    /// У кожного стилю свій список кольорів; таблиця циферблата — їх об'єднання
+    func testColorVariantsPerStyle() throws {
+        let store = ProjectStore()
+        let p = store.create(name: "StyleColors")
+        defer { store.delete(p) }
+        p.edit { ColorVariants.enable($0, base: "#FFFFFF", first: "#FF9500") }
+        var s2 = 0
+        p.edit { s2 = ElementFactory.addStyle($0, copyOf: nil) }
+        XCTAssertEqual(ColorVariants.colors(p, style: s2), ["#FFFFFF", "#FF9500"])
+        p.edit { ColorVariants.setColors($0, style: 0, ["#FFFFFF", "#FF9500", "#30B455"]) }
+        XCTAssertEqual(ColorVariants.colors(p, style: 0), ["#FFFFFF", "#FF9500", "#30B455"])
+        XCTAssertEqual(ColorVariants.colors(p, style: s2), ["#FFFFFF", "#FF9500"])
+        XCTAssertEqual(ColorVariants.colors(p), ["#FFFFFF", "#FF9500", "#30B455"])
+        // колір, який лишився лише в одного стилю, лишається в таблиці
+        p.edit { ColorVariants.setColors($0, style: s2, ["#FFFFFF"]) }
+        XCTAssertEqual(ColorVariants.colors(p, style: s2), ["#FFFFFF"])
+        XCTAssertEqual(ColorVariants.colors(p).count, 3)
+        // колір, який більше не потрібен жодному стилю, зникає з таблиці
+        p.edit { ColorVariants.setColors($0, style: 0, ["#FFFFFF", "#30B455"]) }
+        XCTAssertEqual(ColorVariants.colors(p), ["#FFFFFF", "#30B455"])
+        XCTAssertNoThrow(try p.compile())
     }
 }
