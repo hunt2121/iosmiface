@@ -480,7 +480,7 @@ namespace BandFace.Creator
         {
             ["thin"] = FontWeights.Thin, ["extralight"] = FontWeights.ExtraLight, ["light"] = FontWeights.Light,
             ["regular"] = FontWeights.Normal, ["normal"] = FontWeights.Normal, ["medium"] = FontWeights.Medium,
-            ["semibold"] = FontWeights.SemiBold, ["demibold"] = FontWeights.SemiBold, ["bold"] = FontWeights.Bold, ["heavy"] = FontWeights.Heavy,
+            ["semibold"] = FontWeights.SemiBold, ["demibold"] = FontWeights.Bold, ["bold"] = FontWeights.Bold, ["heavy"] = FontWeights.Heavy,
         };
 
         public static Typeface TextFont(string weight)
@@ -520,7 +520,10 @@ namespace BandFace.Creator
             bool arc = (res.Str("style") ?? "normal") != "normal";
             double h0 = Math.Max(res.Int("h"), 1);
             double size = res.Has("fontSize") ? Math.Max(res.Int("fontSize"), 1) : Math.Max(10, h0 * 0.8);
-            var tf = TextFont(res.Str("fontWeight"));
+            // браслет малює лише ті ваги, що в нього є; збережена вага файла не змінюється (BandText, BAND_TESTS.md)
+            var eff = BandText.Effective(res.Str("fontId"), res.Str("fontWeight"));
+            if (eff.Broken) size = 18;
+            var tf = TextFont(eff.Weight);
             var brush = Imaging.Brush(res.Str("color") ?? "#FFFFFF", Math.Max(0, Math.Min(100, res.Int("opacity", 100))) / 100.0);
             if (arc) return DrawArcText(s, res, o, dc, tf, size, brush);
             double w = Math.Max(res.Int("w"), 1), h = h0;

@@ -773,4 +773,17 @@ public class FaceKitTests
         Assert.Contains("string=\"Min %d\"", m);
         Assert.Contains("string=\"%s %d 100%%\"", m);
     }
+
+    /// <summary>Band 10: справжні ваги тексту браслета (перевірено на браслеті 12.12.2026).</summary>
+    [Fact]
+    public void BandTextEffectiveWeights()
+    {
+        Assert.Equal("regular", BandText.Effective("misans", "bold").Weight);
+        Assert.Equal("regular", BandText.Effective("misans", "heavy").Weight);
+        Assert.Equal("demibold", BandText.Effective("misans", "demibold").Weight);
+        Assert.True(BandText.Effective("misans", "semibold").Broken);
+        Assert.False(BandText.Effective("misanslatin", "semibold").Broken);
+        Assert.Equal(new[] { "regular", "demibold" }, BandText.WorkingWeights("misans"));
+        Assert.Equal(new[] { "regular" }, BandText.WorkingWeights("notosans"));
+    }
 }
