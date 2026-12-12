@@ -1,7 +1,7 @@
 // Ваги тексту браслета (DataItemText), які Band 10 реально розрізняє.
 // Перевірено на браслеті 12.12.2026 (test-fonts-all, BAND_TESTS.md).
 
-public enum BandText {
+public enum BandFontRules {
     /// Ваги, які варто пропонувати при виборі: у `misans` справжніх накреслень два (звичайне й demibold),
     /// `misanslatin` і `notosans` ваг не розрізняють.
     public static func workingWeights(fontId: String?) -> [String] {

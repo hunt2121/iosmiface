@@ -448,8 +448,8 @@ final class FaceRenderer {
         let arc = (res.string("style") ?? "normal") != "normal"
         let h0 = CGFloat(max(res.int("h"), 1))
         var size = res.has("fontSize") ? CGFloat(max(res.int("fontSize"), 1)) : max(10, h0 * 0.8)
-        // браслет малює лише ті ваги, що в нього є; збережена вага файла не змінюється (BandText, BAND_TESTS.md)
-        let eff = BandText.effective(fontId: res.string("fontId"), weight: res.string("fontWeight"))
+        // браслет малює лише ті ваги, що в нього є; збережена вага файла не змінюється (BandFontRules, BAND_TESTS.md)
+        let eff = BandFontRules.effective(fontId: res.string("fontId"), weight: res.string("fontWeight"))
         if eff.broken { size = 18 }
         let font = Self.font(eff.weight, size: size)
         let color = AssetFactory.color(res.string("color") ?? "#FFFFFF").withAlphaComponent(CGFloat(res.int("opacity", 100)) / 100)

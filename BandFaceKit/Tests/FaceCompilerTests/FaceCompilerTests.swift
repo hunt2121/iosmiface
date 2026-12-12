@@ -300,13 +300,13 @@ final class FaceCompilerTests: XCTestCase {
     }
 
     /// Band 10: справжні ваги тексту браслета (перевірено на браслеті).
-    func testBandTextEffectiveWeights() {
-        XCTAssertEqual(BandText.effective(fontId: "misans", weight: "bold").weight, "regular")
-        XCTAssertEqual(BandText.effective(fontId: "misans", weight: "heavy").weight, "regular")
-        XCTAssertEqual(BandText.effective(fontId: "misans", weight: "demibold").weight, "demibold")
-        XCTAssertTrue(BandText.effective(fontId: "misans", weight: "semibold").broken)
-        XCTAssertFalse(BandText.effective(fontId: "misanslatin", weight: "semibold").broken)
-        XCTAssertEqual(BandText.workingWeights(fontId: "misans"), ["regular", "demibold"])
-        XCTAssertEqual(BandText.workingWeights(fontId: "notosans"), ["regular"])
+    func testBandFontRulesEffectiveWeights() {
+        XCTAssertEqual(BandFontRules.effective(fontId: "misans", weight: "bold").weight, "regular")
+        XCTAssertEqual(BandFontRules.effective(fontId: "misans", weight: "heavy").weight, "regular")
+        XCTAssertEqual(BandFontRules.effective(fontId: "misans", weight: "demibold").weight, "demibold")
+        XCTAssertTrue(BandFontRules.effective(fontId: "misans", weight: "semibold").broken)
+        XCTAssertFalse(BandFontRules.effective(fontId: "misanslatin", weight: "semibold").broken)
+        XCTAssertEqual(BandFontRules.workingWeights(fontId: "misans"), ["regular", "demibold"])
+        XCTAssertEqual(BandFontRules.workingWeights(fontId: "notosans"), ["regular"])
     }
 }
