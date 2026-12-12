@@ -50,12 +50,18 @@ namespace BandFace.Creator
             return t;
         }
 
-        public static string ColorName(int i) => i == 0 ? S.Get("baseColor") : S.Get("colorN", i);
+        /// <summary>Назва кольору: номер рахується в межах стилю (у кожного стилю свій список; основний — перший)</summary>
+        public static string ColorName(FaceProject p, int style, int i)
+        {
+            int n = 0;
+            for (int j = 0; j < i; j++) if (ColorVariants.StyleHas(p, style, j)) n++;
+            return n == 0 ? S.Get("baseColor") : S.Get("colorN", n);
+        }
 
         public static string DefaultName(FaceProject p, ShotScreen sc)
         {
             var s = p.StyleTitle(StyleTheme(p, sc));
-            if (ColorVariants.IsEnabled(p)) s += " · " + ColorName(sc.Color);
+            if (ColorVariants.IsEnabled(p)) s += " · " + ColorName(p, sc.Style, sc.Color);
             return s;
         }
 

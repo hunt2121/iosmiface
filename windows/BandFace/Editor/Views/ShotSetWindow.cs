@@ -263,12 +263,12 @@ namespace BandFace.Creator
             var cs = ColorsList;
             if (cs.Count > 0)
             {
-                var cm = new MenuItem { Header = S.Get("shotColor") + ": " + ShotComposer.ColorName(sc.Color) };
+                var cm = new MenuItem { Header = S.Get("shotColor") + ": " + ShotComposer.ColorName(p, sc.Style, sc.Color) };
                 for (int i = 0; i < cs.Count; i++)
                 {
                     int k = i;
                     if (!ColorVariants.StyleHas(p, sc.Style, i)) continue;   // лише кольори цього стилю
-                    var it = new MenuItem { Header = ShotComposer.ColorName(i), IsCheckable = true, IsChecked = sc.Color == i, Icon = new Ellipse { Width = 12, Height = 12, Fill = Imaging.Brush(cs[i]) } };
+                    var it = new MenuItem { Header = ShotComposer.ColorName(p, sc.Style, i), IsCheckable = true, IsChecked = sc.Color == i, Icon = new Ellipse { Width = 12, Height = 12, Fill = Imaging.Brush(cs[i]) } };
                     it.Click += (o, e) => { sc.Color = k; Changed(); };
                     cm.Items.Add(it);
                 }
@@ -353,7 +353,8 @@ namespace BandFace.Creator
             for (int i = 0; i < cs.Count; i++)
             {
                 int k = i;
-                var it = new MenuItem { Header = ShotComposer.ColorName(i), Icon = new Ellipse { Width = 12, Height = 12, Fill = Imaging.Brush(cs[i]) } };
+                if (!ColorVariants.StyleHas(p, style, i)) continue;   // лише кольори цього стилю
+                var it = new MenuItem { Header = ShotComposer.ColorName(p, style, i), Icon = new Ellipse { Width = 12, Height = 12, Fill = Imaging.Brush(cs[i]) } };
                 it.Click += (o, e) => { s.Screens.Add(new ShotScreen { Style = style, Aod = aod, Color = k }); Changed(); };
                 sub.Items.Add(it);
             }
