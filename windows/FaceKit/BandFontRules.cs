@@ -4,7 +4,7 @@ namespace BandFace.Faces
 {
     /// <summary>Ваги тексту браслета (DataItemText), які Band 10 реально розрізняє.
     /// Перевірено на браслеті 12.12.2026 (test-fonts-all, BAND_TESTS.md).</summary>
-    public static class BandText
+    public static class BandFontRules
     {
         /// <summary>Ваги для вибору: у misans справжніх накреслень два (звичайне й demibold); misanslatin і notosans ваг не розрізняють.</summary>
         public static string[] WorkingWeights(string fontId)

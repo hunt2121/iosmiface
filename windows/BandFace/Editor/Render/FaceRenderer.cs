@@ -520,8 +520,8 @@ namespace BandFace.Creator
             bool arc = (res.Str("style") ?? "normal") != "normal";
             double h0 = Math.Max(res.Int("h"), 1);
             double size = res.Has("fontSize") ? Math.Max(res.Int("fontSize"), 1) : Math.Max(10, h0 * 0.8);
-            // браслет малює лише ті ваги, що в нього є; збережена вага файла не змінюється (BandText, BAND_TESTS.md)
-            var eff = BandText.Effective(res.Str("fontId"), res.Str("fontWeight"));
+            // браслет малює лише ті ваги, що в нього є; збережена вага файла не змінюється (BandFontRules, BAND_TESTS.md)
+            var eff = BandFontRules.Effective(res.Str("fontId"), res.Str("fontWeight"));
             if (eff.Broken) size = 18;
             var tf = TextFont(eff.Weight);
             var brush = Imaging.Brush(res.Str("color") ?? "#FFFFFF", Math.Max(0, Math.Min(100, res.Int("opacity", 100))) / 100.0);

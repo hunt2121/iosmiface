@@ -776,14 +776,14 @@ public class FaceKitTests
 
     /// <summary>Band 10: справжні ваги тексту браслета (перевірено на браслеті 12.12.2026).</summary>
     [Fact]
-    public void BandTextEffectiveWeights()
+    public void BandFontRulesEffectiveWeights()
     {
-        Assert.Equal("regular", BandText.Effective("misans", "bold").Weight);
-        Assert.Equal("regular", BandText.Effective("misans", "heavy").Weight);
-        Assert.Equal("demibold", BandText.Effective("misans", "demibold").Weight);
-        Assert.True(BandText.Effective("misans", "semibold").Broken);
-        Assert.False(BandText.Effective("misanslatin", "semibold").Broken);
-        Assert.Equal(new[] { "regular", "demibold" }, BandText.WorkingWeights("misans"));
-        Assert.Equal(new[] { "regular" }, BandText.WorkingWeights("notosans"));
+        Assert.Equal("regular", BandFontRules.Effective("misans", "bold").Weight);
+        Assert.Equal("regular", BandFontRules.Effective("misans", "heavy").Weight);
+        Assert.Equal("demibold", BandFontRules.Effective("misans", "demibold").Weight);
+        Assert.True(BandFontRules.Effective("misans", "semibold").Broken);
+        Assert.False(BandFontRules.Effective("misanslatin", "semibold").Broken);
+        Assert.Equal(new[] { "regular", "demibold" }, BandFontRules.WorkingWeights("misans"));
+        Assert.Equal(new[] { "regular" }, BandFontRules.WorkingWeights("notosans"));
     }
 }
