@@ -125,18 +125,20 @@ enum ColorVariants {
         let all = colors(p)
         guard all.count > 1, let main = all.first else { return }
         // у стилі — основний і до 9 додаткових; у спільній таблиці — до maxTotal різних
-        var new = Array(unique(list.map(normalize).filter { !$0.isEmpty && $0 != main }).prefix(maxColors - 1))
-        var global = all
-        for c in new where !global.contains(c) && global.count < maxTotal { global.append(c) }
-        new = new.filter { global.contains($0) }
+        let new0 = Array(unique(list.map(normalize).filter { !$0.isEmpty && $0 != main }).prefix(maxColors - 1))
+        // кольори, які потрібні іншим стилям (колір, що був лише в цьому стилі й прибраний, звільняє місце в таблиці)
+        let mine = [p.theme(style), p.aodTheme(forStyle: style).flatMap { p.theme($0) }].compactMap { $0 }
+        var others = Set<String>()
+        for th in p.themes where !mine.contains(where: { $0 === th }) {
+            others.formUnion(themeList(th, all: all, oldFirst: nil).split(separator: ",").map(String.init))
+        }
+        var global = all.filter { $0 == main || others.contains($0) || new0.contains($0) }
+        for c in new0 where !global.contains(c) && global.count < maxTotal { global.append(c) }
+        let new = new0.filter { global.contains($0) }
         if global != all { setColors(p, global) }
         let value = ([main] + new).joined(separator: ",")
         p.theme(style)?.set("colorGroup", value)
         if let aod = p.aodTheme(forStyle: style) { p.theme(aod)?.set("colorGroup", value) }
-        var used = Set<String>()
-        for th in p.themes { used.formUnion(themeList(th, all: global, oldFirst: nil).split(separator: ",").map(String.init)) }
-        let pruned = global.filter { $0 == main || used.contains($0) }
-        if pruned != global { setColors(p, pruned) }
     }
 
     private static func unique(_ l: [String]) -> [String] {

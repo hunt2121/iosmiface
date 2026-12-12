@@ -23,6 +23,16 @@ struct ColorVariantsPanel: View {
     /// Кольори вибраного стилю
     private var colors: [String] { ColorVariants.colors(project, style: curStyle) }
     private var allColors: [String] { ColorVariants.colors(project) }
+    /// Новий колір: з палітри, якого ще немає в циферблаті; далі — колір іншого стилю, якого немає в цьому; інакше — новий відтінок
+    private var newColor: String {
+        if let c = Self.palette.first(where: { !allColors.contains($0) }) { return c }
+        if let c = allColors.first(where: { !colors.contains($0) }) { return c }
+        let h = Double((allColors.count * 47) % 360) / 360
+        let ui = UIColor(hue: h, saturation: 0.8, brightness: 1, alpha: 1)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "#%02X%02X%02X", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
+    }
     private var enabled: Bool { ColorVariants.isEnabled(project) }
 
     var body: some View {
@@ -108,7 +118,7 @@ struct ColorVariantsPanel: View {
                 }
                 if colors.count < ColorVariants.maxColors {
                     Button {
-                        let next = Self.palette.first { !allColors.contains($0) } ?? "#FFFFFF"
+                        let next = newColor
                         let list = colors + [next]
                         let st = curStyle
                         project.edit { ColorVariants.setColors($0, style: st, list) }
@@ -117,7 +127,9 @@ struct ColorVariantsPanel: View {
                         Label("Додати колір", systemImage: "plus").font(.subheadline.weight(.semibold))
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
+                    // у циферблаті вже найбільше різних кольорів — нові додавати не можна
+                    .disabled(allColors.count >= ColorVariants.maxTotal)
+                    .foregroundStyle(allColors.count >= ColorVariants.maxTotal ? Color.secondary : Color.accentColor)
                 }
                 Text("Основний — вигляд, як намальовано; він показується у виборі кольору на браслеті. Око — показати колір на полотні.")
                     .font(.footnote).foregroundStyle(.secondary)
