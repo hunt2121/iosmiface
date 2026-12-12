@@ -172,10 +172,21 @@ final class FaceRenderer {
             var u = CGRect.null
             let items = res.all("Item")
             let offs = widgetOffsets(res, in: c, depth: depth)
+            // браслет обрізає вміст рядка/колонки межами віджета вздовж головної осі (поперек — ні)
+            let dir = res.string("flex_direction")
+            let clipMain = (dir == "row" || dir == "column") && res.has("w") && res.has("h")
+            if clipMain {
+                c.saveGState()
+                let big: CGFloat = 10000
+                let w = CGFloat(res.int("w")), h = CGFloat(res.int("h"))
+                c.clip(to: dir == "row" ? CGRect(x: o.x, y: o.y - big, width: w, height: 2 * big + h)
+                                        : CGRect(x: o.x - big, y: o.y, width: 2 * big + w, height: h))
+            }
             for (i, it) in items.enumerated() {
                 let pt = CGPoint(x: o.x + offs[i].x, y: o.y + offs[i].y)
                 if let r = draw(pick(it.string("ref")), at: pt, in: c, depth: depth + 1) { u = u.union(r) }
             }
+            if clipMain { c.restoreGState() }
             if res.has("w"), res.has("h") { u = CGRect(x: o.x, y: o.y, width: CGFloat(res.int("w")), height: CGFloat(res.int("h"))) }
             return u.isNull ? nil : u
         case "Slot":
@@ -216,11 +227,15 @@ final class FaceRenderer {
         let H = w.has("h") ? CGFloat(w.int("h")) : (row ? cross : main)
         let box = row ? W : H, boxCross = row ? H : W
         let jc = w.string("justify_content") ?? "flex-start", ai = w.string("align_items") ?? "flex-start"
+        // як на браслеті: align_content ставить усю групу (ширина = найширший елемент), align_items — елементи в групі
+        let ac = w.string("align_content") ?? "flex-start"
+        let groupOff: CGFloat = (ac == "center" || ac == "flex-end" || ac == "end" || ac == "right")
+            ? (ac == "center" ? (boxCross - cross) / 2 : boxCross - cross) : 0
         var pos: CGFloat = jc == "center" ? (box - main) / 2 : jc == "flex-end" ? box - main : 0
         var out: [CGPoint] = []
         for r in rects {
             let len = row ? r.width : r.height, th = row ? r.height : r.width
-            let cc: CGFloat = ai == "center" ? (boxCross - th) / 2 : ai == "flex-end" ? boxCross - th : 0
+            let cc: CGFloat = groupOff + (ai == "center" ? (cross - th) / 2 : (ai == "flex-end" || ai == "end" || ai == "right") ? cross - th : 0)
             out.append(row ? CGPoint(x: pos - r.minX, y: cc - r.minY) : CGPoint(x: cc - r.minX, y: pos - r.minY))
             pos += len + gap
         }

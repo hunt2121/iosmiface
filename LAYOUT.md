@@ -1493,3 +1493,13 @@
 ```
 
 ```
+
+## Файл: FaceEditor/Editor/Render/FaceRenderer.swift — FaceEditor/Editor/Render/FaceRenderer.swift
+Статус: 🔒
+
+```
+[func drawText] let font = Self.font(eff.weight, size: size)
+[func drawText] para.lineSpacing = CGFloat(res.int("lineSpace"))
+[func drawArcText] let rr = max(1, va == "top" ? r - font.ascender : mid)
+[func drawArcText] (String(ch) as NSString).draw(at: CGPoint(x: -(w - kern) / 2, y: -font.ascender), withAttributes: attrs)
+```
