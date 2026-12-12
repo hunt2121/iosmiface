@@ -626,15 +626,21 @@ namespace BandFace.Creator
                              inFlex ? "left" : (res.Str("align") ?? "left"), v => SetNumberAlign(layout, res, v), !fixedWidth && !inFlex,
                              inFlex ? S.Get("growInWidget") : fixedWidth ? S.Get("growNoEffect", res.Int("totalDigits")) : S.Get("growHint")));
             void EditNum(Action a) => project.Edit(p => { a(); LeftIcon.Refresh(p, res); });
-            Add(Ui.NumberRow(S.Get("totalDigits"), Math.Max(1, res.Int("totalDigits")), v => EditNum(() => res.Set("totalDigits", v)), 1, 9));
+            // «Кількість цифр» — справжні цифри; крапка (кадр 11) займає клітинку, тому в файлі totalDigits на 1 більше
+            int dotCell() => res.Int("decimalDigits") > 0 ? 1 : 0;
+            Add(Ui.NumberRow(S.Get("totalDigits"), Math.Max(1, res.Int("totalDigits") - dotCell()), v => EditNum(() => res.Set("totalDigits", v + dotCell())), 1, 9));
             // дробова частина: decimalDigits > 0; для згенерованих цифр заодно вмикається кадр крапки
             int decimals = res.Int("decimalDigits");
             Add(Ui.Switch(S.Get("fraction"), decimals > 0, v =>
             {
                 EditNum(() =>
                 {
+                    bool was = res.Int("decimalDigits") > 0;
                     res.Set("decimalDigits", v ? 2 : 0);
-                    if (v) res.Set("totalDigits", Math.Max(4, res.Int("totalDigits"))); else res.Set("decimalOffsetX", 0);
+                    // цифри лишаються тими самими (не менше трьох), крапка додає клітинку; при вимкненні клітинка забирається
+                    if (v && !was) res.Set("totalDigits", Math.Max(3, res.Int("totalDigits")) + 1);
+                    else if (!v && was) res.Set("totalDigits", Math.Max(1, res.Int("totalDigits") - 1));
+                    if (!v) res.Set("decimalOffsetX", 0);
                 });
                 if (v && gen != null && gen.Drawn && !gen.Dot) Regen(name, gen, g => { g.Dot = true; g.Minus = true; });
                 if (!v && gen != null && gen.Drawn && gen.Dot) Regen(name, gen, g => g.Dot = false);
