@@ -247,7 +247,11 @@ namespace BandFace.Creator
             cols = ColorVariants.Colors(project, style);
             var styles = project.StyleThemes();
             if (styles.Count > 1)
-                Add(Ui.Chips(null, styles.Select(st => P(st.ToString(), project.StyleTitle(st))), style.ToString(), k => { variant = 0; ShowTheme(int.Parse(k)); }, styles.Count > 4 ? 4 : 0));
+                {
+                var pick = Ui.Combo(styles.Select(st => P(st.ToString(), project.StyleTitle(st))), style.ToString(), k => { variant = 0; ShowTheme(int.Parse(k)); });
+                pick.Margin = new Thickness(0, 0, 0, 10);
+                Add(pick);
+            }
             for (int i = 0; i < cols.Count; i++)
             {
                 int idx = i;
