@@ -655,8 +655,11 @@ namespace BandFace.Creator
                 Add(Ui.NumberRow(S.Get("fractionOffset"), res.Int("decimalOffsetX"), v => EditNum(() => res.Set("decimalOffsetX", v)), -20, 20));
             }
             Add(Ui.NumberRow(S.Get("digitSpace"), res.Int("space"), v => EditNum(() => res.Set("space", v)), -20, 60));
-            Add(Ui.NumberRow(S.Get("rotation"), res.Int("rotation"), v => EditNum(() => res.Set("rotation", v)), 0, 359));
-            Add(Ui.Note(S.Get("rotationHint")));
+            bool rotLocked = WidgetSlots.FlexParent(project, res) != null;
+            var rotRow = Ui.NumberRow(S.Get("rotation"), res.Int("rotation"), v => EditNum(() => res.Set("rotation", v)), 0, 359);
+            if (rotLocked) { rotRow.IsEnabled = false; rotRow.Opacity = 0.4; }
+            Add(rotRow);
+            Add(Ui.Note(S.Get(rotLocked ? "rotationLocked" : "rotationHint")));
             Add(Ui.Switch(S.Get("leadingZero"), res.Bool("leadingZero"), v => EditNum(() => res.Set("leadingZero", v))));
             DigitExtrasLook(res, gen);
         }

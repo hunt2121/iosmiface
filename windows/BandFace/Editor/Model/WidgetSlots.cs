@@ -43,8 +43,14 @@ namespace BandFace.Creator
             foreach (var it in w.All("Item"))
             {
                 var r = p.ResourceRef(it.Str("ref"));
-                if (r != null && r.Tag == "DataItemImageNumber" && r.Str("align") != "left") r.Set("align", "left");
+                if (r == null || r.Tag != "DataItemImageNumber") continue;
+                if (r.Str("align") != "left") r.Set("align", "left");
+                // поворот у віджеті з розкладкою браслет ставить непередбачувано (число лягає на сусідів) — скидаємо
+                if (r.Int("rotation") != 0) r.Set("rotation", 0);
             }
+            // колонка: браслет ставить групу за align_content, елементи в групі — за align_items; тримаємо однаковими,
+            // тоді «ліворуч/праворуч» справді притискає до краю віджета, як у превʼю
+            if (Arrange(w) == "column") { var ai = w.Str("align_items"); if (ai != null && w.Str("align_content") != ai) w.Set("align_content", ai); }
         }
 
         /// <summary>Те саме для всіх віджетів проєкту (тихо, при відкритті)</summary>
@@ -95,7 +101,7 @@ namespace BandFace.Creator
                 // уздовж ряду — justify_content, поперек — align_items; «Вирівнювання» — завжди по горизонталі
                 if (arrange == "row") w.Set("justify_content", Flex(align)).Set("align_items", "center");
                 else w.Set("align_items", Flex(align)).Set("justify_content", "center");
-                w.Set("align_content", "center").Set("gap", Math.Max(0, gap));
+                w.Set("align_content", arrange == "column" ? Flex(align) : "center").Set("gap", Math.Max(0, gap));
                 foreach (var it in w.All("Item")) it.Set("x", 0).Set("y", 0);
                 ForceNumberAlign(p, w);
             }
