@@ -190,6 +190,7 @@ namespace BandFace.Creator
         {
             theme = Math.Max(0, Math.Min(t, project.Themes.Count - 1));
             selected = null;
+            FixVariant();   // колір лишається, якщо є в новому стилі, інакше — основний
             RefreshAll();
         }
 

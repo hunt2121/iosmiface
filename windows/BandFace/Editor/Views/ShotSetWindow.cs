@@ -255,7 +255,7 @@ namespace BandFace.Creator
                 {
                     int k = i;
                     var it = new MenuItem { Header = p.StyleTitle(st[i]), IsCheckable = true, IsChecked = sc.Style == i };
-                    it.Click += (o, e) => { sc.Style = k; if (p.AodOf(st[k]) < 0) sc.Aod = false; Changed(); };
+                    it.Click += (o, e) => { sc.Style = k; if (p.AodOf(st[k]) < 0) sc.Aod = false; if (!ColorVariants.StyleHas(p, k, sc.Color)) sc.Color = 0; Changed(); };
                     sm.Items.Add(it);
                 }
                 m.Items.Add(sm);

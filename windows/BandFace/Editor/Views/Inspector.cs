@@ -248,7 +248,7 @@ namespace BandFace.Creator
             var styles = project.StyleThemes();
             if (styles.Count > 1)
                 {
-                var pick = Ui.Combo(styles.Select(st => P(st.ToString(), project.StyleTitle(st))), style.ToString(), k => { variant = 0; ShowTheme(int.Parse(k)); });
+                var pick = Ui.Combo(styles.Select(st => P(st.ToString(), project.StyleTitle(st))), style.ToString(), k => ShowTheme(int.Parse(k)));   // колір лишається, якщо є в новому стилі (FixVariant), інакше — основний
                 pick.Margin = new Thickness(0, 0, 0, 10);
                 Add(pick);
             }
