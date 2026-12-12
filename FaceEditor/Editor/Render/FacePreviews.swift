@@ -140,6 +140,8 @@ enum FacePreviews {
         let styles: [(name: String, theme: Int)]
         /// «#RRGGBB»; колір 0 — основний
         let colors: [String]
+        /// Кольори кожного стилю (як у `styles`); основний — перший, решта — підмножина `colors`
+        let styleColors: [[String]]
     }
 
     private static var looksProject: (key: String, project: FaceProject, renderer: FaceRenderer)?
@@ -164,7 +166,8 @@ enum FacePreviews {
             let styles = project.styleThemes.filter { !project.layouts($0).isEmpty }.map { (project.theme($0)?.string("name") ?? "", $0) }
             let colors = ColorVariants.colors(project)
             guard styles.count > 1 || colors.count > 1 else { return nil }
-            return Looks(styles: styles.map { (name: $0.0, theme: $0.1) }, colors: colors)
+            return Looks(styles: styles.map { (name: $0.0, theme: $0.1) }, colors: colors,
+                         styleColors: styles.map { ColorVariants.colors(project, style: $0.1) })
         }
     }
 

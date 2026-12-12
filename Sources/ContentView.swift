@@ -783,9 +783,19 @@ struct ContentView: View {
 
     /// Перемикач стилів, кружечки кольорів і підпис — як на сторінці циферблата в магазині
     private func looksRow(_ looks: FacePreviews.Looks) -> some View {
-        LookPicker(styles: looks.styles.map { $0.name }, colors: looks.colors, style: $lookStyle, color: $lookColor)
-        .onChange(of: lookStyle) { _ in renderLook() }
+        LookPicker(styles: looks.styles.map { $0.name }, colors: styleColors(looks), style: $lookStyle, color: $lookColor)
+        // у іншому стилі може бути менше кольорів: вибраний колір, якого там немає, скидається на основний
+        .onChange(of: lookStyle) { _ in
+            if lookColor >= styleColors(looks).count { lookColor = 0 }
+            renderLook()
+        }
         .onChange(of: lookColor) { _ in renderLook() }
+    }
+
+    /// Кольори вибраного стилю (номер кольору в перемикачі — у цьому списку)
+    private func styleColors(_ looks: FacePreviews.Looks) -> [String] {
+        let s = min(lookStyle, looks.styles.count - 1)
+        return looks.styleColors.indices.contains(s) && !looks.styleColors[s].isEmpty ? looks.styleColors[s] : looks.colors
     }
 
     /// Превʼю вибраного стилю й кольору; основний (перший стиль, перший колір) — картинка й анімація файла
@@ -793,9 +803,12 @@ struct ContentView: View {
         guard let looks = fileLooks, let file = face else { lookImage = nil; return }
         let style = min(lookStyle, looks.styles.count - 1), color = lookColor
         guard style > 0 || color > 0 else { lookImage = nil; return }
+        // рендер знає колір за номером у спільній таблиці, перемикач — за номером у списку стилю
+        let own = styleColors(looks)
+        let global = own.indices.contains(color) ? (looks.colors.firstIndex(of: own[color]) ?? color) : color
         let data = Data(file.data), theme = looks.styles[style].theme
         Task { @MainActor in
-            let img = await Task.detached(priority: .userInitiated) { FacePreviews.look(for: data, theme: theme, color: color) }.value
+            let img = await Task.detached(priority: .userInitiated) { FacePreviews.look(for: data, theme: theme, color: global) }.value
             // за цей час могли вибрати інший файл чи інший вигляд
             guard face?.data == file.data, lookStyle == style, lookColor == color else { return }
             lookImage = img
