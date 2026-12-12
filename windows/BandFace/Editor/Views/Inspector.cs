@@ -288,7 +288,14 @@ namespace BandFace.Creator
                 Add(Ui.Button("+ " + S.Get("addColor"), () =>
                 {
                     var list = ColorVariants.Colors(project, style);
-                    var next = Suggested.FirstOrDefault(c => !all.Contains(c)) ?? "#FFFFFF";
+                    // новий колір: з палітри, якої ще немає в циферблаті; далі — колір іншого стилю, якого немає в цьому; інакше — новий відтінок
+                    var next = Suggested.FirstOrDefault(c => !all.Contains(c)) ?? all.FirstOrDefault(c => !list.Contains(c));
+                    if (next == null)
+                    {
+                        var h = (all.Count * 47) % 360 / 360.0;
+                        Func<double, int> ch = n => { var k = (n + h * 6) % 6; return (int)Math.Round(255 * (1 - 0.8 * Math.Max(0, Math.Min(1, Math.Min(k, 4 - k))))); };
+                        next = "#" + ch(5).ToString("X2") + ch(3).ToString("X2") + ch(1).ToString("X2");
+                    }
                     list.Add(next);
                     variant = all.Contains(next) ? all.IndexOf(next) : all.Count;
                     project.Edit(p => ColorVariants.SetColors(p, style, list));

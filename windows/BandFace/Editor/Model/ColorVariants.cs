@@ -14,8 +14,10 @@ namespace BandFace.Creator
 {
     static class ColorVariants
     {
-        /// <summary>Найбільше кольорів (на практиці в циферблатах до 10)</summary>
+        /// <summary>Найбільше кольорів у стилі: основний + 9 додаткових (кольори різних стилів можуть повторюватися)</summary>
         public const int MaxColors = 10;
+        /// <summary>Найбільше різних кольорів у спільній таблиці циферблата (індекс варіанта займає 5 біт)</summary>
+        public const int MaxTotal = 32;
 
         /// <summary>Доступність: null — недоступно (з поясненням у why)</summary>
         public enum Availability { Generator, Tint, Unavailable }
@@ -46,7 +48,7 @@ namespace BandFace.Creator
         public static void SetColors(FaceProject p, List<string> list)
         {
             var old = Colors(p);
-            var nw = list.Select(Normalize).Where(s => s.Length > 0).Take(MaxColors).ToList();
+            var nw = list.Select(Normalize).Where(s => s.Length > 0).Take(MaxTotal).ToList();
             if (nw.SequenceEqual(old)) return;
             // варіанти беремо до запису таблиці; чіпаємо лише змінені й нові кольори, решта лишається як є
             var existing = TargetsWithVariants(p).Select(t => (t, Variants(p, t))).ToList();
@@ -117,9 +119,9 @@ namespace BandFace.Creator
             var all = Colors(p);
             if (all.Count < 2) return;
             var main = all[0];
-            var nw = Unique(list.Select(Normalize).Where(s => s.Length > 0 && s != main)).ToList();
+            var nw = Unique(list.Select(Normalize).Where(s => s.Length > 0 && s != main)).Take(MaxColors - 1).ToList();   // у стилі: основний + до 9
             var global = new List<string>(all);
-            foreach (var c in nw) if (!global.Contains(c) && global.Count < MaxColors) global.Add(c);
+            foreach (var c in nw) if (!global.Contains(c) && global.Count < MaxTotal) global.Add(c);
             nw = nw.Where(global.Contains).ToList();
             if (!global.SequenceEqual(all)) SetColors(p, global);
             var value = string.Join(",", new[] { main }.Concat(nw));
