@@ -213,11 +213,21 @@ namespace BandFace.Creator
                     Rect? u = null;
                     var items = res.All("Item");
                     var offs = WidgetOffsets(res, depth);
+                    // браслет обрізає вміст рядка/колонки межами віджета вздовж головної осі (поперек — ні)
+                    var wdir = res.Str("flex_direction");
+                    bool clipMain = dc != null && (wdir == "row" || wdir == "column") && res.Has("w") && res.Has("h");
+                    if (clipMain)
+                    {
+                        const double big = 10000;
+                        double cw = res.Int("w"), ch = res.Int("h");
+                        dc.PushClip(new RectangleGeometry(wdir == "row" ? new Rect(o.X, o.Y - big, cw, 2 * big + ch) : new Rect(o.X - big, o.Y, 2 * big + cw, ch)));
+                    }
                     for (int i = 0; i < items.Count; i++)
                     {
                         var r = Draw(Pick(items[i].Str("ref")), new Point(o.X + offs[i].X, o.Y + offs[i].Y), dc, depth + 1);
                         if (r.HasValue) u = Union(u, r.Value);
                     }
+                    if (clipMain) dc.Pop();
                     if (res.Has("w") && res.Has("h")) u = new Rect(o.X, o.Y, Math.Max(0, res.Int("w")), Math.Max(0, res.Int("h")));
                     return u;
                 }
@@ -249,12 +259,15 @@ namespace BandFace.Creator
             double W = w.Has("w") ? w.Int("w") : (row ? main : cross), H = w.Has("h") ? w.Int("h") : (row ? cross : main);
             double box = row ? W : H, boxCross = row ? H : W;
             string jc = w.Str("justify_content") ?? "flex-start", ai = w.Str("align_items") ?? "flex-start";
+            // як на браслеті: align_content ставить усю групу (ширина = найширший елемент), align_items — елементи в групі
+            string ac = w.Str("align_content") ?? "flex-start";
+            double groupOff = ac == "center" ? (boxCross - cross) / 2 : (ac == "flex-end" || ac == "end" || ac == "right") ? boxCross - cross : 0;
             double pos = jc == "center" ? (box - main) / 2 : jc == "flex-end" ? box - main : 0;
             var outp = new List<Point>();
             foreach (var r in rects)
             {
                 double len = row ? r.Width : r.Height, th = row ? r.Height : r.Width;
-                double c = ai == "center" ? (boxCross - th) / 2 : ai == "flex-end" ? boxCross - th : 0;
+                double c = groupOff + (ai == "center" ? (cross - th) / 2 : (ai == "flex-end" || ai == "end" || ai == "right") ? cross - th : 0);
                 outp.Add(row ? new Point(pos - r.X, c - r.Y) : new Point(c - r.X, pos - r.Y));
                 pos += len + gap;
             }
