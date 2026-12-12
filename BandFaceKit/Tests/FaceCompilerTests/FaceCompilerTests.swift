@@ -298,4 +298,15 @@ final class FaceCompilerTests: XCTestCase {
             XCTAssertEqual(Band10.to256(px, w, h), to256Reference(px, w, h), "\(w)x\(h)")
         }
     }
+
+    /// Band 10: справжні ваги тексту браслета (перевірено на браслеті).
+    func testBandTextEffectiveWeights() {
+        XCTAssertEqual(BandText.effective(fontId: "misans", weight: "bold").weight, "regular")
+        XCTAssertEqual(BandText.effective(fontId: "misans", weight: "heavy").weight, "regular")
+        XCTAssertEqual(BandText.effective(fontId: "misans", weight: "demibold").weight, "demibold")
+        XCTAssertTrue(BandText.effective(fontId: "misans", weight: "semibold").broken)
+        XCTAssertFalse(BandText.effective(fontId: "misanslatin", weight: "semibold").broken)
+        XCTAssertEqual(BandText.workingWeights(fontId: "misans"), ["regular", "demibold"])
+        XCTAssertEqual(BandText.workingWeights(fontId: "notosans"), ["regular"])
+    }
 }
