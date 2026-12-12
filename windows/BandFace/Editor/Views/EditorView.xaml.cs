@@ -699,16 +699,17 @@ namespace BandFace.Creator
         void RefreshSwatches()
         {
             Swatches.Children.Clear();
-            var cols = ColorVariants.Colors(project);
-            if (cols.Count < 2) return;
+            var all = ColorVariants.Colors(project);
+            if (all.Count < 2) return;
+            var cols = ColorVariants.Colors(project, project.StyleOf(theme));
             Swatches.Children.Add(new TextBlock { Text = S.Get("colorShown"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
             for (int i = 0; i < cols.Count; i++)
             {
-                int idx = i;
+                int idx = all.IndexOf(cols[i]);
                 var b = new Border
                 {
                     Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = Imaging.Brush(cols[i]), Margin = new Thickness(0, 2, 6, 2),
-                    BorderThickness = new Thickness(2), BorderBrush = i == variant ? (Brush)FindResource("Accent") : (Brush)FindResource("CardBorder"),
+                    BorderThickness = new Thickness(2), BorderBrush = idx == variant ? (Brush)FindResource("Accent") : (Brush)FindResource("CardBorder"),
                     Cursor = Cursors.Hand, ToolTip = i == 0 ? S.Get("baseColor") : cols[i],
                 };
                 b.MouseLeftButtonUp += (s, e) => { variant = idx; RefreshSwatches(); Redraw(); };

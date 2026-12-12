@@ -55,7 +55,7 @@ namespace BandFace.Creator
             if (old.Count > 0 && old[0] != nw[0])
                 foreach (var r in p.Resources.Elements)
                     if ((r.Tag == "Image" || r.Tag == "ImageArray") && Normalize(r.Str("colorGroup")) == old[0]) r.Set("colorGroup", nw[0]);
-            Write(p, nw);
+            Write(p, nw, old.Count > 0 ? old[0] : null);
             var keep = new HashSet<string>(nw.Skip(1));
             foreach (var (t, vs) in existing)
             {
@@ -86,21 +86,76 @@ namespace BandFace.Creator
             foreach (var r in p.Resources.Elements) if (r.Tag == "Image" || r.Tag == "ImageArray") r.Remove("colorGroup");
         }
 
-        /// <summary>Таблиці тем за поточними кольорами</summary>
+        /// <summary>Таблиці тем за поточними кольорами: тема без списку отримує всі кольори, решта лише звіряється з таблицею</summary>
         public static void SyncThemes(FaceProject p)
         {
             var c = Colors(p);
             if (c.Count < 2) return;
-            var joined = string.Join(",", c);
-            if (p.Themes.Any(t => t.Str("colorGroup") != joined)) Write(p, c);
+            p.Root.Set("colorGroupTable", string.Join(",", c));
+            foreach (var th in p.Themes)
+            {
+                var j = ThemeList(th, c, null);
+                if (th.Str("colorGroup") != j) th.Set("colorGroup", j);
+            }
         }
 
-        static void Write(FaceProject p, List<string> list)
+        // MARK: Кольори стилю (у кожного стилю свій список; таблиця циферблата — їх об'єднання)
+
+        /// <summary>Кольори стилю: основний перший, далі вибрані для цього стилю (без списку — усі)</summary>
+        public static List<string> Colors(FaceProject p, int style)
+        {
+            var all = Colors(p);
+            var th = p.Theme(style);
+            if (all.Count < 2 || th == null) return all;
+            return ThemeList(th, all, null).Split(',').ToList();
+        }
+
+        /// <summary>Задає кольори стилю (і його «Завжди на екрані»). Нові кольори потрапляють у спільну таблицю (варіанти малюються),
+        /// колір, який більше не потрібен жодному стилю, прибирається з таблиці разом з варіантами.</summary>
+        public static void SetColors(FaceProject p, int style, List<string> list)
+        {
+            var all = Colors(p);
+            if (all.Count < 2) return;
+            var main = all[0];
+            var nw = Unique(list.Select(Normalize).Where(s => s.Length > 0 && s != main)).ToList();
+            var global = new List<string>(all);
+            foreach (var c in nw) if (!global.Contains(c) && global.Count < MaxColors) global.Add(c);
+            nw = nw.Where(global.Contains).ToList();
+            if (!global.SequenceEqual(all)) SetColors(p, global);
+            var value = string.Join(",", new[] { main }.Concat(nw));
+            p.Theme(style)?.Set("colorGroup", value);
+            int aod = p.AodOf(style);
+            if (aod >= 0) p.Theme(aod)?.Set("colorGroup", value);
+            var used = new HashSet<string>();
+            foreach (var th in p.Themes) foreach (var c in ThemeList(th, global, null).Split(',')) used.Add(c);
+            var pruned = global.Where(c => c == main || used.Contains(c)).ToList();
+            if (!pruned.SequenceEqual(global)) SetColors(p, pruned);
+        }
+
+        static IEnumerable<string> Unique(IEnumerable<string> l)
+        {
+            var seen = new HashSet<string>();
+            return l.Where(seen.Add).ToList();
+        }
+
+        /// <summary>Список кольорів теми: без списку — усі; решта звіряється з таблицею (основний завжди перший)</summary>
+        static string ThemeList(XNode th, List<string> all, string oldFirst)
+        {
+            var raw = th.Str("colorGroup");
+            if (raw == null) return string.Join(",", all);
+            var l = raw.Split(',').Select(Normalize).Where(s => s.Length > 0).ToList();
+            if (oldFirst != null && all.Count > 0 && oldFirst != all[0]) l = l.Select(c => c == oldFirst ? all[0] : c).ToList();
+            l = Unique(l.Where(all.Contains)).ToList();
+            l = new[] { all[0] }.Concat(l.Where(c => c != all[0])).ToList();
+            return string.Join(",", l);
+        }
+
+        static void Write(FaceProject p, List<string> list, string oldFirst = null)
         {
             if (list.Count < 2) { Disable(p); return; }
-            var joined = string.Join(",", list);
-            p.Root.Set("colorGroupTable", joined);
-            foreach (var th in p.Themes) th.Set("colorGroup", joined);
+            p.Root.Set("colorGroupTable", string.Join(",", list));
+            // у кожної теми свій список (підмножина таблиці); тема без списку отримує всі кольори
+            foreach (var th in p.Themes) th.Set("colorGroup", ThemeList(th, list, oldFirst));
         }
 
         // MARK: Пошук

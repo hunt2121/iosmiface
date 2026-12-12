@@ -241,6 +241,13 @@ namespace BandFace.Creator
                 }));
                 return;
             }
+            int style = project.StyleOf(theme);
+            // кольори вибраного (поточного) стилю; перемикач стилів — лише коли їх кілька
+            var all = cols;
+            cols = ColorVariants.Colors(project, style);
+            var styles = project.StyleThemes();
+            if (styles.Count > 1)
+                Add(Ui.Chips(null, styles.Select(st => P(st.ToString(), project.StyleTitle(st))), style.ToString(), k => { variant = 0; ShowTheme(int.Parse(k)); }));
             for (int i = 0; i < cols.Count; i++)
             {
                 int idx = i;
@@ -249,10 +256,10 @@ namespace BandFace.Creator
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var colorRow = Ui.ColorRow(i == 0 ? S.Get("baseColor") : S.Get("colorN", i), cols[i], h =>
                 {
-                    var list = ColorVariants.Colors(project);
+                    var list = ColorVariants.Colors(project, style);
                     if (idx >= list.Count || list.Contains(ColorVariants.Normalize(h))) return;
                     list[idx] = h;
-                    project.Edit(p => ColorVariants.SetColors(p, list));
+                    project.Edit(p => ColorVariants.SetColors(p, style, list));
                 });
                 // основний колір — лише для перегляду: це вигляд «як намальовано», змінювати його немає чого
                 if (i == 0) colorRow.IsEnabled = false;
@@ -261,10 +268,10 @@ namespace BandFace.Creator
                 {
                     var del = Ui.Icon("", S.Get("deleteColor"), () =>
                     {
-                        var list = ColorVariants.Colors(project);
+                        var list = ColorVariants.Colors(project, style);
                         list.RemoveAt(idx);
                         variant = 0;
-                        project.Edit(p => ColorVariants.SetColors(p, list));
+                        project.Edit(p => ColorVariants.SetColors(p, style, list));
                     });
                     del.Margin = new Thickness(8, 0, 0, 8);
                     del.Foreground = (Brush)FindResource("Err");
@@ -276,10 +283,11 @@ namespace BandFace.Creator
             if (cols.Count < ColorVariants.MaxColors)
                 Add(Ui.Button("+ " + S.Get("addColor"), () =>
                 {
-                    var list = ColorVariants.Colors(project);
-                    list.Add(Suggested.FirstOrDefault(c => !list.Contains(c)) ?? "#FFFFFF");
-                    variant = list.Count - 1;
-                    project.Edit(p => ColorVariants.SetColors(p, list));
+                    var list = ColorVariants.Colors(project, style);
+                    var next = Suggested.FirstOrDefault(c => !all.Contains(c)) ?? "#FFFFFF";
+                    list.Add(next);
+                    variant = all.Contains(next) ? all.IndexOf(next) : all.Count;
+                    project.Edit(p => ColorVariants.SetColors(p, style, list));
                 }));
             Add(Ui.Note(S.Get("cvHowTo")));
             Add(Ui.Button(S.Get("cvDisable"), () => { variant = 0; project.Edit(ColorVariants.Disable); }, "DangerBtn"));
