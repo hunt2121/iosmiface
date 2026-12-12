@@ -63,6 +63,11 @@
 [var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [var body] .buttonStyle(.plain)
 [var body] HStack(spacing: 8) {
+[var body] Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
+[var body] .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+[var body] .padding(.horizontal, 16).frame(height: 40)
+[var body] Spacer(minLength: 0)
+[var body] HStack(spacing: 8) {
 [var body] Image(systemName: on ? "eye.fill" : "eye").font(.system(size: 14))
 [var body] .foregroundStyle(on ? Color.accentColor : Color.secondary).frame(width: 26)
 [var body] .buttonStyle(.plain)

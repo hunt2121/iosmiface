@@ -44,10 +44,23 @@ struct ColorVariantsPanel: View {
                 .buttonStyle(.plain)
             } else {
                 if project.styleThemes.count > 1 {
-                    Picker("", selection: Binding(get: { curStyle }, set: { style = $0; variant = 0 })) {
-                        ForEach(project.styleThemes, id: \.self) { Text(project.styleTitle($0)).tag($0) }
+                    // стилів може бути багато: системне меню зі списком (галочка — поточний), капсула як решта кнопок редактора
+                    HStack {
+                        Menu {
+                            Picker("", selection: Binding(get: { curStyle }, set: { style = $0; variant = 0 })) {
+                                ForEach(project.styleThemes, id: \.self) { Text(project.styleTitle($0)).tag($0) }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(project.styleTitle(curStyle))
+                                Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
+                            }
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                            .padding(.horizontal, 16).frame(height: 40)
+                            .background(Capsule().fill(Color.editorTile))
+                        }
+                        Spacer(minLength: 0)
                     }
-                    .pickerStyle(.segmented)
                 }
                 // як у Windows: кожен колір — рядок; квадратик (дотик — палітра) і поле з кодом, дотик по назві — показати на полотні
                 ForEach(Array(colors.enumerated()), id: \.offset) { i, c in
