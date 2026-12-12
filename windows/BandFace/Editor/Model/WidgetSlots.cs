@@ -45,8 +45,6 @@ namespace BandFace.Creator
                 var r = p.ResourceRef(it.Str("ref"));
                 if (r == null || r.Tag != "DataItemImageNumber") continue;
                 if (r.Str("align") != "left") r.Set("align", "left");
-                // поворот у віджеті з розкладкою браслет ставить непередбачувано (число лягає на сусідів) — скидаємо
-                if (r.Int("rotation") != 0) r.Set("rotation", 0);
             }
             // колонка: браслет ставить групу за align_content, елементи в групі — за align_items; тримаємо однаковими,
             // тоді «ліворуч/праворуч» справді притискає до краю віджета, як у превʼю

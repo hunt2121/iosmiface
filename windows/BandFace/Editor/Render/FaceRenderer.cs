@@ -30,6 +30,8 @@ namespace BandFace.Creator
         public bool Live;
         /// <summary>Час анімації, с: який кадр показує кожен Sprite</summary>
         public double Time;
+        /// <summary>Для виміру слота повернутого числа: малювати без повороту</summary>
+        bool ignoreRotation;
         /// <summary>Тимчасові позиції шарів під час перетягування (без зміни маніфесту)</summary>
         public readonly Dictionary<XNode, Point> Overrides = new Dictionary<XNode, Point>();
         /// <summary>Кольоровий варіант: 0 — основний, далі за colorGroupTable</summary>
@@ -253,7 +255,21 @@ namespace BandFace.Creator
             if (dir != "row" && dir != "column") return items.Select(i => new Point(i.Int("x"), i.Int("y"))).ToList();
             bool row = dir == "row";
             int gap = w.Int("gap");
-            var rects = items.Select(i => Draw(Pick(i.Str("ref")), new Point(0, 0), null, depth + 1) ?? new Rect(0, 0, 0, 0)).ToList();
+            var rects = items.Select(i =>
+            {
+                var res = Pick(i.Str("ref"));
+                if (res != null && res.Tag == "DataItemImageNumber" && res.Int("rotation") % 360 != 0)
+                {
+                    // як браслет: повернуте число займає в ряду/колонці власний слот, а саме малюється з поворотом навколо його лівого верхнього кута
+                    bool was = ignoreRotation; ignoreRotation = true;
+                    var bs = Draw(res, new Point(0, 0), null, depth + 1) ?? new Rect(0, 0, 0, 0);
+                    ignoreRotation = was;
+                    double fw = Frames(Pick(res.Str("ref"))).FirstOrDefault()?.PixelWidth ?? 0;
+                    var (sw, sh) = RotatedSlot(bs.Width, bs.Height, fw, res.Int("rotation"));
+                    return new Rect(0, 0, sw, sh);
+                }
+                return Draw(res, new Point(0, 0), null, depth + 1) ?? new Rect(0, 0, 0, 0);
+            }).ToList();
             double main = rects.Sum(r => row ? r.Width : r.Height) + gap * Math.Max(0, rects.Count - 1);
             double cross = rects.Count == 0 ? 0 : rects.Max(r => row ? r.Height : r.Width);
             double W = w.Has("w") ? w.Int("w") : (row ? main : cross), H = w.Has("h") ? w.Int("h") : (row ? cross : main);
@@ -272,6 +288,21 @@ namespace BandFace.Creator
                 pos += len + gap;
             }
             return outp;
+        }
+
+        /// <summary>Слот повернутого числа в рядку/колонці на браслеті (виміряно на Band 10, test-flex4): 0°–15° як є; до 45° вужчий на ~6;
+        /// 90°: ширина ≈ цифри, висота = довжина числа; 180° і 270°: ширина ≈ цифри, висота = висота числа; між ними — лінійно</summary>
+        public static (double, double) RotatedSlot(double w, double h, double fw, int degrees)
+        {
+            double a = ((degrees % 360) + 360) % 360;
+            static double L(double x, double y, double t) => x + (y - x) * t;
+            if (fw <= 0) fw = w;
+            if (a < 15) return (w, h);
+            if (a < 45) return (L(w, w - 6, (a - 15) / 30), h);
+            if (a < 90) { var t = (a - 45) / 45; return (L(w - 6, fw, t), L(h, w, t)); }
+            if (a < 180) return (fw, L(w, h, (a - 90) / 90));
+            if (a < 270) return (fw, h);
+            return (L(fw, w, (a - 270) / 90), h);
         }
 
         /// <summary>Кадр анімації: interval мс на кадр; repeatCount 0 — без кінця, інакше після повторів лишається останній</summary>
@@ -325,7 +356,7 @@ namespace BandFace.Creator
             var r = new Rect(x, o.Y, contentW, fh);
             // поворот: за годинниковою, навколо точки макета (x, y) — точки прив'язки (left: лівий край, center: середина,
             // right: правий край), як на браслеті (перевірено фото Band 10: left/center/right × 45/90/180/270)
-            double rot = res.Int("rotation");
+            double rot = ignoreRotation ? 0 : res.Int("rotation");
             bool rotated = rot != 0 && dc != null;
             if (rotated) dc.PushTransform(new RotateTransform(rot, o.X, o.Y));
             try

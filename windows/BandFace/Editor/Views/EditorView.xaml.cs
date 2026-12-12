@@ -115,6 +115,7 @@ namespace BandFace.Creator
             p.Changed += OnChanged;
             Watch();
             renderer = new FaceRenderer(p);
+            StartSpriteTimer();
             theme = 0; variant = 0; selected = null; fit = false; zoom = 1; // відкривається в 100%; «Вмістити» — кнопкою
             // новий проєкт відкривається у візуальному режимі
             xmlBase = null;
@@ -124,6 +125,25 @@ namespace BandFace.Creator
             if (p.Themes.Count == 0) p.Edit(x => x.Root.Add("Theme").Set("type", "normal").Set("name", "").Set("bgColor", "#000000"));
             RefreshAll();
             Focus();
+        }
+
+        // Sprite грає у превʼю (кадри змінюються, як на браслеті); без Sprite і під час перетягування нічого не перемальовується
+        System.Windows.Threading.DispatcherTimer spriteTimer;
+        DateTime spriteStart = DateTime.Now;
+        void StartSpriteTimer()
+        {
+            if (spriteTimer != null) return;
+            spriteTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            spriteTimer.Tick += (a, b) =>
+            {
+                if (project == null || renderer == null || dragLayout != null || ImgLayer.Source != null || !IsVisible) return;
+                if (project.Resources.All("Sprite").Count == 0) return;
+                renderer.Time = (DateTime.Now - spriteStart).TotalSeconds;
+                renderer.ColorVariant = variant;
+                renderer.Overrides.Clear();
+                ImgBelow.Source = renderer.Render(theme, zoom * Dpi).Image;
+            };
+            spriteTimer.Start();
         }
 
         void OnChanged()
