@@ -88,13 +88,6 @@ struct CanvasView: View {
                     SelectionFrame(rect: rect, corners: gauge == nil,
                                    screen: sizeTarget == nil ? nil : CGSize(width: CGFloat(project.meta.device.width) * scale, height: CGFloat(project.meta.device.height) * scale),
                                    corner: CGFloat(project.meta.device.corner) * scale, softRadius: WidgetSlots.cornerRadius * scale)
-                    // повернуте число: крапка в точці повороту (точка макета), біля кутової ручки — зсунута всередину рамки
-                    if gauge == nil, let s = selected, let res = project.resource(ref: s.string("ref")),
-                       res.tag == "DataItemImageNumber", res.int("rotation") != 0, WidgetSlots.flexParent(project, res) == nil {
-                        let px: CGFloat = (CGFloat(s.int("x")) + shift.width) * scale
-                        let py: CGFloat = (CGFloat(s.int("y")) + shift.height) * scale
-                        PivotDot(point: CGPoint(x: px, y: py), rect: rect)
-                    }
                     if let pos = dragPos {
                         Text("X \(Int(pos.x)) · Y \(Int(pos.y))")
                             .font(.system(size: 10, weight: .bold)).monospacedDigit()
@@ -104,6 +97,11 @@ struct CanvasView: View {
                     }
                 }
                 if cache == nil || handle != nil { handlesOverlay(scale: scale) }
+                // повернуте число: червона крапка рівно в точці повороту (точка макета), поверх кутової ручки
+                if selectedBox(boxes) != nil, gauge == nil, let s = selected, let res = project.resource(ref: s.string("ref")),
+                   res.tag == "DataItemImageNumber", res.int("rotation") != 0, WidgetSlots.flexParent(project, res) == nil {
+                    PivotDot(point: CGPoint(x: (CGFloat(s.int("x")) + shift.width) * scale, y: (CGFloat(s.int("y")) + shift.height) * scale))
+                }
                 if cache == nil { sizeOverlay(scale: scale, W: W, H: H) }
                 if guideV { guideLine(vertical: true, at: size.width / 2, length: size.height) }
                 if guideH { guideLine(vertical: false, at: size.height / 2, length: size.width) }
@@ -571,32 +569,14 @@ struct SelectionFrame: View {
     }
 }
 
-/// Крапка точки повороту числа. Якщо точка потрапляє під кутову ручку рамки, крапка зсувається всередину рамки на мінімум
+/// Крапка точки повороту числа: червона, рівно в точці обертання (поверх кутової ручки; дотики не приймає)
 struct PivotDot: View {
     let point: CGPoint
-    let rect: CGRect
-
-    private var spot: CGPoint {
-        let xs: [CGFloat] = [rect.minX, rect.maxX]
-        let ys: [CGFloat] = [rect.minY, rect.maxY]
-        for cx in xs {
-            for cy in ys {
-                let dx: CGFloat = point.x - cx
-                let dy: CGFloat = point.y - cy
-                if dx * dx + dy * dy < 64 {
-                    let ix: CGFloat = cx < rect.midX ? 5 : -5
-                    let iy: CGFloat = cy < rect.midY ? 5 : -5
-                    return CGPoint(x: cx + ix, y: cy + iy)
-                }
-            }
-        }
-        return point
-    }
 
     var body: some View {
-        Circle().fill(Color.green).overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+        Circle().fill(Color.red).overlay(Circle().stroke(Color.white, lineWidth: 1.5))
             .frame(width: 8, height: 8)
-            .position(spot)
+            .position(point)
             .allowsHitTesting(false)
     }
 }

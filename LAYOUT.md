@@ -49,7 +49,7 @@
 [var body] .frame(width: 9, height: 9)
 [var body] .offset(x: (i % 2 == 0 ? rect.minX : rect.maxX) - 4.5, y: (i < 2 ? rect.minY : rect.maxY) - 4.5)
 [var body] .frame(width: 8, height: 8)
-[var body] .position(spot)
+[var body] .position(point)
 ```
 
 ## Файл: FaceEditor/Editor/Views/ColorVariantsPanel.swift — BandFace: кольори циферблата
