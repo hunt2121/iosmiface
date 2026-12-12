@@ -132,6 +132,7 @@ namespace BandFace.Creator
             if (theme >= project.Themes.Count) theme = 0;
             if (selected != null && !project.Layouts(theme).Contains(selected)) selected = null;
             if (variant >= ColorVariants.Colors(project).Count) variant = 0;
+            FixVariant();
             RefreshAll();
             XmlProjectChanged();
         }
@@ -175,7 +176,14 @@ namespace BandFace.Creator
             if (syncingList || !(ScreenBox.SelectedItem is ComboBoxItem it)) return;
             theme = (int)it.Tag;
             selected = null;
+            FixVariant();
             RefreshAll();
+        }
+
+        /// <summary>Колір, якого немає в поточному стилі, на полотні не показуємо — повертаємо основний</summary>
+        void FixVariant()
+        {
+            if (project != null && variant > 0 && !ColorVariants.StyleHas(project, project.StyleThemes().IndexOf(project.StyleOf(theme)), variant)) variant = 0;
         }
 
         public void ShowTheme(int t)

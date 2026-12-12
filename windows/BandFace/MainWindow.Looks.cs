@@ -110,7 +110,12 @@ namespace BandFace
                     // без рамки: сіра підкладка, вибраний — кольором акценту
                     t.SetResourceReference(Control.BackgroundProperty, "ChipBg");
                     t.BorderBrush = Brushes.Transparent;
-                    t.Click += (s, e) => { _lookStyle = idx; BuildLooks(); ShowLook(); };
+                    t.Click += (s, e) =>
+                    {
+                        _lookStyle = idx;
+                        if (_lookColor > 0 && !ColorVariants.ThemeHas(_lookProject, _lookStyles[idx].Item2, _lookColor)) _lookColor = 0;
+                        BuildLooks(); ShowLook();
+                    };
                     list.Children.Add(t);
                 }
                 top.Children.Add(list);
@@ -124,6 +129,7 @@ namespace BandFace
                 for (int i = 0; i < _lookColors.Count; i++)
                 {
                     int idx = i;
+                    if (!ColorVariants.ThemeHas(_lookProject, _lookStyles[_lookStyle].Item2, i)) continue;   // лише кольори вибраного стилю
                     Color c;
                     try { c = (Color)ColorConverter.ConvertFromString(_lookColors[i]); } catch (Exception) { c = Colors.Gray; }
                     var dot = new Border

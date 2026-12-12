@@ -132,6 +132,23 @@ namespace BandFace.Creator
             if (!pruned.SequenceEqual(global)) SetColors(p, pruned);
         }
 
+        /// <summary>Чи є колір (номер у таблиці) серед кольорів стилю (номер стилю за порядком, без AOD)</summary>
+        public static bool StyleHas(FaceProject p, int styleIndex, int colorIndex)
+        {
+            var all = Colors(p);
+            var st = p.StyleThemes();
+            if (all.Count < 2 || colorIndex < 0 || colorIndex >= all.Count || styleIndex < 0 || styleIndex >= st.Count) return true;
+            return Colors(p, st[styleIndex]).Contains(all[colorIndex]);
+        }
+
+        /// <summary>Те саме, але за номером теми стилю у файлі</summary>
+        public static bool ThemeHas(FaceProject p, int theme, int colorIndex)
+        {
+            var all = Colors(p);
+            if (all.Count < 2 || colorIndex < 0 || colorIndex >= all.Count) return true;
+            return Colors(p, theme).Contains(all[colorIndex]);
+        }
+
         static IEnumerable<string> Unique(IEnumerable<string> l)
         {
             var seen = new HashSet<string>();

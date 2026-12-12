@@ -87,7 +87,7 @@ namespace BandFace.Creator
             {
                 set = p.Meta.Shots.Copy();
                 int n = p.StyleThemes().Count, c = ColorVariants.IsEnabled(p) ? ColorVariants.Colors(p).Count : 1;
-                set.Screens = set.Screens.Where(x => x.Style < n && x.Color < c).ToList();
+                set.Screens = set.Screens.Where(x => x.Style < n && x.Color < c && ColorVariants.StyleHas(p, x.Style, x.Color)).ToList();
                 if (set.Screens.Count == 0) set = null;
             }
             if (set == null) set = ShotSet.Start(Math.Max(0, p.StyleThemes().IndexOf(p.StyleOf(theme))), variant, p.IsAod(theme));
@@ -267,6 +267,7 @@ namespace BandFace.Creator
                 for (int i = 0; i < cs.Count; i++)
                 {
                     int k = i;
+                    if (!ColorVariants.StyleHas(p, sc.Style, i)) continue;   // лише кольори цього стилю
                     var it = new MenuItem { Header = ShotComposer.ColorName(i), IsCheckable = true, IsChecked = sc.Color == i, Icon = new Ellipse { Width = 12, Height = 12, Fill = Imaging.Brush(cs[i]) } };
                     it.Click += (o, e) => { sc.Color = k; Changed(); };
                     cm.Items.Add(it);
