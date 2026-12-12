@@ -180,13 +180,19 @@ struct InspectorView: View {
             Toggle("Десяткова крапка", isOn: Binding(get: { g.dot }, set: { v in regen { $0.dot = v; if v { $0.minus = true } } })).font(.subheadline)
             Text("Мінус і крапка додаються до цифр того самого набору: той самий шрифт, колір і висота.").font(.caption).foregroundStyle(.secondary)
         }
-        StepperRow(title: "Кількість цифр", value: max(1, Int(r.int("totalDigits"))), range: 1...9) { v in edit { $0.set("totalDigits", int: v) } }
+        // «Кількість цифр» — справжні цифри; крапка (кадр 11) займає клітинку, тому в файлі totalDigits на 1 більше
+        let dotCell = Int(r.int("decimalDigits")) > 0 ? 1 : 0
+        StepperRow(title: "Кількість цифр", value: max(1, Int(r.int("totalDigits")) - dotCell), range: 1...9) { v in edit { $0.set("totalDigits", int: v + dotCell) } }
         // дробова частина: decimalDigits > 0; для згенерованих цифр заодно вмикається кадр крапки
         let decimals = Int(r.int("decimalDigits"))
         Toggle("Дробова частина", isOn: Binding(get: { decimals > 0 }, set: { v in
             edit { n in
+                let was = Int(n.int("decimalDigits")) > 0
                 n.set("decimalDigits", int: v ? 2 : 0)
-                if v { n.set("totalDigits", int: max(4, Int(n.int("totalDigits")))) } else { n.set("decimalOffsetX", int: 0) }
+                // цифри лишаються тими самими (не менше трьох), крапка додає клітинку; при вимкненні клітинка забирається
+                if v && !was { n.set("totalDigits", int: max(3, Int(n.int("totalDigits"))) + 1) }
+                else if !v && was { n.set("totalDigits", int: max(1, Int(n.int("totalDigits")) - 1)) }
+                if !v { n.set("decimalOffsetX", int: 0) }
             }
             if v, let g = gen, !g.dot { regen { $0.dot = true; $0.minus = true } }
             if !v, let g = gen, g.dot { regen { $0.dot = false } }
