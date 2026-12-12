@@ -23369,6 +23369,14 @@
         }
       }
     },
+    "Поворот недоступний, коли число лежить у рамці (ряд або колонка).": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Поворот недоступний, коли число лежить у рамці (ряд або колонка)." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Rotation is unavailable when the number is inside a frame (row or column)." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Поворот недоступен, когда число лежит в рамке (ряд или колонка)." } }
+      }
+    },
     "Поворот, °": {
       "extractionState": "manual",
       "localizations": {

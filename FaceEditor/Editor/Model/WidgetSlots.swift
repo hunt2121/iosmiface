@@ -31,8 +31,14 @@ enum WidgetSlots {
     static func forceNumberAlign(_ p: FaceProject, _ w: XNode) {
         guard arrange(w) != "free" else { return }
         for it in w.all("Item") {
-            if let r = p.resource(ref: it.string("ref")), r.tag == "DataItemImageNumber", r.string("align") != "left" { r.set("align", "left") }
+            guard let r = p.resource(ref: it.string("ref")), r.tag == "DataItemImageNumber" else { continue }
+            if r.string("align") != "left" { r.set("align", "left") }
+            // поворот у віджеті з розкладкою браслет ставить непередбачувано (число лягає на сусідів) — скидаємо
+            if r.int("rotation") != 0 { r.set("rotation", int: 0) }
         }
+        // колонка: браслет ставить групу за align_content, елементи в групі — за align_items; тримаємо їх однаковими,
+        // тоді «ліворуч/праворуч» справді притискає до краю віджета, як у превʼю
+        if arrange(w) == "column", let ai = w.string("align_items"), w.string("align_content") != ai { w.set("align_content", ai) }
     }
 
     /// Те саме для всіх віджетів проєкту (тихо, при відкритті)
@@ -66,7 +72,7 @@ enum WidgetSlots {
             w.set("flex_direction", a)
             if a == "row" { w.set("justify_content", flex(al)).set("align_items", "center") }
             else { w.set("align_items", flex(al)).set("justify_content", "center") }
-            w.set("align_content", "center").set("gap", int: max(0, g))
+            w.set("align_content", a == "column" ? flex(al) : "center").set("gap", int: max(0, g))
             for it in w.all("Item") { it.set("x", int: 0).set("y", int: 0) }
             forceNumberAlign(p, w)
         }
