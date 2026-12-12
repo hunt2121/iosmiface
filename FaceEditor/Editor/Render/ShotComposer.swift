@@ -26,14 +26,23 @@ enum ShotComposer {
     /// Тема екрана: стиль або його AOD (якщо AOD немає — сам стиль)
     static func theme(_ p: FaceProject, _ sc: ShotScreen) -> Int { p.shotTheme(sc) }
 
-    static func colorName(_ i: Int) -> String { i == 0 ? loc("Основний колір") : String(format: loc("Колір %d"), i) }
+    /// Назва кольору: номер рахується в межах стилю (у кожного стилю свій список; основний — перший).
+    /// `style` — номер стилю в `styleThemes`, `i` — номер кольору в спільній таблиці
+    static func colorName(_ p: FaceProject, style: Int, _ i: Int) -> String {
+        let styles = p.styleThemes
+        let all = ColorVariants.colors(p)
+        var n = i
+        if styles.indices.contains(style), all.indices.contains(i),
+           let k = ColorVariants.colors(p, style: styles[style]).firstIndex(of: all[i]) { n = k }
+        return n == 0 ? loc("Основний колір") : String(format: loc("Колір %d"), n)
+    }
 
     /// Підпис за замовчуванням: «Стиль 1 · Колір 2» (без кольору, якщо кольорів немає)
     static func defaultName(_ p: FaceProject, _ sc: ShotScreen) -> String {
         let styles = p.styleThemes
         let t = styles.indices.contains(sc.style) ? styles[sc.style] : (styles.first ?? 0)
         var s = p.styleTitle(t)
-        if ColorVariants.isEnabled(p) { s += " · " + colorName(sc.color) }
+        if ColorVariants.isEnabled(p) { s += " · " + colorName(p, style: sc.style, sc.color) }
         return s
     }
 

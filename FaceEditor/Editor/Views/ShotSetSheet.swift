@@ -217,12 +217,12 @@ private struct ShotSetContent: View {
             Menu {
                 Picker("", selection: sc.color) {
                     ForEach(styleColors(sc.wrappedValue.style), id: \.self) { i in
-                        Label { Text(ShotComposer.colorName(i)) } icon: { Image(uiImage: Self.dot(colors[i])) }.tag(i)
+                        Label { Text(ShotComposer.colorName(project, style: sc.wrappedValue.style, i)) } icon: { Image(uiImage: Self.dot(colors[i])) }.tag(i)
                     }
                 }
             } label: {
                 Text(loc("Колір"))
-                Text(ShotComposer.colorName(sc.wrappedValue.color))
+                Text(ShotComposer.colorName(project, style: sc.wrappedValue.style, sc.wrappedValue.color))
             }
         }
         let slots = project.slots(ShotComposer.theme(project, sc.wrappedValue))
@@ -285,7 +285,7 @@ private struct ShotSetContent: View {
             Menu(title) {
                 ForEach(styleColors(i), id: \.self) { c in
                     Button { shots.screens.append(ShotScreen(style: i, aod: aod, color: c)) } label: {
-                        Label { Text(ShotComposer.colorName(c)) } icon: { Image(uiImage: Self.dot(colors[c])) }
+                        Label { Text(ShotComposer.colorName(project, style: i, c)) } icon: { Image(uiImage: Self.dot(colors[c])) }
                     }
                 }
             }
