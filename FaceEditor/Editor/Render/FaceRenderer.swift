@@ -18,6 +18,8 @@ final class FaceRenderer {
     var overrides: [ObjectIdentifier: CGPoint] = [:]
     /// Лише рамки шарів, без малювання (інспектор, вирівнювання)
     private var measureOnly = false
+    /// Для виміру слота повернутого числа: малювати без повороту
+    private var ignoreRotation = false
 
     /// Кольоровий варіант циферблата: 0 — основний, далі за colorGroupTable
     var colorVariant = 0
@@ -217,7 +219,20 @@ final class FaceRenderer {
         var rects: [CGRect] = []
         if let ctx {
             if c == nil { UIGraphicsPushContext(ctx) }
-            rects = items.map { draw(pick($0.string("ref")), at: .zero, in: ctx, depth: depth + 1) ?? .zero }
+            rects = items.map { it in
+                let res = pick(it.string("ref"))
+                if let res, res.tag == "DataItemImageNumber", Int(res.int("rotation")) % 360 != 0 {
+                    // як браслет: повернуте число займає в ряду/колонці власний слот, а саме малюється з поворотом навколо його лівого верхнього кута
+                    let wasIgn = ignoreRotation
+                    ignoreRotation = true
+                    let base = draw(res, at: .zero, in: ctx, depth: depth + 1) ?? .zero
+                    ignoreRotation = wasIgn
+                    let fw = CGFloat(frames(pick(res.string("ref"))).first?.width ?? 0)
+                    let (sw, sh) = Self.rotatedSlot(width: base.width, height: base.height, digitWidth: fw, degrees: Int(res.int("rotation")))
+                    return CGRect(x: 0, y: 0, width: sw, height: sh)
+                }
+                return draw(res, at: .zero, in: ctx, depth: depth + 1) ?? .zero
+            }
             if c == nil { UIGraphicsPopContext() }
         }
         measureOnly = was
@@ -240,6 +255,22 @@ final class FaceRenderer {
             pos += len + gap
         }
         return out
+    }
+
+    /// Слот повернутого числа в рядку/колонці на браслеті (виміряно на Band 10, test-flex4): 0°–15° як є; до 45° вужчий на ~6;
+    /// 90°: ширина ≈ цифри, висота = довжина числа; 180° і 270°: ширина ≈ цифри, висота = висота числа; між ними — лінійно
+    static func rotatedSlot(width w: CGFloat, height h: CGFloat, digitWidth fw: CGFloat, degrees: Int) -> (CGFloat, CGFloat) {
+        let a = CGFloat(((degrees % 360) + 360) % 360)
+        func lerp(_ x: CGFloat, _ y: CGFloat, _ t: CGFloat) -> CGFloat { x + (y - x) * t }
+        let fw = fw > 0 ? fw : w
+        switch a {
+        case ..<15: return (w, h)
+        case ..<45: return (lerp(w, w - 6, (a - 15) / 30), h)
+        case ..<90: let t = (a - 45) / 45; return (lerp(w - 6, fw, t), lerp(h, w, t))
+        case ..<180: let t = (a - 90) / 90; return (fw, lerp(w, h, t))
+        case ..<270: return (fw, h)
+        default: let t = (a - 270) / 90; return (lerp(fw, w, t), h)
+        }
     }
 
     /// Рамка видимих пікселів ресурсу (від точки 0,0): прозорі краї картинок не враховуються
@@ -324,7 +355,7 @@ final class FaceRenderer {
         let r = CGRect(x: x, y: o.y, width: contentW, height: fh)
         // поворот: за годинниковою, навколо точки макета (x, y) — точки прив'язки (left: лівий край, center: середина,
         // right: правий край), як на браслеті (перевірено фото Band 10: left/center/right × 45/90/180/270)
-        let rot = CGFloat(res.int("rotation"))
+        let rot = ignoreRotation ? 0 : CGFloat(res.int("rotation"))
         c.saveGState()
         defer { c.restoreGState() }
         if rot != 0 { c.translateBy(x: o.x, y: o.y); c.rotate(by: rot * .pi / 180); c.translateBy(x: -o.x, y: -o.y) }

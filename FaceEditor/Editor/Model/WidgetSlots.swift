@@ -33,8 +33,6 @@ enum WidgetSlots {
         for it in w.all("Item") {
             guard let r = p.resource(ref: it.string("ref")), r.tag == "DataItemImageNumber" else { continue }
             if r.string("align") != "left" { r.set("align", "left") }
-            // поворот у віджеті з розкладкою браслет ставить непередбачувано (число лягає на сусідів) — скидаємо
-            if r.int("rotation") != 0 { r.set("rotation", int: 0) }
         }
         // колонка: браслет ставить групу за align_content, елементи в групі — за align_items; тримаємо їх однаковими,
         // тоді «ліворуч/праворуч» справді притискає до краю віджета, як у превʼю

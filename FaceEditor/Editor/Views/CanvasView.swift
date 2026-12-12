@@ -2,6 +2,7 @@
 // Полотно: циферблат у формі браслета, вибір шару дотиком, перетягування з прив'язкою до центру, країв і сітки.
 
 import SwiftUI
+import Combine
 import FaceCompiler
 
 struct CanvasView: View {
@@ -18,6 +19,10 @@ struct CanvasView: View {
     var locked = false
 
     @State private var renderer: FaceRenderer?
+    /// Час анімації Sprite у превʼю, с (кадри змінюються, як на браслеті)
+    @State private var animT: Double = 0
+    @State private var animStart = Date()
+    private let animTick = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
     @State private var dragLayout: XNode?
     @State private var dragStart = CGPoint.zero      // позиція шару на початку
     @State private var dragPos: CGPoint?             // поточна (у пікселях браслета)
@@ -118,6 +123,11 @@ struct CanvasView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Полотно циферблата")
             .accessibilityIdentifier("canvas")
+            .onReceive(animTick) { _ in
+                // Sprite грає у превʼю; без Sprite і під час перетягування нічого не перемальовується
+                guard cache == nil, dragLayout == nil, !project.resources.all("Sprite").isEmpty else { return }
+                animT = Date().timeIntervalSince(animStart)
+            }
         }
     }
 
@@ -125,6 +135,7 @@ struct CanvasView: View {
         let rd = renderer ?? FaceRenderer(project)
         if renderer == nil { DispatchQueue.main.async { renderer = rd } }
         rd.overrides = [:]
+        rd.time = animT
         rd.colorVariant = variant
         if let l = dragLayout, let p = dragPos {
             rd.overrides[ObjectIdentifier(l)] = p
