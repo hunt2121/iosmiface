@@ -27,17 +27,23 @@ struct LookPicker: View {
                 .padding(.horizontal, pickerInset)
             }
             if colors.count > 1 {
-                HStack(spacing: 12) {
-                    ForEach(colors.indices, id: \.self) { i in
-                        Button { color = i } label: {
-                            Circle().fill(Color(hex: colors[i]))
-                                .frame(width: 30, height: 30)
-                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
-                                .padding(3)
-                                .overlay(Circle().strokeBorder(i == color ? Color(hex: colors[i]) : .clear, lineWidth: 2.5))
+                // до 7 кольорів — один ряд; більше — перший ряд 5, решта на другому; кожен ряд по центру
+                let rows: [[Int]] = colors.count <= 7 ? [Array(colors.indices)] : [Array(0..<5), Array(5..<colors.count)]
+                VStack(spacing: 12) {
+                    ForEach(rows.indices, id: \.self) { r in
+                        HStack(spacing: 12) {
+                            ForEach(rows[r], id: \.self) { i in
+                                Button { color = i } label: {
+                                    Circle().fill(Color(hex: colors[i]))
+                                        .frame(width: 30, height: 30)
+                                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
+                                        .padding(3)
+                                        .overlay(Circle().strokeBorder(i == color ? Color(hex: colors[i]) : .clear, lineWidth: 2.5))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text(verbatim: colors[i]))
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(verbatim: colors[i]))
                     }
                 }
                 .frame(maxWidth: .infinity)

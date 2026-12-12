@@ -1256,6 +1256,7 @@
 [var body] .frame(maxWidth: CGFloat(styles.count) * 110)
 [var body] .frame(maxWidth: .infinity)
 [var body] .padding(.horizontal, pickerInset)
+[var body] VStack(spacing: 12) {
 [var body] HStack(spacing: 12) {
 [var body] .frame(width: 30, height: 30)
 [var body] .padding(3)
