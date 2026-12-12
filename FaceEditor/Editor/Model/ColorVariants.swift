@@ -16,8 +16,10 @@ import UIKit
 import FaceCompiler
 
 enum ColorVariants {
-    /// Найбільше кольорів (індекс варіанта займає 5 біт; на практиці в циферблатах до 10)
+    /// Найбільше кольорів у стилі: основний + 9 додаткових (кольори різних стилів можуть повторюватися)
     static let maxColors = 10
+    /// Найбільше різних кольорів у спільній таблиці циферблата (індекс варіанта займає 5 біт)
+    static let maxTotal = 32
 
     enum Availability: Equatable {
         /// Малюється редактором (цифри, дуга, лінія, стрілка) — у варіанті просто інший колір
@@ -58,7 +60,7 @@ enum ColorVariants {
     /// його зміна варіантів не зачіпає.
     static func setColors(_ p: FaceProject, _ list: [String]) {
         let old = colors(p)
-        let new = Array(list.map(normalize).filter { !$0.isEmpty }.prefix(maxColors))
+        let new = Array(list.map(normalize).filter { !$0.isEmpty }.prefix(maxTotal))
         guard new != old else { return }
         // варіанти беремо до запису таблиці: «основним» ще вважається старий перший колір
         let existing = targetsWithVariants(p, colors: old).map { ($0, variants(p, of: $0)) }
@@ -122,9 +124,10 @@ enum ColorVariants {
     static func setColors(_ p: FaceProject, style: Int, _ list: [String]) {
         let all = colors(p)
         guard all.count > 1, let main = all.first else { return }
-        var new = unique(list.map(normalize).filter { !$0.isEmpty && $0 != main })
+        // у стилі — основний і до 9 додаткових; у спільній таблиці — до maxTotal різних
+        var new = Array(unique(list.map(normalize).filter { !$0.isEmpty && $0 != main }).prefix(maxColors - 1))
         var global = all
-        for c in new where !global.contains(c) && global.count < maxColors { global.append(c) }
+        for c in new where !global.contains(c) && global.count < maxTotal { global.append(c) }
         new = new.filter { global.contains($0) }
         if global != all { setColors(p, global) }
         let value = ([main] + new).joined(separator: ",")
