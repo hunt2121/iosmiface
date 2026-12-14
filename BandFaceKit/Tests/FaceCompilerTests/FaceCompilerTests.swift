@@ -118,8 +118,8 @@ final class FaceCompilerTests: XCTestCase {
     func testMetricsCountsAndTable() {
         func n(_ c: MetricCategory) -> Int { MetricsCatalog.all.filter { $0.category == c }.count }
         XCTAssertEqual(MetricsCatalog.all.count, 205)
-        XCTAssertEqual(n(.supported), 138); XCTAssertEqual(n(.luaOnly), 16); XCTAssertEqual(n(.unknown), 13)
-        XCTAssertEqual(n(.unsupported), 30); XCTAssertEqual(n(.tableError), 8)
+        XCTAssertEqual(n(.supported), 134); XCTAssertEqual(n(.luaOnly), 16); XCTAssertEqual(n(.unknown), 13)
+        XCTAssertEqual(n(.unsupported), 34); XCTAssertEqual(n(.tableError), 8)
         XCTAssertFalse(MetricsCatalog.search("").contains { $0.category == .tableError })
         let table = Dictionary(FaceTables.sources.map { ($0.0, $0.1) }, uniquingKeysWith: { a, _ in a })
         for m in MetricsCatalog.all {
@@ -140,13 +140,13 @@ final class FaceCompilerTests: XCTestCase {
         XCTAssertTrue(w.allSatisfy { $0.name.lowercased().contains("weather") || $0.group == "weather" })
         XCTAssertTrue(w.contains { $0.category == .luaOnly })
         let d = MetricsCatalog.sections(query: "", showUnknown: false, showUnsupported: false)
-        XCTAssertEqual(d.first { $0.category == .supported }?.items.count, 138)
+        XCTAssertEqual(d.first { $0.category == .supported }?.items.count, 134)
         XCTAssertEqual(d.first { $0.category == .luaOnly }?.items.count, 0)
         XCTAssertEqual(d.first { $0.category == .luaOnly }?.total, 16)
         XCTAssertEqual(d.first { $0.category == .unknown }?.items.count, 0)
         let all = MetricsCatalog.sections(query: "", showUnknown: true, showUnsupported: true)
         XCTAssertEqual(all.first { $0.category == .unknown }?.items.count, 13)
-        XCTAssertEqual(all.first { $0.category == .unsupported }?.items.count, 30)
+        XCTAssertEqual(all.first { $0.category == .unsupported }?.items.count, 34)
         XCTAssertTrue(MetricsCatalog.sections(query: "24H", showUnknown: false, showUnsupported: false)
             .contains { $0.category == .unsupported && $0.items.contains { $0.name == "timeHour24H" } })
     }
