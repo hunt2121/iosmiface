@@ -10374,29 +10374,6 @@
         }
       }
     },
-    "Похилі й вертикальні лінії ще не перевірені на Smart Band 10: на браслеті заповнення може йти інакше, ніж на полотні.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diagonal and vertical lines aren't tested on Smart Band 10 yet: the fill may look different on the device than on the canvas."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Наклонные и вертикальные линии ещё не проверены на Smart Band 10: на браслете заполнение может идти иначе, чем на холсте."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Похилі й вертикальні лінії ще не перевірені на Smart Band 10: на браслеті заповнення може йти інакше, ніж на полотні."
-          }
-        }
-      }
-    },
     "Початок, °": {
       "extractionState": "manual",
       "localizations": {
