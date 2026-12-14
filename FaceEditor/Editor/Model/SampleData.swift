@@ -10,7 +10,7 @@ enum SampleData {
         let now = Date()
         let cal = Calendar.current
         let s = source
-        let liveTime = live || demo?.realTime == true, liveDate = live || demo?.realDate == true
+        let liveTime = live || demo?.realTime == true, liveDate = live || demo?.realDate == true || demo?.dmy == nil // без своєї дати — сьогоднішня
         var v: Int
         if s.hasPrefix("time") || s.hasPrefix("dualtime") {
             let own = demo?.hm
@@ -50,7 +50,7 @@ enum SampleData {
         if l.contains("disturb") { return 0 }
         if l.contains("bluetooth") { return 1 }
         if l.contains("step") { return l.contains("progress") ? 71 : 7133 }
-        if l.contains("heart") { return 72 }
+        if l.contains("heart") { return 75 }
         if l.contains("battery") { return 80 }
         if l.contains("calorie") { return l.contains("progress") ? 46 : 320 }
         if l.contains("stand") { return 7 }
