@@ -419,10 +419,10 @@ public class FaceKitTests
     {
         int N(MetricCategory c) => MetricsCatalog.All.Count(m => m.Category == c);
         Assert.Equal(205, MetricsCatalog.All.Length);
-        Assert.Equal(138, N(MetricCategory.Supported));
+        Assert.Equal(134, N(MetricCategory.Supported));
         Assert.Equal(16, N(MetricCategory.LuaOnly));
         Assert.Equal(13, N(MetricCategory.Unknown));
-        Assert.Equal(30, N(MetricCategory.Unsupported));
+        Assert.Equal(34, N(MetricCategory.Unsupported));
         Assert.Equal(8, N(MetricCategory.TableError));
         Assert.DoesNotContain(MetricsCatalog.Search(""), m => m.Category == MetricCategory.TableError);
         // таблиця компілятора: усі записи, крім хибних; ID за довідником (Yesterday 0x1328, Tomorrow 0x1330)
@@ -434,9 +434,9 @@ public class FaceKitTests
         }
         Assert.Equal((ushort)0x1328, table["miscdateYestarday"]);
         Assert.Equal((ushort)0x1330, table["miscdateTomorrow"]);
-        // попередження «Дані не гарантовані»: тиск і цукор
+        // попередження «Дані не гарантовані»: цукор; тиск крові зависає браслет (unsupported)
         Assert.True(MetricsCatalog.ByName("healthBloodSugarValue").Unreliable);
-        Assert.True(MetricsCatalog.ByName("healthBloodSystolicPressureMmhg").Unreliable);
+        Assert.Equal(MetricCategory.Unsupported, MetricsCatalog.ByName("healthBloodSystolicPressureMmhg").Category);
         Assert.False(MetricsCatalog.ByName("timeHour").Unreliable);
     }
 
@@ -496,16 +496,16 @@ public class FaceKitTests
     [Fact]
     public void MetricSectionsRules()
     {
-        // за замовчуванням: «підтримуються» відкрито (138), Lua — лише підпис, невідомі й непідтримувані сховані
+        // за замовчуванням: «підтримуються» відкрито (134), Lua — лише підпис, невідомі й непідтримувані сховані
         var d = MetricsCatalog.Sections("", false, false);
-        Assert.Equal(138, d.First(x => x.Category == MetricCategory.Supported).Items.Count);
+        Assert.Equal(134, d.First(x => x.Category == MetricCategory.Supported).Items.Count);
         var lua = d.First(x => x.Category == MetricCategory.LuaOnly);
         Assert.Empty(lua.Items); Assert.Equal(16, lua.Total);
         Assert.Empty(d.First(x => x.Category == MetricCategory.Unknown).Items);
         Assert.Empty(d.First(x => x.Category == MetricCategory.Unsupported).Items);
         var all = MetricsCatalog.Sections("", true, true);
         Assert.Equal(13, all.First(x => x.Category == MetricCategory.Unknown).Items.Count);
-        Assert.Equal(30, all.First(x => x.Category == MetricCategory.Unsupported).Items.Count);
+        Assert.Equal(34, all.First(x => x.Category == MetricCategory.Unsupported).Items.Count);
         Assert.All(all.SelectMany(x => x.Items).Where(m => m.Category == MetricCategory.LuaOnly), m => Assert.False(MetricsCatalog.Pickable(m)));
         // пошук іде по всіх розділах і ховає порожні
         var s = MetricsCatalog.Sections("24H", false, false);
