@@ -204,5 +204,5 @@
 - **COV-B «Другий пояс 1»**: dualtimeHour 12, Minute 45, Second 28, Hour12H 12, Hour24H 12, HourLow 2, HourHigh 1, MinuteLow 5. Стиль 2 не бачили.
 - **COV-C «Здоровʼя 1»**: healthStepCountDigit1…5 = 4, 4, 3, 4, 0 (кроки 4344, цифри від молодшої), healthStepTarget 10000, healthHeartRateZone 1, healthHeartRateMin 92. Стилі 2–3 (Max, калорії, ціль калорій і стояння, прогрес, цифри калорій, стояння, тренувань) не бачили.
 - **COV-D «Стани»**: miscTimeSection 7, miscdateYestarday 8, miscdateTomorrow 8 (значення дивні: що означають, не з'ясовано), systemStatusDisturb 0; кадри станів малюються (для 2 станів кадр 1, для 4 станів кадр 3 у трьох перших, 0/0 у «Не турбувати»). Стиль 2 (weatherTemperatureUnit, weatherCurrentWindDirection) не бачили.
-- **COV-E «Схід і захід»**: weatherCurrentSunRise 7, weatherCurrentSunSet 15 (повертають лише **години**, число, не рядок).
+- **COV-E «Схід і захід»**: weatherCurrentSunRise 7, weatherCurrentSunSet 15 (повертають лише **години**, число, не рядок). Повний час сходу й заходу виводиться парою `weatherCurrentSunRiseHour` + `weatherCurrentSunRiseMinute` (і так само для заходу): на «Сонце» вже перевірено 7:21 і 15:33.
 - **COV-F «Одиниця тиску»**: `healthBloodPressureUnit` **працює** (число 0, кадри станів 0 і 0). Лишається supported; небезпечні лише чотири джерела артеріального тиску.
