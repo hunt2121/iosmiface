@@ -335,8 +335,9 @@ namespace BandFace.Creator
             // кадр 11 — крапка, і вона займає клітинку, тому totalDigits рахує й її
             int dec = res.Int("decimalDigits");
             bool hasDot = dec > 0 && fr.Count > 11;
-            var s = hasDot ? Math.Abs((double)Value(res)).ToString("F" + dec, CultureInfo.InvariantCulture)
-                           : Math.Abs(Value(res)).ToString(CultureInfo.InvariantCulture);
+            double real = Math.Abs((double)Value(res)) / SampleData.Divisor(res.Str("source"));
+            var s = hasDot ? (Math.Floor(real * Math.Pow(10, dec) + 1e-9) / Math.Pow(10, dec)).ToString("F" + dec, CultureInfo.InvariantCulture)
+                           : ((long)real).ToString(CultureInfo.InvariantCulture);
             if (res.Bool("leadingZero") && total > 0 && s.Length < total) s = new string('0', total - s.Length) + s;
             if (total > 0 && s.Length > total) s = s.Substring(s.Length - total);
             double dotShift = (sbyte)res.Int("decimalOffsetX");

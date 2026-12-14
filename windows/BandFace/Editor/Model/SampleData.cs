@@ -90,6 +90,7 @@ namespace BandFace.Creator
             ["healthExerciseDuration"] = 25, ["healthExerciseTarget"] = 30,
             ["healthMiscTodayVitalityValue"] = 24, ["healthMiscSevenDaysVitalityValue"] = 78,
             // цілі, мін/макс пульс, зона; цифри по розрядах від молодшої (кроки 7133, калорії 320, стояння 7, тренування 25)
+            ["healthStepKiloMeter"] = 4941, // метри: у відстані в км це 4.941
             ["healthStepTarget"] = 10000, ["healthHeartRateZone"] = 2, ["healthHeartRateMin"] = 58, ["healthHeartRateMax"] = 124,
             ["healthCalorieTarget"] = 500, ["healthStandTarget"] = 12, ["healthExerciseProgress"] = 83,
             ["healthStepCountDigit1"] = 3, ["healthStepCountDigit2"] = 3, ["healthStepCountDigit3"] = 1, ["healthStepCountDigit4"] = 7, ["healthStepCountDigit5"] = 0,
@@ -105,6 +106,9 @@ namespace BandFace.Creator
         };
 
         /// <summary>Межі повзунка «Значення для перегляду»</summary>
+        /// <summary>Дільник значення: джерело дробове (км = метри / 1000).</summary>
+        public static double Divisor(string source) => source == "healthStepKiloMeter" ? 1000 : 1;
+
         public static (int Min, int Max) DemoRange(string source)
         {
             var l = (source ?? "").ToLowerInvariant();
