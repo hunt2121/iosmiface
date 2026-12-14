@@ -403,6 +403,8 @@
 [func circle] .frame(width: 36, height: 36).background(Circle().fill(Color.editorTile))
 [func regen] .font(.footnote).foregroundStyle(.secondary)
 [func regen] .font(.footnote).foregroundStyle(.secondary)
+[func regen] VStack(alignment: .leading, spacing: 6) {
+[func regen] Text(loc("Показується, лише якщо одиниця цього джерела збігається з налаштуванням браслета. Поставте на одне місце два числа, °C і °F: покажеться те, що відповідає налаштуванню.")).font(.footnote).foregroundStyle(.secondary)
 [func regen] Text("Натискання відкриває").font(.subheadline)
 [func regen] Spacer()
 [func regen] .font(.subheadline.weight(.semibold))

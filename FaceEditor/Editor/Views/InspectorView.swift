@@ -124,9 +124,14 @@ struct InspectorView: View {
 
     /// Коли ховати елемент (правило браслета)
     @ViewBuilder private func renderRuleRow(_ r: XNode) -> some View {
-        Chips(title: "Показувати", hint: nil,
-              items: [("alwaysShow", "Завжди"), ("hideWhenOutRange", "Є дані"), ("hideWhenUnitMismatch", "Та сама одиниця")],
-              selected: r.string("renderRule") ?? "alwaysShow") { v in edit { $0.set("renderRule", v) } }
+        VStack(alignment: .leading, spacing: 6) {
+            Chips(title: "Показувати", hint: nil,
+                  items: [("alwaysShow", "Завжди"), ("hideWhenOutRange", "Є дані"), ("hideWhenUnitMismatch", "Та сама одиниця")],
+                  selected: r.string("renderRule") ?? "alwaysShow") { v in edit { $0.set("renderRule", v) } }
+            if r.string("renderRule") == "hideWhenUnitMismatch" {
+                Text(loc("Показується, лише якщо одиниця цього джерела збігається з налаштуванням браслета. Поставте на одне місце два числа, °C і °F: покажеться те, що відповідає налаштуванню.")).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
     }
 
     /// Натискання на елемент на браслеті відкриває застосунок

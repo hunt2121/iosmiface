@@ -138,6 +138,9 @@ final class FaceRenderer {
     @discardableResult
     func draw(_ res: XNode?, at o: CGPoint, in c: CGContext, depth: Int) -> CGRect? {
         guard let res, depth < 6 else { return nil }
+        // «Показувати: Та сама одиниця»: браслет ховає елемент, якщо одиниця його джерела не збігається з налаштуванням
+        // (у превʼю одиниця температури — °C, тож ховаються джерела °F; перевірено на браслеті)
+        if res.string("renderRule") == "hideWhenUnitMismatch", (res.string("source") ?? "").contains("Fahrenheit") { return nil }
         switch res.tag {
         case "Image":
             guard let img = image(res.string("src")) else { return nil }

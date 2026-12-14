@@ -9983,6 +9983,29 @@
         }
       }
     },
+    "Показується, лише якщо одиниця цього джерела збігається з налаштуванням браслета. Поставте на одне місце два числа, °C і °F: покажеться те, що відповідає налаштуванню.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shown only when this source's unit matches the band's setting. Put two numbers in the same place, °C and °F: the one that matches the setting is shown."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывается, только если единица этого источника совпадает с настройкой браслета. Поставьте на одно место два числа, °C и °F: покажется то, что соответствует настройке."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показується, лише якщо одиниця цього джерела збігається з налаштуванням браслета. Поставте на одне місце два числа, °C і °F: покажеться те, що відповідає налаштуванню."
+          }
+        }
+      }
+    },
     "Показує одну з ваших картинок залежно від значення: заряду, погоди, дня тижня.": {
       "extractionState": "manual",
       "localizations": {
