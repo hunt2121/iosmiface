@@ -102,6 +102,8 @@ struct CanvasView: View {
                    res.tag == "DataItemImageNumber", res.int("rotation") != 0, WidgetSlots.flexParent(project, res) == nil {
                     PivotDot(point: CGPoint(x: (CGFloat(s.int("x")) + shift.width) * scale, y: (CGFloat(s.int("y")) + shift.height) * scale))
                 }
+                // повернуті числа в рамці (ряд/колонка): крапка в лівому верхньому куті слота, навколо якого браслет їх обертає
+                if cache == nil, gauge == nil { flexPivotDots(scale: scale) }
                 if cache == nil { sizeOverlay(scale: scale, W: W, H: H) }
                 if guideV { guideLine(vertical: true, at: size.width / 2, length: size.height) }
                 if guideH { guideLine(vertical: false, at: size.height / 2, length: size.width) }
@@ -150,6 +152,25 @@ struct CanvasView: View {
         let layer = rd.render(theme: theme, scale: ps, layers: { group.contains($0) }, opaque: false).0
         let above = rd.render(theme: theme, scale: ps, layers: { $0 > i && !group.contains($0) }, opaque: false).0
         return DragCache(below: below, layer: layer, above: above, boxes: rd.boxes(theme: theme))
+    }
+
+    /// Вибраний віджет з розкладкою: крапка повороту кожного повернутого числа в ньому (кут слота, як на браслеті)
+    @ViewBuilder private func flexPivotDots(scale: CGFloat) -> some View {
+        if let s = selected, let w = project.resource(ref: s.string("ref")), w.tag == "Widget", WidgetSlots.arrange(w) != "free" {
+            let items = w.all("Item")
+            let rotated = items.map { it -> Bool in
+                guard let r = project.resource(ref: it.string("ref")) else { return false }
+                return r.tag == "DataItemImageNumber" && Int(r.int("rotation")) % 360 != 0
+            }
+            if rotated.contains(true) {
+                let offs = FaceRenderer(project).widgetOffsets(w)
+                ForEach(Array(items.indices), id: \.self) { i in
+                    if rotated[i], i < offs.count {
+                        PivotDot(point: CGPoint(x: (CGFloat(s.int("x")) + offs[i].x) * scale, y: (CGFloat(s.int("y")) + offs[i].y) * scale))
+                    }
+                }
+            }
+        }
     }
 
     private func selectedBox(_ boxes: [LayerBox]) -> CGRect? {
