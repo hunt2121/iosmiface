@@ -339,6 +339,8 @@ final class FaceRenderer {
         let hasDot = dec > 0 && fr.count > 11
         let real = Double(abs(value(res))) / SampleData.divisor(res.string("source") ?? "")
         var s = hasDot ? String(format: "%.\(dec)f", (real * pow(10, Double(dec)) + 1e-9).rounded(.down) / pow(10, Double(dec))) : String(Int(real))
+        // trailingZero вимкнено і дробова частина вся з нулів: браслет показує лише ціле, без крапки й нулів (перевірено на браслеті)
+        if hasDot, !res.bool("trailingZero"), let dot = s.firstIndex(of: "."), s[s.index(after: dot)...].allSatisfy({ $0 == "0" }) { s = String(s[..<dot]) }
         if res.bool("leadingZero"), total > 0, s.count < total { s = String(repeating: "0", count: total - s.count) + s }
         if total > 0, s.count > total { s = String(s.suffix(total)) }
         let dotShift = CGFloat(Int8(truncatingIfNeeded: Int(res.int("decimalOffsetX"))))
