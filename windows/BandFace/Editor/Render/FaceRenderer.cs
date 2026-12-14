@@ -168,6 +168,9 @@ namespace BandFace.Creator
         public Rect? Draw(XNode res, Point o, DrawingContext dc, int depth)
         {
             if (res == null || depth >= 6) return null;
+            // «Показувати: Та сама одиниця»: браслет ховає елемент, якщо одиниця його джерела не збігається з налаштуванням
+            // (у превʼю одиниця температури — °C, тож ховаються джерела °F; перевірено на браслеті)
+            if (res.Str("renderRule") == "hideWhenUnitMismatch" && (res.Str("source") ?? "").Contains("Fahrenheit")) return null;
             switch (res.Tag)
             {
                 case "Image":
