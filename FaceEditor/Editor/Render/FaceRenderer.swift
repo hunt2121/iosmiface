@@ -334,7 +334,8 @@ final class FaceRenderer {
         // кадр 11 — крапка, і вона займає клітинку, тому totalDigits рахує й її
         let dec = Int(res.int("decimalDigits"))
         let hasDot = dec > 0 && fr.count > 11
-        var s = hasDot ? String(format: "%.\(dec)f", Double(abs(value(res)))) : String(abs(value(res)))
+        let real = Double(abs(value(res))) / SampleData.divisor(res.string("source") ?? "")
+        var s = hasDot ? String(format: "%.\(dec)f", (real * pow(10, Double(dec)) + 1e-9).rounded(.down) / pow(10, Double(dec))) : String(Int(real))
         if res.bool("leadingZero"), total > 0, s.count < total { s = String(repeating: "0", count: total - s.count) + s }
         if total > 0, s.count > total { s = String(s.suffix(total)) }
         let dotShift = CGFloat(Int8(truncatingIfNeeded: Int(res.int("decimalOffsetX"))))
