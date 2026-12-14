@@ -81,6 +81,13 @@ enum SampleData {
         "healthBloodSugarValue": 5,
         "healthExerciseDuration": 25, "healthExerciseTarget": 30,
         "healthMiscTodayVitalityValue": 24, "healthMiscSevenDaysVitalityValue": 78,
+        // цілі, мін/макс пульс, зона; цифри по розрядах від молодшої (кроки 7133, калорії 320, стояння 7, тренування 25)
+        "healthStepTarget": 10000, "healthHeartRateZone": 2, "healthHeartRateMin": 58, "healthHeartRateMax": 124,
+        "healthCalorieTarget": 500, "healthStandTarget": 12, "healthExerciseProgress": 83,
+        "healthStepCountDigit1": 3, "healthStepCountDigit2": 3, "healthStepCountDigit3": 1, "healthStepCountDigit4": 7, "healthStepCountDigit5": 0,
+        "healthCalorieValueDigit1": 0, "healthCalorieValueDigit2": 2, "healthCalorieValueDigit3": 3, "healthCalorieValueDigit4": 0, "healthCalorieValueDigit5": 0,
+        "healthStandCountDigit1": 7, "healthStandCountDigit2": 0,
+        "healthExerciseDurationDigit1": 5, "healthExerciseDurationDigit2": 2, "healthExerciseDurationDigit3": 0,
         // система й застосунки
         "systemStatusCharge": 0, "systemStatusWifi": 0, "systemStatusScreenLock": 0,
         "systemSensorFusionAltitude": 120,
