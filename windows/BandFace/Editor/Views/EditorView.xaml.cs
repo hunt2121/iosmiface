@@ -444,6 +444,28 @@ namespace BandFace.Creator
                         Overlay.Children.Add(pd);
                     }
                 }
+                // повернуті числа в рамці (ряд/колонка): крапка в лівому верхньому куті слота, навколо якого браслет їх обертає
+                if (!gauge && !(dragPos.HasValue && moved))
+                {
+                    var fw = project.Resource((selected.Str("ref") ?? "").TrimStart('@'));
+                    if (fw != null && fw.Tag == "Widget" && WidgetSlots.Arrange(fw) != "free")
+                    {
+                        var fitems = fw.All("Item").ToList();
+                        var frot = fitems.Select(it => { var fr = project.Resource((it.Str("ref") ?? "").TrimStart('@')); return fr != null && fr.Tag == "DataItemImageNumber" && fr.Int("rotation") % 360 != 0; }).ToList();
+                        if (frot.Any(b => b))
+                        {
+                            var foffs = new FaceRenderer(project).WidgetOffsets(fw);
+                            for (int fi = 0; fi < fitems.Count && fi < foffs.Count; fi++)
+                            {
+                                if (!frot[fi]) continue;
+                                var fp = new Point((selected.Int("x") + foffs[fi].X) * zoom, (selected.Int("y") + foffs[fi].Y) * zoom);
+                                var fd = new Ellipse { Width = 8, Height = 8, Fill = Brushes.Red, Stroke = Brushes.White, StrokeThickness = 1.5, IsHitTestVisible = false };
+                                Canvas.SetLeft(fd, fp.X - 4); Canvas.SetTop(fd, fp.Y - 4);
+                                Overlay.Children.Add(fd);
+                            }
+                        }
+                    }
+                }
                 if (dragPos.HasValue && moved)
                 {
                     var tag = new Border
