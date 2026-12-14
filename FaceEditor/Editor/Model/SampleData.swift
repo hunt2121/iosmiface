@@ -10,7 +10,7 @@ enum SampleData {
         let now = Date()
         let cal = Calendar.current
         let s = source
-        let liveTime = live || demo?.realTime == true, liveDate = live || demo?.realDate == true || demo?.dmy == nil // без своєї дати — сьогоднішня
+        let liveTime = live || demo?.realTime == true, liveDate = live || demo?.realDate == true
         var v: Int
         if s.hasPrefix("time") || s.hasPrefix("dualtime") {
             let own = demo?.hm
