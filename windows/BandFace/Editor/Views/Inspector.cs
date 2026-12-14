@@ -443,6 +443,7 @@ namespace BandFace.Creator
                 Add(Ui.Header(S.Get("showWhen")));
                 Add(Ui.Chips(null, new[] { P("alwaysShow", S.Get("rrAlways")), P("hideWhenOutRange", S.Get("rrData")), P("hideWhenUnitMismatch", S.Get("rrUnit")) },
                              res.Str("renderRule") ?? "alwaysShow", v => EditRes(() => res.Set("renderRule", v))));
+                if (res.Str("renderRule") == "hideWhenUnitMismatch") Add(Ui.Note(S.Get("rrUnitHint")));
             }
 
             Add(Ui.Header(S.Get("tap")));

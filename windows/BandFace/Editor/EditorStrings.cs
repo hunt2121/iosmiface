@@ -435,6 +435,7 @@ namespace BandFace.Creator
             ["rrAlways"] = new[] { "Завжди", "Always", "Всегда" },
             ["rrData"] = new[] { "Є дані", "With data", "Есть данные" },
             ["rrUnit"] = new[] { "Та сама одиниця", "Same unit", "Та же единица" },
+            ["rrUnitHint"] = new[] { "Показується, лише якщо одиниця цього джерела збігається з налаштуванням браслета. Поставте на одне місце два числа, °C і °F: покажеться те, що відповідає налаштуванню.", "Shown only when this source's unit matches the band's setting. Put two numbers in the same place, °C and °F: the one that matches the setting is shown.", "Показывается, только если единица этого источника совпадает с настройкой браслета. Поставьте на одно место два числа, °C и °F: покажется то, что соответствует настройке." },
             ["tap"] = new[] { "Дія при натисканні", "Tap action", "Действие при нажатии" },
             ["tapOpens"] = new[] { "Натискання відкриває", "Tapping opens", "Нажатие открывает" },
             ["tapNone"] = new[] { "Нічого", "Nothing", "Ничего" },
