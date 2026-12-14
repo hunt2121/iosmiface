@@ -206,3 +206,10 @@
 - **COV-D «Стани»**: miscTimeSection 7, miscdateYestarday 8, miscdateTomorrow 8 (значення дивні: що означають, не з'ясовано), systemStatusDisturb 0; кадри станів малюються (для 2 станів кадр 1, для 4 станів кадр 3 у трьох перших, 0/0 у «Не турбувати»). Стиль 2 (weatherTemperatureUnit, weatherCurrentWindDirection) не бачили.
 - **COV-E «Схід і захід»**: weatherCurrentSunRise 7, weatherCurrentSunSet 15 (повертають лише **години**, число, не рядок). Повний час сходу й заходу виводиться парою `weatherCurrentSunRiseHour` + `weatherCurrentSunRiseMinute` (і так само для заходу): на «Сонце» вже перевірено 7:21 і 15:33.
 - **COV-F «Одиниця тиску»**: `healthBloodPressureUnit` **працює** (число 0, кадри станів 0 і 0). Лишається supported; небезпечні лише чотири джерела артеріального тиску.
+- **Другі й треті стилі COV (фото автора, 14 грудня): усе працює, покриття числових джерел каталогу закрито.**
+  - A «Час 2»: dateDayLow 4, High 1 (14); dateLunarYear **888** (дивне значення, не рік: схоже на заглушку/переповнення; не використовувати як рік), dateLunarMonth 11, dateLunarDay 6, dateLunarMonthLow 1, High 1 (11).
+  - B «Другий пояс 2»: dualtimeMinuteHigh 5, SecondLow 2, SecondHigh 2 (час іде, значення відповідають поточному).
+  - C «Здоровʼя 2»: healthHeartRateMax 105, healthCalorie 254, healthCalorieTarget 300, healthStandTarget 12, healthExerciseProgress 46, healthCalorieValueDigit1…3 = 4, 5, 2 (254).
+  - C «Здоровʼя 3»: healthCalorieValueDigit4 0, Digit5 0, healthStandCountDigit1 6, Digit2 0 (6 год), healthExerciseDurationDigit1 4, Digit2 1, Digit3 0 (14 хв).
+  - D «Одиниця й напрям»: weatherTemperatureUnit 0, weatherCurrentWindDirection 6.
+- Не перевірялись (і не плануються): текстові джерела (назви днів/місяців, місто другого поясу, час оновлення цукру), чотири джерела артеріального тиску (ламають браслет).
