@@ -341,6 +341,8 @@ namespace BandFace.Creator
             double real = Math.Abs((double)Value(res)) / SampleData.Divisor(res.Str("source"));
             var s = hasDot ? (Math.Floor(real * Math.Pow(10, dec) + 1e-9) / Math.Pow(10, dec)).ToString("F" + dec, CultureInfo.InvariantCulture)
                            : ((long)real).ToString(CultureInfo.InvariantCulture);
+            // trailingZero вимкнено і дробова частина вся з нулів: браслет показує лише ціле, без крапки й нулів (перевірено на браслеті)
+            if (hasDot && !res.Bool("trailingZero")) { int dp = s.IndexOf('.'); if (dp >= 0 && s.Substring(dp + 1).Trim('0').Length == 0) s = s.Substring(0, dp); }
             if (res.Bool("leadingZero") && total > 0 && s.Length < total) s = new string('0', total - s.Length) + s;
             if (total > 0 && s.Length > total) s = s.Substring(s.Length - total);
             double dotShift = (sbyte)res.Int("decimalOffsetX");
