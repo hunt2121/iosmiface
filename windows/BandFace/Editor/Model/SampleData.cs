@@ -36,7 +36,7 @@ namespace BandFace.Creator
                 // своя дата: день тижня рахується з неї. Браслет рахує з неділі: 0 — неділя, 6 — субота
                 // (в офіційних циферблатах картинки днів тижня йдуть SUN, MON … SAT)
                 int day = 30, month = 5, year = 2026, week = 6;
-                if (liveDate || demo == null || !demo.TryDate(out _, out _, out _)) { day = now.Day; month = now.Month; year = now.Year; week = (int)now.DayOfWeek; }
+                if (liveDate) { day = now.Day; month = now.Month; year = now.Year; week = (int)now.DayOfWeek; }
                 else if (demo != null && demo.TryDate(out var dd, out var dm, out var dy))
                 {
                     day = dd; month = dm; year = dy;
