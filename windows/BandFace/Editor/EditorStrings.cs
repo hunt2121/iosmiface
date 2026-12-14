@@ -715,7 +715,6 @@ namespace BandFace.Creator
             ["arcHandlesHint"] = new[] { "Кінці дуги можна тягнути на полотні. Кут прилипає до 45°, 90°, 180°…, довжина — до 90/180/270/360°. Alt — без прив'язки.", "Drag the arc ends on the canvas. Angles snap to 45°, 90°, 180°…, length to 90/180/270/360°. Hold Alt to turn snapping off.", "Концы дуги можно тянуть на холсте. Угол прилипает к 45°, 90°, 180°…, длина — к 90/180/270/360°. Alt — без привязки." },
             ["customAngle"] = new[] { "Свій кут", "Custom", "Свой угол" },
             ["angle"] = new[] { "Кут, °", "Angle, °", "Угол, °" },
-            ["lineUntested"] = new[] { "Похилі й вертикальні лінії ще не перевірені на Smart Band 10: на браслеті заповнення може йти інакше, ніж на полотні.", "Diagonal and vertical lines aren't tested on Smart Band 10 yet: the fill may look different on the device than on the canvas.", "Наклонные и вертикальные линии ещё не проверены на Smart Band 10: на браслете заполнение может идти иначе, чем на холсте." },
             ["lineEnds"] = new[] { "Кінці лінії", "Line ends", "Концы линии" },
             ["lineHandlesHint"] = new[] { "Кінці лінії можна тягнути на полотні. Кут прилипає до 0°, 45°, 90°…; Alt — без прив'язки.", "Drag the line ends on the canvas. The angle snaps to 0°, 45°, 90°…; hold Alt to turn snapping off.", "Концы линии можно тянуть на холсте. Угол прилипает к 0°, 45°, 90°…; Alt — без привязки." },
             ["lenShort"] = new[] { "{0}°", "{0}°", "{0}°" },
