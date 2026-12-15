@@ -144,11 +144,17 @@ public actor BandSession {
     public func close() async {
         failAllWaiters(BandError.cancelled)
         if state == .open || state == .authenticated || state == .opening {
-            _ = try? await sessionExchange(
-                SessionControl.closeRequest,
-                expecting: SessionControl.Code.closeResponse.rawValue,
-                timeout: configuration.sessionCloseTimeout
-            )
+            log("→ session code 3 (close request)")
+            do {
+                _ = try await sessionExchange(
+                    SessionControl.closeRequest,
+                    expecting: SessionControl.Code.closeResponse.rawValue,
+                    timeout: configuration.sessionCloseTimeout
+                )
+                log("session: band answered the close request (code 4)")
+            } catch {
+                log("session: NO answer to the close request: \(error)")
+            }
         }
         keys = nil
         state = .closed
