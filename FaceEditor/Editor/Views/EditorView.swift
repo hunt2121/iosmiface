@@ -26,6 +26,7 @@ struct EditorView: View {
     /// збирання .bin триває (повторні натискання ігноруються)
     @State private var compiling = false
     @State private var share: ShareItem?
+    @State private var pickBands = false
     @State private var initial: (Data, [String: Data], ProjectMeta)?
     @AppStorage("editorSnap") private var snap = true
     @AppStorage("editorGrid") private var grid = 1
@@ -109,7 +110,10 @@ struct EditorView: View {
         .onChange(of: share?.id) { _ in
             guard let item = share else { return }
             share = nil
-            ShotShare.present(items: [item.url])
+            ShotShare.present(items: item.urls)
+        }
+        .sheet(isPresented: $pickBands) {
+            BandPickSheet { b10, b11 in exportBands(b10: b10, b11: b11) }
         }
         .confirmationDialog("Відкинути зміни, зроблені після відкриття?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Відкинути зміни", role: .destructive) { discard() }
@@ -431,8 +435,26 @@ struct EditorView: View {
 
     // MARK: Дії
 
+    private func exportBands(b10: Bool, b11: Bool) {
+        guard !compiling else { return }
+        compiling = true
+        Task { @MainActor in
+            defer { compiling = false }
+            do {
+                let (item, warnings) = try await project.exportBandFiles(b10: b10, b11: b11)
+                share = item
+                let shown = warnings.filter { !$0.contains("same name") }
+                if !shown.isEmpty { alert = loc("Зібрано з попередженнями:") + "\n" + shown.prefix(5).joined(separator: "\n") }
+            } catch {
+                alert = String(localized: "Не вдалося зібрати: \(error.localizedDescription)")
+            }
+        }
+    }
+
     private func exportBin() {
         guard !compiling else { return }
+        // зі слотами — вибір браслета (за замовчуванням обидва); без слотів — один файл, як раніше
+        if project.hasWidgetSlots { pickBands = true; return }
         compiling = true
         Task { @MainActor in
             defer { compiling = false }
@@ -457,7 +479,7 @@ struct EditorView: View {
         Task { @MainActor in
             defer { compiling = false }
             do {
-                let (data, _) = try await project.compileAsync()
+                let (data, _) = try await project.compileAsync(band11: project.meta.device.id == "band11" && project.hasWidgetSlots)
                 FacePreviews.alias(data, from: project)
                 let name = project.displayName
                 guard install.status.current == nil else { return }

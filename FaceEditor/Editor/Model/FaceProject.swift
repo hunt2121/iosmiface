@@ -574,8 +574,11 @@ final class FaceProject: ObservableObject, Identifiable {
 
     /// Те саме, що compile(), але важка частина (квантування й збирання .bin) виконується поза головним потоком —
     /// інтерфейс не підвисає. Підготовка (превʼю, кольорові варіанти) лишається на викликаючому потоці.
-    func compileAsync() async throws -> (Data, [String]) {
-        let (st, log) = prepareStorage()
+    /// `band11`: збирання для Band 11 на незалежній копії (рамка й мініатюра 1:1, заголовок Band 11, віджети слотів огорнуті);
+    /// живий проєкт не змінюється.
+    func compileAsync(band11: Bool = false) async throws -> (Data, [String]) {
+        let target = band11 ? FaceProject(id: id, folder: folder, root: root.copy(), files: loadedFiles ?? files, meta: meta) : self
+        let (st, log) = target.prepareStorage(band11: band11)
         let box = CompileJob(storage: st, log: log)
         return try await Task.detached(priority: .userInitiated) {
             Band10.fixImages(box.storage)
@@ -604,10 +607,11 @@ final class FaceProject: ObservableObject, Identifiable {
     }
 
     /// Підготовка до збирання: превʼю, кольорові варіанти, фон, обрізання фонів. Повертає сховище для компілятора.
-    private func prepareStorage() -> (MemoryStorage, FaceCompilerLog) {
+    private func prepareStorage(band11: Bool = false) -> (MemoryStorage, FaceCompilerLog) {
         let log = FaceCompilerLog()
         // мініатюри й рамка вибору для віджетів у слотах
-        WidgetSlots.refreshPreviews(self)
+        WidgetSlots.refreshPreviews(self, band11: band11)
+        if band11 { WidgetSlots.prepareBand11(self) }
         ColorVariants.syncThemes(self)
         // превʼю — одне, у першій нормальній темі (134×328, indexed8, RLE); лишаємо наявне, якщо воно за спекою,
         // інакше малюємо заново; у решти тем і в AOD превʼю немає

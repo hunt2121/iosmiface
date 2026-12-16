@@ -21,6 +21,7 @@ struct ProjectsView: View {
     /// Проєкт з елементами, не перевіреними на браслеті (Б-1) — питаємо перед встановленням
     @State private var askUntested: FaceProject?
     @State private var share: ShareItem?
+    @State private var pickBands: FaceProject?
     /// Мініатюри й анімації за ключем проєкту (змінюється після кожної зміни), тож після закриття редактора
     /// незмінені проєкти показуються одразу, без чорних капсул
     @State private var thumbs: [String: UIImage] = [:]
@@ -112,7 +113,10 @@ struct ProjectsView: View {
         .onChange(of: share?.id) { _ in
             guard let item = share else { return }
             share = nil
-            ShotShare.present(items: [item.url])
+            ShotShare.present(items: item.urls)
+        }
+        .sheet(item: $pickBands) { p in
+            BandPickSheet { b10, b11 in exportBands(p, b10: b10, b11: b11) }
         }
         .alert("Не перевірено на браслеті", isPresented: Binding(get: { askUntested != nil }, set: { if !$0 { askUntested = nil } }), presenting: askUntested) { p in
             Button("Встановити все одно", role: .destructive) { installProject(p, force: true) }
@@ -282,6 +286,22 @@ struct ProjectsView: View {
         }
     }
 
+    private func exportBands(_ p: FaceProject, b10: Bool, b11: Bool) {
+        guard !compiling else { return }
+        compiling = true
+        Task { @MainActor in
+            defer { compiling = false }
+            do {
+                let (item, warnings) = try await p.exportBandFiles(b10: b10, b11: b11)
+                share = item
+                let shown = warnings.filter { !$0.contains("same name") }
+                if !shown.isEmpty { alert = loc("Зібрано з попередженнями:") + "\n" + shown.prefix(5).joined(separator: "\n") }
+            } catch {
+                alert = String(localized: "Не вдалося зібрати: \(error.localizedDescription)")
+            }
+        }
+    }
+
     private func installProject(_ p: FaceProject, force: Bool = false) {
         guard let install else { return }
         if !force && !Band10.untested(p.root).isEmpty { askUntested = p; return }
@@ -290,7 +310,7 @@ struct ProjectsView: View {
         Task { @MainActor in
             defer { compiling = false }
             do {
-                let (data, _) = try await p.compileAsync()
+                let (data, _) = try await p.compileAsync(band11: p.meta.device.id == "band11" && p.hasWidgetSlots)
                 FacePreviews.alias(data, from: p)
                 install.status.begin(p.id, modified: p.meta.modified)
                 install(data, p.displayName)
@@ -302,6 +322,8 @@ struct ProjectsView: View {
 
     private func export(_ p: FaceProject) {
         guard !compiling else { return }
+        // зі слотами — вибір браслета (за замовчуванням обидва); без слотів — один файл, як раніше
+        if p.hasWidgetSlots { pickBands = p; return }
         compiling = true
         Task { @MainActor in
             defer { compiling = false }
@@ -316,8 +338,11 @@ struct ProjectsView: View {
 }
 
 struct ShareItem: Identifiable {
-    let url: URL
-    var id: String { url.path }
+    let urls: [URL]
+    init(url: URL) { urls = [url] }
+    init(urls: [URL]) { self.urls = urls }
+    var url: URL { urls[0] }
+    var id: String { urls.map(\.path).joined(separator: "|") }
 
     static func write(_ data: Data, name: String) throws -> URL {
         let safe = name.isEmpty ? "watchface" : name.replacingOccurrences(of: "/", with: "-")

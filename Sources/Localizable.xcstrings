@@ -5429,6 +5429,75 @@
         }
       }
     },
+    "У циферблаті є слоти віджетів: на Band 10 і Band 11 вони влаштовані по-різному, тому за замовчуванням ввімкнені обидва. Можна зняти один: буде один файл із позначкою B10 або B11.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This watch face has widget slots: Band 10 and Band 11 handle them differently, so both are on by default. You can turn one off: you will get one file marked B10 or B11."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В циферблате есть слоты виджетов: на Band 10 и Band 11 они устроены по-разному, поэтому по умолчанию включены оба. Можно снять один: будет один файл с пометкой B10 или B11."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У циферблаті є слоти віджетів: на Band 10 і Band 11 вони влаштовані по-різному, тому за замовчуванням ввімкнені обидва. Можна зняти один: буде один файл із позначкою B10 або B11."
+          }
+        }
+      }
+    },
+    "Зберегти 2 файли": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save 2 files"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить 2 файла"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зберегти 2 файли"
+          }
+        }
+      }
+    },
+    "Зберегти файл": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить файл"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зберегти файл"
+          }
+        }
+      }
+    },
     "Зберегти й закрити": {
       "extractionState": "manual",
       "localizations": {
