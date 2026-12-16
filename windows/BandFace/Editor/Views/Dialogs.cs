@@ -140,6 +140,45 @@ namespace BandFace.Creator
     }
 
     /// <summary>Живий перегляд: поточний час, анімації, вибраний колір. Клік або Esc — закрити.</summary>
+    /// <summary>Для кого зберегти .bin (циферблат зі слотами): Band 10, Band 11 або обидва (за замовчуванням обидва)</summary>
+    sealed class BandPicker : Window
+    {
+        readonly CheckBox b10 = new CheckBox { Content = "Smart Band 10", IsChecked = true, Margin = new Thickness(0, 0, 0, 6), FontSize = 15 };
+        readonly CheckBox b11 = new CheckBox { Content = "Smart Band 11", IsChecked = true, Margin = new Thickness(0, 0, 0, 6), FontSize = 15 };
+        bool ok;
+
+        BandPicker(Window owner)
+        {
+            Owner = owner;
+            Title = S.Get("exportBin");
+            Width = 440; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            ShowInTaskbar = false;
+            FontFamily = new FontFamily("Segoe UI");
+            SetResourceReference(BackgroundProperty, "Bg");
+            var root = new StackPanel { Margin = new Thickness(20) };
+            root.Children.Add(new TextBlock { Text = S.Get("exportBin"), FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
+            root.Children.Add(b10); root.Children.Add(b11);
+            root.Children.Add(new TextBlock { Text = S.Get("bandsPick"), TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(0, 6, 0, 16) });
+            var save = new Button { Content = S.Get("bandSave"), Style = (Style)FindResource("PrimaryBtn"), Margin = new Thickness(10, 0, 0, 0), IsDefault = true };
+            var cancel = new Button { Content = S.Get("cancel"), IsCancel = true };
+            void Sync() => save.IsEnabled = b10.IsChecked == true || b11.IsChecked == true;
+            b10.Click += (s, e) => Sync(); b11.Click += (s, e) => Sync();
+            save.Click += (s, e) => { ok = true; DialogResult = true; };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            row.Children.Add(cancel); row.Children.Add(save);
+            root.Children.Add(row);
+            Content = root;
+        }
+
+        /// <summary>null — скасовано</summary>
+        public static Tuple<bool, bool> Ask(Window owner)
+        {
+            var w = new BandPicker(owner);
+            return w.ShowDialog() == true && w.ok ? Tuple.Create(w.b10.IsChecked == true, w.b11.IsChecked == true) : null;
+        }
+    }
+
     sealed class PreviewWindow : Window
     {
         readonly FaceProject project;
@@ -212,13 +251,28 @@ namespace BandFace.Creator
         /// <summary>Збирання .bin триває (повторні натискання ігноруються, як в iOS)</summary>
         static bool compiling;
 
-        /// <summary>Збирає .bin для встановлення на браслет (поза потоком інтерфейсу, на копії проєкту);
+        /// <summary>Циферблат має слоти з віджетами (на Band 10 і Band 11 вони влаштовані по-різному)</summary>
+        static bool HasSlots(FaceProject p) => p.Resources.Elements.Any(e => e.Tag == "Slot" && e.All("Item").Count > 0);
+
+        /// <summary>Збирає .bin для заданого браслета. Band 10 — як раніше (мініатюри на проєкті, збирання на копії);
+        /// Band 11 — окрема копія: рамка й мініатюра 1:1, заголовок Band 11, віджети слотів огорнуті. Живий проєкт не змінюється. Потік інтерфейсу.</summary>
+        static async System.Threading.Tasks.Task<Tuple<byte[], List<string>>> CompileFor(FaceProject p, bool band11)
+        {
+            if (!band11) { WidgetSlots.RefreshPreviews(p); return await p.CompileAsync(); }
+            var c = p.CopyForWorker();
+            c.EnsureLoaded();
+            WidgetSlots.RefreshPreviews(c, true);
+            WidgetSlots.PrepareBand11(c);
+            return await c.CompileAsync();
+        }
+
+        /// <summary>Збирає .bin для встановлення на браслет (поза потоком інтерфейсу, на копії проєкту; профіль проєкту визначає Band 10 чи 11);
         /// null — помилка (показано), користувач відмовився або збирання вже триває. Викликати з потоку інтерфейсу.</summary>
         public static async System.Threading.Tasks.Task<byte[]> BuildAsync(Window owner, FaceProject p)
         {
             if (compiling || !ConfirmUntested(owner, p)) return null;
             compiling = true;
-            try { owner.Cursor = Cursors.Wait; WidgetSlots.RefreshPreviews(p); return (await p.CompileAsync()).Item1; }
+            try { owner.Cursor = Cursors.Wait; return (await CompileFor(p, p.Meta.Device.Id == "band11" && HasSlots(p))).Item1; }
             catch (Exception ex)
             {
                 MessageBox.Show(owner, S.Get("buildFail", ex.Message), "BandFace", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -230,22 +284,48 @@ namespace BandFace.Creator
         public static async void ExportBin(Window owner, FaceProject p)
         {
             if (compiling || !ConfirmUntested(owner, p)) return;
-            Tuple<byte[], List<string>> r;
+            // зі слотами — вибір браслета (за замовчуванням обидва); без слотів — один файл, як раніше
+            bool slots = HasSlots(p), want10 = true, want11 = false;
+            if (slots)
+            {
+                var pick = BandPicker.Ask(owner);
+                if (pick == null) return;
+                want10 = pick.Item1; want11 = pick.Item2;
+            }
+            var results = new List<Tuple<string, Tuple<byte[], List<string>>>>();   // суфікс, дані
             compiling = true;
-            try { owner.Cursor = Cursors.Wait; WidgetSlots.RefreshPreviews(p); r = await p.CompileAsync(); }
+            try
+            {
+                owner.Cursor = Cursors.Wait;
+                if (want10) results.Add(Tuple.Create(slots ? "-B10" : "", await CompileFor(p, false)));
+                if (want11) results.Add(Tuple.Create("-B11", await CompileFor(p, true)));
+            }
             catch (Exception ex)
             {
                 MessageBox.Show(owner, S.Get("buildFail", ex.Message), "BandFace", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
             finally { owner.Cursor = null; compiling = false; }
-            var dlg = new SaveFileDialog { FileName = SafeName(p.DisplayName) + ".bin", Filter = S.Get("binFilter") + "|*.bin", DefaultExt = ".bin" };
+            var dlg = new SaveFileDialog { FileName = SafeName(p.DisplayName) + results[0].Item1 + ".bin", Filter = S.Get("binFilter") + "|*.bin", DefaultExt = ".bin" };
             if (dlg.ShowDialog(owner) != true) return;
-            try { File.WriteAllBytes(dlg.FileName, r.Item1); }
+            var dir = Path.GetDirectoryName(dlg.FileName);
+            var stem = Path.GetFileNameWithoutExtension(dlg.FileName);
+            var warnings = new List<string>(); var names = new List<string>(); int kb = 0;
+            try
+            {
+                foreach (var r in results)
+                {
+                    // перший файл — під вибраним іменем; другий — те саме ім'я з іншою позначкою браслета
+                    var path = r == results[0] ? dlg.FileName : Path.Combine(dir, stem.Replace(results[0].Item1, "") + r.Item1 + ".bin");
+                    File.WriteAllBytes(path, r.Item2.Item1);
+                    names.Add(Path.GetFileName(path)); kb += (r.Item2.Item1.Length + 1023) / 1024;
+                    warnings.AddRange(r.Item2.Item2);
+                }
+            }
             catch (Exception ex) { MessageBox.Show(owner, ex.Message, "BandFace", MessageBoxButton.OK, MessageBoxImage.Error); return; }
             // однакові імена — це кольорові варіанти однієї картинки, так і має бути
-            var shown = r.Item2.Where(w => !w.Contains("same name")).Take(5).ToList();
-            var msg = S.Get("saved", Path.GetFileName(dlg.FileName), (r.Item1.Length + 1023) / 1024);
+            var shown = warnings.Where(w => !w.Contains("same name")).Distinct().Take(5).ToList();
+            var msg = S.Get("saved", string.Join(", ", names), kb);
             if (shown.Count > 0) msg += "\n\n" + S.Get("warnings") + "\n" + string.Join("\n", shown);
             MessageBox.Show(owner, msg, "BandFace", MessageBoxButton.OK, shown.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
         }

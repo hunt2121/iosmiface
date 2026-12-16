@@ -553,8 +553,10 @@ namespace BandFace.Creator
         }
 
         /// <summary>Для кожного віджета слота — preview (віджет зменшений на чорному) і editbox (помаранчева рамка)</summary>
-        public static void RefreshPreviews(FaceProject p)
+        public static void RefreshPreviews(FaceProject p, bool band11 = false)
         {
+            // Band 10: мініатюра й рамка 0.634 від віджета; Band 11: 1:1 (як в офіційних файлах)
+            double sc = band11 ? 1.0 : PreviewScale;
             var r = new FaceRenderer(p);
             foreach (var slot in p.Resources.Elements.Where(e => e.Tag == "Slot").ToList())
                 foreach (var w in Widgets(p, slot))
@@ -562,11 +564,11 @@ namespace BandFace.Creator
                     if (!w.Has("w") || !w.Has("h")) continue;
                     if (HasImportedPreviews(p, slot, w)) continue;     // мініатюри й рамки з імпортованого файла лишаються як є
                     int W = w.Int("w"), H = w.Int("h");
-                    int pw = Math.Max(8, (int)Math.Round(W * PreviewScale)), ph = Math.Max(8, (int)Math.Round(H * PreviewScale));
+                    int pw = Math.Max(8, (int)Math.Round(W * sc)), ph = Math.Max(8, (int)Math.Round(H * sc));
                     var img = Imaging.Render(pw, ph, dc =>
                     {
                         dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, pw, ph));
-                        dc.PushTransform(new ScaleTransform(PreviewScale, PreviewScale));
+                        dc.PushTransform(new ScaleTransform(sc, sc));
                         r.Draw(w, new Point(0, 0), dc, 0);
                         dc.Pop();
                     });
@@ -575,7 +577,7 @@ namespace BandFace.Creator
                     var lay = p.Layouts(0).FirstOrDefault(l => l.Str("ref") == "@" + (slot.Str("name") ?? ""));
                     double ox = lay?.Int("x") ?? 0, oy = lay?.Int("y") ?? 0;
                     var st = p.Meta.SlotFrames.TryGetValue(slot.Str("name") ?? "", out var sfv) ? sfv : new SlotFrame();
-                    var box = FrameImage(p, st, pw, ph, lay == null ? (Tuple<int, int>)null : Tuple.Create((int)ox, (int)oy));
+                    var box = FrameImage(p, st, pw, ph, lay == null ? (Tuple<int, int>)null : Tuple.Create((int)ox, (int)oy), sc);
                     string tag = st.Color.TrimStart('#') + "_" + st.Alpha + "_" + st.Width + "_" + st.Fill + "_" + st.Shape + "_" + st.Radius;
                     SetImageRef(p, w, "editbox", box, "weditbox_" + pw + "x" + ph + "_" + tag + (lay != null ? "_" + (int)ox + "_" + (int)oy : ""));
                 }
@@ -616,7 +618,7 @@ namespace BandFace.Creator
         }
 
         /// <summary>Картинка рамки вибору: форма віджета, обрізана екраном (origin — місце слота на екрані), м'які кути, вигляд зі SlotFrame</summary>
-        public static RgbaImage FrameImage(FaceProject p, SlotFrame st, int pw, int ph, Tuple<int, int> origin)
+        public static RgbaImage FrameImage(FaceProject p, SlotFrame st, int pw, int ph, Tuple<int, int> origin, double scale = PreviewScale)
         {
             return Imaging.Render(pw, ph, dc =>
             {
@@ -627,12 +629,12 @@ namespace BandFace.Creator
                 if (origin != null)
                 {
                     var dev = p.Meta.Device;
-                    double m = ScreenMargin + half / PreviewScale;
-                    screen = Tuple.Create(new Rect((m - origin.Item1) * PreviewScale, (m - origin.Item2) * PreviewScale, (dev.Width - 2 * m) * PreviewScale, (dev.Height - 2 * m) * PreviewScale),
-                                          (dev.Corner - m) * PreviewScale);
+                    double m = ScreenMargin + half / scale;
+                    screen = Tuple.Create(new Rect((m - origin.Item1) * scale, (m - origin.Item2) * scale, (dev.Width - 2 * m) * scale, (dev.Height - 2 * m) * scale),
+                                          (dev.Corner - m) * scale);
                 }
                 double rr;
-                var core = SoftCore(boxRect, Math.Min(boxRect.Width, boxRect.Height) / 2, screen, st.Radius * PreviewScale, out rr);
+                var core = SoftCore(boxRect, Math.Min(boxRect.Width, boxRect.Height) / 2, screen, st.Radius * scale, out rr);
                 if (st.Fill > 0) dc.DrawGeometry(Imaging.Brush(st.Color, st.Fill / 100.0), null, Dilate(core, rr));
                 if (st.Width > 0 && st.Alpha > 0)
                 {
@@ -640,6 +642,37 @@ namespace BandFace.Creator
                     dc.DrawGeometry(Imaging.Brush(st.Color, st.Alpha / 100.0), null, ring);
                 }
             });
+        }
+
+        /// <summary>Перетворює КОПІЮ проєкту для Band 11: заголовок формату Band 11; віджети слотів нашого редактора (з flex) огортаються:
+        /// зовнішній віджет без flex (з preview/editbox) і вкладений з flex, як в офіційних. Віджети з імпортованих файлів не чіпаємо.
+        /// Band 10 і живий проєкт не змінюються (викликати лише на копії).</summary>
+        public static void PrepareBand11(FaceProject p)
+        {
+            var root = p.Root;
+            if (!root.Has("hdr4"))
+            {
+                root.Set("hdr4", "0x10004"); root.Set("hdr10", "0x903"); root.Set("hdr14", "0x10000"); root.Set("hdr1e", "0x2");
+            }
+            // спрайти Band 11 мають прапорці (в офіційних 0x101)
+            foreach (var sp in p.Resources.Elements.Where(e => e.Tag == "Sprite")) if (!sp.Has("sprFlags")) sp.Set("sprFlags", "0x101");
+            string[] flexKeys = { "flex_direction", "justify_content", "align_content", "align_items", "gap" };
+            var done = new HashSet<XNode>();
+            foreach (var slot in p.Resources.Elements.Where(e => e.Tag == "Slot").ToList())
+                foreach (var w in Widgets(p, slot))
+                {
+                    if (!done.Add(w) || !w.Has("flex_direction") || HasImportedPreviews(p, slot, w)) continue;
+                    var inner = new XNode("Widget");
+                    string iname = (w.Str("name") ?? "w") + "_in";
+                    inner.Set("name", iname);
+                    foreach (var k in new[] { "groupType", "w", "h" }) if (w.Has(k)) inner.Set(k, w.Raw(k));
+                    foreach (var k in flexKeys) { if (w.Has(k)) inner.Set(k, w.Raw(k)); w.Remove(k); }
+                    inner.Kids = w.Kids; w.Kids = new List<XNode>();
+                    var it = new XNode("Item"); it.Set("ref", "@" + iname).Set("x", 0).Set("y", 0);
+                    w.Kids.Add(it);
+                    int at = p.Resources.Kids.IndexOf(w);
+                    p.Resources.Kids.Insert(Math.Max(at, 0), inner);
+                }
         }
 
         static void SetImageRef(FaceProject p, XNode w, string attr, RgbaImage img, string name)

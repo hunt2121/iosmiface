@@ -124,6 +124,30 @@ namespace BandFace.Faces
             if ((b.U8(0x1E) & 2) != 0) root.Set("hdr1e", "0x2");
             if (b.U8(0x1D) != 0) root.Set("recolorTable", string.Join(",", colors.Select(Num.Hex6)));
             else if (b.U32(0x18) != 0) root.Set("colorGroupTable", string.Join(",", colors.Select(Num.Hex6)));
+            // назва-переклад у заголовку (Band 11): блок за +0x74/+0x78 — таблиця мов у тому ж форматі, що й ресурс Translation
+            if (b.U32(0x68) == 0xFFFFFFFF)
+            {
+                int to = (int)b.U32(0x74), tl = (int)b.U32(0x78);
+                if (tl >= 8 && to > 0 && to + tl <= b.Length)
+                {
+                    var d = b.Slice(to, tl);
+                    ulong mask = d.U64(0); int cnt = 0;
+                    for (int bit = 0; bit < 64; bit++) if (((mask >> bit) & 1) != 0) cnt++;
+                    if (8 + 4 * cnt <= d.Length)
+                    {
+                        var hn = root.Add("HeaderName");
+                        int p = 8 + 4 * cnt, k = 0;
+                        for (int bit = 0; bit < 64; bit++)
+                        {
+                            if (((mask >> bit) & 1) == 0) continue;
+                            int ln = (int)d.U32(8 + 4 * k); k++;
+                            if (ln < 0 || p + ln > d.Length) break;
+                            if (ln > 0) hn.Add("Item").Set("language", bit < FaceTables.Languages.Length ? FaceTables.Languages[bit] : "lang" + bit).Set("str", d.Slice(p, ln));
+                            p += ln;
+                        }
+                    }
+                }
+            }
             var res = root.Add("Resources");
             foreach (var it in globalItems) it.Xml(res);
             for (int t = 0; t < themes.Count; t++)

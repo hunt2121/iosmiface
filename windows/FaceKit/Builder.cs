@@ -16,7 +16,7 @@ namespace BandFace.Faces
         internal bool Quirks => Options.ExeQuirks;
         /// <summary>exeFlavor="2" (з розпакованого циферблата новішого exe): довжина ImageArray = сума кадрів, ImageValues без «прозорості»</summary>
         internal bool NewFlavor;
-        internal bool Ext; int Esz = 0xA0, FO = 0x9C, NO = 0x58;
+        byte[] headerTr; internal bool Ext; int Esz = 0xA0, FO = 0x9C, NO = 0x58;
 
         byte[] header = new byte[0xA8];
         internal List<uint> Colors = new List<uint>();
@@ -252,7 +252,36 @@ namespace BandFace.Faces
             if (!wid.All(c => c >= 0x30 && c <= 0x39)) throw new FaceCompilerException("Watchface id must use digits only!");
             for (int i = 0; i < wid.Length; i++) header[0x28 + i] = wid[i];
             var name = w.Raw("name") ?? new byte[0];
-            if (name.Length > 0 && name[0] == 0x40) throw new FaceCompilerException("translation in watchface header is not supported yet");
+            headerTr = null;
+            if (name.Length > 0 && name[0] == 0x40)
+            {
+                // назва-переклад (Band 11): у заголовку 0xFFFFFFFF, номер перекладу й за +0x74/+0x78 блок мов (з дочірнього елемента HeaderName)
+                var digits = new string(Bytes.Str(name).Where(char.IsDigit).ToArray());
+                uint.TryParse(digits, out var trId);
+                var hn = w.First("HeaderName");
+                if (hn != null)
+                {
+                    var strs = new byte[FaceTables.Languages.Length][];
+                    for (int i = 0; i < strs.Length; i++) strs[i] = new byte[0];
+                    foreach (var c in hn.All("Item"))
+                    {
+                        int li = Array.IndexOf(FaceTables.Languages, c.Str("language"));
+                        if (li >= 0) strs[li] = c.Raw("str") ?? new byte[0];
+                    }
+                    var bw = new ByteWriter(); var lens = new ByteWriter(); var body = new List<byte>(); ulong mask = 0;
+                    // як в офіційних файлах: у масці всі 33 мови, порожні мають довжину 0
+                    for (int i = 0; i < 33; i++)
+                    {
+                        var sv = i < strs.Length ? strs[i] : new byte[0];
+                        mask |= 1UL << i; lens.U32(sv.Length); body.AddRange(sv);
+                    }
+                    bw.U64(mask); bw.Buf.AddRange(lens.Buf); bw.Buf.AddRange(body);
+                    headerTr = bw.Buf.ToArray();
+                    Bytes.Put32(header, 0x68, 0xFFFFFFFF); Bytes.Put32(header, 0x6C, trId);
+                    name = new byte[0];
+                }
+                else { Log.Warn("Watchface name is a translation without HeaderName: name left empty"); name = new byte[0]; }
+            }
             for (int i = 0; i < name.Length && i < 0x40; i++) header[0x68 + i] = name[i];
             int anyAOD = (header[0x1E] >> 2) & 1;
             bool slots = themes.Any(x => x.Tables[8].Count > 0);
@@ -312,6 +341,11 @@ namespace BandFace.Faces
                     {
                         recs.U32(themes[t].Tables[ty][i].RealId); recs.U32(0); recs.U32(at[t][ty][i]); recs.U32(ser[t][ty][i].Length);
                     }
+            if (headerTr != null)
+            {
+                Bytes.Put32(header, 0x74, (uint)off); Bytes.Put32(header, 0x78, (uint)headerTr.Length);
+                blobs.Add(headerTr); off += headerTr.Length;
+            }
             var o = new List<byte>(off);
             o.AddRange(header);
             foreach (var c in Colors) o.AddRange(Bytes.Le32(c));

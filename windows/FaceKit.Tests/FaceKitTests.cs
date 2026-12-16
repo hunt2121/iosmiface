@@ -87,6 +87,35 @@ public class FaceKitTests
         Assert.Equal(bin, WatchfaceCompiler.Build(o));
     }
 
+    /// <summary>Назва-переклад у заголовку (Band 11): збирається, розпаковується в HeaderName і збирається знову тим самим файлом</summary>
+    [Fact]
+    public void HeaderTranslationNameRoundtrip()
+    {
+        var manifest = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Watchface id=""123456789"" name=""@Translation_100663296"" hdr4=""0x10004"" hdr10=""0x903"" hdr14=""0x10000"" hdr1e=""0x2"">
+    <HeaderName>
+        <Item language=""en_US"" str=""Hello""/>
+        <Item language=""uk_UA"" str=""Привіт""/>
+    </HeaderName>
+    <Resources>
+    </Resources>
+    <Theme type=""normal"" name=""main"" bgColor=""#000000"">
+    </Theme>
+</Watchface>";
+        var bin = WatchfaceCompiler.Build(new MemoryStorage(new Dictionary<string, byte[]> { ["manifest.xml"] = U(manifest) }));
+        Assert.Equal(0xFFFFFFFFu, bin.U32(0x68));
+        Assert.Equal(0x6000000u, bin.U32(0x6C));
+        int off = (int)bin.U32(0x74), len = (int)bin.U32(0x78);
+        Assert.Equal(8 + 33 * 4 + 5 + 12, len);
+        Assert.Contains("Hello", Encoding.UTF8.GetString(bin, off, len));
+        var o = new MemoryStorage();
+        WatchfaceCompiler.Unpack(bin, o);
+        var xml = Encoding.UTF8.GetString(o.Files["manifest.xml"]);
+        Assert.Contains("<HeaderName>", xml);
+        Assert.Contains("language=\"uk_UA\" str=\"Привіт\"", xml);
+        Assert.Equal(bin, WatchfaceCompiler.Build(o));
+    }
+
     /// <summary>Фото з прозорістю → не більше 256 кольорів, прозорі пікселі лишаються прозорими (Б-1)</summary>
     [Fact]
     public void To256KeepsAlpha()

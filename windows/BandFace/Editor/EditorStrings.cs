@@ -52,6 +52,8 @@ namespace BandFace.Creator
             ["warnings"] = new[] { "Попередження компілятора:", "Compiler warnings:", "Предупреждения компилятора:" },
             ["buildFail"] = new[] { "Не вдалося зібрати: {0}", "Couldn't build: {0}", "Не удалось собрать: {0}" },
             ["cancel"] = new[] { "Скасувати", "Cancel", "Отмена" },
+            ["bandsPick"] = new[] { "У циферблаті є слоти віджетів: на Band 10 і Band 11 вони влаштовані по-різному, тому за замовчуванням ввімкнені обидва. Можна зняти один: буде один файл із позначкою B10 або B11.", "This watch face has widget slots: Band 10 and Band 11 handle them differently, so both are on by default. You can turn one off: you will get one file marked B10 or B11.", "В циферблате есть слоты виджетов: на Band 10 и Band 11 они устроены по-разному, поэтому по умолчанию включены оба. Можно снять один: будет один файл с пометкой B10 или B11." },
+            ["bandSave"] = new[] { "Зберегти", "Save", "Сохранить" },
             ["choose"] = new[] { "Вибрати", "Choose", "Выбрать" },
 
             // ---------- Шрифти ----------
