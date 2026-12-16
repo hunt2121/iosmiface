@@ -16,6 +16,7 @@ namespace BandFace.Faces
         internal bool Quirks => Options.ExeQuirks;
         /// <summary>exeFlavor="2" (з розпакованого циферблата новішого exe): довжина ImageArray = сума кадрів, ImageValues без «прозорості»</summary>
         internal bool NewFlavor;
+        internal bool Ext; int Esz = 0xA0, FO = 0x9C, NO = 0x58;
 
         byte[] header = new byte[0xA8];
         internal List<uint> Colors = new List<uint>();
@@ -146,6 +147,9 @@ namespace BandFace.Faces
             NewFlavor = w.Str("exeFlavor") == "2";
             if (w.Has("hdr14")) { var h14 = Num.ToInt(w.Raw("hdr14")); if (h14 != null) Bytes.Put32(header, 0x14, (uint)h14.Value); }
             if (w.Has("hdr8")) { var h8 = Num.ToInt(w.Raw("hdr8")); if (h8 != null) Bytes.Put32(header, 8, (uint)h8.Value); }
+            if (w.Has("hdr4")) { var h4 = Num.ToInt(w.Raw("hdr4")); if (h4 != null) Bytes.Put32(header, 4, (uint)h4.Value); }
+            if (w.Has("hdr10")) { var h10 = Num.ToInt(w.Raw("hdr10")); if (h10 != null) Bytes.Put32(header, 0x10, (uint)h10.Value); }
+            Ext = (Get32(header, 4) & 0xFFFF) >= 3; Esz = Ext ? 0xB0 : 0xA0; FO = Ext ? 0xAC : 0x9C; NO = Ext ? 0x68 : 0x58;
             registry.Clear(); byName.Clear(); usedIds.Clear(); counters.Clear(); lists.Clear(); themes.Clear();
             var res = w.First("Resources");
             if (res != null)
@@ -176,7 +180,7 @@ namespace BandFace.Faces
                 Bytes.Put32(ti.Entry, 0, Num.ParseColor(te.Raw("bgColor")));
                 if (te.Str("type") == "AOD")
                 {
-                    Bytes.Put32(ti.Entry, 0x9C, (Get32(ti.Entry, 0x9C) & ~2u) | 1); header[0x1E] |= 4;
+                    Bytes.Put32(ti.Entry, FO, (Get32(ti.Entry, FO) & ~2u) | 1); header[0x1E] |= 4;
                 }
                 var cgt = te.Raw("colorGroupTable");
                 if (cgt == null && !Quirks) cgt = te.Raw("colorGroup");   // виправлення: exe пише «colorGroup», а читає «colorGroupTable»
@@ -188,7 +192,7 @@ namespace BandFace.Faces
                         if (i < 0) throw new FaceCompilerException("Color #" + Num.HexUpper(c, 6) + " is not specified in Watchface colorGroupTable!");
                         ti.ColorGroups.Add((uint)i);
                     }
-                    Bytes.Put32(ti.Entry, 0x9C, (Get32(ti.Entry, 0x9C) & ~0x3FCu) | ((uint)(ti.ColorGroups.Count * 4) & 0x3FC));
+                    Bytes.Put32(ti.Entry, FO, (Get32(ti.Entry, FO) & ~0x3FCu) | ((uint)(ti.ColorGroups.Count * 4) & 0x3FC));
                 }
                 // назва стилю — C-рядок UTF-8 у записі теми за +0x58 (до 64 байтів, обрізка по межі символа);
                 // порожня: «AOD» для AOD-теми, «Style N» для нормальної
@@ -198,7 +202,7 @@ namespace BandFace.Faces
                     nm = Bytes.Utf8(te.Str("type") == "AOD" ? "AOD" : "Style " + (themeEls.Take(t + 1).Count(x => x.Str("type") != "AOD")));
                 int nl = Math.Min(nm.Length, 0x40);
                 while (nl < nm.Length && nl > 0 && (nm[nl] & 0xC0) == 0x80) nl--;   // не різати посеред символа
-                for (int i = 0; i < nl; i++) ti.Entry[0x58 + i] = nm[i];
+                for (int i = 0; i < nl; i++) ti.Entry[NO + i] = nm[i];
                 var pv = te.Raw("preview");
                 // превʼю — лише в першої нормальної теми; в інших і в AOD браслет генерує його сам
                 if (pv != null && t == themeEls.FindIndex(x => x.Str("type") != "AOD"))
@@ -223,7 +227,7 @@ namespace BandFace.Faces
                 }
                 // ресурси розпакованого циферблата лишаються в темі, з якої вони прийшли (ім'я «Тип_тема_номер»), навіть без посилань:
                 // їх вибирає браслет (варіанти x000/x080/x100) — «невикористані» не видаляємо
-                bool isAodTheme = (Get32(ti.Entry, 0x9C) & 3) != 0;
+                bool isAodTheme = (Get32(ti.Entry, FO) & 3) != 0;
                 for (int ty = 2; ty < 10; ty++)
                 {
                     var l = ListOf(ty);
@@ -264,12 +268,13 @@ namespace BandFace.Faces
         {
             Log.Info("Packing from project directory");
             Load();
-            int off = 0xA8 + 4 * Colors.Count + themes.Sum(x => 0xA0 + 4 * x.ColorGroups.Count);
+            int off = 0xA8 + 4 * Colors.Count + themes.Sum(x => Esz + 4 * x.ColorGroups.Count);
             foreach (var ti in themes)
                 for (int ty = 0; ty < 10; ty++)
                 {
                     Bytes.Put32(ti.Entry, 8 + 8 * ty, (uint)ti.Tables[ty].Count); Bytes.Put32(ti.Entry, 12 + 8 * ty, (uint)off);
                     off += 16 * ti.Tables[ty].Count;
+                    if (Ext && ty == 9) { Bytes.Put32(ti.Entry, 0x5C, (uint)off); Bytes.Put32(ti.Entry, 0x64, (uint)off); }   // Band 11: дві порожні додаткові таблиці
                 }
             var blobs = new List<byte[]>();
             // однакові за байтами блоки пишуться один раз на весь файл (усі теми й стилі, normal і AOD);
@@ -310,7 +315,7 @@ namespace BandFace.Faces
             var o = new List<byte>(off);
             o.AddRange(header);
             foreach (var c in Colors) o.AddRange(Bytes.Le32(c));
-            foreach (var ti in themes) { o.AddRange(ti.Entry); foreach (var c in ti.ColorGroups) o.AddRange(Bytes.Le32(c)); }
+            foreach (var ti in themes) { o.AddRange(ti.Entry.Take(Esz)); foreach (var c in ti.ColorGroups) o.AddRange(Bytes.Le32(c)); }
             o.AddRange(recs.Buf);
             foreach (var bl in blobs) o.AddRange(bl);
             Log.Info("Saved");
@@ -340,7 +345,7 @@ namespace BandFace.Faces
 
     sealed class BuildTheme
     {
-        public readonly byte[] Entry = new byte[0xA0];
+        public readonly byte[] Entry = new byte[0xB0];
         public readonly List<BuildItem>[] Tables = Enumerable.Range(0, 10).Select(_ => new List<BuildItem>()).ToArray();
         public readonly List<uint> ColorGroups = new List<uint>();
         public BuildItem Preview;

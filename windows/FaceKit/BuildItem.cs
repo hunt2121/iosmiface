@@ -47,7 +47,7 @@ namespace BandFace.Faces
         byte[] rgba = new byte[0];
         List<byte[]> frames = new List<byte[]>();
         // Sprite
-        int interval, repeatCount;
+        int interval, repeatCount; int sprFlags; bool sprExt; int slotFlags; uint[] slotTail; byte[] itemExtraRaw; readonly List<uint> witemExtra = new List<uint>();
         // File
         byte[] filename = new byte[0], fileData = new byte[0];
         // Translation
@@ -169,6 +169,7 @@ namespace BandFace.Faces
                 case 4:
                     Name = e.Str("name") ?? ""; refName = e.Raw("ref") ?? new byte[0];
                     interval = e.Int("interval"); repeatCount = e.Int("repeatCount");
+                    if (e.Has("sprFlags")) { sprExt = true; sprFlags = Num.ToInt(e.Raw("sprFlags")) ?? 0; }
                     break;
                 case 5:
                 {
@@ -202,6 +203,8 @@ namespace BandFace.Faces
                             if (r == null) throw new FaceCompilerException("Error on line " + c.Line + ": field ref is required!");
                             slotItems.Add(r);
                         }
+                        if (e.Has("slotFlags")) slotFlags = Num.ToInt(e.Raw("slotFlags")) ?? 0;
+                        if (e.Has("slotTail")) slotTail = Bytes.Str(e.Raw("slotTail")).Split(',').Select(t => (uint)(Num.ToInt(Bytes.Utf8(t.Trim())) ?? 0)).ToArray();
                     }
                     break;
                 case 9:
@@ -228,7 +231,7 @@ namespace BandFace.Faces
                     {
                         var r = c.Raw("ref");
                         if (r == null) throw new FaceCompilerException("Error on line " + c.Line + ": field ref is required!");
-                        witems.Add(Tuple.Create(r, c.Int("x"), c.Int("y")));
+                        witems.Add(Tuple.Create(r, c.Int("x"), c.Int("y"))); witemExtra.Add(c.Has("itemExtra") ? (uint)(Num.ToInt(c.Raw("itemExtra")) ?? 0) : 0);
                     }
                     args = e.Raw("args");
                     var keys = new[] { "flex_direction", "justify_content", "align_content", "align_items", "gap" };
@@ -496,7 +499,8 @@ namespace BandFace.Faces
                     break;
                 }
                 case 4:
-                    o.U32(L(refName)); o.U16(0); o.U16(interval); o.U32(repeatCount);
+                    if (sprExt) { o.U16(sprFlags); o.U16(interval); o.U32(0); o.U32(L(refName)); }
+                    else { o.U32(L(refName)); o.U16(0); o.U16(interval); o.U32(repeatCount); }
                     break;
                 case 5:
                     o.U32((fileData.Length & 0xFFFFFF) | ((filename.Length & 0xFF) << 24)); o.Zeros(16); o.Append(filename); o.Append(fileData);
@@ -523,8 +527,9 @@ namespace BandFace.Faces
                     }
                     else
                     {
-                        o.U8(slotItems.Count); o.U8(0); o.U16((slotKind << 4) & 0xF0);
+                        o.U8(slotItems.Count); o.U8(0); o.U16(((slotKind << 4) & 0xF0) | slotFlags);
                         foreach (var r in slotItems) o.U32(L(r));
+                        if (slotTail != null) foreach (var t in slotTail) o.U32(t);
                     }
                     break;
                 case 9:
@@ -535,7 +540,7 @@ namespace BandFace.Faces
                     if (bg.HasValue) { fl |= 1; bgv = bg.Value; } else if (bgFlag) fl |= 1;
                     if (jump.HasValue) fl = ((fl | 2) & 0xF00F) | (jump.Value << 4);
                     var body = new ByteWriter();
-                    foreach (var it in witems) { body.U16(it.Item2); body.U16(it.Item3); body.U32(L(it.Item1)); }
+                    int wi = 0; foreach (var it in witems) { body.U16(it.Item2); body.U16(it.Item3); body.U32(L(it.Item1)); if (b.Ext) body.U32(witemExtra[wi]); wi++; }
                     var tail = new ByteWriter();
                     if (editbox != null) { fl |= 4; tail.U32(L(editbox)); }
                     if (size != null) { fl |= 0x1000; tail.U32(unchecked((((uint)size[0] & 0xFFFF) << 16) + ((uint)size[1] & 0xFFFF))); }
