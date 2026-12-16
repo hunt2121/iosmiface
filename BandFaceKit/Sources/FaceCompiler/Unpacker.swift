@@ -21,6 +21,8 @@ public final class FaceUnpacker {
     let ncol: Int
     let colors: [UInt32]
     let esize: Int
+    /// Формат Band 11 (версія в u32@4 ≥ 3): запис теми 0xB0, дві додаткові таблиці, віджети з елементами по 12 байт, інший Sprite
+    let ext: Bool
     var themes: [Theme] = []
     var globalItems: [UnpackItem] = []
     var registry: [UInt32: UnpackItem] = [:]
@@ -39,11 +41,13 @@ public final class FaceUnpacker {
         let ncol = n != 0 ? n : Int(b.u32(0x18))
         self.ncol = ncol
         colors = (0..<ncol).map { b.u32(0xA8 + 4 * $0) }
-        let esize = b.u32(4) != 0 ? 0xA0 : 0x58
+        let ext = (b.u32(4) & 0xFFFF) >= 3
+        self.ext = ext
+        let esize = ext ? 0xB0 : (b.u32(4) != 0 ? 0xA0 : 0x58)
         self.esize = esize
         var off = 0xA8 + 4 * ncol
         for _ in 0..<Int(b.u8(0x1C)) {
-            let k = esize == 0xA0 ? Int((b.u32(off + 0x9C) >> 2) & 0xFF) : 0
+            let k = esize >= 0xA0 ? Int((b.u32(off + (ext ? 0xAC : 0x9C)) >> 2) & 0xFF) : 0
             let tables = (0..<10).map { (Int(b.u32(off + 8 + 8 * $0)), Int(b.u32(off + 12 + 8 * $0))) }
             themes.append(Theme(flags: b.u32(off), preview: b.u32(off + 4), entryOffset: off,
                                 extra: (0..<k).map { b.u32(off + esize + 4 * $0) }, tables: tables))
@@ -102,6 +106,7 @@ public final class FaceUnpacker {
         if b.u32(0x68) != 0xFFFF_FFFF { root.set("name", b.cstr(0x68, 0x40)) } else { root.set("name", "@Translation_\(b.u32(0x6C))") }
         // u32@8 заголовка: у деяких оригіналах 0 (не 0x10000) — зберігаємо, щоб збирання без змін давало той самий файл
         if newFlavor { root.set("exeFlavor", "2") }
+        if ext { root.set("hdr4", "0x" + hexUpper(b.u32(4))); root.set("hdr10", "0x" + hexUpper(b.u32(0x10))) }
         if b.u32(8) != 0x10000 { root.set("hdr8", "0x" + hexUpper(b.u32(8))) }
         if b.u32(0x14) != 0 { root.set("hdr14", "0x" + hexUpper(b.u32(0x14))) }
         if b.u8(0x1E) & 2 != 0 { root.set("hdr1e", "0x2") }
@@ -124,9 +129,9 @@ public final class FaceUnpacker {
         }
         for (t, th) in themes.enumerated() {
             let e = root.add("Theme")
-            let aod = esize == 0xA0 ? b.u32(th.entryOffset + 0x9C) & 3 : 0
+            let aod = esize >= 0xA0 ? b.u32(th.entryOffset + (ext ? 0xAC : 0x9C)) & 3 : 0
             e.set("type", (aod != 0 || (t == 1 && b.u8(0x1E) & 4 != 0)) ? "AOD" : "normal")
-            e.set("name", esize == 0xA0 ? b.cstr(th.entryOffset + 0x58, 0x40) : [])
+            e.set("name", esize >= 0xA0 ? b.cstr(th.entryOffset + (ext ? 0x68 : 0x58), 0x40) : [])
             e.set("bgColor", hex6(th.flags))
             if th.previewImage != nil { e.set("preview", "@preview_\(t)") }
             for it in th.items[0] { try it.xml(e) }
@@ -260,6 +265,12 @@ final class UnpackItem {
             for i in frames.indices { e.add("Image").set("src", "\(fileName())/\(i).png") }
             face.putColorGroup(e, self)
         case 4:
+            if face.ext {
+                // Band 11: +0 прапорці, +2 інтервал, +8 посилання на масив зображень
+                parent.add("Sprite").set("name", name).set("ref", try ref(d.u32(8)))
+                    .set("interval", uint: UInt32(d.u16(2))).set("sprFlags", "0x" + hexUpper(UInt32(d.u16(0))))
+                break
+            }
             parent.add("Sprite").set("name", name).set("ref", try ref(d.u32(0)))
                 .set("interval", uint: UInt32(d.u16(6))).set("repeatCount", uint: d.u32(8))
         case 5:
@@ -281,6 +292,13 @@ final class UnpackItem {
                 return
             }
             for i in 0..<Int(d.u8(0)) { e.add("Item").set("ref", try ref(d.u32(4 + 4 * i))) }
+            if face.ext {
+                // Band 11: прапорці байтів 2–3 (крім типу) і два слова після посилань (значення невідомі, зберігаємо як є)
+                let sf = d.u16(2) & ~0xF0
+                if sf != 0 { e.set("slotFlags", "0x" + hexUpper(UInt32(sf))) }
+                let n0 = 4 + 4 * Int(d.u8(0))
+                if d.count >= n0 + 8 { e.set("slotTail", "0x" + hexUpper(d.u32(n0)) + ",0x" + hexUpper(d.u32(n0 + 4))) }
+            }
         case 9: try widgetXML(parent)
         default: break
         }
@@ -303,7 +321,11 @@ final class UnpackItem {
         let cnt = Int(d.u8(0x28))
         var p = 0x2C
         var items: [(UInt32, Int, Int)] = []
-        for _ in 0..<cnt { items.append((d.u32(p + 4), Int(d.i16(p)), Int(d.i16(p + 2)))); p += 8 }
+        var extras: [UInt32] = []
+        for _ in 0..<cnt {
+            if face.ext { extras.append(d.u32(p + 8)) }
+            items.append((d.u32(p + 4), Int(d.i16(p)), Int(d.i16(p + 2)))); p += face.ext ? 12 : 8
+        }
         if fl & 4 != 0 { e.set("editbox", try ref(d.u32(p))); p += 4 }
         if fl & 0x1000 != 0 { e.set("w", int: Int(d.u16(p + 2))).set("h", int: Int(d.u16(p))); p += 4 }
         if fl & 0x2000 != 0 { e.set("args", try ref(d.u32(p))); p += 4 }
@@ -318,7 +340,10 @@ final class UnpackItem {
             e.set("align_items", names[Int((v >> 8) & 7)] ?? "flex-start")
             e.set("gap", int: gap)
         }
-        for (r, x, y) in items { e.add("Item").set("ref", try ref(r)).set("x", int: x).set("y", int: y) }
+        for (i, (r, x, y)) in items.enumerated() {
+            let ie = e.add("Item").set("ref", try ref(r)).set("x", int: x).set("y", int: y)
+            if face.ext, extras[i] != 0 { ie.set("itemExtra", "0x" + hexUpper(extras[i])) }
+        }
     }
 
     func dataItemXML(_ parent: XNode) throws {

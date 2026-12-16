@@ -11,6 +11,9 @@ public final class FaceBuilder {
     var quirks: Bool { options.exeQuirks }
     /// exeFlavor="2" (з розпакованого циферблата новішого exe): довжина ImageArray = сума кадрів, ImageValues без «прозорості»
     var newFlavor = false
+    /// Band 11 (версія в u32@4 ≥ 3): запис теми 0xB0, прапорці +0xAC, назва +0x68, дві порожні додаткові таблиці
+    var ext = false
+    var esz = 0xA0, fo = 0x9C, no = 0x58
 
     // стан як у exe
     var header = [UInt8](repeating: 0, count: 0xA8)
@@ -116,6 +119,9 @@ public final class FaceBuilder {
         newFlavor = w.string("exeFlavor") == "2"
         if w.has("hdr14"), let v = toInt(w.raw("hdr14")) { put32(&header, 0x14, UInt32(bitPattern: v)) }
         if w.has("hdr8"), let v = toInt(w.raw("hdr8")) { put32(&header, 8, UInt32(bitPattern: v)) }
+        if w.has("hdr4"), let v = toInt(w.raw("hdr4")) { put32(&header, 4, UInt32(bitPattern: v)) }
+        if w.has("hdr10"), let v = toInt(w.raw("hdr10")) { put32(&header, 0x10, UInt32(bitPattern: v)) }
+        ext = (get32(header, 4) & 0xFFFF) >= 3; esz = ext ? 0xB0 : 0xA0; fo = ext ? 0xAC : 0x9C; no = ext ? 0x68 : 0x58
         registry = [:]; byName = [:]; usedIds = []; counters = [:]; lists = [:]; themes = []
         var created: [BuildItem] = []
         for e in w.first("Resources")?.elements ?? [] {
@@ -135,7 +141,7 @@ public final class FaceBuilder {
             let ti = BuildTheme(); ti.index = t
             put32(&ti.entry, 0, try parseColor(te.raw("bgColor")))
             if te.string("type") == "AOD" {
-                put32(&ti.entry, 0x9C, (get32(ti.entry, 0x9C) & ~2) | 1); header[0x1E] |= 4
+                put32(&ti.entry, fo, (get32(ti.entry, fo) & ~2) | 1); header[0x1E] |= 4
             }
             var cgt = te.raw("colorGroupTable")
             if cgt == nil, !quirks { cgt = te.raw("colorGroup") }    // виправлення: exe пише «colorGroup», а читає «colorGroupTable»
@@ -144,7 +150,7 @@ public final class FaceBuilder {
                     guard let i = colors.firstIndex(of: c) else { throw FaceCompilerError("Color #\(hexUpper(c, width: 6)) is not specified in Watchface colorGroupTable!") }
                     ti.colorGroups.append(UInt32(i))
                 }
-                put32(&ti.entry, 0x9C, (get32(ti.entry, 0x9C) & ~0x3FC) | (UInt32(ti.colorGroups.count * 4) & 0x3FC))
+                put32(&ti.entry, fo, (get32(ti.entry, fo) & ~0x3FC) | (UInt32(ti.colorGroups.count * 4) & 0x3FC))
             }
             // назва стилю — C-рядок UTF-8 у записі теми за +0x58 (до 64 байтів, обрізка по межі символа);
             // порожня: «AOD» для AOD-теми, «Style N» для нормальної
@@ -156,7 +162,7 @@ public final class FaceBuilder {
             }
             var nl = min(nm.count, 0x40)
             while nl < nm.count, nl > 0, nm[nl] & 0xC0 == 0x80 { nl -= 1 }   // не різати посеред символа
-            for i in 0..<nl { ti.entry[0x58 + i] = nm[i] }
+            for i in 0..<nl { ti.entry[no + i] = nm[i] }
             // превʼю — лише в першої нормальної теми; в інших і в AOD браслет генерує його сам
             if let pv = te.raw("preview"), t == themeEls.firstIndex(where: { $0.string("type") != "AOD" }) {
                 guard pv.first == 0x40 else { throw FaceCompilerError("theme preview should be a reference, starts with @. Got: " + str(pv)) }
@@ -182,7 +188,7 @@ public final class FaceBuilder {
             }
             // ресурси розпакованого циферблата лишаються в темі, з якої вони прийшли (ім'я «Тип_тема_номер»), навіть без посилань:
             // їх вибирає браслет (варіанти x000/x080/x100) — «невикористані» не видаляємо
-            let isAodTheme = get32(ti.entry, 0x9C) & 3 != 0
+            let isAodTheme = get32(ti.entry, fo) & 3 != 0
             for ty in 2..<10 {
                 for x in lists[ty] ?? [] {
                     let mine = ty == 5 ? (x.nameTheme == nil ? !isAodTheme : x.nameTheme == t) : x.nameTheme == t
@@ -217,11 +223,12 @@ public final class FaceBuilder {
     public func build() throws -> Data {
         log.info("Packing from project directory")
         try load()
-        var off = 0xA8 + 4 * colors.count + themes.reduce(0) { $0 + 0xA0 + 4 * $1.colorGroups.count }
+        var off = 0xA8 + 4 * colors.count + themes.reduce(0) { $0 + esz + 4 * $1.colorGroups.count }
         for ti in themes {
             for ty in 0..<10 {
                 put32(&ti.entry, 8 + 8 * ty, UInt32(ti.tables[ty].count)); put32(&ti.entry, 12 + 8 * ty, UInt32(off))
                 off += 16 * ti.tables[ty].count
+                if ext, ty == 9 { put32(&ti.entry, 0x5C, UInt32(off)); put32(&ti.entry, 0x64, UInt32(off)) }   // Band 11: дві порожні додаткові таблиці
             }
         }
         var blobs: [[UInt8]] = []
@@ -267,7 +274,7 @@ public final class FaceBuilder {
         }
         var out = header
         for c in colors { out += le32(c) }
-        for ti in themes { out += ti.entry; for c in ti.colorGroups { out += le32(c) } }
+        for ti in themes { out += ti.entry.prefix(esz); for c in ti.colorGroups { out += le32(c) } }
         out += recs.bytes
         for bl in blobs { out += bl }
         log.info("Saved")
@@ -285,7 +292,7 @@ public final class FaceBuilder {
 }
 
 final class BuildTheme {
-    var entry = [UInt8](repeating: 0, count: 0xA0)
+    var entry = [UInt8](repeating: 0, count: 0xB0)
     var tables: [[BuildItem]] = Array(repeating: [], count: 10)
     var colorGroups: [UInt32] = []
     var preview: BuildItem?

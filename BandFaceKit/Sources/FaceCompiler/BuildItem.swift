@@ -42,6 +42,9 @@ final class BuildItem {
     var frames: [[UInt8]] = []
     // Sprite
     var interval: Int32 = 0, repeatCount: Int32 = 0
+    var sprExt = false, sprFlags = 0, slotFlags = 0
+    var slotTail: [UInt32]? = nil
+    var witemExtra: [UInt32] = []
     // File
     var filename: [UInt8] = [], fileData: [UInt8] = []
     // Translation
@@ -132,6 +135,7 @@ final class BuildItem {
         case 4:
             name = e.string("name") ?? ""; ref = e.raw("ref") ?? []
             interval = e.int("interval"); repeatCount = e.int("repeatCount")
+            if e.has("sprFlags") { sprExt = true; sprFlags = Int(toInt(e.raw("sprFlags")) ?? 0) }
         case 5:
             name = e.string("name") ?? ""; filename = e.raw("filename") ?? []
             guard let d = b.storage.read(str(filename)) else { throw FaceCompilerError("File \(str(filename)) open fail") }
@@ -155,6 +159,8 @@ final class BuildItem {
                     guard let r = c.raw("ref") else { throw FaceCompilerError("Error on line \(c.line): field ref is required!") }
                     slotItems.append(r)
                 }
+                if e.has("slotFlags") { slotFlags = Int(toInt(e.raw("slotFlags")) ?? 0) }
+                if e.has("slotTail") { slotTail = str(e.raw("slotTail") ?? []).split(separator: ",").map { UInt32(bitPattern: toInt(Array($0.trimmingCharacters(in: .whitespaces).utf8)) ?? 0) } }
             }
         case 9:
             name = str(try required("name"))
@@ -174,6 +180,7 @@ final class BuildItem {
             for c in e.all("Item") {
                 guard let r = c.raw("ref") else { throw FaceCompilerError("Error on line \(c.line): field ref is required!") }
                 witems.append((r, c.int("x"), c.int("y")))
+                witemExtra.append(c.has("itemExtra") ? UInt32(bitPattern: toInt(c.raw("itemExtra")) ?? 0) : 0)
             }
             args = e.raw("args")
             let keys = ["flex_direction", "justify_content", "align_content", "align_items", "gap"]
@@ -378,7 +385,8 @@ final class BuildItem {
             // exe: нестиснутий масив пишеться довжиною total (без 12 байт заголовка) — хвіст обрізано
             if b.quirks, !comp { return Array(o.bytes.prefix(total)) }
         case 4:
-            o.u32(try L(ref)); o.u16(0); o.u16(Int(interval)); o.u32(Int(repeatCount))
+            if sprExt { o.u16(sprFlags); o.u16(Int(interval)); o.u32(0); o.u32(try L(ref)) }
+            else { o.u32(try L(ref)); o.u16(0); o.u16(Int(interval)); o.u32(Int(repeatCount)) }
         case 5:
             o.u32((fileData.count & 0xFF_FFFF) | ((filename.count & 0xFF) << 24)); o.zeros(16); o.append(filename); o.append(fileData)
         case 6:
@@ -393,8 +401,9 @@ final class BuildItem {
                 }
                 o.u16(0); o.u16(0x30); o.u16(Int(v)); o.zeros(8)
             } else {
-                o.u8(slotItems.count); o.u8(0); o.u16((slotKind << 4) & 0xF0)
+                o.u8(slotItems.count); o.u8(0); o.u16(((slotKind << 4) & 0xF0) | slotFlags)
                 for r in slotItems { o.u32(try L(r)) }
+                if let t = slotTail { for v in t { o.u32(v) } }
             }
         case 9:
             if let t = tname { o.u32(0xFFFF_FFFF); o.u32(try L(t)); o.zeros(24) }
@@ -403,7 +412,7 @@ final class BuildItem {
             if let bg { fl |= 1; bgv = bg } else if bgFlag { fl |= 1 }
             if let j = jump { fl = ((fl | 2) & 0xF00F) | (Int(j) << 4) }
             var body = ByteWriter()
-            for (r, x, y) in witems { body.u16(Int(x)); body.u16(Int(y)); body.u32(try L(r)) }
+            for (i, (r, x, y)) in witems.enumerated() { body.u16(Int(x)); body.u16(Int(y)); body.u32(try L(r)); if b.ext { body.u32(witemExtra[i]) } }
             var tail = ByteWriter()
             if let eb = editbox { fl |= 4; tail.u32(try L(eb)) }
             if let sz = size { let (sw, sh) = sz; fl |= 0x1000; tail.u32(Int(((UInt32(bitPattern: sw) & 0xFFFF) << 16) &+ (UInt32(bitPattern: sh) & 0xFFFF))) }
