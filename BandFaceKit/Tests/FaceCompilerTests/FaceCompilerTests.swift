@@ -66,6 +66,33 @@ final class FaceCompilerTests: XCTestCase {
         XCTAssertEqual(bin, bin2)
     }
 
+    /// Назва-переклад у заголовку (Band 11): збирається, розпаковується в HeaderName і збирається знову тим самим файлом
+    func testHeaderTranslationNameRoundtrip() throws {
+        let manifest = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Watchface id="123456789" name="@Translation_100663296" hdr4="0x10004" hdr10="0x903" hdr14="0x10000" hdr1e="0x2">
+            <HeaderName>
+                <Item language="en_US" str="Hello"/>
+                <Item language="uk_UA" str="Привіт"/>
+            </HeaderName>
+            <Resources>
+            </Resources>
+            <Theme type="normal" name="main" bgColor="#000000">
+            </Theme>
+        </Watchface>
+        """
+        let bin = [UInt8](try WatchfaceCompiler.build(from: MemoryStorage(["manifest.xml": Data(manifest.utf8)])))
+        XCTAssertEqual(bin.u32(0x68), 0xFFFF_FFFF)
+        XCTAssertEqual(bin.u32(0x6C), 0x600_0000)
+        XCTAssertEqual(Int(bin.u32(0x78)), 8 + 33 * 4 + 5 + 12)
+        let out = MemoryStorage()
+        try WatchfaceCompiler.unpack(Data(bin), to: out)
+        let xml = String(decoding: out.files["manifest.xml"]!, as: UTF8.self)
+        XCTAssertTrue(xml.contains("<HeaderName>"))
+        XCTAssertTrue(xml.contains("language=\"uk_UA\" str=\"Привіт\""))
+        XCTAssertEqual(Data(bin), try WatchfaceCompiler.build(from: out))
+    }
+
     /// Назви стилів: за замовчуванням «Style N» / «AOD»; задана пишеться в запис теми; обрізка по межі символа.
     func testStyleNames() throws {
         func names(_ a: String, _ b2: String) throws -> [String] {

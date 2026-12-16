@@ -430,25 +430,58 @@ enum WidgetSlots {
         return foreign && p.meta.slotFrames[slot.string("name") ?? ""] == nil
     }
 
-    static func refreshPreviews(_ p: FaceProject) {
+    /// Band 10: мініатюра й рамка 0.634 від віджета; Band 11 (`band11`): 1:1, як в офіційних файлах
+    static func refreshPreviews(_ p: FaceProject, band11: Bool = false) {
+        let sc: CGFloat = band11 ? 1 : previewScale
         let r = FaceRenderer(p)
         for slot in p.resources.elements where slot.tag == "Slot" {
             for w in widgets(p, slot) where w.has("w") && w.has("h") {
                 if hasImportedPreviews(p, slot, w) { continue }     // мініатюри й рамки з імпортованого файла лишаються як є
                 let W = CGFloat(w.int("w")), H = CGFloat(w.int("h"))
-                let pw = max(8, Int((W * previewScale).rounded())), ph = max(8, Int((H * previewScale).rounded()))
+                let pw = max(8, Int((W * sc).rounded())), ph = max(8, Int((H * sc).rounded()))
                 let img = AssetFactory.render(pw, ph) { c in
                     c.setFillColor(UIColor.black.cgColor); c.fill(CGRect(x: 0, y: 0, width: pw, height: ph))
-                    c.scaleBy(x: previewScale, y: previewScale)
+                    c.scaleBy(x: sc, y: sc)
                     r.draw(w, at: .zero, in: c, depth: 0)
                 }
                 setImageRef(p, w, attr: "preview", img: img, name: "wpreview_" + (w.string("name") ?? "w"))
                 let st = p.meta.slotFrames[slot.string("name") ?? ""] ?? SlotFrame()
                 let lay = p.layouts(0).first { $0.string("ref") == "@" + (slot.string("name") ?? "") }
                 let ox = Int(lay?.int("x") ?? 0), oy = Int(lay?.int("y") ?? 0)
-                let box = frameImage(p, st, pw: pw, ph: ph, origin: lay == nil ? nil : (ox, oy))
+                let box = frameImage(p, st, pw: pw, ph: ph, origin: lay == nil ? nil : (ox, oy), scale: sc)
                 let tag = "\(st.color.dropFirst())_\(st.alpha)_\(st.width)_\(st.fill)_\(st.shape)_\(st.radius)"
                 setImageRef(p, w, attr: "editbox", img: box, name: "weditbox_\(pw)x\(ph)_\(tag)" + (lay != nil ? "_\(ox)_\(oy)" : ""))
+            }
+        }
+    }
+
+    /// Перетворює КОПІЮ проєкту для Band 11: заголовок формату Band 11; віджети слотів нашого редактора (з flex) огортаються:
+    /// зовнішній віджет без flex (з preview/editbox) і вкладений з flex, як в офіційних. Віджети з імпортованих файлів не чіпаємо.
+    /// Band 10 і живий проєкт не змінюються (викликати лише на копії).
+    static func prepareBand11(_ p: FaceProject) {
+        let root = p.root
+        if !root.has("hdr4") {
+            root.set("hdr4", "0x10004"); root.set("hdr10", "0x903"); root.set("hdr14", "0x10000"); root.set("hdr1e", "0x2")
+        }
+        // спрайти Band 11 мають прапорці (в офіційних 0x101)
+        for sp in p.resources.elements where sp.tag == "Sprite" && !sp.has("sprFlags") { sp.set("sprFlags", "0x101") }
+        let flexKeys = ["flex_direction", "justify_content", "align_content", "align_items", "gap"]
+        var done: [ObjectIdentifier] = []
+        for slot in p.resources.elements where slot.tag == "Slot" {
+            for w in widgets(p, slot) {
+                if done.contains(ObjectIdentifier(w)) { continue }
+                done.append(ObjectIdentifier(w))
+                if !w.has("flex_direction") || hasImportedPreviews(p, slot, w) { continue }
+                let inner = XNode("Widget")
+                let iname = (w.string("name") ?? "w") + "_in"
+                inner.set("name", iname)
+                for k in ["groupType", "w", "h"] { if let v = w.raw(k) { inner.set(k, v) } }
+                for k in flexKeys { if let v = w.raw(k) { inner.set(k, v) }; w.remove(k) }
+                inner.kids = w.kids; w.kids = []
+                let it = XNode("Item"); it.set("ref", "@" + iname); it.set("x", "0"); it.set("y", "0")
+                w.kids.append(it)
+                let at = p.resources.kids.firstIndex { $0 === w } ?? 0
+                p.resources.kids.insert(inner, at: at)
             }
         }
     }
@@ -485,7 +518,7 @@ enum WidgetSlots {
     }
 
     /// Картинка рамки вибору: форма віджета, обрізана екраном (origin — місце слота на екрані), м'які кути, вигляд зі `SlotFrame`
-    static func frameImage(_ p: FaceProject, _ st: SlotFrame, pw: Int, ph: Int, origin: (Int, Int)?) -> RGBAImage {
+    static func frameImage(_ p: FaceProject, _ st: SlotFrame, pw: Int, ph: Int, origin: (Int, Int)?, scale: CGFloat = previewScale) -> RGBAImage {
         AssetFactory.render(pw, ph) { _ in
             guard st.shape == 0 else { return }
             let half = CGFloat(st.width) / 2
@@ -493,12 +526,12 @@ enum WidgetSlots {
             var screen: (CGRect, CGFloat)?
             if let (ox, oy) = origin {
                 let dev = p.meta.device
-                let m = screenMargin + half / previewScale
-                screen = (CGRect(x: (m - CGFloat(ox)) * previewScale, y: (m - CGFloat(oy)) * previewScale,
-                                 width: (CGFloat(dev.width) - 2 * m) * previewScale, height: (CGFloat(dev.height) - 2 * m) * previewScale),
-                          (CGFloat(dev.corner) - m) * previewScale)
+                let m = screenMargin + half / scale
+                screen = (CGRect(x: (m - CGFloat(ox)) * scale, y: (m - CGFloat(oy)) * scale,
+                                 width: (CGFloat(dev.width) - 2 * m) * scale, height: (CGFloat(dev.height) - 2 * m) * scale),
+                          (CGFloat(dev.corner) - m) * scale)
             }
-            let (core, rr) = softCore(box: boxRect, boxRadius: min(boxRect.width, boxRect.height) / 2, screen: screen, radius: CGFloat(st.radius) * previewScale)
+            let (core, rr) = softCore(box: boxRect, boxRadius: min(boxRect.width, boxRect.height) / 2, screen: screen, radius: CGFloat(st.radius) * scale)
             let c = AssetFactory.color(st.color)
             if st.fill > 0 {
                 c.withAlphaComponent(CGFloat(st.fill) / 100).setFill()

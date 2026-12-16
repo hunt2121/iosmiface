@@ -112,6 +112,25 @@ public final class FaceUnpacker {
         if b.u8(0x1E) & 2 != 0 { root.set("hdr1e", "0x2") }
         if b.u8(0x1D) != 0 { root.set("recolorTable", colors.map(hex6).joined(separator: ",")) }
         else if b.u32(0x18) != 0 { root.set("colorGroupTable", colors.map(hex6).joined(separator: ",")) }
+        // назва-переклад у заголовку (Band 11): блок за +0x74/+0x78 — таблиця мов у тому ж форматі, що й ресурс Translation
+        if b.u32(0x68) == 0xFFFF_FFFF {
+            let to = Int(b.u32(0x74)), tl = Int(b.u32(0x78))
+            if tl >= 8, to > 0, to + tl <= b.count {
+                let d = b.slice(to, tl)
+                let mask = d.u64(0)
+                let cnt = mask.nonzeroBitCount
+                if 8 + 4 * cnt <= d.count {
+                    let hn = root.add("HeaderName")
+                    var p = 8 + 4 * cnt, k = 0
+                    for bit in 0..<64 where (mask >> UInt64(bit)) & 1 != 0 {
+                        let ln = Int(d.u32(8 + 4 * k)); k += 1
+                        if p + ln > d.count { break }
+                        if ln > 0 { hn.add("Item").set("language", bit < FaceTables.languages.count ? FaceTables.languages[bit] : "lang\(bit)").set("str", d.slice(p, ln)) }
+                        p += ln
+                    }
+                }
+            }
+        }
         let res = root.add("Resources")
         for it in globalItems { try it.xml(res) }
         for (t, th) in themes.enumerated() {

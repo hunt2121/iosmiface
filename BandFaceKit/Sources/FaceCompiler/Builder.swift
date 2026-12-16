@@ -17,6 +17,8 @@ public final class FaceBuilder {
 
     // стан як у exe
     var header = [UInt8](repeating: 0, count: 0xA8)
+    /// Назва-переклад у заголовку (Band 11): блок мов, який пишеться наприкінці файла
+    var headerTr: [UInt8]?
     var colors: [UInt32] = []
     var registry: [UInt32: String] = [:]      // id -> ім'я (std::map, зростання id)
     var byName: [String: UInt32] = [:]        // ім'я -> найменший id
@@ -208,8 +210,32 @@ public final class FaceBuilder {
         if !wid.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) { throw FaceCompilerError("Watchface id must use digits only!") }
         for (i, c) in wid.enumerated() { header[0x28 + i] = c }
         let name = w.raw("name") ?? []
-        if name.first == 0x40 { throw FaceCompilerError("translation in watchface header is not supported yet") }
-        for (i, c) in name.prefix(0x40).enumerated() { header[0x68 + i] = c }
+        var shownName = name
+        headerTr = nil
+        if name.first == 0x40 {
+            // назва-переклад (Band 11): у заголовку 0xFFFFFFFF, номер перекладу й за +0x74/+0x78 блок мов (з дочірнього елемента HeaderName)
+            let trId = UInt32(String(decoding: name.filter { $0 >= 0x30 && $0 <= 0x39 }, as: UTF8.self)) ?? 0
+            if let hn = w.first("HeaderName") {
+                var strs = [[UInt8]](repeating: [], count: FaceTables.languages.count)
+                for c in hn.all("Item") {
+                    if let li = FaceTables.languages.firstIndex(of: str(c.raw("language") ?? [])) { strs[li] = c.raw("str") ?? [] }
+                }
+                // як в офіційних файлах: у масці всі 33 мови, порожні мають довжину 0
+                var lens = ByteWriter(), body: [UInt8] = [], mask: UInt64 = 0
+                for i in 0..<33 {
+                    let sv = i < strs.count ? strs[i] : []
+                    mask |= UInt64(1) << UInt64(i); lens.u32(sv.count); body += sv
+                }
+                var bw = ByteWriter()
+                bw.u64(mask); bw.append(lens.bytes); bw.append(body)
+                headerTr = bw.bytes
+                put32(&header, 0x68, 0xFFFF_FFFF); put32(&header, 0x6C, trId)
+            } else {
+                log.warn("Watchface name is a translation without HeaderName: name left empty")
+            }
+            shownName = []
+        }
+        for (i, c) in shownName.prefix(0x40).enumerated() { header[0x68 + i] = c }
         let anyAOD = Int((header[0x1E] >> 2) & 1)
         let slots = themes.contains { !$0.tables[8].isEmpty }
         var fl = header[0x1E] & ~2
@@ -271,6 +297,10 @@ public final class FaceBuilder {
                     recs.u32(it.realId); recs.u32(0); recs.u32(UInt32(at[t][ty][i])); recs.u32(UInt32(ser[t][ty][i].count))
                 }
             }
+        }
+        if let tr = headerTr {
+            put32(&header, 0x74, UInt32(off)); put32(&header, 0x78, UInt32(tr.count))
+            blobs.append(tr); off += tr.count
         }
         var out = header
         for c in colors { out += le32(c) }
