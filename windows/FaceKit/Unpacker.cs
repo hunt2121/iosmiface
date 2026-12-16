@@ -30,6 +30,8 @@ namespace BandFace.Faces
         readonly Dictionary<uint, UnpackItem> registry = new Dictionary<uint, UnpackItem>();
         /// <summary>Новіший exe: загальна довжина ImageArray = сума кадрів, ImageValues без «прозорості» 1000 (пишеться exeFlavor="2")</summary>
         internal bool NewFlavor;
+        /// <summary>Формат Band 11 (версія в u32@4 ≥ 3): запис теми 0xB0, дві додаткові таблиці, віджети з елементами по 12 байт, інший Sprite</summary>
+        internal bool Ext;
         // id ресурсів діють у межах теми: той самий id у normal і в AOD може бути різними ресурсами
         readonly Dictionary<(int, uint), UnpackItem> themeRegistry = new Dictionary<(int, uint), UnpackItem>();
         static readonly int[] KnownTypes = { 0, 2, 3, 4, 5, 6, 7, 8, 9 };
@@ -41,11 +43,11 @@ namespace BandFace.Faces
             int ncol = n != 0 ? n : (int)b.U32(0x18);
             if (ncol < 0 || ncol > 4096) throw new FaceCompilerException("Invalid colour table");
             colors = Enumerable.Range(0, ncol).Select(i => b.U32(0xA8 + 4 * i)).ToArray();
-            esize = b.U32(4) != 0 ? 0xA0 : 0x58;
+            Ext = (b.U32(4) & 0xFFFF) >= 3; esize = Ext ? 0xB0 : (b.U32(4) != 0 ? 0xA0 : 0x58);
             int off = 0xA8 + 4 * ncol;
             for (int t = 0; t < b.U8(0x1C); t++)
             {
-                int k = esize == 0xA0 ? (int)((b.U32(off + 0x9C) >> 2) & 0xFF) : 0;
+                int k = esize >= 0xA0 ? (int)((b.U32(off + (Ext ? 0xAC : 0x9C)) >> 2) & 0xFF) : 0;
                 var th = new Theme
                 {
                     Flags = b.U32(off), Preview = b.U32(off + 4), EntryOffset = off,
@@ -116,6 +118,7 @@ namespace BandFace.Faces
             if (b.U32(0x68) != 0xFFFFFFFF) root.Set("name", b.CStr(0x68, 0x40)); else root.Set("name", "@Translation_" + b.U32(0x6C));
             // u32@8 заголовка: у деяких оригіналів 0 (не 0x10000) — зберігаємо, щоб збирання без змін давало той самий файл
             if (NewFlavor) root.Set("exeFlavor", "2");
+            if (Ext) { root.Set("hdr4", "0x" + b.U32(4).ToString("X")); root.Set("hdr10", "0x" + b.U32(0x10).ToString("X")); }
             if (b.U32(8) != 0x10000) root.Set("hdr8", "0x" + b.U32(8).ToString("X"));
             if (b.U32(0x14) != 0) root.Set("hdr14", "0x" + b.U32(0x14).ToString("X"));
             if ((b.U8(0x1E) & 2) != 0) root.Set("hdr1e", "0x2");
@@ -143,9 +146,9 @@ namespace BandFace.Faces
             {
                 var th = themes[t];
                 var e = root.Add("Theme");
-                uint aod = esize == 0xA0 ? b.U32(th.EntryOffset + 0x9C) & 3 : 0;
+                uint aod = esize >= 0xA0 ? b.U32(th.EntryOffset + (Ext ? 0xAC : 0x9C)) & 3 : 0;
                 e.Set("type", (aod != 0 || (t == 1 && (b.U8(0x1E) & 4) != 0)) ? "AOD" : "normal");
-                e.Set("name", esize == 0xA0 ? b.CStr(th.EntryOffset + 0x58, 0x40) : new byte[0]);
+                e.Set("name", esize >= 0xA0 ? b.CStr(th.EntryOffset + (Ext ? 0x68 : 0x58), 0x40) : new byte[0]);
                 e.Set("bgColor", Num.Hex6(th.Flags));
                 if (th.PreviewImage != null) e.Set("preview", "@preview_" + t);
                 foreach (var it in th.Items[0]) it.Xml(e);
@@ -298,6 +301,13 @@ namespace BandFace.Faces
                     break;
                 }
                 case 4:
+                    if (face.Ext)
+                    {
+                        // Band 11: +0 прапорці, +2 інтервал, +8 посилання на масив зображень
+                        parent.Add("Sprite").Set("name", Name).Set("ref", Ref(d.U32(8)))
+                            .SetU("interval", d.U16(2)).Set("sprFlags", "0x" + Num.HexUpper(d.U16(0)));
+                        break;
+                    }
                     parent.Add("Sprite").Set("name", Name).Set("ref", Ref(d.U32(0)))
                         .SetU("interval", d.U16(6)).SetU("repeatCount", d.U32(8));
                     break;
@@ -327,6 +337,13 @@ namespace BandFace.Faces
                         e.Set("appWidgetID", Lookup.AppWidgetById.TryGetValue(v, out var an) ? an : "0x" + Num.HexUpper(v));
                         return;
                     }
+                    if (face.Ext)
+                    {
+                        // Band 11: прапорці байтів 2–3 (крім типу) і два слова після посилань (значення невідомі, зберігаємо як є)
+                        int sf = d.U16(2) & ~0xF0;
+                        if (sf != 0) e.Set("slotFlags", "0x" + Num.HexUpper((uint)sf));
+                        if (n >= 4 + 4 * d.U8(0) + 8) e.Set("slotTail", "0x" + Num.HexUpper(d.U32(4 + 4 * d.U8(0))) + ",0x" + Num.HexUpper(d.U32(8 + 4 * d.U8(0))));
+                    }
                     for (int i = 0; i < d.U8(0); i++) e.Add("Item").Set("ref", Ref(d.U32(4 + 4 * i)));
                     break;
                 }
@@ -354,8 +371,8 @@ namespace BandFace.Faces
             }
             if (d.U32(0x24) != 0) e.Set("preview", Ref(d.U32(0x24)));
             int cnt = d.U8(0x28), p = 0x2C;
-            var items = new List<Tuple<uint, int, int>>();
-            for (int i = 0; i < cnt; i++) { items.Add(Tuple.Create(d.U32(p + 4), (int)d.I16(p), (int)d.I16(p + 2))); p += 8; }
+            var items = new List<Tuple<uint, int, int>>(); var extra = new List<uint>();
+            for (int i = 0; i < cnt; i++) { if (face.Ext) extra.Add(d.U32(p + 8)); items.Add(Tuple.Create(d.U32(p + 4), (int)d.I16(p), (int)d.I16(p + 2))); p += face.Ext ? 12 : 8; }
             if ((fl & 4) != 0) { e.Set("editbox", Ref(d.U32(p))); p += 4; }
             if ((fl & 0x1000) != 0) { e.Set("w", (int)d.U16(p + 2)).Set("h", (int)d.U16(p)); p += 4; }
             if ((fl & 0x2000) != 0) { e.Set("args", Ref(d.U32(p))); p += 4; }
@@ -370,7 +387,11 @@ namespace BandFace.Faces
                 e.Set("align_items", Flex((v >> 8) & 7));
                 e.Set("gap", gap);
             }
-            foreach (var it in items) e.Add("Item").Set("ref", Ref(it.Item1)).Set("x", it.Item2).Set("y", it.Item3);
+            for (int i = 0; i < items.Count; i++)
+            {
+                var ie = e.Add("Item").Set("ref", Ref(items[i].Item1)).Set("x", items[i].Item2).Set("y", items[i].Item3);
+                if (face.Ext && extra[i] != 0) ie.Set("itemExtra", "0x" + Num.HexUpper(extra[i]));
+            }
         }
 
         static string RrName(ushort v) => v == 2 ? "hideWhenUnitMismatch" : (v == 4 ? "hideWhenOutRange" : "alwaysShow");
