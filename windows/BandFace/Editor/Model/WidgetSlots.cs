@@ -661,7 +661,7 @@ namespace BandFace.Creator
             foreach (var slot in p.Resources.Elements.Where(e => e.Tag == "Slot").ToList())
                 foreach (var w in Widgets(p, slot))
                 {
-                    if (!done.Add(w) || !w.Has("flex_direction") || HasImportedPreviews(p, slot, w)) continue;
+                    if (!done.Add(w) || !w.Has("flex_direction") || !w.Has("w") || !w.Has("h") || HasImportedPreviews(p, slot, w)) continue;   // без розміру не огортаємо: вкладений віджет не знав би його
                     var inner = new XNode("Widget");
                     string iname = (w.Str("name") ?? "w") + "_in";
                     inner.Set("name", iname);
