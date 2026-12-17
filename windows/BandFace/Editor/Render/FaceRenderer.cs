@@ -271,7 +271,11 @@ namespace BandFace.Creator
                     var (sw, sh) = RotatedSlot(bs.Width, bs.Height, fw, res.Int("rotation"));
                     return new Rect(0, 0, sw, sh);
                 }
-                return Draw(res, new Point(0, 0), null, depth + 1) ?? new Rect(0, 0, 0, 0);
+                var bb = Draw(res, new Point(0, 0), null, depth + 1) ?? new Rect(0, 0, 0, 0);
+                // як браслет (фото Band 10 і Band 11, test-flex-complex): у рядку/колонці слот числа має його справжню ширину, а точка прив'язки
+                // стоїть на лівому краї слота, тож число з align center/right малюється лівіше слота (центр/правий край числа — на лівому краї слота)
+                if (res != null && res.Tag == "DataItemImageNumber") bb = new Rect(0, bb.Y, bb.Width, bb.Height);
+                return bb;
             }).ToList();
             double main = rects.Sum(r => row ? r.Width : r.Height) + gap * Math.Max(0, rects.Count - 1);
             double cross = rects.Count == 0 ? 0 : rects.Max(r => row ? r.Height : r.Width);
