@@ -234,7 +234,11 @@ final class FaceRenderer {
                     let (sw, sh) = Self.rotatedSlot(width: base.width, height: base.height, digitWidth: fw, degrees: Int(res.int("rotation")))
                     return CGRect(x: 0, y: 0, width: sw, height: sh)
                 }
-                return draw(res, at: .zero, in: ctx, depth: depth + 1) ?? .zero
+                let bb = draw(res, at: .zero, in: ctx, depth: depth + 1) ?? .zero
+                // як браслет (фото Band 10 і Band 11, test-flex-complex): у рядку/колонці слот числа має його справжню ширину, а точка прив'язки
+                // стоїть на лівому краї слота, тож число з align center/right малюється лівіше слота (центр/правий край числа — на лівому краї слота)
+                if let res, res.tag == "DataItemImageNumber" { return CGRect(x: 0, y: bb.minY, width: bb.width, height: bb.height) }
+                return bb
             }
             if c == nil { UIGraphicsPopContext() }
         }
