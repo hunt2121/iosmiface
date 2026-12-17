@@ -79,9 +79,41 @@ namespace BandFace.Creator
         {
             var o = new List<BitmapSource>();
             if (arr == null) return o;
-            if (arr.Tag == "Image") { var i = Image(arr.Str("src")); if (i != null) o.Add(i); return o; }
-            foreach (var c in arr.All("Image")) { var i = Image(c.Str("src")); if (i != null) o.Add(i); }
+            var tint = Recolor(arr);
+            if (arr.Tag == "Image") { var i = Image(arr.Str("src"), tint); if (i != null) o.Add(i); return o; }
+            foreach (var c in arr.All("Image")) { var i = Image(c.Str("src"), tint); if (i != null) o.Add(i); }
             return o;
+        }
+
+        /// <summary>Перефарбування браслетом (recolorTable): колір вибраного варіанта для картинок з recolorEnable="true"</summary>
+        string Recolor(XNode node)
+        {
+            if (ColorVariant <= 0 || node.Str("recolorEnable") != "true") return null;
+            var raw = p.Root.Str("recolorTable");
+            if (raw == null) return null;
+            var list = raw.Split(',').Select(ColorVariants.Normalize).ToList();
+            return ColorVariant < list.Count && list[ColorVariant].Length > 0 ? list[ColorVariant] : null;
+        }
+
+        /// <summary>Картинка, помножена на колір (біла стає кольоровою; прозорість зберігається)</summary>
+        BitmapSource Image(string src, string hex)
+        {
+            if (hex == null) return Image(src);
+            if (src == null) return null;
+            var norm = MemoryStorage.Normalize(src);
+            return p.Images.Get(norm + "#tint" + hex, () =>
+            {
+                var d = p.File(norm);
+                var png = d == null ? null : Png.Decode(d);
+                if (png == null) return null;
+                double r = Convert.ToInt32(hex.Substring(1, 2), 16) / 255.0, g = Convert.ToInt32(hex.Substring(3, 2), 16) / 255.0, b = Convert.ToInt32(hex.Substring(5, 2), 16) / 255.0;
+                var px = (byte[])png.Px.Clone();
+                for (int i = 0; i + 3 < px.Length; i += 4)
+                {
+                    px[i] = (byte)Math.Round(px[i] * r); px[i + 1] = (byte)Math.Round(px[i + 1] * g); px[i + 2] = (byte)Math.Round(px[i + 2] * b);
+                }
+                return new RgbaImage(png.W, png.H, px).ToBitmap();
+            });
         }
 
         // MARK: Малювання

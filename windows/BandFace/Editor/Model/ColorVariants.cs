@@ -26,7 +26,8 @@ namespace BandFace.Creator
 
         public static List<string> Colors(FaceProject p)
         {
-            var raw = p.Root.Str("colorGroupTable");
+            // перефарбування браслетом (recolorTable, як в офіційному Gallery) — той самий вибір кольору в превʼю
+            var raw = p.Root.Str("colorGroupTable") ?? p.Root.Str("recolorTable");
             if (raw == null) return new List<string>();
             return raw.Split(',').Select(Normalize).Where(s => s.Length > 0).ToList();
         }
