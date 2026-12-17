@@ -79,22 +79,29 @@ enum StoreServer {
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }()
-    private static var catalogFile: URL { dir.appendingPathComponent("catalog-v3.json") }
+    /// Файл каталогу для моделі браслета (nil — модель невідома, повний каталог)
+    private static func catalogFile(_ band: Int?) -> URL {
+        dir.appendingPathComponent(band.map { "catalog-v3-b\($0).json" } ?? "catalog-v3.json")
+    }
+    private static let catalogFileNames: Set<String> = ["catalog-v3.json", "catalog-v3-b10.json", "catalog-v3-b11.json"]
 
-    /// Останній завантажений каталог — для запуску без мережі
-    static func cachedCatalog() -> RemoteCatalog? {
-        guard base != nil, let d = try? Data(contentsOf: catalogFile) else { return nil }
+    /// Останній завантажений каталог для цієї моделі — для запуску без мережі й миттєвого перемикання браслета
+    static func cachedCatalog(band: Int? = nil) -> RemoteCatalog? {
+        guard base != nil, let d = try? Data(contentsOf: catalogFile(band)) else { return nil }
         return try? JSONDecoder().decode(RemoteCatalog.self, from: d)
     }
 
-    static func fetchCatalog() async throws -> RemoteCatalog {
+    /// Каталог лише для моделі браслета (сервер віддає лише потрібні); nil — усе
+    static func fetchCatalog(band: Int? = nil) async throws -> RemoteCatalog {
         guard let base else { throw URLError(.badURL) }
-        var r = URLRequest(url: base.appendingPathComponent("catalog.json"))
+        var comps = URLComponents(url: base.appendingPathComponent("catalog.json"), resolvingAgainstBaseURL: false)!
+        if let band { comps.queryItems = [URLQueryItem(name: "band", value: String(band))] }
+        var r = URLRequest(url: comps.url!)
         r.cachePolicy = .reloadRevalidatingCacheData
         let (data, response) = try await URLSession.shared.data(for: r)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         let catalog = try JSONDecoder().decode(RemoteCatalog.self, from: data)
-        try? data.write(to: catalogFile, options: .atomic)
+        try? data.write(to: catalogFile(band), options: .atomic)
         prune(catalog)
         return catalog
     }
@@ -148,7 +155,7 @@ enum StoreServer {
 
     /// Прибирає з кешу превʼю, на які новий каталог уже не посилається
     private static func prune(_ catalog: RemoteCatalog) {
-        var keep: Set<String> = ["catalog-v3.json", "stats.json"]
+        var keep: Set<String> = catalogFileNames.union(["stats.json"])
         for e in catalog.faces {
             for v in e.variants.values {
                 for s in v.styles {
@@ -237,10 +244,16 @@ enum StoreVariants {
         return m < d ? "mdy" : "dmy"
     }
 
-    /// Варіанти для пристрою (модель Smart Band; невідома — 10)
-    static func forBand(_ variants: [String: RemoteCatalog.Variant], _ band: Int) -> [String: RemoteCatalog.Variant] {
-        let fit = variants.filter { $0.value.bands?.contains(band) ?? true }
-        return fit.isEmpty ? variants : fit
+    /// Варіанти для моделі Smart Band: лише ті, що її підтримують (без запасного «будь-який»).
+    /// Модель невідома (nil) — усі варіанти
+    static func forBand(_ variants: [String: RemoteCatalog.Variant], _ band: Int?, faceBands: [Int] = [10]) -> [String: RemoteCatalog.Variant] {
+        guard let band else { return variants }
+        return variants.filter { ($0.value.bands ?? faceBands).contains(band) }
+    }
+
+    /// Примітка до варіанта для нового користувача: для яких браслетів файл («B10», «B11», «B10 · B11»)
+    static func bandNote(_ v: RemoteCatalog.Variant, faceBands: [Int]) -> String {
+        (v.bands ?? faceBands).sorted().map { "B\($0)" }.joined(separator: " · ")
     }
 
     /// Серед варіантів мови: збігаються і час, і порядок дати → лише час → лише дата → будь-який.
@@ -261,8 +274,10 @@ enum StoreVariants {
         v.langs.first { $0 != "*" } ?? String(key.prefix(2))
     }
 
-    static func choose(_ all: [String: RemoteCatalog.Variant], band: Int) -> String? {
-        let variants = forBand(all, band)
+    static func choose(_ all: [String: RemoteCatalog.Variant], band: Int?, faceBands: [Int] = [10]) -> String? {
+        // невідома модель: беремо варіанти для Band 10, якщо є, інакше будь-які
+        var variants = forBand(all, band, faceBands: faceBands)
+        if band == nil { let b10 = forBand(all, 10, faceBands: faceBands); if !b10.isEmpty { variants = b10 } }
         func pick(_ keys: [String]) -> String? { best(variants, keys) }
         let keys = variants.keys.sorted()
         for lang in phoneLanguages {
@@ -363,7 +378,7 @@ extension StoreCatalog {
     /// Записи з сервера, кожен — вибраним варіантом. Вибір: ручний (override) → той, що вже на браслеті →
     /// автоматичний (пристрій, мова, формат часу)
     @MainActor
-    static func faces(_ catalog: RemoteCatalog, installed: [String: String], overrides: [String: String], band: Int,
+    static func faces(_ catalog: RemoteCatalog, installed: [String: String], overrides: [String: String], band: Int?,
                       prices: [String: String], owned: Set<String>) -> [StoreFace] {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
@@ -372,9 +387,11 @@ extension StoreCatalog {
         let kinds = Dictionary(catalog.categories.map { ($0.key, StoreVariants.text($0.name, variant: nil)) }, uniquingKeysWith: { a, _ in a })
         let cache = StorePreviewCache.shared
         return catalog.faces.compactMap { e in
+            // відома модель: чужих циферблатів не показуємо взагалі
+            if let band, !e.bands.contains(band) || StoreVariants.forBand(e.variants, band, faceBands: e.bands).isEmpty { return nil }
             let onBand = e.variants.first { installed[$0.value.faceId] != nil }?.key
             guard let key = overrides[e.id].flatMap({ e.variants[$0] != nil ? $0 : nil }) ?? onBand
-                    ?? StoreVariants.choose(e.variants, band: band), let v = e.variants[key] else { return nil }
+                    ?? StoreVariants.choose(e.variants, band: band, faceBands: e.bands), let v = e.variants[key] else { return nil }
             var item = StoreFace(id: v.faceId, name: StoreVariants.text(e.name, variant: v),
                                  kinds: e.kinds.compactMap { kinds[$0] }, version: e.version,
                                  about: StoreVariants.text(e.about, variant: v), price: e.price, preview: nil)
@@ -395,7 +412,7 @@ extension StoreCatalog {
                 item.owned = owned.contains(p)
             }
             // один пункт на мову; яку з версій мови (12/24 год, порядок дати) взяти — підбирає телефон
-            let options = StoreVariants.forBand(e.variants, band)
+            let options = StoreVariants.forBand(e.variants, band, faceBands: e.bands)
             let groups = Dictionary(grouping: options.keys) { StoreVariants.group($0, options[$0]!) }
             let current = StoreVariants.group(key, v)
             item.variantOptions = groups.keys.sorted { a, b in
@@ -403,8 +420,10 @@ extension StoreCatalog {
                 let la = StoreVariants.phoneLanguages.contains(String(a.prefix(2))), lb = StoreVariants.phoneLanguages.contains(String(b.prefix(2)))
                 return la != lb ? la : StoreVariants.groupName(a) < StoreVariants.groupName(b)
             }.map { lang in
-                StoreVariantOption(key: lang == current ? key : (StoreVariants.best(options, groups[lang]!) ?? groups[lang]![0]),
-                                   label: StoreVariants.groupName(lang))
+                let optKey = lang == current ? key : (StoreVariants.best(options, groups[lang]!) ?? groups[lang]![0])
+                // позначки B10/B11 лише для нового користувача (модель невідома)
+                let note = band == nil ? " · " + StoreVariants.bandNote(options[optKey] ?? v, faceBands: e.bands) : ""
+                return StoreVariantOption(key: optKey, label: StoreVariants.groupName(lang) + note)
             }
             let main = item.look(style: 0, color: 0)
             item.preview = cache.image(main?.main)

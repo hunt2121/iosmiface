@@ -21,7 +21,9 @@ struct ContentView: View {
     @AppStorage("appTheme") private var appTheme = "system"
     // Магазин
     /// Каталог з сервера (або останній збережений, поки немає мережі)
-    @State private var storeCatalog: RemoteCatalog? = StoreServer.cachedCatalog()
+    @State private var storeCatalog: RemoteCatalog? = StoreServer.cachedCatalog(band: { let b = UserDefaults.standard.integer(forKey: "lastBand"); return b > 0 ? b : nil }())
+    /// Остання відома модель Smart Band (0 — ще не підключали)
+    @AppStorage("lastBand") private var lastBand = 0
     @State private var storeFaces: [StoreFace] = []
     /// Варіанти, вибрані вручну на сторінці циферблата: «запис=варіант», через кому
     @AppStorage("storeVariants") private var variantRaw = ""
@@ -150,7 +152,15 @@ struct ContentView: View {
         }
         .onChange(of: activeFaceID) { editorInstall.activeID = $0 }
         // магазин: інший браслет — інші варіанти; куплене — без ціни на кнопці
-        .onChange(of: ble.connectedName) { _ in applyCatalog(); Task { await loadStorePreviews() }; selectKeyForConnected() }
+        .onChange(of: ble.connectedName) { _ in
+            // інший браслет: список магазину одразу перемикається (зі збереженого каталогу цієї моделі), свіжий підтягується у фоні
+            if let m = connectedModel, m != lastBand {
+                lastBand = m
+                storeCatalog = StoreServer.cachedCatalog(band: m) ?? storeCatalog   // немає збереженого — поки старий, відфільтрований за моделлю
+                Task { await refreshCatalog() }
+            }
+            applyCatalog(); Task { await loadStorePreviews() }; selectKeyForConnected()
+        }
         .onChange(of: purchases.owned) { _ in applyCatalog() }
         .onChange(of: ble.connectedID) { if $0 == nil { editorInstall.activeID = nil; editorInstall.onBand = [] } }
         .onChange(of: ble.servicesReady) { ready in
@@ -532,15 +542,18 @@ struct ContentView: View {
     private func applyCatalog() {
         guard let c = storeCatalog else { return }
         storeFaces = StoreCatalog.faces(c, installed: InstalledFaces.parse(installedRaw), overrides: variantOverrides,
-                                        band: connectedBand, prices: purchases.prices, owned: purchases.owned)
+                                        band: knownBand, prices: purchases.prices, owned: purchases.owned)
     }
 
-    /// Модель підключеного Smart Band (10, 11); невідома — 10
-    private var connectedBand: Int {
+    /// Модель підключеного Smart Band (10, 11); немає підключення чи невідома — nil
+    private var connectedModel: Int? {
         if let n = ble.connectedName, let r = n.range(of: #"Band\s*(\d+)"#, options: .regularExpression),
            let model = Int(n[r].filter(\.isNumber)) { return model }
-        return 10
+        return nil
     }
+
+    /// Модель для магазину: підключена, інакше остання відома; nil — новий користувач (показуємо все з позначками B10/B11)
+    private var knownBand: Int? { connectedModel ?? (lastBand > 0 ? lastBand : nil) }
 
     /// На головній — основне превʼю й анімація вибраних варіантів (інші стилі й кольори — на сторінці циферблата)
     private func loadStorePreviews() async {
@@ -550,7 +563,10 @@ struct ContentView: View {
     private func refreshCatalog() async {
         guard StoreServer.base != nil else { return }
         do {
-            storeCatalog = try await StoreServer.fetchCatalog()
+            let band = knownBand
+            let fresh = try await StoreServer.fetchCatalog(band: band)
+            guard band == knownBand else { return }   // браслет змінили, поки йшов запит
+            storeCatalog = fresh
             applyCatalog()
             await loadStorePreviews()
             // ціни й покупки платних циферблатів
