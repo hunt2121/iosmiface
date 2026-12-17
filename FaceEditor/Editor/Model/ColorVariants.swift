@@ -102,6 +102,8 @@ enum ColorVariants {
 
     /// Таблиці тем за поточними кольорами: тема без списку отримує всі кольори, у решти список лише звіряється з таблицею
     static func syncThemes(_ p: FaceProject) {
+        // перефарбування браслетом (recolorTable) таблиці колірних груп не створює (інакше в заголовку зʼявляється зайвий colorGroupTable)
+        if p.root.string("colorGroupTable") == nil, p.root.string("recolorTable") != nil { return }
         let c = colors(p)
         guard c.count > 1 else { return }
         p.root.set("colorGroupTable", c.joined(separator: ","))
