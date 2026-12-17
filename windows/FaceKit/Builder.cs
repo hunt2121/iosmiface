@@ -140,9 +140,11 @@ namespace BandFace.Faces
             Bytes.Put32(header, 0, 0x1234A55A); Bytes.Put32(header, 4, 0x10000); Bytes.Put32(header, 8, 0x10000); Bytes.Put32(header, 0x10, 0x800);
             Colors = new List<uint>();
             if (w.Has("recolorTable")) Colors.AddRange(Num.ParseColorList(w.Raw("recolorTable")));
-            header[0x1D] = (byte)Colors.Count;
+            int recolorCount = Colors.Count;
+            header[0x1D] = (byte)recolorCount;
             if (w.Has("colorGroupTable")) Colors.AddRange(Num.ParseColorList(w.Raw("colorGroupTable")));
-            Bytes.Put32(header, 0x18, (uint)Colors.Count);
+            // u32@0x18 — лише кольори colorGroupTable (в офіційному Gallery з recolorTable з 3 кольорів тут 0)
+            Bytes.Put32(header, 0x18, (uint)(Colors.Count - recolorCount));
             // u32@8: з оригіналу (розпакувальник пише hdr8, якщо воно не 0x10000), для нових циферблатів — 0x10000
             NewFlavor = w.Str("exeFlavor") == "2";
             if (w.Has("hdr14")) { var h14 = Num.ToInt(w.Raw("hdr14")); if (h14 != null) Bytes.Put32(header, 0x14, (uint)h14.Value); }

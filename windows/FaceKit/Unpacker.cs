@@ -40,7 +40,7 @@ namespace BandFace.Faces
         {
             b = data; Options = options ?? new FaceCompilerOptions(); this.log = log ?? new FaceCompilerLog();
             int n = b.U8(0x1D);
-            int ncol = n != 0 ? n : (int)b.U32(0x18);
+            int ncol = n + (int)b.U32(0x18);   // recolorTable (0x1D) + colorGroupTable (0x18)
             if (ncol < 0 || ncol > 4096) throw new FaceCompilerException("Invalid colour table");
             colors = Enumerable.Range(0, ncol).Select(i => b.U32(0xA8 + 4 * i)).ToArray();
             Ext = (b.U32(4) & 0xFFFF) >= 3; esize = Ext ? 0xB0 : (b.U32(4) != 0 ? 0xA0 : 0x58);
@@ -105,8 +105,8 @@ namespace BandFace.Faces
 
         internal void PutColorGroup(XNode e, UnpackItem it)
         {
-            if (b.U8(0x1D) != 0 || b.U32(0x18) == 0) return;
-            int k = it.Id != 0 ? (int)((it.Id >> 19) & 0x1F) : 0;
+            if (b.U32(0x18) == 0) return;
+            int k = (it.Id != 0 ? (int)((it.Id >> 19) & 0x1F) : 0) + b.U8(0x1D);
             if (k < colors.Length) e.Set("colorGroup", Num.Hex6(colors[k]));
         }
 
@@ -118,12 +118,14 @@ namespace BandFace.Faces
             if (b.U32(0x68) != 0xFFFFFFFF) root.Set("name", b.CStr(0x68, 0x40)); else root.Set("name", "@Translation_" + b.U32(0x6C));
             // u32@8 заголовка: у деяких оригіналів 0 (не 0x10000) — зберігаємо, щоб збирання без змін давало той самий файл
             if (NewFlavor) root.Set("exeFlavor", "2");
+            if (!Ext && b.U32(4) != 0x10000) root.Set("hdr4", "0x" + b.U32(4).ToString("X"));   // версія формату 0x10001 (Gallery з recolorTable)
             if (Ext) { root.Set("hdr4", "0x" + b.U32(4).ToString("X")); root.Set("hdr10", "0x" + b.U32(0x10).ToString("X")); }
             if (b.U32(8) != 0x10000) root.Set("hdr8", "0x" + b.U32(8).ToString("X"));
             if (b.U32(0x14) != 0) root.Set("hdr14", "0x" + b.U32(0x14).ToString("X"));
             if ((b.U8(0x1E) & 2) != 0) root.Set("hdr1e", "0x2");
-            if (b.U8(0x1D) != 0) root.Set("recolorTable", string.Join(",", colors.Select(Num.Hex6)));
-            else if (b.U32(0x18) != 0) root.Set("colorGroupTable", string.Join(",", colors.Select(Num.Hex6)));
+            int nre = b.U8(0x1D);
+            if (nre != 0) root.Set("recolorTable", string.Join(",", colors.Take(nre).Select(Num.Hex6)));
+            if (b.U32(0x18) != 0) root.Set("colorGroupTable", string.Join(",", colors.Skip(nre).Select(Num.Hex6)));
             // назва-переклад у заголовку (Band 11): блок за +0x74/+0x78 — таблиця мов у тому ж форматі, що й ресурс Translation
             if (b.U32(0x68) == 0xFFFFFFFF)
             {
