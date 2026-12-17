@@ -92,6 +92,8 @@ namespace BandFace.Creator
         /// <summary>Таблиці тем за поточними кольорами: тема без списку отримує всі кольори, решта лише звіряється з таблицею</summary>
         public static void SyncThemes(FaceProject p)
         {
+            // перефарбування браслетом (recolorTable) таблиці колірних груп не створює (інакше в заголовку зʼявляється зайвий colorGroupTable)
+            if (p.Root.Str("colorGroupTable") == null && p.Root.Str("recolorTable") != null) return;
             var c = Colors(p);
             if (c.Count < 2) return;
             p.Root.Set("colorGroupTable", string.Join(",", c));
