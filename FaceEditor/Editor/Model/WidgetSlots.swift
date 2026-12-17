@@ -471,7 +471,7 @@ enum WidgetSlots {
             for w in widgets(p, slot) {
                 if done.contains(ObjectIdentifier(w)) { continue }
                 done.append(ObjectIdentifier(w))
-                if !w.has("flex_direction") || hasImportedPreviews(p, slot, w) { continue }
+                if !w.has("flex_direction") || !w.has("w") || !w.has("h") || hasImportedPreviews(p, slot, w) { continue }   // без розміру не огортаємо
                 let inner = XNode("Widget")
                 let iname = (w.string("name") ?? "w") + "_in"
                 inner.set("name", iname)
