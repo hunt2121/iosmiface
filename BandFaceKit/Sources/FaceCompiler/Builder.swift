@@ -114,9 +114,11 @@ public final class FaceBuilder {
         put32(&header, 0, 0x1234_A55A); put32(&header, 4, 0x10000); put32(&header, 8, 0x10000); put32(&header, 0x10, 0x800)
         colors = []
         if w.has("recolorTable") { colors += try parseColorList(w.raw("recolorTable")) }
-        header[0x1D] = UInt8(truncatingIfNeeded: colors.count)
+        let recolorCount = colors.count
+        header[0x1D] = UInt8(truncatingIfNeeded: recolorCount)
         if w.has("colorGroupTable") { colors += try parseColorList(w.raw("colorGroupTable")) }
-        put32(&header, 0x18, UInt32(colors.count))
+        // u32@0x18 — лише кольори colorGroupTable (в офіційному Gallery з recolorTable з 3 кольорів тут 0)
+        put32(&header, 0x18, UInt32(colors.count - recolorCount))
         // u32@8: з оригіналу (розпакувальник пише hdr8, якщо воно не 0x10000), для нових циферблатів — 0x10000
         newFlavor = w.string("exeFlavor") == "2"
         if w.has("hdr14"), let v = toInt(w.raw("hdr14")) { put32(&header, 0x14, UInt32(bitPattern: v)) }

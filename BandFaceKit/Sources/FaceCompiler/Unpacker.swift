@@ -38,7 +38,7 @@ public final class FaceUnpacker {
         self.options = options
         self.log = log
         let n = Int(b.u8(0x1D))
-        let ncol = n != 0 ? n : Int(b.u32(0x18))
+        let ncol = n + Int(b.u32(0x18))   // recolorTable (0x1D) + colorGroupTable (0x18)
         self.ncol = ncol
         colors = (0..<ncol).map { b.u32(0xA8 + 4 * $0) }
         let ext = (b.u32(4) & 0xFFFF) >= 3
@@ -93,8 +93,8 @@ public final class FaceUnpacker {
     }
 
     func putColorGroup(_ e: XNode, _ it: UnpackItem) {
-        guard b.u8(0x1D) == 0, b.u32(0x18) != 0 else { return }
-        let k = it.id != 0 ? Int((it.id >> 19) & 0x1F) : 0
+        guard b.u32(0x18) != 0 else { return }
+        let k = (it.id != 0 ? Int((it.id >> 19) & 0x1F) : 0) + Int(b.u8(0x1D))
         if k < colors.count { e.set("colorGroup", hex6(colors[k])) }
     }
 
@@ -106,12 +106,14 @@ public final class FaceUnpacker {
         if b.u32(0x68) != 0xFFFF_FFFF { root.set("name", b.cstr(0x68, 0x40)) } else { root.set("name", "@Translation_\(b.u32(0x6C))") }
         // u32@8 заголовка: у деяких оригіналах 0 (не 0x10000) — зберігаємо, щоб збирання без змін давало той самий файл
         if newFlavor { root.set("exeFlavor", "2") }
+        if !ext, b.u32(4) != 0x10000 { root.set("hdr4", "0x" + hexUpper(b.u32(4))) }   // версія формату 0x10001 (Gallery з recolorTable)
         if ext { root.set("hdr4", "0x" + hexUpper(b.u32(4))); root.set("hdr10", "0x" + hexUpper(b.u32(0x10))) }
         if b.u32(8) != 0x10000 { root.set("hdr8", "0x" + hexUpper(b.u32(8))) }
         if b.u32(0x14) != 0 { root.set("hdr14", "0x" + hexUpper(b.u32(0x14))) }
         if b.u8(0x1E) & 2 != 0 { root.set("hdr1e", "0x2") }
-        if b.u8(0x1D) != 0 { root.set("recolorTable", colors.map(hex6).joined(separator: ",")) }
-        else if b.u32(0x18) != 0 { root.set("colorGroupTable", colors.map(hex6).joined(separator: ",")) }
+        let nre = Int(b.u8(0x1D))
+        if nre != 0 { root.set("recolorTable", colors.prefix(nre).map(hex6).joined(separator: ",")) }
+        if b.u32(0x18) != 0 { root.set("colorGroupTable", colors.dropFirst(nre).map(hex6).joined(separator: ",")) }
         // назва-переклад у заголовку (Band 11): блок за +0x74/+0x78 — таблиця мов у тому ж форматі, що й ресурс Translation
         if b.u32(0x68) == 0xFFFF_FFFF {
             let to = Int(b.u32(0x74)), tl = Int(b.u32(0x78))
