@@ -24,12 +24,20 @@ namespace BandFace
             NavStore.ToolTip = null;
         }
 
-        int IStoreHost.BandModel
+        int? _lastBand;   // остання відома модель Smart Band (0 — ще не підключали)
+
+        int? IStoreHost.BandModel
         {
             get
             {
                 var m = Regex.Match(_ble.ConnectedName ?? "", @"Band\s*(\d+)", RegexOptions.IgnoreCase);
-                return m.Success && int.TryParse(m.Groups[1].Value, out var n) ? n : 10;
+                if (m.Success && int.TryParse(m.Groups[1].Value, out var n))
+                {
+                    if (_lastBand != n) { _lastBand = n; Storage.SaveText("lastBand", n.ToString()); }   // остання відома модель
+                    return n;
+                }
+                if (_lastBand == null) _lastBand = int.TryParse(Storage.LoadText("lastBand"), out var last) && last > 0 ? last : 0;
+                return _lastBand > 0 ? _lastBand : (int?)null;
             }
         }
 

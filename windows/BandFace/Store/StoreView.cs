@@ -18,7 +18,8 @@ namespace BandFace.Store
     interface IStoreHost
     {
         /// <summary>Модель підключеного браслета (10, 11); не підключено — 10</summary>
-        int BandModel { get; }
+        /// <summary>Модель підключеного (чи останнього відомого) Smart Band; null — новий користувач</summary>
+        int? BandModel { get; }
         /// <summary>Браслет підключено й ключ задано: можна встановлювати</summary>
         bool CanOperate { get; }
         /// <summary>Іде встановлення (з будь-якої вкладки)</summary>
@@ -53,6 +54,7 @@ namespace BandFace.Store
         string SortTitle(string key) => S.Get(SortTitles[key][key == _sort && _sortReversed ? 1 : 0]);
         string _error;
         bool _loading;
+        int? _catalogBand;   // для якої моделі завантажений _catalog
         readonly Dictionary<string, string> _variantOverride = new Dictionary<string, string>();
 
         // сторінка циферблата
@@ -78,12 +80,19 @@ namespace BandFace.Store
         /// <summary>Каталог з диска одразу, потім із сервера</summary>
         public async void Refresh()
         {
-            if (_catalog == null) { _catalog = StoreClient.Cached(); Render(); }
+            if (_catalog == null) { _catalogBand = Host?.BandModel; _catalog = StoreClient.Cached(_catalogBand); Render(); }
             if (_loading) return;
             _loading = true;
-            try { _catalog = await StoreClient.FetchAsync(); _error = null; }
+            try
+            {
+                var band = Host?.BandModel;
+                var fresh = await StoreClient.FetchAsync(band);
+                if (band == Host?.BandModel) { _catalog = fresh; _catalogBand = band; }   // браслет змінили, поки йшов запит: цей каталог чужий
+                _error = null;
+            }
             catch (Exception) { if (_catalog == null) _error = S.Get("storeNoNetwork"); }
             finally { _loading = false; }
+            if (_catalogBand != Host?.BandModel) { Refresh(); return; }
             Render();
             // числа для сортування за переглядами й завантаженнями
             // свіжі числа (або збережені, якщо сервер не відповів) — у капсулах і для сортування
@@ -95,6 +104,14 @@ namespace BandFace.Store
         public void BandChanged()
         {
             if (_progress != null && Host != null && !Host.Busy) _progress = null;
+            // інший браслет: список одразу перемикається (зі збереженого каталогу цієї моделі), свіжий підтягується у фоні
+            if (_catalog != null && _catalogBand != Host?.BandModel)
+            {
+                var band = Host?.BandModel;
+                _catalogBand = band;
+                _catalog = StoreClient.Cached(band) ?? _catalog;   // немає збереженого: поки старий, відфільтрований за моделлю
+                Refresh();
+            }
             Render();
         }
 
@@ -109,7 +126,7 @@ namespace BandFace.Store
             // на браслеті вже стоїть один з варіантів — він
             var installed = Host?.InstalledIds ?? new string[0];
             var onBand = e.Variants.FirstOrDefault(kv => installed.Contains(kv.Value.FaceId)).Key;
-            return onBand ?? StoreVariants.Choose(e, Host?.BandModel ?? 10);
+            return onBand ?? StoreVariants.Choose(e, Host?.BandModel);
         }
 
         StoreVariant Variant(StoreEntry e) => e.Variants.TryGetValue(VariantKey(e) ?? "", out var v) ? v : e.Variants.Values.First();
@@ -211,7 +228,7 @@ namespace BandFace.Store
                 new KeyValuePair<string, string>("paid", S.Get("storePaid")),
                 new KeyValuePair<string, string>("free", S.Get("storeFree")),
             };
-            foreach (var c in _catalog.Categories.Where(c => _catalog.Faces.Any(f => f.Kinds.Contains(c.Key))))
+            foreach (var c in _catalog.Categories.Where(c => _catalog.Faces.Any(f => StoreVariants.Visible(f, Host?.BandModel) && f.Kinds.Contains(c.Key))))
                 filters.Add(new KeyValuePair<string, string>(c.Key, CategoryName(c.Key)));
             foreach (var f in filters)
             {
@@ -244,8 +261,8 @@ namespace BandFace.Store
             bar.Children.Add(chips);
             sp.Children.Add(bar);
 
-            IEnumerable<StoreEntry> faces = _catalog.Faces.Where(f =>
-                _filter == "all" || (_filter == "free" && f.Price == null) || (_filter == "paid" && f.Price != null) || f.Kinds.Contains(_filter));
+            IEnumerable<StoreEntry> faces = _catalog.Faces.Where(f => StoreVariants.Visible(f, Host?.BandModel) && (
+                _filter == "all" || (_filter == "free" && f.Price == null) || (_filter == "paid" && f.Price != null) || f.Kinds.Contains(_filter)));
             // за числами — спочатку більше, при рівних новіші вище; без статистики — 0
             int Count(StoreEntry f) => _stats != null && _stats.TryGetValue(f.Id, out var st) ? (_sort == "views" ? st.Item1 : st.Item2) : 0;
             faces = _sort == "date"
@@ -453,8 +470,9 @@ namespace BandFace.Store
         {
             if (_catalog == null)
             {
-                _catalog = StoreClient.Cached();
-                try { _catalog = await StoreClient.FetchAsync(); } catch (Exception) { }
+                _catalogBand = Host?.BandModel;
+                _catalog = StoreClient.Cached(_catalogBand);
+                try { _catalog = await StoreClient.FetchAsync(_catalogBand); } catch (Exception) { }
             }
             var e = _catalog?.Faces.FirstOrDefault(f => f.Id == id);
             if (e != null) Open(e);
@@ -619,7 +637,7 @@ namespace BandFace.Store
             sp.Children.Add(new Border { Style = StyleOf("CardBox"), Padding = new Thickness(0, 14, 0, 0), Child = stripBox });
 
             // мова циферблата: один рядок на мову; який з варіантів мови взяти, вирішує телефон (формат часу, порядок дати)
-            var options = StoreVariants.ForBand(e, Host?.BandModel ?? 10);
+            var options = StoreVariants.ForBand(e, Host?.BandModel);
             var groups = options.GroupBy(kv => StoreVariants.Group(kv.Value)).ToList();
             if (groups.Count > 1)
             {
@@ -631,7 +649,9 @@ namespace BandFace.Store
                     var keys = g.Select(kv => kv.Key).ToList();
                     // у поточній мові лишається поточний варіант, в іншій — найкращий для телефона
                     string key = g.Key == cur ? v.Key : StoreVariants.Best(options, keys);
-                    combo.Items.Add(new ComboBoxItem { Content = StoreVariants.GroupName(g.Key), Tag = key });
+                    // позначки B10/B11 лише для нового користувача (модель невідома)
+                    string note = Host?.BandModel == null && options.TryGetValue(key, out var ov) ? " · " + StoreVariants.BandNote(e, ov) : "";
+                    combo.Items.Add(new ComboBoxItem { Content = StoreVariants.GroupName(g.Key) + note, Tag = key });
                     if (g.Key == cur) combo.SelectedIndex = combo.Items.Count - 1;
                 }
                 combo.IsEnabled = Host == null || !Host.Busy;

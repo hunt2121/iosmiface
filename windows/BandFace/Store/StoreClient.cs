@@ -89,23 +89,25 @@ namespace BandFace.Store
             }
         }
 
-        static string CatalogFile => Path.Combine(Dir, "catalog-v3.json");
+        /// <summary>Файл каталогу для моделі браслета (null — модель невідома, повний каталог)</summary>
+        static string CatalogFile(int? band) => Path.Combine(Dir, band.HasValue ? "catalog-v3-b" + band.Value + ".json" : "catalog-v3.json");
         static string Local(string path) => Path.Combine(Dir, path.Replace('/', '_'));
 
         // MARK: Каталог
 
         /// <summary>Останній завантажений каталог — щоб магазин відкривався без мережі</summary>
-        public static StoreCatalog Cached()
+        public static StoreCatalog Cached(int? band = null)
         {
-            try { return File.Exists(CatalogFile) ? Parse(File.ReadAllText(CatalogFile, Encoding.UTF8)) : null; }
+            try { var f = CatalogFile(band); return File.Exists(f) ? Parse(File.ReadAllText(f, Encoding.UTF8)) : null; }
             catch (Exception) { return null; }
         }
 
-        public static async Task<StoreCatalog> FetchAsync()
+        /// <summary>Каталог лише для моделі браслета (сервер віддає потрібні записи й варіанти); null — усе</summary>
+        public static async Task<StoreCatalog> FetchAsync(int? band = null)
         {
-            var text = await Http.GetStringAsync(BaseUrl + "catalog.json").ConfigureAwait(false);
+            var text = await Http.GetStringAsync(BaseUrl + "catalog.json" + (band.HasValue ? "?band=" + band.Value : "")).ConfigureAwait(false);
             var catalog = Parse(text);
-            try { File.WriteAllText(CatalogFile, text, Encoding.UTF8); } catch (Exception) { }
+            try { File.WriteAllText(CatalogFile(band), text, Encoding.UTF8); } catch (Exception) { }
             Prune(catalog);
             return catalog;
         }
@@ -189,7 +191,7 @@ namespace BandFace.Store
         /// <summary>Видаляє з диска превʼю, яких уже немає в каталозі</summary>
         static void Prune(StoreCatalog c)
         {
-            var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFileName(CatalogFile), Path.GetFileName(StatsFile) };
+            var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFileName(CatalogFile(null)), Path.GetFileName(CatalogFile(10)), Path.GetFileName(CatalogFile(11)), Path.GetFileName(StatsFile) };
             foreach (var e in c.Faces)
                 foreach (var v in e.Variants.Values)
                     foreach (var s in v.Styles)
@@ -349,11 +351,19 @@ namespace BandFace.Store
             }
         }
 
-        public static Dictionary<string, StoreVariant> ForBand(StoreEntry e, int band)
+        /// <summary>Варіанти для моделі Smart Band: лише ті, що її підтримують (варіант без своїх Bands успадковує Bands запису).
+        /// Модель невідома (null) — усі</summary>
+        public static Dictionary<string, StoreVariant> ForBand(StoreEntry e, int? band)
         {
-            var fit = e.Variants.Where(kv => kv.Value.Bands == null || kv.Value.Bands.Contains(band)).ToDictionary(kv => kv.Key, kv => kv.Value);
-            return fit.Count > 0 ? fit : e.Variants;
+            if (!band.HasValue) return e.Variants;
+            return e.Variants.Where(kv => (kv.Value.Bands ?? e.Bands).Contains(band.Value)).ToDictionary(kv => kv.Key, kv => kv.Value);
         }
+
+        /// <summary>Чи показувати запис: відома модель — лише якщо запис її підтримує й для неї є варіант</summary>
+        public static bool Visible(StoreEntry e, int? band) => !band.HasValue || (e.Bands.Contains(band.Value) && ForBand(e, band).Count > 0);
+
+        /// <summary>Примітка до варіанта для нового користувача: для яких браслетів файл («B10», «B11», «B10 · B11»)</summary>
+        public static string BandNote(StoreEntry e, StoreVariant v) => string.Join(" · ", (v.Bands ?? e.Bands).OrderBy(n => n).Select(n => "B" + n));
 
         /// <summary>Найкращий варіант серед keys: збігаються і час, і порядок дати → лише час → лише дата → будь-який (як в iOS)</summary>
         public static string Best(Dictionary<string, StoreVariant> variants, IEnumerable<string> keys)
@@ -368,9 +378,11 @@ namespace BandFace.Store
             return keys.OrderByDescending(score).ThenBy(k => k, StringComparer.Ordinal).FirstOrDefault();
         }
 
-        public static string Choose(StoreEntry e, int band)
+        public static string Choose(StoreEntry e, int? band)
         {
+            // невідома модель: варіанти для Band 10, якщо є, інакше будь-які
             var variants = ForBand(e, band);
+            if (!band.HasValue) { var b10 = ForBand(e, 10); if (b10.Count > 0) variants = b10; }
             Func<List<string>, string> best = keys => Best(variants, keys);
             var all = variants.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
             foreach (var lang in Languages)
