@@ -55,8 +55,38 @@ final class FaceRenderer {
 
     func frames(_ arr: XNode?) -> [CGImage] {
         guard let arr else { return [] }
-        if arr.tag == "Image" { return image(arr.string("src")).map { [$0] } ?? [] }
-        return arr.all("Image").compactMap { image($0.string("src")) }
+        let tint = recolor(arr)
+        if arr.tag == "Image" { return image(arr.string("src"), tint: tint).map { [$0] } ?? [] }
+        return arr.all("Image").compactMap { image($0.string("src"), tint: tint) }
+    }
+
+    /// Перефарбування браслетом (recolorTable): колір вибраного варіанта для картинок з recolorEnable="true"
+    private func recolor(_ node: XNode) -> String? {
+        guard colorVariant > 0, node.string("recolorEnable") == "true", let raw = p.root.string("recolorTable") else { return nil }
+        let list = raw.split(separator: ",").map { ColorVariants.normalize(String($0)) }
+        return colorVariant < list.count && !list[colorVariant].isEmpty ? list[colorVariant] : nil
+    }
+
+    /// Картинка, помножена на колір (біла стає кольоровою; прозорість зберігається)
+    private func image(_ src: String?, tint hex: String?) -> CGImage? {
+        guard let hex else { return image(src) }
+        guard let src else { return nil }
+        let path = MemoryStorage.normalizedPath(src) + "#tint" + hex
+        return p.images.get(path) {
+            guard let d = p.file(MemoryStorage.normalizedPath(src)), let png = PNG.decode([UInt8](d)) else { return nil }
+            let c = AssetFactory.color(hex)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            c.getRed(&r, green: &g, blue: &b, alpha: &a)
+            var px = png.rgba
+            var i = 0
+            while i < px.count {
+                px[i] = UInt8((CGFloat(px[i]) * r).rounded())
+                px[i + 1] = UInt8((CGFloat(px[i + 1]) * g).rounded())
+                px[i + 2] = UInt8((CGFloat(px[i + 2]) * b).rounded())
+                i += 4
+            }
+            return RGBAImage(w: png.w, h: png.h, px: px).cgImage
+        }
     }
 
     // MARK: Малювання

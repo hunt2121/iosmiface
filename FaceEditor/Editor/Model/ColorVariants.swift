@@ -36,7 +36,8 @@ enum ColorVariants {
 
     /// Кольори циферблата («#RRGGBB»); порожньо — варіантів немає
     static func colors(_ p: FaceProject) -> [String] {
-        guard let raw = p.root.string("colorGroupTable") else { return [] }
+        // перефарбування браслетом (recolorTable, як в офіційному Gallery) — той самий вибір кольору в превʼю
+        guard let raw = p.root.string("colorGroupTable") ?? p.root.string("recolorTable") else { return [] }
         return raw.split(separator: ",").map { normalize(String($0)) }.filter { !$0.isEmpty }
     }
 
