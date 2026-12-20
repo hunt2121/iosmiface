@@ -49,6 +49,9 @@ namespace BandFace
             EventHandler tick = null;
             tick = (s, a) =>
             {
+                // висота вмісту могла зменшитись (панель перебудована): ціль, якої вже не досягти, не повинна тримати анімацію
+                // вічно — вона щокадру штовхає панель до низу й не дає ні колесу, ні перетягуванню смуги
+                st.Target = Math.Max(0, Math.Min(sv.ScrollableHeight, st.Target));
                 double d = st.Target - sv.VerticalOffset;
                 if (Math.Abs(d) < 0.5 || !sv.IsVisible)
                 {

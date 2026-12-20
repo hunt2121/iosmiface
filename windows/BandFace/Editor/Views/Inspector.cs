@@ -40,6 +40,8 @@ namespace BandFace.Creator
             if (selected != null && project.Layouts(theme).Contains(selected)) BuildElement(selected);
             else BuildFace();
             // після зміни властивості панель лишається на тому ж місці
+            // спершу компоновка нового вмісту — інакше зсув обмежується старою (чи нульовою) висотою вмісту
+            InspectorScroll.UpdateLayout();
             if (keep == selected) InspectorScroll.ScrollToVerticalOffset(offset); else InspectorScroll.ScrollToTop();
         }
 

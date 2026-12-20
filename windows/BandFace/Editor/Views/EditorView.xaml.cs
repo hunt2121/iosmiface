@@ -317,14 +317,24 @@ namespace BandFace.Creator
 
         double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
-        void Workspace_SizeChanged(object sender, SizeChangedEventArgs e) { if (fit && project != null) Redraw(); }
+        /// <summary>Смуга прокрутки займає 12 px: розмір «області перегляду» для центрування й «Вмістити» беремо від розміру вікна
+        /// мінус цей запас, а не від ViewportWidth/Height — інакше поява смуги міняє розмір, той — наявність смуги, і смуги безкінечно блимають</summary>
+        const double BarReserve = 12;
+
+        void Workspace_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            double w = Math.Max(0, Workspace.ActualWidth - BarReserve), h = Math.Max(0, Workspace.ActualHeight - BarReserve);
+            if (Math.Abs(StageHost.MinWidth - w) > 0.5) StageHost.MinWidth = w;
+            if (Math.Abs(StageHost.MinHeight - h) > 0.5) StageHost.MinHeight = h;
+            if (fit && project != null) Redraw();
+        }
 
         double FitZoom()
         {
             var dev = project.Meta.Device;
-            double vw = Workspace.ViewportWidth > 0 ? Workspace.ViewportWidth : Workspace.ActualWidth;
+            double vw = Workspace.ActualWidth - BarReserve;
             // нижня смуга лежить поверх полотна — «Вмістити» ставить циферблат над нею
-            double vh = (Workspace.ViewportHeight > 0 ? Workspace.ViewportHeight : Workspace.ActualHeight) - BarHeight;
+            double vh = Workspace.ActualHeight - BarReserve - BarHeight;
             if (vw <= 0 || vh <= 0) return 1;
             return Math.Max(0.4, Math.Min(6, Math.Min((vw - 40) / dev.Width, (vh - 40) / dev.Height)));
         }
