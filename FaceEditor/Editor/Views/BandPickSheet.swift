@@ -17,7 +17,7 @@ struct BandPickSheet: View {
                     Toggle("Smart Band 10", isOn: $b10)
                     Toggle("Smart Band 11", isOn: $b11)
                 } footer: {
-                    Text("Band 10 і Band 11 влаштовані по-різному, тому цей циферблат для них збирається окремо: слоти віджетів, вибір кольору та інше. За замовчуванням ввімкнені обидва. Можна зняти один: буде один файл із позначкою B10 або B11.")
+                    Text("Band 10 і Band 11 влаштовані по-різному, тому цей циферблат для них збирається окремо: слоти віджетів працюють по-різному. За замовчуванням ввімкнені обидва. Можна зняти один: буде один файл із позначкою B10 або B11.")
                 }
             }
             .navigationTitle("Зберегти .bin")
@@ -77,7 +77,7 @@ struct BandInstallSheet: View {
 
 extension FaceProject {
     /// У циферблаті є слоти з віджетами (на Band 10 і Band 11 вони влаштовані по-різному)
-    var hasWidgetSlots: Bool { resources.elements.contains { $0.tag == "Slot" && !$0.all("Item").isEmpty } || ColorVariants.isEnabled(self) }   // слоти або кольори: для Band 11 збираються інакше
+    var hasWidgetSlots: Bool { resources.elements.contains { $0.tag == "Slot" && !$0.all("Item").isEmpty } }   // слоти: для Band 11 збираються інакше
 
     /// Збирає .bin для вибраних браслетів: B10 — як завжди, B11 — на копії (рамка 1:1, заголовок Band 11, віджети слотів огорнуті).
     /// Файли мають позначки B10 / B11 в імені.

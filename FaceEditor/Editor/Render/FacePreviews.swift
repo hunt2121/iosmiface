@@ -164,13 +164,10 @@ enum FacePreviews {
             guard let project = lookProject(data)?.0 else { return nil }
             // стилі — ті самі, що в редакторі (styleThemes: без AOD, старі файли теж); порожні не показуємо
             let styles = project.styleThemes.filter { !project.layouts($0).isEmpty }.map { (project.theme($0)?.string("name") ?? "", $0) }
-            // файл Band 11 (recolorTable): перший колір у таблиці — справжній колір елементів, а кнопка, як і для Band 10, біла
-            let recolorOnly = project.root.string("colorGroupTable") == nil
-            func whiteFirst(_ l: [String]) -> [String] { recolorOnly && !l.isEmpty ? ["#FFFFFF"] + l.dropFirst() : l }
-            let colors = whiteFirst(ColorVariants.colors(project))
+            let colors = ColorVariants.colors(project)
             guard styles.count > 1 || colors.count > 1 else { return nil }
             return Looks(styles: styles.map { (name: $0.0, theme: $0.1) }, colors: colors,
-                         styleColors: styles.map { whiteFirst(ColorVariants.colors(project, style: $0.1)) })
+                         styleColors: styles.map { ColorVariants.colors(project, style: $0.1) })
         }
     }
 

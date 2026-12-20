@@ -62,7 +62,7 @@ final class FaceRenderer {
 
     /// Перефарбування браслетом (recolorTable): колір вибраного варіанта для картинок з recolorEnable="true"
     private func recolor(_ node: XNode) -> String? {
-        guard colorVariant >= 0, node.string("recolorEnable") == "true", let raw = p.root.string("recolorTable") else { return nil }
+        guard colorVariant > 0, node.string("recolorEnable") == "true", let raw = p.root.string("recolorTable") else { return nil }
         let list = raw.split(separator: ",").map { ColorVariants.normalize(String($0)) }
         return colorVariant < list.count && !list[colorVariant].isEmpty ? list[colorVariant] : nil
     }
