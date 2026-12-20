@@ -163,6 +163,7 @@ namespace BandFace.Creator
             var root = u.Item1;
             var folder = NewFolder((root.Str("name") ?? "").Length > 0 ? root.Str("name") : name);
             var p = new FaceProject(Path.GetFileName(folder), folder, root, u.Item2, new ProjectMeta());
+            ColorVariants.FromRecolor(p);   // перефарбування браслетом (Band 11) → наші колірні варіанти
             AodDim.MarkFromOrder(p);   // шари, що в циферблаті стоять над приглушенням AOD, — «над приглушенням»
             if ((root.Str("name") ?? "").Length == 0) root.Set("name", name);
             if (asCopy) root.Set("id", NewFaceId()).Set("name", (root.Str("name") ?? name) + S.Get("copySuffix"));

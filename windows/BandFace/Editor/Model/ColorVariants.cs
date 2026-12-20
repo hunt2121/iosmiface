@@ -231,6 +231,51 @@ namespace BandFace.Creator
             return o;
         }
 
+        /// <summary>Файл з перефарбуванням браслетом (recolorTable + recolorEnable, Band 11, Gallery) → наші колірні варіанти:
+        /// браслет множить картинку на колір таблиці, тут те саме робиться наперед — копії на кожен колір (colorGroup).
+        /// Викликати лише при відкритті чужого .bin.</summary>
+        public static void FromRecolor(FaceProject p)
+        {
+            var raw = p.Root.Str("recolorTable");
+            if (p.Root.Str("colorGroupTable") != null || raw == null) return;
+            var cols = raw.Split(',').Select(Normalize).ToList();
+            // порожній чи повторний колір не відобразити колірними групами — файл лишається як є
+            if (cols.Count < 2 || cols.Any(c => c.Length == 0) || cols.Distinct().Count() != cols.Count) return;
+            p.Root.Set("colorGroupTable", string.Join(",", cols));
+            p.Root.Remove("recolorTable");
+            foreach (var b in p.Resources.Elements.ToList())
+            {
+                if ((b.Tag != "Image" && b.Tag != "ImageArray") || b.Str("recolorEnable") != "true" || b.Has("colorGroup")) continue;
+                var src = Frames(p, b);
+                if (src.Count == 0) continue;
+                // основний вигляд — перший колір таблиці (білий множення не змінює)
+                if (cols[0] != "#FFFFFF")
+                {
+                    var own = b.Tag == "Image" ? new List<XNode> { b } : b.All("Image").ToList();
+                    for (int n = 0; n < own.Count && n < src.Count; n++)
+                        if (own[n].Str("src") is string path) p.SetFile(path, Multiplied(src[n], cols[0]).Png());
+                }
+                Rebuild(p, b, null, null, (frames, c) => frames.Select(f => Multiplied(f, c)).ToList());
+                b.Set("recolorEnable", false);
+            }
+            SyncThemes(p);
+        }
+
+        /// <summary>Картинка, помножена на колір (так перефарбовує браслет): біла стає кольоровою, прозорість зберігається</summary>
+        static RgbaImage Multiplied(RgbaImage img, string hex)
+        {
+            int v = Convert.ToInt32(hex.TrimStart('#'), 16);
+            double r = (v >> 16 & 0xFF) / 255.0, g = (v >> 8 & 0xFF) / 255.0, bl = (v & 0xFF) / 255.0;
+            var px = (byte[])img.Px.Clone();
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                px[i] = (byte)Math.Round(px[i] * r);
+                px[i + 1] = (byte)Math.Round(px[i + 1] * g);
+                px[i + 2] = (byte)Math.Round(px[i + 2] * bl);
+            }
+            return new RgbaImage(img.W, img.H, px);
+        }
+
         // MARK: Елемент
 
         /// <summary>Картинки елемента, що міняють колір (для дуги й лінії — лише заповнення)</summary>
@@ -341,7 +386,8 @@ namespace BandFace.Creator
 
         /// <summary>Малює варіанти картинки для всіх кольорів, крім основного (старі прибираються)</summary>
         // colorsOnly — намалювати лише ці кольори, решту варіантів не чіпати
-        static void Rebuild(FaceProject p, XNode b, XNode element, HashSet<string> colorsOnly = null)
+        static void Rebuild(FaceProject p, XNode b, XNode element, HashSet<string> colorsOnly = null,
+            Func<List<RgbaImage>, string, List<RgbaImage>> custom = null)
         {
             if (colorsOnly == null) RemoveVariants(p, b);
             var cols = Colors(p);
@@ -360,7 +406,8 @@ namespace BandFace.Creator
                 var c = cols[i];
                 if (colorsOnly != null && !colorsOnly.Contains(c)) continue;
                 List<RgbaImage> images;
-                if (gen != null && gen.Drawn)
+                if (custom != null) images = custom(src, c);
+                else if (gen != null && gen.Drawn)
                 {
                     var g = gen.Copy(); g.Color = c;
                     switch (gen.Kind)
