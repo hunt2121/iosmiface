@@ -62,6 +62,12 @@ namespace BandFace.Creator
                 try
                 {
                     int w = project.Meta.Device.Width;
+                    sb.AppendLine("project: " + project.DisplayName + " layouts=" + project.Layouts(theme).Count + " folder=" + (project.Folder != null));
+                    Select(null);
+                    sb.AppendLine(ProbeState("START face panel"));
+                    await WheelTest(sb, "START wheel face panel");
+                    foreach (var l0 in project.Layouts(theme).Take(6)) { Select(l0); sb.AppendLine(ProbeState("START element " + (project.ElementOf(l0)?.Tag ?? "?"))); await WheelTest(sb, "START wheel element", 30); }
+                    Select(null);
                     // віджет із кількома шарами й кілька окремих чисел
                     project.Edit(p => WidgetSlots.AddWidget(p, theme, w / 2, 100, "Probe"));
                     var wl = project.Layouts(theme).Last();
