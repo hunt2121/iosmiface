@@ -238,9 +238,25 @@ namespace BandFace.Creator
         {
             var cols = Colors(p);
             if (cols.Count < 2 || p.Root.Str("colorGroupTable") == null) return;
-            foreach (var b in TargetsWithVariants(p))
+            // Перший колір таблиці — справжній колір вибраних елементів (найчастіший), тоді в першому стилі вони лишаються
+            // як намальовані; елементи з іншим основним кольором не перефарбовуються (таблиця одна на всі картинки)
+            var targets = TargetsWithVariants(p).ToList();
+            var mains = new List<int[]>(); var votes = new List<int>();
+            foreach (var t in targets)
+            {
+                var m = Frames(p, t).Select(TintBase).FirstOrDefault(x => x != null);
+                if (m == null) continue;
+                int i = mains.FindIndex(x => SameHue(x, m));
+                if (i >= 0) votes[i]++; else { mains.Add(m); votes.Add(1); }
+            }
+            int[] main = votes.Count > 0 ? mains[votes.IndexOf(votes.Max())] : null;
+            var table = new List<string>(cols);
+            if (main != null) table[0] = string.Format("#{0:X2}{1:X2}{2:X2}", main[0], main[1], main[2]);
+            foreach (var b in targets)
             {
                 var frames = Frames(p, b);
+                var own = frames.Select(TintBase).FirstOrDefault(x => x != null);
+                if (main != null && own != null && !SameHue(own, main)) { RemoveVariants(p, b); continue; }
                 var white = frames.Select(f => Tint(f, "#FFFFFF")).ToList();
                 var srcs = b.Tag == "Image" ? new List<XNode> { b } : b.All("Image").ToList();
                 if (white.Count == 0 || white.Any(w => w == null) || white.Count != srcs.Count) { RemoveVariants(p, b); continue; }   // багатоколірна: лишається основний колір
@@ -252,7 +268,7 @@ namespace BandFace.Creator
             }
             foreach (var r in p.Resources.Elements) if (r.Tag == "Image" || r.Tag == "ImageArray") r.Remove("colorGroup");
             p.Root.Remove("colorGroupTable");
-            p.Root.Set("recolorTable", string.Join(",", cols));
+            p.Root.Set("recolorTable", string.Join(",", table));
             foreach (var th in p.Themes) { th.Remove("colorGroup"); th.Remove("colorGroupTable"); }
         }
 
@@ -440,6 +456,14 @@ namespace BandFace.Creator
         }
 
         // MARK: Перефарбування
+
+        /// <summary>Чи збігаються кольори за відтінком (яскравість не рахується: сіре й біле — той самий колір)</summary>
+        static bool SameHue(int[] a, int[] b)
+        {
+            double ma = Math.Max(1, Math.Max(a[0], Math.Max(a[1], a[2]))), mb = Math.Max(1, Math.Max(b[0], Math.Max(b[1], b[2])));
+            for (int i = 0; i < 3; i++) if (Math.Abs(a[i] / ma - b[i] / mb) >= 0.2) return false;
+            return true;
+        }
 
         /// <summary>Колір одноколірної картинки (найяскравіший піксель), якщо всі видимі пікселі — його відтінки</summary>
         static int[] TintBase(RgbaImage img)

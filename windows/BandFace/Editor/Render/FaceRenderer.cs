@@ -88,7 +88,7 @@ namespace BandFace.Creator
         /// <summary>Перефарбування браслетом (recolorTable): колір вибраного варіанта для картинок з recolorEnable="true"</summary>
         string Recolor(XNode node)
         {
-            if (ColorVariant <= 0 || node.Str("recolorEnable") != "true") return null;
+            if (ColorVariant < 0 || node.Str("recolorEnable") != "true") return null;
             var raw = p.Root.Str("recolorTable");
             if (raw == null) return null;
             var list = raw.Split(',').Select(ColorVariants.Normalize).ToList();
