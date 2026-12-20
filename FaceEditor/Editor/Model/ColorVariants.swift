@@ -219,10 +219,20 @@ enum ColorVariants {
     static func toRecolor(_ p: FaceProject) {
         let cols = colors(p)
         guard cols.count > 1, p.root.string("colorGroupTable") != nil else { return }
-        for base in targetsWithVariants(p, colors: cols) {
-            // таблиця кольорів одна на всі картинки: картинка з іншим основним кольором, ніж перший колір таблиці,
-            // після побіління й множення стала б першим кольором — тому вона лишається як намальована
-            if let main = frames(p, base).compactMap({ tintBase($0) }).first, !sameHue(main, cols[0]) {
+        // Перший колір таблиці — справжній колір вибраних елементів (найчастіший), тоді в першому стилі вони лишаються
+        // як намальовані; елементи з іншим основним кольором не перефарбовуються (таблиця одна на всі картинки)
+        let targets = targetsWithVariants(p, colors: cols)
+        var mains: [(Int, Int, Int)] = []
+        var votes: [Int] = []
+        for t in targets {
+            guard let m = frames(p, t).compactMap({ tintBase($0) }).first else { continue }
+            if let i = mains.firstIndex(where: { sameHue($0, m) }) { votes[i] += 1 } else { mains.append(m); votes.append(1) }
+        }
+        let main = votes.firstIndex(of: votes.max() ?? 0).map { mains[$0] }
+        var table = cols
+        if let m = main { table[0] = String(format: "#%02X%02X%02X", m.0, m.1, m.2) }
+        for base in targets {
+            if let m = main, let own = frames(p, base).compactMap({ tintBase($0) }).first, !sameHue(own, m) {
                 removeVariants(p, of: base); continue
             }
             let white = frames(p, base).map { tint($0, to: "#FFFFFF") }
@@ -239,7 +249,7 @@ enum ColorVariants {
         }
         for r in p.resources.elements where r.tag == "Image" || r.tag == "ImageArray" { r.remove("colorGroup") }
         p.root.remove("colorGroupTable")
-        p.root.set("recolorTable", cols.joined(separator: ","))
+        p.root.set("recolorTable", table.joined(separator: ","))
         for th in p.themes { th.remove("colorGroup"); th.remove("colorGroupTable") }
     }
 
@@ -441,12 +451,9 @@ enum ColorVariants {
     }
 
     /// Чи збігаються кольори за відтінком (яскравість не рахується: сіре й біле — той самий колір)
-    private static func sameHue(_ a: (Int, Int, Int), _ hex: String) -> Bool {
-        let v = UInt32(hex.dropFirst(), radix: 16) ?? 0
-        let b = (Int(v >> 16 & 0xFF), Int(v >> 8 & 0xFF), Int(v & 0xFF))
+    private static func sameHue(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Bool {
         func n(_ c: (Int, Int, Int)) -> [Double] { let m = Double(max(c.0, c.1, c.2, 1)); return [Double(c.0) / m, Double(c.1) / m, Double(c.2) / m] }
-        let x = n(a), y = n(b)
-        return zip(x, y).allSatisfy { abs($0 - $1) < 0.2 }
+        return zip(n(a), n(b)).allSatisfy { abs($0 - $1) < 0.2 }
     }
 
     /// Перефарбовує одноколірну картинку: відтінок → новий колір тієї ж яскравості відносно базового
