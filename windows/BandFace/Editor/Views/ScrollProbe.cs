@@ -68,6 +68,26 @@ namespace BandFace.Creator
                     await WheelTest(sb, "START wheel face panel");
                     foreach (var l0 in project.Layouts(theme).Take(6)) { Select(l0); sb.AppendLine(ProbeState("START element " + (project.ElementOf(l0)?.Tag ?? "?"))); await WheelTest(sb, "START wheel element", 30); }
                     Select(null);
+                    // навантаження як у відео: тягнемо елемент багато разів, дивимось чи росте час правки й чи лишається панель прокручуваною
+                    {
+                        var dl = project.Layouts(theme).FirstOrDefault(l => Elements.Of(project.ElementOf(l), project) == ElementKind.Digits) ?? project.Layouts(theme).First();
+                        Select(dl);
+                        int x0 = dl.Int("x"), y0 = dl.Int("y");
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        for (int i = 0; i < 60; i++)
+                        {
+                            sw.Restart();
+                            int k = i;
+                            project.Edit(p => LeftIcon.MoveTo(p, dl, x0 + (k % 7), y0 + (k % 5)));
+                            double ms = sw.Elapsed.TotalMilliseconds;
+                            sw.Restart(); await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background); double lag = sw.Elapsed.TotalMilliseconds;
+                            if (i % 6 == 0 || i == 59) sb.AppendLine(string.Format("STRESS move {0,2}: Edit+refresh={1,6:F1} ms  dispatcher-idle={2,6:F1} ms  mem={3} MB  rendering-handlers~", i, ms, lag, GC.GetTotalMemory(false) / 1048576));
+                            await Task.Delay(30);
+                        }
+                        Select(null);
+                        sb.AppendLine(ProbeState("AFTER stress face panel"));
+                        await WheelTest(sb, "AFTER stress wheel");
+                    }
                     // віджет із кількома шарами й кілька окремих чисел
                     project.Edit(p => WidgetSlots.AddWidget(p, theme, w / 2, 100, "Probe"));
                     var wl = project.Layouts(theme).Last();
