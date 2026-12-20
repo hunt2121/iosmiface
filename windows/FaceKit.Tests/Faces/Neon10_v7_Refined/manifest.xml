@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Watchface id="167210065" name="Neon10 v7 Refined" exeFlavor="2" hdr8="0x0">
+    <Resources>
+        <!--Resources of theme 0-->
+        <Image name="preview_0" src="preview_0.png" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false"/>
+        <Image name="Image_0_2000000" src="Image_0_2000000.png" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false"/>
+        <Image name="Image_0_2000001" src="Image_0_2000001.png" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false"/>
+        <Image name="Image_0_2000002" src="Image_0_2000002.png" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false"/>
+        <Image name="Image_0_2000003" src="Image_0_2000003.png" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false"/>
+        <ImageArray name="ImageArray_0_3000000" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false">
+            <Image src="ImageArray_0_3000000/0.png"/>
+            <Image src="ImageArray_0_3000000/1.png"/>
+            <Image src="ImageArray_0_3000000/2.png"/>
+            <Image src="ImageArray_0_3000000/3.png"/>
+            <Image src="ImageArray_0_3000000/4.png"/>
+            <Image src="ImageArray_0_3000000/5.png"/>
+            <Image src="ImageArray_0_3000000/6.png"/>
+            <Image src="ImageArray_0_3000000/7.png"/>
+            <Image src="ImageArray_0_3000000/8.png"/>
+            <Image src="ImageArray_0_3000000/9.png"/>
+            <Image src="ImageArray_0_3000000/10.png"/>
+        </ImageArray>
+        <ImageArray name="ImageArray_0_3000001" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false">
+            <Image src="ImageArray_0_3000001/0.png"/>
+            <Image src="ImageArray_0_3000001/1.png"/>
+            <Image src="ImageArray_0_3000001/2.png"/>
+            <Image src="ImageArray_0_3000001/3.png"/>
+            <Image src="ImageArray_0_3000001/4.png"/>
+            <Image src="ImageArray_0_3000001/5.png"/>
+            <Image src="ImageArray_0_3000001/6.png"/>
+            <Image src="ImageArray_0_3000001/7.png"/>
+            <Image src="ImageArray_0_3000001/8.png"/>
+            <Image src="ImageArray_0_3000001/9.png"/>
+            <Image src="ImageArray_0_3000001/10.png"/>
+        </ImageArray>
+        <ImageArray name="ImageArray_0_3000002" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false">
+            <Image src="ImageArray_0_3000002/0.png"/>
+            <Image src="ImageArray_0_3000002/1.png"/>
+            <Image src="ImageArray_0_3000002/2.png"/>
+            <Image src="ImageArray_0_3000002/3.png"/>
+            <Image src="ImageArray_0_3000002/4.png"/>
+            <Image src="ImageArray_0_3000002/5.png"/>
+            <Image src="ImageArray_0_3000002/6.png"/>
+        </ImageArray>
+        <ImageArray name="ImageArray_0_3000003" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false">
+            <Image src="ImageArray_0_3000003/0.png"/>
+            <Image src="ImageArray_0_3000003/1.png"/>
+            <Image src="ImageArray_0_3000003/2.png"/>
+            <Image src="ImageArray_0_3000003/3.png"/>
+            <Image src="ImageArray_0_3000003/4.png"/>
+            <Image src="ImageArray_0_3000003/5.png"/>
+            <Image src="ImageArray_0_3000003/6.png"/>
+            <Image src="ImageArray_0_3000003/7.png"/>
+            <Image src="ImageArray_0_3000003/8.png"/>
+            <Image src="ImageArray_0_3000003/9.png"/>
+            <Image src="ImageArray_0_3000003/10.png"/>
+        </ImageArray>
+        <ImageArray name="ImageArray_0_3000004" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false">
+            <Image src="ImageArray_0_3000004/0.png"/>
+            <Image src="ImageArray_0_3000004/1.png"/>
+        </ImageArray>
+        <ImageArray name="ImageArray_0_3000005" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false">
+            <Image src="ImageArray_0_3000005/0.png"/>
+            <Image src="ImageArray_0_3000005/1.png"/>
+            <Image src="ImageArray_0_3000005/2.png"/>
+            <Image src="ImageArray_0_3000005/3.png"/>
+            <Image src="ImageArray_0_3000005/4.png"/>
+            <Image src="ImageArray_0_3000005/5.png"/>
+            <Image src="ImageArray_0_3000005/6.png"/>
+            <Image src="ImageArray_0_3000005/7.png"/>
+            <Image src="ImageArray_0_3000005/8.png"/>
+            <Image src="ImageArray_0_3000005/9.png"/>
+            <Image src="ImageArray_0_3000005/10.png"/>
+            <Image src="ImageArray_0_3000005/11.png"/>
+            <Image src="ImageArray_0_3000005/12.png"/>
+            <Image src="ImageArray_0_3000005/13.png"/>
+            <Image src="ImageArray_0_3000005/14.png"/>
+            <Image src="ImageArray_0_3000005/15.png"/>
+            <Image src="ImageArray_0_3000005/16.png"/>
+            <Image src="ImageArray_0_3000005/17.png"/>
+            <Image src="ImageArray_0_3000005/18.png"/>
+            <Image src="ImageArray_0_3000005/19.png"/>
+            <Image src="ImageArray_0_3000005/20.png"/>
+            <Image src="ImageArray_0_3000005/21.png"/>
+            <Image src="ImageArray_0_3000005/22.png"/>
+            <Image src="ImageArray_0_3000005/23.png"/>
+            <Image src="ImageArray_0_3000005/24.png"/>
+            <Image src="ImageArray_0_3000005/25.png"/>
+            <Image src="ImageArray_0_3000005/26.png"/>
+            <Image src="ImageArray_0_3000005/27.png"/>
+            <Image src="ImageArray_0_3000005/28.png"/>
+            <Image src="ImageArray_0_3000005/29.png"/>
+            <Image src="ImageArray_0_3000005/30.png"/>
+            <Image src="ImageArray_0_3000005/31.png"/>
+            <Image src="ImageArray_0_3000005/32.png"/>
+            <Image src="ImageArray_0_3000005/33.png"/>
+            <Image src="ImageArray_0_3000005/34.png"/>
+            <Image src="ImageArray_0_3000005/35.png"/>
+            <Image src="ImageArray_0_3000005/36.png"/>
+            <Image src="ImageArray_0_3000005/37.png"/>
+            <Image src="ImageArray_0_3000005/38.png"/>
+            <Image src="ImageArray_0_3000005/39.png"/>
+            <Image src="ImageArray_0_3000005/40.png"/>
+            <Image src="ImageArray_0_3000005/41.png"/>
+            <Image src="ImageArray_0_3000005/42.png"/>
+        </ImageArray>
+        <ImageArray name="ImageArray_0_3000006" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false">
+            <Image src="ImageArray_0_3000006/0.png"/>
+            <Image src="ImageArray_0_3000006/1.png"/>
+            <Image src="ImageArray_0_3000006/2.png"/>
+            <Image src="ImageArray_0_3000006/3.png"/>
+            <Image src="ImageArray_0_3000006/4.png"/>
+            <Image src="ImageArray_0_3000006/5.png"/>
+            <Image src="ImageArray_0_3000006/6.png"/>
+            <Image src="ImageArray_0_3000006/7.png"/>
+            <Image src="ImageArray_0_3000006/8.png"/>
+            <Image src="ImageArray_0_3000006/9.png"/>
+            <Image src="ImageArray_0_3000006/10.png"/>
+        </ImageArray>
+        <ImageArray name="ImageArray_0_3000007" compressMethod="RLEReversed" format="RGB565A8" recolorEnable="false">
+            <Image src="ImageArray_0_3000007/0.png"/>
+            <Image src="ImageArray_0_3000007/1.png"/>
+            <Image src="ImageArray_0_3000007/2.png"/>
+            <Image src="ImageArray_0_3000007/3.png"/>
+            <Image src="ImageArray_0_3000007/4.png"/>
+            <Image src="ImageArray_0_3000007/5.png"/>
+            <Image src="ImageArray_0_3000007/6.png"/>
+            <Image src="ImageArray_0_3000007/7.png"/>
+            <Image src="ImageArray_0_3000007/8.png"/>
+            <Image src="ImageArray_0_3000007/9.png"/>
+            <Image src="ImageArray_0_3000007/10.png"/>
+        </ImageArray>
+        <DataItemImageNumber name="ImageNumber_0_7000000" source="timeHour" ref="@ImageArray_0_3000000" totalDigits="2" decimalDigits="0" align="left" leadingZero="true" trailingZero="false" renderRule="alwaysShow" rotation="0" decimalOffsetX="0" space="4"/>
+        <DataItemImageNumber name="ImageNumber_0_7000001" source="timeMinute" ref="@ImageArray_0_3000001" totalDigits="2" decimalDigits="0" align="left" leadingZero="true" trailingZero="false" renderRule="alwaysShow" rotation="0" decimalOffsetX="0" space="4"/>
+        <DataItemImageValues name="ImageValues_0_7000002" source="dateWeek" ref="@ImageArray_0_3000002" renderRule="alwaysShow" rotation="0" valFlags="2">
+            <Param value="0"/>
+            <Param value="1"/>
+            <Param value="2"/>
+            <Param value="3"/>
+            <Param value="4"/>
+            <Param value="5"/>
+            <Param value="6"/>
+        </DataItemImageValues>
+        <DataItemImageNumber name="ImageNumber_0_7000003" source="systemStatusBattery" ref="@ImageArray_0_3000003" totalDigits="3" decimalDigits="0" align="right" leadingZero="false" trailingZero="false" renderRule="alwaysShow" rotation="0" decimalOffsetX="0" space="0"/>
+        <DataItemImageNumber name="ImageNumber_0_7000004" source="healthHeartRate" ref="@ImageArray_0_3000003" totalDigits="3" decimalDigits="0" align="right" leadingZero="false" trailingZero="false" renderRule="alwaysShow" rotation="0" decimalOffsetX="0" space="0"/>
+        <DataItemImageNumber name="ImageNumber_0_7000005" source="dateDay" ref="@ImageArray_0_3000003" totalDigits="2" decimalDigits="0" align="right" leadingZero="true" trailingZero="false" renderRule="alwaysShow" rotation="0" decimalOffsetX="0" space="0"/>
+        <DataItemImageNumber name="ImageNumber_0_7000006" source="dateMonth" ref="@ImageArray_0_3000003" totalDigits="2" decimalDigits="0" align="right" leadingZero="true" trailingZero="false" renderRule="alwaysShow" rotation="0" decimalOffsetX="0" space="0"/>
+        <DataItemImageNumber name="ImageNumber_0_7000007" source="healthStepCount" ref="@ImageArray_0_3000003" totalDigits="6" decimalDigits="0" align="center" leadingZero="false" trailingZero="false" renderRule="alwaysShow" rotation="0" decimalOffsetX="0" space="0"/>
+        <DataItemImageValues name="ImageValues_0_7000008" source="systemStatusBluetooth" ref="@ImageArray_0_3000004" renderRule="alwaysShow" rotation="0" valFlags="2">
+            <Param value="0"/>
+            <Param value="1"/>
+        </DataItemImageValues>
+        <DataItemImageValues name="ImageValues_0_7000009" source="weatherCurrentWeather" ref="@ImageArray_0_3000005" renderRule="alwaysShow" rotation="0" valFlags="2">
+            <Param value="0"/>
+            <Param value="1"/>
+            <Param value="2"/>
+            <Param value="3"/>
+            <Param value="4"/>
+            <Param value="5"/>
+            <Param value="6"/>
+            <Param value="7"/>
+            <Param value="8"/>
+            <Param value="9"/>
+            <Param value="10"/>
+            <Param value="11"/>
+            <Param value="12"/>
+            <Param value="13"/>
+            <Param value="14"/>
+            <Param value="15"/>
+            <Param value="16"/>
+            <Param value="17"/>
+            <Param value="18"/>
+            <Param value="19"/>
+            <Param value="20"/>
+            <Param value="21"/>
+            <Param value="22"/>
+            <Param value="23"/>
+            <Param value="24"/>
+            <Param value="25"/>
+            <Param value="26"/>
+            <Param value="27"/>
+            <Param value="28"/>
+            <Param value="29"/>
+            <Param value="30"/>
+            <Param value="31"/>
+            <Param value="32"/>
+            <Param value="33"/>
+            <Param value="49"/>
+            <Param value="53"/>
+            <Param value="54"/>
+            <Param value="55"/>
+            <Param value="56"/>
+            <Param value="57"/>
+            <Param value="58"/>
+            <Param value="99"/>
+            <Param value="301"/>
+        </DataItemImageValues>
+        <DataItemImageNumber name="ImageNumber_0_700000A" source="weatherCurrentTemperature" ref="@ImageArray_0_3000006" totalDigits="3" decimalDigits="0" align="right" leadingZero="false" trailingZero="false" renderRule="alwaysShow" rotation="0" decimalOffsetX="0" space="0"/>
+        <DataItemImageValues name="ImageValues_0_700000B" source="systemStatusBattery" ref="@ImageArray_0_3000007" renderRule="alwaysShow" rotation="0" valFlags="2">
+            <Param value="10"/>
+            <Param value="19"/>
+            <Param value="20"/>
+            <Param value="30"/>
+            <Param value="49"/>
+            <Param value="50"/>
+            <Param value="60"/>
+            <Param value="70"/>
+            <Param value="80"/>
+            <Param value="90"/>
+            <Param value="100"/>
+        </DataItemImageValues>
+    </Resources>
+    <Theme type="normal" name="" bgColor="#000000" preview="@preview_0">
+        <Layout ref="@ImageNumber_0_7000000" x="12" y="117"/>
+        <Layout ref="@ImageNumber_0_7000001" x="14" y="237"/>
+        <Layout ref="@ImageValues_0_7000002" x="9" y="408"/>
+        <Layout ref="@ImageNumber_0_7000003" x="179" y="64"/>
+        <Layout ref="@Image_0_2000000" x="181" y="64"/>
+        <Layout ref="@ImageNumber_0_7000004" x="207" y="374"/>
+        <Layout ref="@ImageNumber_0_7000005" x="73" y="373"/>
+        <Layout ref="@ImageNumber_0_7000006" x="109" y="373"/>
+        <Layout ref="@Image_0_2000001" x="25" y="454"/>
+        <Layout ref="@ImageNumber_0_7000007" x="139" y="459"/>
+        <Layout ref="@Image_0_2000002" x="0" y="0"/>
+        <Layout ref="@Image_0_2000003" x="123" y="371"/>
+        <Layout ref="@ImageValues_0_7000008" x="11" y="59"/>
+        <Layout ref="@ImageValues_0_7000009" x="115" y="12"/>
+        <Layout ref="@ImageNumber_0_700000A" x="109" y="9"/>
+        <Layout ref="@ImageValues_0_700000B" x="89" y="61"/>
+    </Theme>
+</Watchface>

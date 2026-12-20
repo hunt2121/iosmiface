@@ -143,7 +143,9 @@ namespace BandFace.Creator
         {
             // діагностика прокрутки: справжній імпортований циферблат (BF_SCROLL_BIN) замість порожнього демо-проєкту
             var bin = mode == "scroll" ? Environment.GetEnvironmentVariable("BF_SCROLL_BIN") : null;
-            if (!string.IsNullOrEmpty(bin) && File.Exists(bin)) OpenProject(store.ImportBin(File.ReadAllBytes(bin), Path.GetFileNameWithoutExtension(bin)));
+            var dir = mode == "scroll" ? Environment.GetEnvironmentVariable("BF_SCROLL_FOLDER") : null;
+            if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) OpenProject(store.ImportFolder(dir));
+            else if (!string.IsNullOrEmpty(bin) && File.Exists(bin)) OpenProject(store.ImportBin(File.ReadAllBytes(bin), Path.GetFileNameWithoutExtension(bin)));
             else Demo();
             return Editor.DemoMode(mode);
         }
