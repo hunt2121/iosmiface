@@ -5429,25 +5429,25 @@
         }
       }
     },
-    "У циферблаті є слоти віджетів: на Band 10 і Band 11 вони влаштовані по-різному, тому за замовчуванням ввімкнені обидва. Можна зняти один: буде один файл із позначкою B10 або B11.": {
+    "Band 10 і Band 11 влаштовані по-різному, тому цей циферблат для них збирається окремо: слоти віджетів, вибір кольору та інше. За замовчуванням ввімкнені обидва. Можна зняти один: буде один файл із позначкою B10 або B11.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This watch face has widget slots: Band 10 and Band 11 handle them differently, so both are on by default. You can turn one off: you will get one file marked B10 or B11."
+            "value": "Band 10 and Band 11 work differently, so this watch face is built separately for each: widget slots, colour choice and more. Both are on by default. You can turn one off: you will get one file marked B10 or B11."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В циферблате есть слоты виджетов: на Band 10 и Band 11 они устроены по-разному, поэтому по умолчанию включены оба. Можно снять один: будет один файл с пометкой B10 или B11."
+            "value": "Band 10 и Band 11 устроены по-разному, поэтому этот циферблат собирается для них отдельно: слоты виджетов, выбор цвета и другое. По умолчанию включены оба. Можно снять один: будет один файл с пометкой B10 или B11."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "У циферблаті є слоти віджетів: на Band 10 і Band 11 вони влаштовані по-різному, тому за замовчуванням ввімкнені обидва. Можна зняти один: буде один файл із позначкою B10 або B11."
+            "value": "Band 10 і Band 11 влаштовані по-різному, тому цей циферблат для них збирається окремо: слоти віджетів, вибір кольору та інше. За замовчуванням ввімкнені обидва. Можна зняти один: буде один файл із позначкою B10 або B11."
           }
         }
       }
