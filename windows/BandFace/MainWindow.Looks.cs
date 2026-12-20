@@ -12,6 +12,18 @@ using BandFace.Creator;
 
 namespace BandFace
 {
+    /// <summary>Кільце вибраного кружка кольору: власний колір; для дуже світлого на світлій картці — світло-сіре, щоб було видно</summary>
+    static class LookRing
+    {
+        static double Lum(Color c) => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
+        public static Brush For(Color c, DependencyObject host)
+        {
+            var card = (host as FrameworkElement)?.TryFindResource("Card") as SolidColorBrush;
+            if (card != null && Lum(card.Color) > 0.5 && Lum(c) > 0.85) return new SolidColorBrush(Color.FromRgb(0xC0, 0xC0, 0xC5));
+            return new SolidColorBrush(c);
+        }
+    }
+
     /// <summary>
     /// Картка встановлення: стилі й кольори вибраного файла — колонка праворуч від поля перетягування
     /// (зʼявляється лише коли у файлі кілька стилів або кольорів). Капсула показує вибраний стиль і колір.
@@ -135,7 +147,7 @@ namespace BandFace
                     var dot = new Border
                     {
                         Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Padding = new Thickness(3), BorderThickness = new Thickness(2),
-                        BorderBrush = i == _lookColor ? new SolidColorBrush(c) : Brushes.Transparent, Margin = new Thickness(0, 0, 8, 8),
+                        BorderBrush = i == _lookColor ? LookRing.For(c, this) : Brushes.Transparent, Margin = new Thickness(0, 0, 8, 8),
                         Cursor = Cursors.Hand, ToolTip = _lookColors[i], Background = Brushes.Transparent,
                         Child = new Ellipse { Fill = new SolidColorBrush(c), Stroke = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)), StrokeThickness = 0.5 },
                     };

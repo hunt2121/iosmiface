@@ -567,7 +567,7 @@ namespace BandFace.Store
                     int idx = i;
                     var c = Hex(v.Colors[i]);
                     var dot = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Padding = new Thickness(3), BorderThickness = new Thickness(2.5), Margin = new Thickness(i == 0 ? 0 : 10, 0, 0, 0),
-                        BorderBrush = i == _color ? new SolidColorBrush(c) : Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = v.Colors[i],
+                        BorderBrush = i == _color ? LookRing.For(c, this) : Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = v.Colors[i],
                         Child = new Ellipse { Fill = new SolidColorBrush(c), Stroke = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)), StrokeThickness = 0.5 } };
                     dot.MouseLeftButtonUp += (s, ev) => { _color = idx; RenderPage(); };
                     row.Children.Add(dot);
