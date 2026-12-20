@@ -36,7 +36,7 @@ struct BandPickSheet: View {
 
 extension FaceProject {
     /// У циферблаті є слоти з віджетами (на Band 10 і Band 11 вони влаштовані по-різному)
-    var hasWidgetSlots: Bool { resources.elements.contains { $0.tag == "Slot" && !$0.all("Item").isEmpty } }
+    var hasWidgetSlots: Bool { resources.elements.contains { $0.tag == "Slot" && !$0.all("Item").isEmpty } || ColorVariants.isEnabled(self) }   // слоти або кольори: для Band 11 збираються інакше
 
     /// Збирає .bin для вибраних браслетів: B10 — як завжди, B11 — на копії (рамка 1:1, заголовок Band 11, віджети слотів огорнуті).
     /// Файли мають позначки B10 / B11 в імені.

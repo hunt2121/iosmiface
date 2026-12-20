@@ -460,6 +460,7 @@ enum WidgetSlots {
     /// Band 10 і живий проєкт не змінюються (викликати лише на копії).
     static func prepareBand11(_ p: FaceProject) {
         let root = p.root
+        ColorVariants.toRecolor(p)   // кольори циферблата для Band 11 — перефарбуванням браслета
         if !root.has("hdr4") {
             root.set("hdr4", "0x10004"); root.set("hdr10", "0x903"); root.set("hdr14", "0x10000"); root.set("hdr1e", "0x2")
         }

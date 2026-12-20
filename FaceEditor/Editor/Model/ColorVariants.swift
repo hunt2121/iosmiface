@@ -213,6 +213,31 @@ enum ColorVariants {
         return out
     }
 
+    /// Band 11: колір змінює сам браслет (recolorTable + recolorEnable), а не готові копії картинок.
+    /// Картинки з колірними варіантами стають білими (основний вигляд зберігає яскравість), варіанти видаляються,
+    /// таблиця кольорів = колірні групи редактора (основний перший). Викликати лише на КОПІЇ проєкту.
+    static func toRecolor(_ p: FaceProject) {
+        let cols = colors(p)
+        guard cols.count > 1, p.root.string("colorGroupTable") != nil else { return }
+        for base in targetsWithVariants(p, colors: cols) {
+            let white = frames(p, base).map { tint($0, to: "#FFFFFF") }
+            let srcs = base.tag == "Image" ? [base] : base.all("Image")
+            guard !white.isEmpty, white.allSatisfy({ $0 != nil }), white.count == srcs.count else {
+                removeVariants(p, of: base); continue   // багатоколірна: лишається основний колір
+            }
+            for (i, node) in srcs.enumerated() {
+                if let path = node.string("src"), let img = white[i] { p.setFile(path, img.png) }
+            }
+            base.set("format", "indexed8")
+            base.set("recolorEnable", "true")
+            removeVariants(p, of: base)
+        }
+        for r in p.resources.elements where r.tag == "Image" || r.tag == "ImageArray" { r.remove("colorGroup") }
+        p.root.remove("colorGroupTable")
+        p.root.set("recolorTable", cols.joined(separator: ","))
+        for th in p.themes { th.remove("colorGroup"); th.remove("colorGroupTable") }
+    }
+
     // MARK: Елемент
 
     /// Елементи всередині віджета (і всіх його вкладених віджетів) або слота (усі його віджети); для решти — порожньо
