@@ -12,6 +12,15 @@ struct LookPicker: View {
     @Binding var color: Int
     /// Відступ перемикача від країв картки
     var pickerInset: CGFloat = 0
+    @Environment(\.colorScheme) private var scheme
+
+    /// Колір кільця вибраного кружка: власний колір; у світлій темі для дуже світлих — світло-сірий, щоб було видно
+    private func ringColor(_ hex: String) -> Color {
+        let v = UInt32(hex.dropFirst(), radix: 16) ?? 0
+        let lum = (0.299 * Double(v >> 16 & 0xFF) + 0.587 * Double(v >> 8 & 0xFF) + 0.114 * Double(v & 0xFF)) / 255
+        if scheme == .light && lum > 0.85 { return Color(red: 0xC0 / 255, green: 0xC0 / 255, blue: 0xC5 / 255) }
+        return Color(hex: hex)
+    }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -38,7 +47,7 @@ struct LookPicker: View {
                                         .frame(width: 30, height: 30)
                                         .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
                                         .padding(3)
-                                        .overlay(Circle().strokeBorder(i == color ? Color(hex: colors[i]) : .clear, lineWidth: 2.5))
+                                        .overlay(Circle().strokeBorder(i == color ? ringColor(colors[i]) : .clear, lineWidth: 2.5))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(Text(verbatim: colors[i]))
