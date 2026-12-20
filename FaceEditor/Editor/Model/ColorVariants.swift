@@ -213,6 +213,49 @@ enum ColorVariants {
         return out
     }
 
+    /// Файл з перефарбуванням браслетом (recolorTable + recolorEnable, Band 11, Gallery) → наші колірні варіанти:
+    /// браслет множить картинку на колір таблиці, тут те саме робиться наперед — копії на кожен колір (colorGroup).
+    /// Викликати лише при відкритті чужого .bin.
+    static func fromRecolor(_ p: FaceProject) {
+        guard p.root.string("colorGroupTable") == nil, let raw = p.root.string("recolorTable") else { return }
+        let cols = raw.split(separator: ",").map { normalize(String($0)) }
+        // порожній чи повторний колір не відобразити колірними групами — файл лишається як є
+        guard cols.count > 1, !cols.contains(""), Set(cols).count == cols.count else { return }
+        p.root.set("colorGroupTable", cols.joined(separator: ","))
+        p.root.remove("recolorTable")
+        for base in p.resources.elements where (base.tag == "Image" || base.tag == "ImageArray")
+            && base.string("recolorEnable") == "true" && !base.has("colorGroup") {
+            let src = frames(p, base)
+            guard !src.isEmpty else { continue }
+            // основний вигляд — перший колір таблиці (білий множення не змінює)
+            if cols[0] != "#FFFFFF" {
+                let own = base.tag == "Image" ? [base] : base.all("Image")
+                for (n, node) in own.enumerated() where n < src.count {
+                    if let path = node.string("src") { p.setFile(path, multiplied(src[n], by: cols[0]).png) }
+                }
+            }
+            rebuild(p, target: base, images: { frames, c in frames.map { multiplied($0, by: c) } })
+            base.set("recolorEnable", bool: false)
+        }
+        syncThemes(p)
+    }
+
+    /// Картинка, помножена на колір (так перефарбовує браслет): біла стає кольоровою, прозорість зберігається
+    private static func multiplied(_ img: RGBAImage, by hex: String) -> RGBAImage {
+        let c = AssetFactory.color(hex)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        var px = img.px
+        var i = 0
+        while i < px.count {
+            px[i] = UInt8((CGFloat(px[i]) * r).rounded())
+            px[i + 1] = UInt8((CGFloat(px[i + 1]) * g).rounded())
+            px[i + 2] = UInt8((CGFloat(px[i + 2]) * b).rounded())
+            i += 4
+        }
+        return RGBAImage(w: img.w, h: img.h, px: px)
+    }
+
     // MARK: Елемент
 
     /// Елементи всередині віджета (і всіх його вкладених віджетів) або слота (усі його віджети); для решти — порожньо
@@ -319,7 +362,8 @@ enum ColorVariants {
 
     /// Малює варіанти картинки для всіх кольорів, крім основного (старі прибираються)
     /// `colorsOnly` — намалювати лише ці кольори, решту варіантів не чіпати
-    private static func rebuild(_ p: FaceProject, target base: XNode, element: XNode? = nil, colorsOnly: Set<String>? = nil) {
+    private static func rebuild(_ p: FaceProject, target base: XNode, element: XNode? = nil, colorsOnly: Set<String>? = nil,
+                                images custom: (([RGBAImage], String) -> [RGBAImage])? = nil) {
         if colorsOnly == nil { removeVariants(p, of: base) }
         let cols = colors(p)
         guard cols.count > 1, let name = base.string("name") else { return }
@@ -333,7 +377,9 @@ enum ColorVariants {
         for (i, c) in cols.enumerated() where i > 0 {
             if let only = colorsOnly, !only.contains(c) { continue }
             var images: [RGBAImage] = []
-            if let gen, gen.kind != .image, gen.kind != .frames {
+            if let custom {
+                images = custom(src, c)
+            } else if let gen, gen.kind != .image, gen.kind != .frames {
                 var g = gen; g.color = c
                 switch gen.kind {
                 case .digits: images = AssetFactory.digitFrames(g)
