@@ -70,6 +70,11 @@ namespace BandFace
             AddLog("BandFace " + _version + " started");
 
             EditorTab.EditorShownChanged += shown => UpdateSidebar();
+            Creator.Actions.ConnectedBand = () =>
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(_ble.ConnectedName ?? "", @"Band\s*(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                return m.Success && int.TryParse(m.Groups[1].Value, out var n) ? n : (int?)null;
+            };
             EditorTab.InstallRequested += (bin, name) => InstallFromEditor(bin, name);
             EditorTab.CancelInstallRequested += CancelInstall;
             PreviewKeyDown += (s, e) => { if (NavEditor.IsChecked == true && EditorTab.HandleKey(e)) e.Handled = true; };

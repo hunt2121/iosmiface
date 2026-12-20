@@ -78,6 +78,7 @@ namespace BandFace.Creator
             ["installShort"] = new[] { "Встановити", "Install", "Установить" },
             ["reinstallShort"] = new[] { "Перевстановити", "Reinstall", "Переустановить" },
             ["installBand"] = new[] { "Встановити на пристрій", "Install on device", "Установить на устройство" },
+            ["bandInstallPick"] = new[] { "Band 10 і Band 11 влаштовані по-різному, тому цей циферблат збирається для них окремо. Вибери, для якого браслета встановити.", "Band 10 and Band 11 work differently, so this watch face is built separately for each. Choose which band to install it for.", "Band 10 и Band 11 устроены по-разному, поэтому этот циферблат собирается для них отдельно. Выбери, для какого браслета установить." },
             ["exportBin"] = new[] { "Зберегти .bin", "Save .bin", "Сохранить .bin" },
             ["layers"] = new[] { "Шари", "Layers", "Слои" },
             ["add"] = new[] { "Додати", "Add", "Добавить" },

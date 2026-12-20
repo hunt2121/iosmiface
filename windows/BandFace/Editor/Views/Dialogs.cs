@@ -179,6 +179,43 @@ namespace BandFace.Creator
         }
     }
 
+    /// Установка циферблата, що збирається по-різному, коли модель підключеного браслета невідома: вибір одного з двох
+    sealed class BandInstallPicker : Window
+    {
+        readonly RadioButton b10 = new RadioButton { Content = "Smart Band 10", Margin = new Thickness(0, 0, 0, 6), FontSize = 15, GroupName = "band" };
+        readonly RadioButton b11 = new RadioButton { Content = "Smart Band 11", Margin = new Thickness(0, 0, 0, 6), FontSize = 15, GroupName = "band" };
+
+        BandInstallPicker(Window owner, bool defaultBand11)
+        {
+            Owner = owner;
+            Title = S.Get("installBand");
+            Width = 440; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            ShowInTaskbar = false;
+            FontFamily = new FontFamily("Segoe UI");
+            SetResourceReference(BackgroundProperty, "Bg");
+            (defaultBand11 ? b11 : b10).IsChecked = true;
+            var root = new StackPanel { Margin = new Thickness(20) };
+            root.Children.Add(new TextBlock { Text = S.Get("installBand"), FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
+            root.Children.Add(b10); root.Children.Add(b11);
+            root.Children.Add(new TextBlock { Text = S.Get("bandInstallPick"), TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(0, 6, 0, 16) });
+            var ok = new Button { Content = S.Get("install"), Style = (Style)FindResource("PrimaryBtn"), Margin = new Thickness(10, 0, 0, 0), IsDefault = true };
+            var cancel = new Button { Content = S.Get("cancel"), IsCancel = true };
+            ok.Click += (s, e) => DialogResult = true;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            row.Children.Add(cancel); row.Children.Add(ok);
+            root.Children.Add(row);
+            Content = root;
+        }
+
+        /// <summary>true — Band 11, false — Band 10, null — скасовано</summary>
+        public static bool? Ask(Window owner, bool defaultBand11)
+        {
+            var w = new BandInstallPicker(owner, defaultBand11);
+            return w.ShowDialog() == true ? w.b11.IsChecked == true : (bool?)null;
+        }
+    }
+
     sealed class PreviewWindow : Window
     {
         readonly FaceProject project;
@@ -251,6 +288,9 @@ namespace BandFace.Creator
         /// <summary>Збирання .bin триває (повторні натискання ігноруються, як в iOS)</summary>
         static bool compiling;
 
+        /// <summary>Модель підключеного браслета (10 або 11); null — невідома. Задає головне вікно</summary>
+        public static Func<int?> ConnectedBand;
+
         /// <summary>Циферблат має слоти з віджетами (на Band 10 і Band 11 вони влаштовані по-різному)</summary>
         static bool HasSlots(FaceProject p) => p.Resources.Elements.Any(e => e.Tag == "Slot" && e.All("Item").Count > 0) || ColorVariants.IsEnabled(p);   // слоти або кольори: для Band 11 збираються інакше
 
@@ -271,8 +311,18 @@ namespace BandFace.Creator
         public static async System.Threading.Tasks.Task<byte[]> BuildAsync(Window owner, FaceProject p)
         {
             if (compiling || !ConfirmUntested(owner, p)) return null;
+            // модель підключеного браслета відома — версія для нього без вибору; невідома — питаємо (лише для циферблатів, що збираються по-різному)
+            bool band11 = p.Meta.Device.Id == "band11";
+            var model = ConnectedBand?.Invoke();
+            if (model != null) band11 = model == 11;
+            else if (HasSlots(p))
+            {
+                var pick = BandInstallPicker.Ask(owner, band11);
+                if (pick == null) return null;
+                band11 = pick.Value;
+            }
             compiling = true;
-            try { owner.Cursor = Cursors.Wait; return (await CompileFor(p, p.Meta.Device.Id == "band11" && HasSlots(p))).Item1; }
+            try { owner.Cursor = Cursors.Wait; return (await CompileFor(p, band11 && HasSlots(p))).Item1; }
             catch (Exception ex)
             {
                 MessageBox.Show(owner, S.Get("buildFail", ex.Message), "BandFace", MessageBoxButton.OK, MessageBoxImage.Error);
