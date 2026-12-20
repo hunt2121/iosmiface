@@ -20,6 +20,8 @@ struct FaceInstallAction {
     let run: (Data, String) -> Void
     /// оновити список циферблатів на пристрої (потягнути вниз, як у магазині)
     var refresh: () async -> Void = {}
+    /// модель підключеного браслета (10 або 11); nil — невідома. Циферблат, що збирається по-різному, встановлюється у версії для цього браслета
+    var band: Int? = nil
     func callAsFunction(_ data: Data, _ name: String) { run(data, name) }
 }
 

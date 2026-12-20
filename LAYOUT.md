@@ -1512,4 +1512,7 @@
 ```
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] .presentationDetents([.medium])
+[var body] .navigationBarTitleDisplayMode(.inline)
+[var body] .presentationDetents([.medium])
+[func row] Spacer()
 ```

@@ -27,6 +27,7 @@ struct EditorView: View {
     @State private var compiling = false
     @State private var share: ShareItem?
     @State private var pickBands = false
+    @State private var pickInstall = false
     @State private var initial: (Data, [String: Data], ProjectMeta)?
     @AppStorage("editorSnap") private var snap = true
     @AppStorage("editorGrid") private var grid = 1
@@ -114,6 +115,9 @@ struct EditorView: View {
         }
         .sheet(isPresented: $pickBands) {
             BandPickSheet { b10, b11 in exportBands(b10: b10, b11: b11) }
+        }
+        .sheet(isPresented: $pickInstall) {
+            BandInstallSheet(initialBand11: project.meta.device.id == "band11") { installOnBand(force: true, band11: $0) }
         }
         .confirmationDialog("Відкинути зміни, зроблені після відкриття?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Відкинути зміни", role: .destructive) { discard() }
@@ -471,15 +475,18 @@ struct EditorView: View {
     }
 
     /// Збирає .bin і передає BandFace: та встановлює його на браслет (або підказує, що спершу підключити).
-    private func installOnBand(force: Bool = false) {
+    private func installOnBand(force: Bool = false, band11: Bool? = nil) {
         guard let install else { return }
         if !force && !Band10.untested(project.root).isEmpty { askUntested = true; return }
         guard !compiling else { return }
+        // модель підключеного браслета відома — збирається версія для нього без вибору; невідома — питаємо (лише для циферблатів, що збираються по-різному)
+        let target = install.band.map { $0 == 11 } ?? band11
+        if target == nil && project.hasWidgetSlots { pickInstall = true; return }
         compiling = true
         Task { @MainActor in
             defer { compiling = false }
             do {
-                let (data, _) = try await project.compileAsync(band11: project.meta.device.id == "band11" && project.hasWidgetSlots)
+                let (data, _) = try await project.compileAsync(band11: (target ?? (project.meta.device.id == "band11")) && project.hasWidgetSlots)
                 FacePreviews.alias(data, from: project)
                 let name = project.displayName
                 guard install.status.current == nil else { return }

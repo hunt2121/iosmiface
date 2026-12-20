@@ -5452,6 +5452,29 @@
         }
       }
     },
+    "Band 10 і Band 11 влаштовані по-різному, тому цей циферблат збирається для них окремо. Вибери, для якого браслета встановити.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Band 10 and Band 11 work differently, so this watch face is built separately for each. Choose which band to install it for."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Band 10 и Band 11 устроены по-разному, поэтому этот циферблат собирается для них отдельно. Выбери, для какого браслета установить."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Band 10 і Band 11 влаштовані по-різному, тому цей циферблат збирається для них окремо. Вибери, для якого браслета встановити."
+          }
+        }
+      }
+    },
     "Зберегти 2 файли": {
       "extractionState": "manual",
       "localizations": {

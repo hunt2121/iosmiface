@@ -145,7 +145,7 @@ struct ContentView: View {
         }
         // Редактор збирає .bin і передає сюди: встановлення йде звичним шляхом вкладки «Циферблати»
         .environment(\.faceInstall, FaceInstallAction(status: editorInstall, run: { data, name in installFromEditor(data, name: name) },
-                                                                refresh: { await syncDeviceFaces(force: true) }))
+                                                                refresh: { await syncDeviceFaces(force: true) }, band: connectedModel))
         .preferredColorScheme(appTheme == "light" ? .light : (appTheme == "dark" ? .dark : nil))
         .onChange(of: tab) { newTab in
             if newTab == .store || newTab == .editor { Task { await syncDeviceFaces() } }

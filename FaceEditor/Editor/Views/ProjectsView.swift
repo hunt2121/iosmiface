@@ -22,6 +22,7 @@ struct ProjectsView: View {
     @State private var askUntested: FaceProject?
     @State private var share: ShareItem?
     @State private var pickBands: FaceProject?
+    @State private var pickInstall: FaceProject?
     /// Мініатюри й анімації за ключем проєкту (змінюється після кожної зміни), тож після закриття редактора
     /// незмінені проєкти показуються одразу, без чорних капсул
     @State private var thumbs: [String: UIImage] = [:]
@@ -117,6 +118,9 @@ struct ProjectsView: View {
         }
         .sheet(item: $pickBands) { p in
             BandPickSheet { b10, b11 in exportBands(p, b10: b10, b11: b11) }
+        }
+        .sheet(item: $pickInstall) { p in
+            BandInstallSheet(initialBand11: p.meta.device.id == "band11") { installProject(p, force: true, band11: $0) }
         }
         .alert("Не перевірено на браслеті", isPresented: Binding(get: { askUntested != nil }, set: { if !$0 { askUntested = nil } }), presenting: askUntested) { p in
             Button("Встановити все одно", role: .destructive) { installProject(p, force: true) }
@@ -302,15 +306,18 @@ struct ProjectsView: View {
         }
     }
 
-    private func installProject(_ p: FaceProject, force: Bool = false) {
+    private func installProject(_ p: FaceProject, force: Bool = false, band11: Bool? = nil) {
         guard let install else { return }
         if !force && !Band10.untested(p.root).isEmpty { askUntested = p; return }
         guard install.status.current == nil, !compiling else { return }
+        // модель підключеного браслета відома — версія для нього без вибору; невідома — питаємо (лише для циферблатів, що збираються по-різному)
+        let target = install.band.map { $0 == 11 } ?? band11
+        if target == nil && p.hasWidgetSlots { pickInstall = p; return }
         compiling = true
         Task { @MainActor in
             defer { compiling = false }
             do {
-                let (data, _) = try await p.compileAsync(band11: p.meta.device.id == "band11" && p.hasWidgetSlots)
+                let (data, _) = try await p.compileAsync(band11: (target ?? (p.meta.device.id == "band11")) && p.hasWidgetSlots)
                 FacePreviews.alias(data, from: p)
                 install.status.begin(p.id, modified: p.meta.modified)
                 install(data, p.displayName)
