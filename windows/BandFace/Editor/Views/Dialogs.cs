@@ -252,7 +252,7 @@ namespace BandFace.Creator
         static bool compiling;
 
         /// <summary>Циферблат має слоти з віджетами (на Band 10 і Band 11 вони влаштовані по-різному)</summary>
-        static bool HasSlots(FaceProject p) => p.Resources.Elements.Any(e => e.Tag == "Slot" && e.All("Item").Count > 0);
+        static bool HasSlots(FaceProject p) => p.Resources.Elements.Any(e => e.Tag == "Slot" && e.All("Item").Count > 0) || ColorVariants.IsEnabled(p);   // слоти або кольори: для Band 11 збираються інакше
 
         /// <summary>Збирає .bin для заданого браслета. Band 10 — як раніше (мініатюри на проєкті, збирання на копії);
         /// Band 11 — окрема копія: рамка й мініатюра 1:1, заголовок Band 11, віджети слотів огорнуті. Живий проєкт не змінюється. Потік інтерфейсу.</summary>

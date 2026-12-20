@@ -231,6 +231,31 @@ namespace BandFace.Creator
             return o;
         }
 
+        /// <summary>Band 11: колір змінює сам браслет (recolorTable + recolorEnable), а не готові копії картинок.
+        /// Картинки з колірними варіантами стають білими (основний вигляд зберігає яскравість), варіанти видаляються,
+        /// таблиця кольорів = колірні групи редактора (основний перший). Викликати лише на КОПІЇ проєкту.</summary>
+        public static void ToRecolor(FaceProject p)
+        {
+            var cols = Colors(p);
+            if (cols.Count < 2 || p.Root.Str("colorGroupTable") == null) return;
+            foreach (var b in TargetsWithVariants(p))
+            {
+                var frames = Frames(p, b);
+                var white = frames.Select(f => Tint(f, "#FFFFFF")).ToList();
+                var srcs = b.Tag == "Image" ? new List<XNode> { b } : b.All("Image").ToList();
+                if (white.Count == 0 || white.Any(w => w == null) || white.Count != srcs.Count) { RemoveVariants(p, b); continue; }   // багатоколірна: лишається основний колір
+                for (int i = 0; i < srcs.Count; i++) p.SetFile(srcs[i].Str("src"), white[i].Png());
+                if (b.Tag == "Image") b.Set("format", white[0].BestFormat());
+                else b.Set("format", white.Any(w => w.BestFormat() == "RGB565A8") ? "RGB565A8" : "indexed8");
+                b.Set("recolorEnable", true);
+                RemoveVariants(p, b);
+            }
+            foreach (var r in p.Resources.Elements) if (r.Tag == "Image" || r.Tag == "ImageArray") r.Remove("colorGroup");
+            p.Root.Remove("colorGroupTable");
+            p.Root.Set("recolorTable", string.Join(",", cols));
+            foreach (var th in p.Themes) { th.Remove("colorGroup"); th.Remove("colorGroupTable"); }
+        }
+
         // MARK: Елемент
 
         /// <summary>Картинки елемента, що міняють колір (для дуги й лінії — лише заповнення)</summary>
