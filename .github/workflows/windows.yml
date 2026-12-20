@@ -108,26 +108,6 @@ jobs:
           if (!$p.HasExited) { Stop-Process $p -Force; Write-Output "::error::timeout" }
           if (Test-Path $env:BF_SCROLL_OUT) { Get-Content $env:BF_SCROLL_OUT | ForEach-Object { Write-Output "::notice::$_" } } else { Write-Output "::error::no report" }
           if (Test-Path "$env:TEMP\bandface-crash.txt") { Write-Output ("::warning::" + ((Get-Content "$env:TEMP\bandface-crash.txt" -Raw) -replace "`r?`n"," | ")) }
-      - name: Scroll probe (imported face)
-        if: ${{ inputs.scroll }}
-        shell: pwsh
-        run: |
-          $env:BF_SCROLL_OUT = "$PWD\scroll-probe-bin.txt"
-          $env:BF_SCROLL_BIN = "$PWD\windows\FaceKit.Tests\Faces\BigWatch_UA.bin"
-          $p = Start-Process -FilePath "$PWD\windows\out\BandFace.exe" -ArgumentList "--demo=scroll" -PassThru
-          $p.WaitForExit(120000) | Out-Null
-          if (!$p.HasExited) { Stop-Process $p -Force; Write-Output "::error::timeout" }
-          if (Test-Path $env:BF_SCROLL_OUT) { Get-Content $env:BF_SCROLL_OUT | ForEach-Object { Write-Output "::notice::BIN $_" } } else { Write-Output "::error::no report" }
-      - name: Scroll probe (Neon10 project)
-        if: ${{ inputs.scroll }}
-        shell: pwsh
-        run: |
-          $env:BF_SCROLL_OUT = "$PWD\scroll-probe-neon.txt"
-          $env:BF_SCROLL_FOLDER = "$PWD\windows\FaceKit.Tests\Faces\Neon10_v7_Refined"
-          $p = Start-Process -FilePath "$PWD\windows\out\BandFace.exe" -ArgumentList "--demo=scroll" -PassThru
-          $p.WaitForExit(120000) | Out-Null
-          if (!$p.HasExited) { Stop-Process $p -Force; Write-Output "::error::timeout" }
-          if (Test-Path $env:BF_SCROLL_OUT) { Get-Content $env:BF_SCROLL_OUT | ForEach-Object { Write-Output "::notice::NEON $_" } } else { Write-Output "::error::no report" }
       - name: Screenshots
         if: ${{ inputs.shots || contains(github.event.head_commit.message, '[shot]') }}
         shell: pwsh
