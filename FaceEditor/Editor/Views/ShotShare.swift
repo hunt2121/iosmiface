@@ -57,7 +57,7 @@ final class ShotShare: NSObject, UIActivityItemSource {
     @MainActor static func present(_ item: ShotShare) { present(items: [item]) }
 
     /// Будь-що (файл .bin, теку проєкту, картинку) — у стандартному вікні «Поділитися» поверх поточного екрана
-    @MainActor static func present(items: [Any]) {
+    @MainActor static func present(items: [Any], attempt: Int = 0) {
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
         guard let root = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
@@ -65,6 +65,11 @@ final class ShotShare: NSObject, UIActivityItemSource {
             .first(where: \.isKeyWindow)?.rootViewController else { return }
         var top = root
         while let p = top.presentedViewController { top = p }
+        // верхнє вікно ще закривається (наприклад, вибір Band 10 / Band 11): iOS мовчки відмовляється показувати поверх нього — чекаємо
+        if (top.isBeingDismissed || top.isBeingPresented) && attempt < 20 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { present(items: items, attempt: attempt + 1) }
+            return
+        }
         vc.popoverPresentationController?.sourceView = top.view
         top.present(vc, animated: true)
     }
