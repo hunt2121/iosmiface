@@ -650,7 +650,6 @@ namespace BandFace.Creator
         public static void PrepareBand11(FaceProject p)
         {
             var root = p.Root;
-            ColorVariants.ToRecolor(p);   // кольори циферблата для Band 11 — перефарбуванням браслета
             if (!root.Has("hdr4"))
             {
                 root.Set("hdr4", "0x10004"); root.Set("hdr10", "0x903"); root.Set("hdr14", "0x10000"); root.Set("hdr1e", "0x2");

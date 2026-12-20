@@ -77,8 +77,6 @@ namespace BandFace
                     var styles = p.StyleThemes().Where(i => p.Layouts(i).Count > 0)
                         .Select(i => Tuple.Create(p.Theme(i).Str("name") ?? "", i)).ToList();
                     var colors = ColorVariants.Colors(p);
-                    // файл Band 11 (recolorTable): перший колір таблиці — справжній колір елементів, а кнопка, як для Band 10, біла
-                    if (p.Root.Str("colorGroupTable") == null && colors.Count > 0) colors = new List<string> { "#FFFFFF" }.Concat(colors.Skip(1)).ToList();
                     if (styles.Count > 1 || colors.Count > 1)
                     {
                         _lookStyles = styles; _lookColors = colors;
