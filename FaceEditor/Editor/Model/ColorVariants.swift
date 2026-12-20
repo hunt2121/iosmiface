@@ -220,6 +220,11 @@ enum ColorVariants {
         let cols = colors(p)
         guard cols.count > 1, p.root.string("colorGroupTable") != nil else { return }
         for base in targetsWithVariants(p, colors: cols) {
+            // таблиця кольорів одна на всі картинки: картинка з іншим основним кольором, ніж перший колір таблиці,
+            // після побіління й множення стала б першим кольором — тому вона лишається як намальована
+            if let main = frames(p, base).compactMap({ tintBase($0) }).first, !sameHue(main, cols[0]) {
+                removeVariants(p, of: base); continue
+            }
             let white = frames(p, base).map { tint($0, to: "#FFFFFF") }
             let srcs = base.tag == "Image" ? [base] : base.all("Image")
             guard !white.isEmpty, white.allSatisfy({ $0 != nil }), white.count == srcs.count else {
@@ -433,6 +438,15 @@ enum ColorVariants {
             i += 4
         }
         return best
+    }
+
+    /// Чи збігаються кольори за відтінком (яскравість не рахується: сіре й біле — той самий колір)
+    private static func sameHue(_ a: (Int, Int, Int), _ hex: String) -> Bool {
+        let v = UInt32(hex.dropFirst(), radix: 16) ?? 0
+        let b = (Int(v >> 16 & 0xFF), Int(v >> 8 & 0xFF), Int(v & 0xFF))
+        func n(_ c: (Int, Int, Int)) -> [Double] { let m = Double(max(c.0, c.1, c.2, 1)); return [Double(c.0) / m, Double(c.1) / m, Double(c.2) / m] }
+        let x = n(a), y = n(b)
+        return zip(x, y).allSatisfy { abs($0 - $1) < 0.2 }
     }
 
     /// Перефарбовує одноколірну картинку: відтінок → новий колір тієї ж яскравості відносно базового
