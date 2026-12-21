@@ -19,7 +19,7 @@ namespace BandFace.Faces
             public int EntryOffset;
             public uint[] Extra;
             public int[][] Tables;
-            public readonly List<UnpackItem>[] Items = Enumerable.Range(0, 10).Select(_ => new List<UnpackItem>()).ToArray();
+            public readonly List<UnpackItem>[] Items = Enumerable.Range(0, 12).Select(_ => new List<UnpackItem>()).ToArray();
             public UnpackItem PreviewImage;
         }
 
@@ -34,7 +34,7 @@ namespace BandFace.Faces
         internal bool Ext;
         // id ресурсів діють у межах теми: той самий id у normal і в AOD може бути різними ресурсами
         readonly Dictionary<(int, uint), UnpackItem> themeRegistry = new Dictionary<(int, uint), UnpackItem>();
-        static readonly int[] KnownTypes = { 0, 2, 3, 4, 5, 6, 7, 8, 9 };
+        static readonly int[] KnownTypes = { 0, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
 
         public FaceUnpacker(byte[] data, FaceCompilerOptions options = null, FaceCompilerLog log = null)
         {
@@ -52,7 +52,7 @@ namespace BandFace.Faces
                 {
                     Flags = b.U32(off), Preview = b.U32(off + 4), EntryOffset = off,
                     Extra = Enumerable.Range(0, k).Select(i => b.U32(off + esize + 4 * i)).ToArray(),
-                    Tables = Enumerable.Range(0, 10).Select(i => new[] { (int)b.U32(off + 8 + 8 * i), (int)b.U32(off + 12 + 8 * i) }).ToArray(),
+                    Tables = Enumerable.Range(0, Ext ? 12 : 10).Select(i => new[] { (int)b.U32(off + 8 + 8 * i), (int)b.U32(off + 12 + 8 * i) }).ToArray(),
                 };
                 themes.Add(th);
                 off += esize + 4 * k;
@@ -74,7 +74,7 @@ namespace BandFace.Faces
                 }
             }
             for (int t = 0; t < themes.Count; t++)
-                for (int ty = 0; ty < 10; ty++)
+                for (int ty = 0; ty < themes[t].Tables.Length; ty++)
                 {
                     int c = themes[t].Tables[ty][0], o = themes[t].Tables[ty][1];
                     if (c < 0 || c > 100000) throw new FaceCompilerException("Invalid resource table");
@@ -161,7 +161,7 @@ namespace BandFace.Faces
                     th.PreviewImage.Xml(res, "preview_" + t);
                     if (storage != null) th.PreviewImage.Save(storage, "preview_" + t);
                 }
-                for (int ty = 1; ty < 10; ty++)
+                for (int ty = 1; ty < th.Tables.Length; ty++)
                     foreach (var it in th.Items[ty])
                     {
                         it.Xml(res);
@@ -219,7 +219,7 @@ namespace BandFace.Faces
 
         static readonly Dictionary<int, string> Short = new Dictionary<int, string>
         {
-            [0] = "Layout", [2] = "Image", [3] = "ImageArray", [4] = "Sprite", [5] = "File", [6] = "Translation", [8] = "Slot", [9] = "Widget",
+            [0] = "Layout", [2] = "Image", [3] = "ImageArray", [4] = "Sprite", [5] = "File", [6] = "Translation", [8] = "Slot", [9] = "Widget", [10] = "Condition",
         };
         static readonly string[] DiShort = { "Text", "ImageNumber", "ImageValues", "Pointer", "ArcProgress", "LineProgress" };
 
@@ -356,6 +356,14 @@ namespace BandFace.Faces
                     var e = parent.Add("Slot").Set("name", Name);
                     int k = d.U16(2) & 0xF0;
                     var st = k == 0 ? "widget" : (k == 0x30 ? "appWidget" : "unknown");
+                    if (face.Ext && d.U8(0) == 2 && d.U16(2) == 0x0070 && n >= 28)
+                    {
+                        // слот-умова Band 11: 2, 0, 0x0070, умова, 1, ref_true, 0, 1, ref_default
+                        e.Set("type", "condition").Set("condRef", Ref(d.U32(4)));
+                        e.Add("Item").Set("ref", Ref(d.U32(12))).Set("condition", Ref(d.U32(4))).Set("selectMethod", "inOrder");
+                        e.Add("Item").Set("ref", Ref(d.U32(24)));
+                        return;
+                    }
                     e.Set("type", st);
                     if (st == "appWidget")
                     {
@@ -374,7 +382,50 @@ namespace BandFace.Faces
                     break;
                 }
                 case 9: WidgetXml(parent); break;
+                case 10: ConditionXml(parent); break;
             }
+        }
+
+        /// <summary>Умова Band 11: прості гілки (==, >=, &lt;, &lt;=) пишемо деревом Compare/Param, чужу складну — готовими байтами raw="hex".</summary>
+        void ConditionXml(XNode parent)
+        {
+            var e = parent.Add("Condition").Set("name", Name);
+            var br = ParseCondition();
+            if (br != null)
+            {
+                e.Set("logic_op", "or");
+                foreach (var b in br)
+                {
+                    var c = e.Add("Compare").Set("logic_op", "and").Set("type", "data");
+                    foreach (var lf in b) c.Add("Param").Set("value", lf.Item3.ToString()).Set("source", Lookup.SourceName(lf.Item1)).Set("operators", lf.Item2);
+                }
+            }
+            else e.Set("raw", string.Concat(d.Select(x => x.ToString("X2"))));
+        }
+
+        List<List<Tuple<ushort, string, int>>> ParseCondition()
+        {
+            var ops = new Dictionary<int, string> { [0] = "==", [2] = ">=", [3] = "<", [4] = "<=" };
+            int p = 0;
+            var res = new List<List<Tuple<ushort, string, int>>>();
+            while (p + 2 < n)
+            {
+                if (d.U16(p) != 0 || d.U16(p + 2) != 1) return null;
+                int cnt = (int)d.U32(p + 4); p += 8;
+                if (cnt < 1 || cnt > 2) return null;
+                if (res.Count == 0) { if (p + 8 > n || d.U16(p + 2) != 1 || (int)d.U32(p + 4) != cnt) return null; p += 8; }
+                var leaves = new List<Tuple<ushort, string, int>>();
+                for (int i = 0; i < cnt; i++)
+                {
+                    if (p + 8 > n || d.U16(p) != 0 || !ops.TryGetValue(d.U16(p + 2), out var op)) return null;
+                    leaves.Add(Tuple.Create((ushort)d.U16(p + 4), op, (int)d.U16(p + 6))); p += 8;
+                }
+                if (leaves.Any(l => l.Item1 != leaves[0].Item1)) return null;
+                res.Add(leaves);
+            }
+            if (p + 2 != n || d.U16(p) != 0 || res.Count == 0) return null;
+            if (res.Count >= 2 && res[0].Count > 1 && res[1].Count == res[0].Count && res[0].Zip(res[1], (a, b) => a.Equals(b)).All(x => x)) res.RemoveAt(1);
+            return res;
         }
 
         static readonly string[] FlexNames = { "flex-start", "center", "flex-end" };
