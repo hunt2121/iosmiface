@@ -9,7 +9,7 @@ import FaceCompiler
 
 /// Готові приклади: що перевіряє браслет і що показуємо за замовчуванням
 enum ConditionPreset: String, CaseIterable, Identifiable {
-    case amPm, dayNight, workHours, lowBattery, charging, noConnection
+    case amPm, dayNight, workHours, lowBattery, charging, noConnection, weekday, tempUnit
     var id: String { rawValue }
 
     var title: String {
@@ -20,6 +20,8 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .lowBattery: return loc("Заряд низький")
         case .charging: return loc("Йде зарядка")
         case .noConnection: return loc("Немає зв'язку з телефоном")
+        case .weekday: return loc("Будні й вихідні")
+        case .tempUnit: return loc("Градуси: °C або °F")
         }
     }
     var caption: String {
@@ -30,6 +32,8 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .lowBattery: return loc("Менше ніж 20%")
         case .charging: return loc("Показується, поки йде зарядка")
         case .noConnection: return loc("Показується, коли втрачено зв'язок")
+        case .weekday: return loc("Пн–Пт і субота з неділею")
+        case .tempUnit: return loc("Залежить від одиниці, яку вибрано на браслеті")
         }
     }
     /// Назви варіантів: «умова вірна» і «інакше»
@@ -41,6 +45,8 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .lowBattery: return loc("Низький заряд")
         case .charging: return loc("Заряджається")
         case .noConnection: return loc("Немає зв'язку")
+        case .weekday: return loc("Будній день")
+        case .tempUnit: return loc("Цельсій")
         }
     }
     var noTitle: String {
@@ -49,6 +55,8 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .dayNight: return loc("Вночі")
         case .workHours: return loc("Поза роботою")
         case .lowBattery, .charging: return loc("Інакше (порожньо)")
+        case .weekday: return loc("Вихідний")
+        case .tempUnit: return loc("Фаренгейт")
         case .noConnection: return loc("Є зв'язок (порожньо)")
         }
     }
@@ -61,6 +69,8 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .lowBattery: return loc("МАЛО")
         case .charging: return loc("ЗАРЯДКА")
         case .noConnection: return loc("НЕМАЄ ЗВ'ЯЗКУ")
+        case .weekday: return loc("БУДНІ")
+        case .tempUnit: return "°C"
         }
     }
     var noText: String? {
@@ -68,6 +78,8 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .amPm: return "PM"
         case .dayNight: return loc("НІЧ")
         case .workHours: return loc("ВІЛЬНО")
+        case .weekday: return loc("ВИХІДНІ")
+        case .tempUnit: return "°F"
         case .lowBattery, .charging, .noConnection: return nil
         }
     }
@@ -80,6 +92,8 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .lowBattery: return [("systemStatusBattery", "<", 20)]
         case .charging: return [("systemStatusCharge", "==", 1)]
         case .noConnection: return [("systemStatusBluetooth", "==", 0)]
+        case .weekday: return [("dateWeek", ">=", 1), ("dateWeek", "<=", 5)]
+        case .tempUnit: return [("weatherTemperatureUnit", "==", 0)]
         }
     }
 }

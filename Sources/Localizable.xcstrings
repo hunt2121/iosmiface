@@ -23826,6 +23826,86 @@
         "en": { "stringUnit": { "state": "translated", "value": "Tap a variant: it appears on the canvas and can be changed. On the band the variant is chosen automatically. The preview always shows the first variant: rules are not evaluated there." } },
         "ru": { "stringUnit": { "state": "translated", "value": "Коснитесь варианта: он появится на полотне, и его можно изменить. На браслете вариант выбирается сам. В превью всегда виден первый вариант: условия там не считаются." } }
       }
+    },
+    "Будні й вихідні": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Будні й вихідні" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Weekdays and weekend" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Будни и выходные" } }
+      }
+    },
+    "Градуси: °C або °F": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Градуси: °C або °F" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Degrees: °C or °F" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Градусы: °C или °F" } }
+      }
+    },
+    "Пн–Пт і субота з неділею": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Пн–Пт і субота з неділею" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Mon–Fri, and Sat–Sun" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Пн–Пт и суббота с воскресеньем" } }
+      }
+    },
+    "Залежить від одиниці, яку вибрано на браслеті": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Залежить від одиниці, яку вибрано на браслеті" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Depends on the unit chosen on the band" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Зависит от единицы, выбранной на браслете" } }
+      }
+    },
+    "Будній день": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Будній день" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Weekday" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Будний день" } }
+      }
+    },
+    "Цельсій": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Цельсій" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Celsius" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Цельсий" } }
+      }
+    },
+    "Вихідний": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Вихідний" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Weekend" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Выходной" } }
+      }
+    },
+    "Фаренгейт": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Фаренгейт" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Fahrenheit" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Фаренгейт" } }
+      }
+    },
+    "БУДНІ": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "БУДНІ" } },
+        "en": { "stringUnit": { "state": "translated", "value": "WEEKDAY" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "БУДНИ" } }
+      }
+    },
+    "ВИХІДНІ": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "ВИХІДНІ" } },
+        "en": { "stringUnit": { "state": "translated", "value": "WEEKEND" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "ВЫХОДНЫЕ" } }
+      }
     }
   },
   "version": "1.0"
