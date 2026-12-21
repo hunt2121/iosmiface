@@ -53,6 +53,7 @@ final class BuildItem {
     var slotType = "", slotKind = 0, appWidget: [UInt8]? = nil, slotItems: [[UInt8]] = []
     // Condition (Band 11): гілки (АБО) з листками (І): (джерело, операція, значення); слот-умова посилається на неї через condRef
     var condRef: [UInt8]? = nil
+    var condRaw: [UInt8]? = nil
     var condBranches: [[(UInt16, Int, Int)]] = []
     var isCondSlot: Bool { type == 8 && slotType == "condition" }
     // Widget
@@ -175,6 +176,12 @@ final class BuildItem {
             }
         case 10:
             name = str(try required("name"))
+            if e.has("raw") {
+                // чужа складна умова: готові байти запису (hex) лишаються як є
+                let hx = Array(str(e.raw("raw") ?? []).filter { !$0.isWhitespace }.utf8)
+                condRaw = stride(from: 0, to: hx.count - 1, by: 2).compactMap { UInt8(String(bytes: hx[$0...$0 + 1], encoding: .utf8) ?? "", radix: 16) }
+                break
+            }
             for cmp in e.all("Compare") {
                 var leaves: [(UInt16, Int, Int)] = []
                 for pr in cmp.all("Param") {
@@ -430,6 +437,7 @@ final class BuildItem {
             for (i, s) in strs.enumerated() where !s.isEmpty { mask |= 1 << UInt64(i); lens.u32(s.count); body += s }
             o.u64(mask); o.append(lens.bytes); o.append(body)
         case 10:
+            if let r = condRaw { o.append(r); break }
             // гілки [0][1][листків]; після першої — опис [джерело першого листка][1][листків]; листок [0][оп][джерело][значення]; кінець u16 0
             for (bi, br) in condBranches.enumerated() {
                 o.u16(0); o.u16(1); o.u32(br.count)

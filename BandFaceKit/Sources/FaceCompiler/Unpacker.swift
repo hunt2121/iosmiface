@@ -14,7 +14,7 @@ public final class FaceUnpacker {
         var entryOffset: Int
         var extra: [UInt32]
         var tables: [(Int, Int)]
-        var items: [[UnpackItem]] = Array(repeating: [], count: 10)
+        var items: [[UnpackItem]] = Array(repeating: [], count: 12)
         var previewImage: UnpackItem?
     }
 
@@ -48,7 +48,7 @@ public final class FaceUnpacker {
         var off = 0xA8 + 4 * ncol
         for _ in 0..<Int(b.u8(0x1C)) {
             let k = esize >= 0xA0 ? Int((b.u32(off + (ext ? 0xAC : 0x9C)) >> 2) & 0xFF) : 0
-            let tables = (0..<10).map { (Int(b.u32(off + 8 + 8 * $0)), Int(b.u32(off + 12 + 8 * $0))) }
+            let tables = (0..<(ext ? 12 : 10)).map { (Int(b.u32(off + 8 + 8 * $0)), Int(b.u32(off + 12 + 8 * $0))) }
             themes.append(Theme(flags: b.u32(off), preview: b.u32(off + 4), entryOffset: off,
                                 extra: (0..<k).map { b.u32(off + esize + 4 * $0) }, tables: tables))
             off += esize + 4 * k
@@ -66,14 +66,14 @@ public final class FaceUnpacker {
             }
         }
         for t in themes.indices {
-            for ty in 0..<10 {
+            for ty in 0..<(ext ? 12 : 10) {
                 let (c, o) = themes[t].tables[ty]
                 for i in 0..<c {
                     let r = o + 16 * i
                     let iid = b.u32(r), ro = Int(b.u32(r + 8)), rs = Int(b.u32(r + 12))
                     if rs == 0 || ro == 0 { continue }
                     let typ = Int(iid >> 24)
-                    guard [0, 2, 3, 4, 5, 6, 7, 8, 9].contains(typ) else { throw FaceCompilerError("Unknown item: \(hexUpper(iid))") }
+                    guard [0, 2, 3, 4, 5, 6, 7, 8, 9, 10].contains(typ) else { throw FaceCompilerError("Unknown item: \(hexUpper(iid))") }
                     let it = try UnpackItem(face: self, type: typ, id: iid, theme: t, data: b.slice(ro, rs))
                     themes[t].items[ty].append(it)
                     if registry[iid] == nil { registry[iid] = it }
@@ -141,7 +141,7 @@ public final class FaceUnpacker {
                 try p.xml(res, name: "preview_\(t)")
                 if let storage { try p.save(storage, name: "preview_\(t)") }
             }
-            for ty in 1..<10 {
+            for ty in 1..<(ext ? 12 : 10) {
                 for it in th.items[ty] {
                     try it.xml(res)
                     if let storage { try it.save(storage) }
@@ -203,7 +203,7 @@ final class UnpackItem {
         try parse()
     }
 
-    static let short: [Int: String] = [0: "Layout", 2: "Image", 3: "ImageArray", 4: "Sprite", 5: "File", 6: "Translation", 8: "Slot", 9: "Widget"]
+    static let short: [Int: String] = [0: "Layout", 2: "Image", 3: "ImageArray", 4: "Sprite", 5: "File", 6: "Translation", 8: "Slot", 9: "Widget", 10: "Condition"]
     static let diShort = ["Text", "ImageNumber", "ImageValues", "Pointer", "ArcProgress", "LineProgress"]
 
     var shortName: String { type == 7 ? (kind < 6 ? UnpackItem.diShort[kind] : "DataItem") : (UnpackItem.short[type] ?? "Layout") }
@@ -304,6 +304,13 @@ final class UnpackItem {
         case 7: try dataItemXML(parent)
         case 8:
             let e = parent.add("Slot").set("name", name)
+            // слот-умова Band 11: 2, 0, 0x0070, умова, 1, ref_true, 0, 1, ref_default
+            if face.ext, d.u8(0) == 2, d.u16(2) == 0x0070, d.count >= 28 {
+                e.set("type", "condition").set("condRef", try ref(d.u32(4)))
+                e.add("Item").set("ref", try ref(d.u32(12))).set("condition", try ref(d.u32(4))).set("selectMethod", "inOrder")
+                e.add("Item").set("ref", try ref(d.u32(24)))
+                return
+            }
             let k = d.u16(2) & 0xF0
             let st = k == 0 ? "widget" : (k == 0x30 ? "appWidget" : "unknown")
             e.set("type", st)
@@ -321,8 +328,48 @@ final class UnpackItem {
                 if d.count >= n0 + 8 { e.set("slotTail", "0x" + hexUpper(d.u32(n0)) + ",0x" + hexUpper(d.u32(n0 + 4))) }
             }
         case 9: try widgetXML(parent)
+        case 10: conditionXML(parent)
         default: break
         }
+    }
+
+    /// Умова Band 11. Якщо запис складається з простих гілок (==, >=, <, <=) і збирається назад у ті самі байти — пишемо дерево
+    /// Compare/Param (його можна редагувати); інакше (чужа складна умова) — готові байти raw="hex", вони лишаються як є.
+    func conditionXML(_ parent: XNode) {
+        let e = parent.add("Condition").set("name", name)
+        if let branches = parseCondition() {
+            e.set("logic_op", "or")
+            for br in branches {
+                let c = e.add("Compare").set("logic_op", "and").set("type", "data")
+                for lf in br { c.add("Param").set("value", String(lf.2)).set("source", Lookup.sourceName(lf.0)).set("operators", lf.1) }
+            }
+        } else {
+            e.set("raw", d.map { hexUpper(UInt32($0), width: 2) }.joined())
+        }
+    }
+
+    /// Гілки (АБО) з листками (І): (джерело, операція, значення). nil — запис складніший, ніж уміє редактор
+    private func parseCondition() -> [[(UInt16, String, Int)]]? {
+        let ops: [UInt16: String] = [0: "==", 2: ">=", 3: "<", 4: "<="]
+        var p = 0
+        var out: [[(UInt16, String, Int)]] = []
+        while p + 2 < n {
+            guard d.u16(p) == 0, d.u16(p + 2) == 1 else { return nil }
+            let cnt = Int(d.u32(p + 4)); p += 8
+            guard cnt >= 1, cnt <= 2 else { return nil }
+            if out.isEmpty { guard p + 8 <= n, d.u16(p + 2) == 1, Int(d.u32(p + 4)) == cnt else { return nil }; p += 8 }
+            var leaves: [(UInt16, String, Int)] = []
+            for _ in 0..<cnt {
+                guard p + 8 <= n, d.u16(p) == 0, let op = ops[d.u16(p + 2)] else { return nil }
+                leaves.append((d.u16(p + 4), op, Int(d.u16(p + 6)))); p += 8
+            }
+            if leaves.contains(where: { $0.0 != leaves[0].0 }) { return nil }
+            out.append(leaves)
+        }
+        guard p + 2 == n, d.u16(p) == 0, !out.isEmpty else { return nil }
+        // компілятор сам дублює гілку 0 з двома листками: в дереві дубль не потрібен
+        if out.count >= 2, out[0].count > 1, out[1].count == out[0].count, zip(out[0], out[1]).allSatisfy({ $0.0 == $1.0 && $0.1 == $1.1 && $0.2 == $1.2 }) { out.remove(at: 1) }
+        return out
     }
 
     func widgetXML(_ parent: XNode) throws {
