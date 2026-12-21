@@ -450,6 +450,7 @@ namespace BandFace
             LangBox.Items.Add("Русский");
             LangBox.SelectedIndex = Math.Max(0, Array.IndexOf(LangKeys, Storage.LoadText("lang")));
             WelcomeSwitch.IsChecked = Storage.LoadText("notifyWelcome") != "0";
+            BandFace.Creator.ConditionalElement.EnabledFn = () => Storage.LoadText("beta") == "1";
             BetaSwitch.IsChecked = Storage.LoadText("beta") == "1";
             ForwardSwitch.IsChecked = Storage.LoadText("notifyForward") == "1";
             var apps = ForwardKinds();

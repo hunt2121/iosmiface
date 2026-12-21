@@ -16,7 +16,8 @@ namespace BandFace.Creator
         public static readonly string[] Presets = { "amPm", "dayNight", "workHours", "lowBattery", "charging", "noConnection", "weekday", "tempUnit" };
 
         /// <summary>Налаштування → «Тестові функції (BETA)»</summary>
-        public static bool Enabled => BandFace.Storage.LoadText("beta") == "1";
+        public static Func<bool> EnabledFn = () => false;   // ставить MainWindow (Storage недоступний тестам редактора)
+        public static bool Enabled => EnabledFn();
 
         public static bool IsCond(XNode n) => n != null && n.Tag == "Slot" && n.Str("type") == "condition";
 
