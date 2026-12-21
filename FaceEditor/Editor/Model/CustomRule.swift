@@ -3,6 +3,7 @@
 // і рядок «Свої правила…» у ConditionPresetSheet.swift. Лише перевірене на Band 11: ==, >=, <, <=; одне джерело, до двох перевірок (І).
 
 import Foundation
+import FaceCompiler
 
 /// Параметри, для яких умови перевірено на Band 11
 enum RuleSource: String, CaseIterable, Identifiable {
@@ -78,8 +79,16 @@ extension ConditionalElement {
     static func ruleText(_ p: FaceProject, _ slot: XNode) -> (text: String, viewOnly: Bool)? {
         guard let c = p.resource(ref: slot.string("condRef")) else { return nil }
         if c.string("raw") != nil { return (loc("Складне правило, лише перегляд"), true) }
-        let parts: [String] = c.all("Compare").map { cmp in
-            sentence(leaves: cmp.all("Param").map { ($0.string("source") ?? "", $0.string("operators") ?? "==", Int($0.string("value") ?? "") ?? 0) })
+        var parts: [String] = []
+        for cmp in c.all("Compare") {
+            var leaves: [(source: String, op: String, value: Int)] = []
+            for q in cmp.all("Param") {
+                let src: String = q.string("source") ?? ""
+                let op: String = q.string("operators") ?? "=="
+                let v: Int = Int(q.string("value") ?? "") ?? 0
+                leaves.append((source: src, op: op, value: v))
+            }
+            parts.append(sentence(leaves: leaves))
         }
         return (parts.joined(separator: " " + loc("або") + " "), false)
     }
