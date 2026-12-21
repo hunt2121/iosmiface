@@ -32,6 +32,7 @@ namespace BandFace.Faces
             Storage = storage; Options = options ?? new FaceCompilerOptions(); Log = log ?? new FaceCompilerLog();
         }
 
+        int NT => Ext ? 12 : 10;
         List<BuildItem> ListOf(int t) => lists.TryGetValue(t, out var l) ? l : null;
 
         // MARK: Реєстр імен
@@ -101,7 +102,7 @@ namespace BandFace.Faces
             foreach (var dep in it.Deps())
             {
                 int ty = (int)(dep >> 24);
-                if (ty >= 10) throw new FaceCompilerException("Unknown resource with uid=" + dep.ToString("x"));
+                if (ty >= 12 || (ty >= 10 && !Ext)) throw new FaceCompilerException("Unknown resource with uid=" + dep.ToString("x"));
                 var g = FindDep(ty, dep, ti.Index);
                 if (!ti.Tables[ty].Any(x => x.RealId == dep))
                 {
@@ -230,7 +231,7 @@ namespace BandFace.Faces
                 // ресурси розпакованого циферблата лишаються в темі, з якої вони прийшли (ім'я «Тип_тема_номер»), навіть без посилань:
                 // їх вибирає браслет (варіанти x000/x080/x100) — «невикористані» не видаляємо
                 bool isAodTheme = (Get32(ti.Entry, FO) & 3) != 0;
-                for (int ty = 2; ty < 10; ty++)
+                for (int ty = 2; ty < NT; ty++)
                 {
                     var l = ListOf(ty);
                     if (l == null) continue;
@@ -241,7 +242,7 @@ namespace BandFace.Faces
                     }
                 }
                 // записи таблиць — у порядку маніфесту (розпакувальник пише їх у порядку таблиць оригіналу)
-                for (int ty = 0; ty < 10; ty++)
+                for (int ty = 0; ty < NT; ty++)
                 {
                     var sorted = ti.Tables[ty].OrderBy(x => x.ListIndex).ThenBy(x => x.ColorGroup).ToList();
                     ti.Tables[ty].Clear(); ti.Tables[ty].AddRange(sorted);
@@ -286,7 +287,7 @@ namespace BandFace.Faces
             }
             for (int i = 0; i < name.Length && i < 0x40; i++) header[0x68 + i] = name[i];
             int anyAOD = (header[0x1E] >> 2) & 1;
-            bool slots = themes.Any(x => x.Tables[8].Count > 0);
+            bool slots = themes.Any(x => x.Tables[8].Any(y => !y.IsCondSlot));
             int fl = header[0x1E] & ~2;
             if (themes.Count - anyAOD > 1 || slots || Colors.Count > 0) fl |= 2;
             if (w.Has("hdr1e")) { var h1e = Num.ToInt(w.Raw("hdr1e")); if (h1e != null) fl |= h1e.Value & 2; }   // біт 2 з оригіналу (прапорець вибору стилів/віджетів)
@@ -301,11 +302,10 @@ namespace BandFace.Faces
             Load();
             int off = 0xA8 + 4 * Colors.Count + themes.Sum(x => Esz + 4 * x.ColorGroups.Count);
             foreach (var ti in themes)
-                for (int ty = 0; ty < 10; ty++)
+                for (int ty = 0; ty < NT; ty++)
                 {
                     Bytes.Put32(ti.Entry, 8 + 8 * ty, (uint)ti.Tables[ty].Count); Bytes.Put32(ti.Entry, 12 + 8 * ty, (uint)off);
                     off += 16 * ti.Tables[ty].Count;
-                    if (Ext && ty == 9) { Bytes.Put32(ti.Entry, 0x5C, (uint)off); Bytes.Put32(ti.Entry, 0x64, (uint)off); }   // Band 11: дві порожні додаткові таблиці
                 }
             var blobs = new List<byte[]>();
             // однакові за байтами блоки пишуться один раз на весь файл (усі теми й стилі, normal і AOD);
@@ -323,9 +323,12 @@ namespace BandFace.Faces
             int PlaceUnique(byte[] d) { blobs.Add(d); int r = off; off += d.Length; return r; }
             // порядок блоків у файлі, як в оригінальних циферблатах: за типом (0..9), усередині — за темою;
             // превʼю тем — на місці типу 1
-            var ser = themes.Select(ti => Enumerable.Range(0, 10).Select(ty => ti.Tables[ty].Select(it => it.Serialize()).ToList()).ToArray()).ToArray();
-            var at = themes.Select(ti => Enumerable.Range(0, 10).Select(ty => new int[ti.Tables[ty].Count]).ToArray()).ToArray();
-            for (int ty = 0; ty < 10; ty++)
+            var ser = themes.Select(ti => Enumerable.Range(0, NT).Select(ty => ti.Tables[ty].Select(it => it.Serialize()).ToList()).ToArray()).ToArray();
+            var at = themes.Select(ti => Enumerable.Range(0, NT).Select(ty => new int[ti.Tables[ty].Count]).ToArray()).ToArray();
+            bool hasCond = themes.Any(x => x.Tables[10].Count > 0);
+            // порядок груп даних: з умовами (контейнер v9) — …7, 10, 9, 8; інакше за зростанням
+            var order = hasCond ? new[] { 0, 1, 2, 3, 4, 5, 6, 7, 10, 9, 8, 11 } : Enumerable.Range(0, NT).ToArray();
+            foreach (int ty in order)
             {
                 if (ty == 1)
                     for (int t = 0; t < themes.Count; t++)
@@ -338,7 +341,7 @@ namespace BandFace.Faces
             Bytes.Put32(header, 0x20, Get32(themes[0].Entry, 4));
             var recs = new ByteWriter();
             for (int t = 0; t < themes.Count; t++)
-                for (int ty = 0; ty < 10; ty++)
+                for (int ty = 0; ty < NT; ty++)
                     for (int i = 0; i < themes[t].Tables[ty].Count; i++)
                     {
                         recs.U32(themes[t].Tables[ty][i].RealId); recs.U32(0); recs.U32(at[t][ty][i]); recs.U32(ser[t][ty][i].Length);
@@ -382,7 +385,7 @@ namespace BandFace.Faces
     sealed class BuildTheme
     {
         public readonly byte[] Entry = new byte[0xB0];
-        public readonly List<BuildItem>[] Tables = Enumerable.Range(0, 10).Select(_ => new List<BuildItem>()).ToArray();
+        public readonly List<BuildItem>[] Tables = Enumerable.Range(0, 12).Select(_ => new List<BuildItem>()).ToArray();
         public readonly List<uint> ColorGroups = new List<uint>();
         public BuildItem Preview;
         public int Index;

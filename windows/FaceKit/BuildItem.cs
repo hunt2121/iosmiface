@@ -53,7 +53,10 @@ namespace BandFace.Faces
         // Translation
         byte[][] strs;
         // Slot
-        string slotType = ""; int slotKind; byte[] appWidget; readonly List<byte[]> slotItems = new List<byte[]>();
+        string slotType = ""; byte[] condRef; int slotKind;
+        // Condition: гілки (OR) із листками (AND): (джерело, операція, значення)
+        readonly List<List<Tuple<ushort, int, int>>> condBranches = new List<List<Tuple<ushort, int, int>>>();
+        public bool IsCondSlot => Type == 8 && slotType == "condition"; byte[] appWidget; readonly List<byte[]> slotItems = new List<byte[]>();
         // Widget
         byte[] tname, wname = new byte[0]; uint? bg; int[] size;
         byte? jump; byte[] editbox, preview = new byte[0], args; byte pad29; bool bgFlag; int? valFlags;
@@ -91,7 +94,7 @@ namespace BandFace.Faces
 
         static readonly Dictionary<string, int> Factory = new Dictionary<string, int>
         {
-            ["Layout"] = 0, ["Image"] = 2, ["ImageArray"] = 3, ["Translation"] = 6, ["File"] = 5, ["Sprite"] = 4, ["Slot"] = 8, ["Widget"] = 9,
+            ["Layout"] = 0, ["Image"] = 2, ["ImageArray"] = 3, ["Translation"] = 6, ["File"] = 5, ["Sprite"] = 4, ["Slot"] = 8, ["Widget"] = 9, ["Condition"] = 10,
         };
         static readonly Dictionary<string, int> DiKinds = new Dictionary<string, int>
         {
@@ -114,6 +117,12 @@ namespace BandFace.Faces
         }
         public BuildItem Clone(byte colorGroup) => new BuildItem(this) { ColorGroup = colorGroup };
 
+        static byte[] Required2(XNode n, string k)
+        {
+            var v = n.Raw(k);
+            if (v == null) throw new FaceCompilerException("Error on line " + n.Line + ": field " + k + " is required!");
+            return v;
+        }
         byte[] Required(string k)
         {
             var v = E.Raw(k);
@@ -194,6 +203,12 @@ namespace BandFace.Faces
                 case 8:
                     Name = Bytes.Str(Required("name")); slotType = Bytes.Str(Required("type"));
                     if (slotType == "appWidget") { slotKind = 3; appWidget = Required("appWidgetID"); }
+                    else if (slotType == "condition")
+                    {
+                        slotKind = 7; condRef = Required("condRef");
+                        foreach (var c in e.All("Item")) slotItems.Add(c.Raw("ref") ?? throw new FaceCompilerException("Error on line " + c.Line + ": field ref is required!"));
+                        if (slotItems.Count != 2) throw new FaceCompilerException("Condition slot " + Name + " needs exactly 2 Items (true, default)");
+                    }
                     else
                     {
                         slotKind = slotType == "time" ? 1 : slotType == "dualTime" ? 6 : 0;
@@ -206,6 +221,23 @@ namespace BandFace.Faces
                         if (e.Has("slotFlags")) slotFlags = Num.ToInt(e.Raw("slotFlags")) ?? 0;
                         if (e.Has("slotTail")) slotTail = Bytes.Str(e.Raw("slotTail")).Split(',').Select(t => (uint)(Num.ToInt(Bytes.Utf8(t.Trim())) ?? 0)).ToArray();
                     }
+                    break;
+                case 10:
+                    Name = Bytes.Str(Required("name"));
+                    foreach (var cmp in e.All("Compare"))
+                    {
+                        var leaves = new List<Tuple<ushort, int, int>>();
+                        foreach (var pr in cmp.All("Param"))
+                        {
+                            var src = Lookup.SourceId(Required2(pr, "source"));
+                            var opS = Bytes.Str(Required2(pr, "operators"));
+                            int op = opS == "==" ? 0 : opS == "!=" ? 1 : opS == ">=" ? 2 : opS == "<" ? 3 : opS == ">" ? 4 : opS == "<=" ? 5 : -1;
+                            if (op < 0) throw new FaceCompilerException("Condition operator unknown: " + opS);
+                            leaves.Add(Tuple.Create(src, op, Num.ToInt(Required2(pr, "value")) ?? 0));
+                        }
+                        if (leaves.Count > 0) condBranches.Add(leaves);
+                    }
+                    if (condBranches.Count == 0) throw new FaceCompilerException("Condition " + Name + " has no Compare/Param");
                     break;
                 case 9:
                 {
@@ -278,6 +310,7 @@ namespace BandFace.Faces
                     case 6: return "Translation";
                     case 8: return "Slot";
                     case 9: return "Widget";
+                    case 10: return "Condition";
                     default: return DiShort[Math.Min(kind, 5)];
                 }
             }
@@ -433,7 +466,7 @@ namespace BandFace.Faces
             {
                 case 0: if (refName.Length > 0) o.Add(L(refName, -1)); break;
                 case 4: o.Add(L(refName, 3)); break;
-                case 8: foreach (var s in slotItems) o.Add(L(s, -1)); break;
+                case 8: if (condRef != null) o.Add(L(condRef, 10)); foreach (var s in slotItems) o.Add(L(s, -1)); break;
                 case 9:
                     if (tname != null) o.Add(L(tname, 6));
                     if (preview.Length > 0) o.Add(L(preview, 2));
@@ -518,12 +551,31 @@ namespace BandFace.Faces
                     o.U64(mask); o.Append(lens.Buf); o.Append(body);
                     break;
                 }
+                case 10:
+                {
+                    // гілки (АБО) з листками (І): заголовок гілки [0][1][листків]; після першого — опис [джерело][1][листків]; листок [0][оп][джерело][знач]; кінець u16 0
+                    int bi = 0;
+                    foreach (var br in condBranches)
+                    {
+                        o.U16(0); o.U16(1); o.U32(br.Count);
+                        if (bi == 0) { o.U16(br[0].Item1); o.U16(1); o.U32(br.Count); }
+                        foreach (var lf in br) { o.U16(0); o.U16(lf.Item2); o.U16(lf.Item1); o.U16(lf.Item3); }
+                        bi++;
+                    }
+                    o.U16(0);
+                    break;
+                }
                 case 8:
                     if (slotType == "appWidget")
                     {
                         var key = Bytes.Str(appWidget);
                         if (!Lookup.AppWidgetByName.TryGetValue(key, out var v)) throw new FaceCompilerException("appWidgetId '" + key + "' is unknown!");
                         o.U16(0); o.U16(0x30); o.U16(v); o.Zeros(8);
+                    }
+                    else if (slotType == "condition")
+                    {
+                        // 28 байтів: 2, 0, прапорці 0x0070, умова, вибір=1, ref_true, 0, індекс «інакше»=1, ref_default
+                        o.U8(2); o.U8(0); o.U16(0x0070); o.U32(L(condRef, 10)); o.U32(1); o.U32(L(slotItems[0])); o.U32(0); o.U32(1); o.U32(L(slotItems[1]));
                     }
                     else
                     {
