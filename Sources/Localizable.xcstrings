@@ -24146,6 +24146,70 @@
         "en": { "stringUnit": { "state": "translated", "value": "Make your own rule: one parameter and up to two checks." } },
         "ru": { "stringUnit": { "state": "translated", "value": "Создайте условие сами: один параметр и до двух проверок." } }
       }
+    },
+    "Є зв'язок": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Є зв'язок" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Connected" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Есть связь" } }
+      }
+    },
+    "ДОДАТИ У ВАРІАНТ": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "ДОДАТИ У ВАРІАНТ" } },
+        "en": { "stringUnit": { "state": "translated", "value": "ADD TO VARIANT" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "ДОБАВИТЬ В ВАРИАНТ" } }
+      }
+    },
+    "Завантажити позначку": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Завантажити позначку" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Upload a mark" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Загрузить метку" } }
+      }
+    },
+    "Позначка": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Позначка" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Mark" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Метка" } }
+      }
+    },
+    "Позначка стає звичайною картинкою варіанта.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Позначка стає звичайною картинкою варіанта." } },
+        "en": { "stringUnit": { "state": "translated", "value": "The mark becomes a regular image of the variant." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Метка становится обычной картинкой варианта." } }
+      }
+    },
+    "Порожньо. Завантажте позначку або додайте текст.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Порожньо. Завантажте позначку або додайте текст." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Empty. Upload a mark or add text." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Пусто. Загрузите метку или добавьте текст." } }
+      }
+    },
+    "СКЛАД ВАРІАНТА": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "СКЛАД ВАРІАНТА" } },
+        "en": { "stringUnit": { "state": "translated", "value": "VARIANT CONTENTS" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "СОСТАВ ВАРИАНТА" } }
+      }
+    },
+    "нічого не додано": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "нічого не додано" } },
+        "en": { "stringUnit": { "state": "translated", "value": "nothing added" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "ничего не добавлено" } }
+      }
     }
   },
   "version": "1.0"

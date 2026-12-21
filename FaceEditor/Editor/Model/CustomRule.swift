@@ -55,8 +55,6 @@ struct CustomRule {
     var useSecond = false
     var op2 = "<"
     var val2 = 18
-    var yesText = loc("ТАК")
-    var noText = loc("НІ")
 
     var leaves: [(source: String, op: String, value: Int)] {
         var l = [(source.rawValue, op1, val1)]
@@ -95,10 +93,8 @@ extension ConditionalElement {
 
     /// Додає елемент з власним правилом
     static func addCustom(_ p: FaceProject, rule r: CustomRule, theme: Int, center: (Int, Int)) {
-        let yesImg = labelImage(r.yesText), noImg = labelImage(r.noText)
-        let w = max(yesImg.w, noImg.w), h = max(yesImg.h, noImg.h)
-        let yes = variant(p, title: loc("Коли так"), img: yesImg, w: w, h: h)
-        let no = variant(p, title: loc("Інакше"), img: noImg, w: w, h: h)
+        let (yes, no) = emptyVariants(p, yes: loc("Коли так"), no: loc("Інакше"))
+        let w = 40, h = 40
         let cond = XNode("Condition")
         cond.set("name", p.uniqueName("cond")).set("logic_op", "or").set("preset", "custom")
         let cmp = cond.add("Compare")
@@ -112,5 +108,53 @@ extension ConditionalElement {
         slot.add("Item").set("ref", "@" + (no.string("name") ?? ""))
         p.resources.kids.append(slot)
         ElementFactory.addLayout(p, ref: slot.string("name") ?? "", theme: theme, x: center.0 - w / 2, y: center.1 - h / 2)
+    }
+}
+
+// MARK: Вміст варіантів: позначка, текст, заміна правила
+
+extension ConditionalElement {
+    /// Кладе картинку у варіант (заглушку прибирає) і підганяє розмір слота
+    static func addMark(_ p: FaceProject, _ w: XNode, _ img: RGBAImage) {
+        w.kids.removeAll { $0.tag == "Item" && isPlaceholder($0) }
+        let name = ElementFactory.addImageResource(p, img, base: "mark")
+        w.add("Item").set("ref", "@" + name).set("x", int: 0).set("y", int: 0)
+        refit(p, w)
+    }
+
+    /// Текст, який ввів сам користувач: білий напис картинкою
+    static func addText(_ p: FaceProject, _ w: XNode, _ text: String) {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        addMark(p, w, labelImage(t))
+    }
+
+    static func removeItem(_ p: FaceProject, _ w: XNode, _ it: XNode) {
+        w.kids.removeAll { $0 === it }
+        if w.all("Item").isEmpty {
+            let name = ElementFactory.addImageResource(p, emptyImage(), base: "cond_empty")
+            w.add("Item").set("ref", "@" + name).set("x", int: 0).set("y", int: 0)
+        }
+        refit(p, w)
+    }
+
+    private static func refit(_ p: FaceProject, _ w: XNode) {
+        WidgetSlots.fit(p, w)
+        if let s = WidgetSlots.slotsOf(p, w).first,
+           let l = p.themes.flatMap({ $0.all("Layout") }).first(where: { $0.string("ref") == "@" + (s.string("name") ?? "") }) {
+            WidgetSlots.setAutoSlot(p, WidgetSlots.widgets(p, s), layout: l)
+        }
+    }
+
+    /// Міняє правило слота на місці: варіанти лишаються
+    static func replaceRule(_ p: FaceProject, _ slot: XNode, preset: ConditionPreset?, custom: CustomRule?) {
+        guard let c = p.resource(ref: slot.string("condRef")) else { return }
+        let leaves = preset?.leaves ?? custom?.leaves ?? []
+        guard !leaves.isEmpty else { return }
+        c.kids.removeAll { $0.tag == "Compare" }
+        let cmp = c.add("Compare")
+        cmp.set("logic_op", "and").set("type", "data")
+        for lf in leaves { cmp.add("Param").set("value", int: lf.value).set("source", lf.source).set("operators", lf.op) }
+        c.set("preset", preset?.rawValue ?? "custom")
     }
 }

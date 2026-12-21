@@ -851,8 +851,14 @@
 [var body] VStack(alignment: .leading, spacing: 10) {
 [var body] Button { open = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
 [var body] Text(verbatim: loc("КОЛИ ПОКАЗУВАТИ ІНШЕ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+[var body] HStack(alignment: .top) {
+[var body] VStack(alignment: .leading, spacing: 2) {
 [var body] if let pr = ConditionalElement.preset(of: project, slot) { Text(verbatim: pr.title).font(.subheadline.weight(.semibold)) }
 [var body] Text(verbatim: rt.text).font(.subheadline)
+[var body] Spacer(minLength: 8)
+[var body] if !rt.viewOnly { Button(loc("Змінити")) { showRule = true }.font(.subheadline.weight(.semibold)) }
+[var body] .padding(.horizontal, 14).padding(.vertical, 10)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [var body] Text(verbatim: isCond ? loc("ЩО ПОКАЗУВАТИ В КОЖНОМУ ВИПАДКУ") : loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
 [var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 [var body] HStack(spacing: 8) {
@@ -1558,4 +1564,29 @@
 [var body] Section(loc("Показувати, коли")) { Text(verbatim: r.sentence).font(.body.weight(.semibold)) }
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] .presentationDetents([.large])
+```
+
+## Файл: FaceEditor/Editor/Views/CondVariantPane.swift — FaceEditor/Editor/Views/CondVariantPane.swift
+Статус: 🔒
+
+```
+[var body] VStack(alignment: .leading, spacing: 10) {
+[var body] Text(verbatim: loc("ДОДАТИ У ВАРІАНТ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+[var body] Text(verbatim: loc("Завантажити позначку")).font(.body.weight(.semibold)).foregroundStyle(.white)
+[var body] .frame(maxWidth: .infinity).frame(height: 44)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor))
+[var body] .buttonStyle(.plain)
+[var body] Text(verbatim: loc("Текст")).font(.body.weight(.semibold))
+[var body] .frame(maxWidth: .infinity).frame(height: 44)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] .buttonStyle(.plain)
+[var body] Text(verbatim: loc("Порожньо. Завантажте позначку або додайте текст.")).font(.footnote).foregroundStyle(.secondary)
+[var body] Text(verbatim: loc("СКЛАД ВАРІАНТА") + " · \(items.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+[var body] HStack(spacing: 12) {
+[var body] Text(verbatim: loc("Позначка")).font(.body)
+[var body] Spacer(minLength: 0)
+[var body] Image(systemName: "trash").frame(width: 32, height: 32)
+[var body] .padding(.horizontal, 12).frame(height: 56)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 ```

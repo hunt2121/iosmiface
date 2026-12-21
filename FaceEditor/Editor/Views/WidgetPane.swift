@@ -95,10 +95,16 @@ struct WidgetPane: View {
     let ownLayout: XNode?
     /// Розташування слота, якщо віджет відкрито всередині слота
     var slotLayout: XNode? = nil
+    /// «Змінюється сам» (BETA): відкритий варіант умови. Лише позначка й текст (CondVariantPane.swift)
+    var condVariant = false
     @State private var name = ""
     @Environment(\.inputBar) private var bar
 
     var body: some View {
+        if condVariant { CondVariantPane(project: project, widget: widget) } else { fullBody }
+    }
+
+    @ViewBuilder private var fullBody: some View {
         let w = widget
         let arr = WidgetSlots.arrange(w)
         let items = w.all("Item")
@@ -221,6 +227,7 @@ struct SlotPane: View {
     let slot: XNode
     let layout: XNode
     @State private var open: XNode?
+    @State private var showRule = false   // «Змінити» правило («Змінюється сам», BETA)
 
     var body: some View {
         let ws = WidgetSlots.widgets(project, slot)
@@ -229,18 +236,26 @@ struct SlotPane: View {
         VStack(alignment: .leading, spacing: 10) {
             if let o = open, ws.contains(where: { $0 === o }) {
                 Button { open = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
-                WidgetPane(project: project, theme: theme, widget: o, origin: origin, ownLayout: nil, slotLayout: layout)
+                WidgetPane(project: project, theme: theme, widget: o, origin: origin, ownLayout: nil, slotLayout: layout, condVariant: isCond)
             } else {
                 let shownIdx = min(WidgetSlots.shown(project, slot), max(0, ws.count - 1))
                 SizeRow(project: project, widgets: ws, layout: layout, isSlot: true)
                 if isCond, let rt = ConditionalElement.ruleText(project, slot) {
                     Text(verbatim: loc("КОЛИ ПОКАЗУВАТИ ІНШЕ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    if let pr = ConditionalElement.preset(of: project, slot) { Text(verbatim: pr.title).font(.subheadline.weight(.semibold)) }
-                    Text(verbatim: rt.text).font(.subheadline)
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let pr = ConditionalElement.preset(of: project, slot) { Text(verbatim: pr.title).font(.subheadline.weight(.semibold)) }
+                            Text(verbatim: rt.text).font(.subheadline)
+                        }
+                        Spacer(minLength: 8)
+                        if !rt.viewOnly { Button(loc("Змінити")) { showRule = true }.font(.subheadline.weight(.semibold)) }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
                 }
                 Text(verbatim: isCond ? loc("ЩО ПОКАЗУВАТИ В КОЖНОМУ ВИПАДКУ") : loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 ForEach(Array(ws.enumerated()), id: \.offset) { i, w in
-                    let sub = isCond ? (i == shownIdx ? loc("на полотні") : loc("торкніться, щоб змінити"))
+                    let sub = isCond ? (ConditionalElement.isEmptyVariant(w) ? loc("нічого не додано") : (i == shownIdx ? loc("на полотні") : loc("торкніться, щоб змінити")))
                         : String(format: loc("натискання: %@"), appTitle(w.string("jumpApp"))) + (i == shownIdx ? " · " + loc("на полотні") : "")
                     CardRow(project: project, res: w, title: w.string("widgetName") ?? loc("Віджет"), sub: sub,
                             badge: isCond ? nil : (i == 0 ? loc("типовий") : nil), selected: i == shownIdx, showMenu: !isCond) {
@@ -293,6 +308,15 @@ struct SlotPane: View {
                 SlotFramePanel(project: project, slot: slot)
                 }
             }
+        }
+        .sheet(isPresented: $showRule) {
+            ConditionPresetSheet(onPick: { pr in
+                project.edit { ConditionalElement.replaceRule($0, slot, preset: pr, custom: nil) }
+                showRule = false
+            }, onCustom: { r in
+                project.edit { ConditionalElement.replaceRule($0, slot, preset: nil, custom: r) }
+                showRule = false
+            })
         }
     }
 }

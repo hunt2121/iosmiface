@@ -25,10 +25,6 @@ struct CustomRuleSheet: View {
                 rule(loc("Перша перевірка"), op: $r.op1, val: $r.val1)
                 Section { Toggle(loc("І ще одна перевірка"), isOn: $r.useSecond) }
                 if r.useSecond { rule(loc("Друга перевірка"), op: $r.op2, val: $r.val2) }
-                Section(loc("Що показувати")) {
-                    TextField(loc("Текст, коли так"), text: $r.yesText)
-                    TextField(loc("Текст, коли ні"), text: $r.noText)
-                }
                 Section(loc("Показувати, коли")) { Text(verbatim: r.sentence).font(.body.weight(.semibold)) }
             }
             .onChange(of: r.source) { s in

@@ -54,33 +54,10 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .amPm: return loc("Ввечері")
         case .dayNight: return loc("Вночі")
         case .workHours: return loc("Поза роботою")
-        case .lowBattery, .charging: return loc("Інакше (порожньо)")
+        case .lowBattery, .charging: return loc("Інакше")
         case .weekday: return loc("Вихідний")
         case .tempUnit: return loc("Фаренгейт")
-        case .noConnection: return loc("Є зв'язок (порожньо)")
-        }
-    }
-    /// Напис у варіанті за замовчуванням; nil — порожній варіант
-    var yesText: String {
-        switch self {
-        case .amPm: return "AM"
-        case .dayNight: return loc("ДЕНЬ")
-        case .workHours: return loc("РОБОТА")
-        case .lowBattery: return loc("МАЛО")
-        case .charging: return loc("ЗАРЯДКА")
-        case .noConnection: return loc("НЕМАЄ ЗВ'ЯЗКУ")
-        case .weekday: return loc("БУДНІ")
-        case .tempUnit: return "°C"
-        }
-    }
-    var noText: String? {
-        switch self {
-        case .amPm: return "PM"
-        case .dayNight: return loc("НІЧ")
-        case .workHours: return loc("ВІЛЬНО")
-        case .weekday: return loc("ВИХІДНІ")
-        case .tempUnit: return "°F"
-        case .lowBattery, .charging, .noConnection: return nil
+        case .noConnection: return loc("Є зв'язок")
         }
     }
     /// Листки умови (І): (джерело, операція, значення) — лише перевірене на Band 11
@@ -116,11 +93,19 @@ enum ConditionalElement {
         return AssetFactory.render(w, h) { _ in (text as NSString).draw(at: CGPoint(x: 2, y: 1), withAttributes: attrs) }
     }
 
-    /// Порожній варіант: прозора картинка 2×2 (віджет без елементів на браслеті не перевірявся)
+    /// Порожній варіант: прозора картинка 2×2 (віджет без елементів на браслеті не перевірявся). Ім'я починається з cond_empty
     static func emptyImage() -> RGBAImage { AssetFactory.render(2, 2) { _ in } }
 
-    static func variant(_ p: FaceProject, title: String, img: RGBAImage, w: Int, h: Int) -> XNode {
-        let name = ElementFactory.addImageResource(p, img, base: "cond_label")
+    static func isPlaceholder(_ it: XNode) -> Bool { (it.string("ref") ?? "").hasPrefix("@cond_empty") }
+    /// У варіанті немає нічого, крім прихованої прозорої заглушки
+    static func isEmptyVariant(_ w: XNode) -> Bool { w.all("Item").allSatisfy { isPlaceholder($0) } }
+
+    static func emptyVariants(_ p: FaceProject, yes: String, no: String) -> (XNode, XNode) {
+        (variant(p, title: yes, img: emptyImage(), w: 2, h: 2, base: "cond_empty"), variant(p, title: no, img: emptyImage(), w: 2, h: 2, base: "cond_empty"))
+    }
+
+    static func variant(_ p: FaceProject, title: String, img: RGBAImage, w: Int, h: Int, base: String = "cond_label") -> XNode {
+        let name = ElementFactory.addImageResource(p, img, base: base)
         let wd = WidgetSlots.newWidget(p, title: title, w: w, h: h)
         wd.add("Item").set("ref", "@" + name).set("x", int: 0).set("y", int: 0)
         return wd
@@ -128,11 +113,8 @@ enum ConditionalElement {
 
     /// Додає елемент «Змінюється сам» по центру: умова, два варіанти й слот
     static func add(_ p: FaceProject, preset: ConditionPreset, theme: Int, center: (Int, Int)) {
-        let yesImg = labelImage(preset.yesText)
-        let noImg = preset.noText.map { labelImage($0) } ?? emptyImage()
-        let w = max(yesImg.w, noImg.w), h = max(yesImg.h, noImg.h)
-        let yes = variant(p, title: preset.yesTitle, img: yesImg, w: w, h: h)
-        let no = variant(p, title: preset.noTitle, img: noImg, w: w, h: h)
+        let (yes, no) = emptyVariants(p, yes: preset.yesTitle, no: preset.noTitle)
+        let w = 40, h = 40
         let cond = XNode("Condition")
         cond.set("name", p.uniqueName("cond")).set("logic_op", "or").set("preset", preset.rawValue)
         let cmp = cond.add("Compare")
