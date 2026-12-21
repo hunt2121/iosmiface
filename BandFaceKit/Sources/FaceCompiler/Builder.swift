@@ -13,6 +13,7 @@ public final class FaceBuilder {
     var newFlavor = false
     /// Band 11 (версія в u32@4 ≥ 3): запис теми 0xB0, прапорці +0xAC, назва +0x68, дві порожні додаткові таблиці
     var ext = false
+    var nt: Int { ext ? 12 : 10 }   // кількість таблиць ресурсів теми: Band 11 — 12
     var esz = 0xA0, fo = 0x9C, no = 0x58
 
     // стан як у exe
@@ -85,7 +86,7 @@ public final class FaceBuilder {
     func walk(_ ti: BuildTheme, _ it: BuildItem) throws {
         for dep in try it.deps() {
             let ty = Int(dep >> 24)
-            guard ty < 10 else { throw FaceCompilerError("Unknown resource with uid=\(String(dep, radix: 16))") }
+            guard ty < 12, ty < 10 || ext else { throw FaceCompilerError("Unknown resource with uid=\(String(dep, radix: 16))") }
             let g = findDep(ty, dep, ti.index)
             if !ti.tables[ty].contains(where: { $0.realId == dep }) {
                 guard let g else { throw FaceCompilerError("Unknown resource with uid=\(String(dep, radix: 16))") }
@@ -193,14 +194,14 @@ public final class FaceBuilder {
             // ресурси розпакованого циферблата лишаються в темі, з якої вони прийшли (ім'я «Тип_тема_номер»), навіть без посилань:
             // їх вибирає браслет (варіанти x000/x080/x100) — «невикористані» не видаляємо
             let isAodTheme = get32(ti.entry, fo) & 3 != 0
-            for ty in 2..<10 {
+            for ty in 2..<nt {
                 for x in lists[ty] ?? [] {
                     let mine = ty == 5 ? (x.nameTheme == nil ? !isAodTheme : x.nameTheme == t) : x.nameTheme == t
                     if mine && !ti.tables[ty].contains(where: { $0 === x }) { ti.tables[ty].append(x) }
                 }
             }
             // записи таблиць — у порядку маніфесту (розпакувальник пише їх у порядку таблиць оригіналу)
-            for ty in 0..<10 {
+            for ty in 0..<nt {
                 ti.tables[ty] = ti.tables[ty].enumerated().sorted {
                     ($0.element.listIndex, $0.element.colorGroup, $0.offset) < ($1.element.listIndex, $1.element.colorGroup, $1.offset)
                 }.map { $0.element }
@@ -239,7 +240,7 @@ public final class FaceBuilder {
         }
         for (i, c) in shownName.prefix(0x40).enumerated() { header[0x68 + i] = c }
         let anyAOD = Int((header[0x1E] >> 2) & 1)
-        let slots = themes.contains { !$0.tables[8].isEmpty }
+        let slots = themes.contains { $0.tables[8].contains { !$0.isCondSlot } }
         var fl = header[0x1E] & ~2
         if themes.count - anyAOD > 1 || slots || !colors.isEmpty { fl |= 2 }
         if w.has("hdr1e"), let v = toInt(w.raw("hdr1e")) { fl |= UInt8(truncatingIfNeeded: v & 2) }   // біт 2 з оригіналу (прапорець вибору стилів/віджетів)
@@ -253,10 +254,9 @@ public final class FaceBuilder {
         try load()
         var off = 0xA8 + 4 * colors.count + themes.reduce(0) { $0 + esz + 4 * $1.colorGroups.count }
         for ti in themes {
-            for ty in 0..<10 {
+            for ty in 0..<nt {   // Band 11: 12 таблиць (10 і 11 — умови й порожня додаткова; зміщення 0x5C/0x64 виходять самі)
                 put32(&ti.entry, 8 + 8 * ty, UInt32(ti.tables[ty].count)); put32(&ti.entry, 12 + 8 * ty, UInt32(off))
                 off += 16 * ti.tables[ty].count
-                if ext, ty == 9 { put32(&ti.entry, 0x5C, UInt32(off)); put32(&ti.entry, 0x64, UInt32(off)) }   // Band 11: дві порожні додаткові таблиці
             }
         }
         var blobs: [[UInt8]] = []
@@ -279,9 +279,12 @@ public final class FaceBuilder {
         }
         // порядок блоків у файлі, як в оригінальних циферблатах: за типом (0..9), усередині — за темою;
         // превʼю тем — на місці типу 1
-        let ser: [[[[UInt8]]]] = try themes.map { ti in try (0..<10).map { ty in try ti.tables[ty].map { try $0.serialize() } } }
-        var at: [[[Int]]] = themes.map { ti in (0..<10).map { ty in [Int](repeating: 0, count: ti.tables[ty].count) } }
-        for ty in 0..<10 {
+        let ser: [[[[UInt8]]]] = try themes.map { ti in try (0..<nt).map { ty in try ti.tables[ty].map { try $0.serialize() } } }
+        var at: [[[Int]]] = themes.map { ti in (0..<nt).map { ty in [Int](repeating: 0, count: ti.tables[ty].count) } }
+        // порядок груп даних: з умовами (контейнер v9) — …7, 10, 9, 8; інакше за зростанням
+        let hasCond = themes.contains { !$0.tables[10].isEmpty }
+        let order: [Int] = hasCond ? [0, 1, 2, 3, 4, 5, 6, 7, 10, 9, 8, 11] : Array(0..<nt)
+        for ty in order {
             if ty == 1 {
                 for ti in themes {
                     if let p = ti.preview { put32(&ti.entry, 4, UInt32(placeUnique(try p.serialize()))) }
@@ -294,7 +297,7 @@ public final class FaceBuilder {
         put32(&header, 0x20, get32(themes[0].entry, 4))
         var recs = ByteWriter()
         for (t, ti) in themes.enumerated() {
-            for ty in 0..<10 {
+            for ty in 0..<nt {
                 for (i, it) in ti.tables[ty].enumerated() {
                     recs.u32(it.realId); recs.u32(0); recs.u32(UInt32(at[t][ty][i])); recs.u32(UInt32(ser[t][ty][i].count))
                 }
@@ -325,7 +328,7 @@ public final class FaceBuilder {
 
 final class BuildTheme {
     var entry = [UInt8](repeating: 0, count: 0xB0)
-    var tables: [[BuildItem]] = Array(repeating: [], count: 10)
+    var tables: [[BuildItem]] = Array(repeating: [], count: 12)
     var colorGroups: [UInt32] = []
     var preview: BuildItem?
     var index = 0

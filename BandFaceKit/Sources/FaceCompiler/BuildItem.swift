@@ -51,6 +51,10 @@ final class BuildItem {
     var strs: [[UInt8]] = []
     // Slot
     var slotType = "", slotKind = 0, appWidget: [UInt8]? = nil, slotItems: [[UInt8]] = []
+    // Condition (Band 11): гілки (АБО) з листками (І): (джерело, операція, значення); слот-умова посилається на неї через condRef
+    var condRef: [UInt8]? = nil
+    var condBranches: [[(UInt16, Int, Int)]] = []
+    var isCondSlot: Bool { type == 8 && slotType == "condition" }
     // Widget
     var tname: [UInt8]? = nil, wname: [UInt8] = [], bg: UInt32? = nil, size: (Int32, Int32)? = nil
     var jump: UInt8? = nil, editbox: [UInt8]? = nil, preview: [UInt8] = [], args: [UInt8]? = nil
@@ -70,7 +74,7 @@ final class BuildItem {
     var ox: Int32 = 0, oy: Int32 = 0
 
     static let factory: [String: Int] = ["Layout": 0, "Image": 2, "ImageArray": 3, "Translation": 6, "File": 5,
-                                         "Sprite": 4, "Slot": 8, "Widget": 9]
+                                         "Sprite": 4, "Slot": 8, "Widget": 9, "Condition": 10]
     static let diKinds: [String: Int] = ["DataItemText": 0, "DataItemImageNumber": 1, "DataItemImageValues": 2,
                                          "DataItemPointer": 3, "DataItemArcProgressBar": 4, "DataItemLineProgressBar": 5]
 
@@ -153,7 +157,14 @@ final class BuildItem {
         case 8:
             name = str(try required("name")); slotType = str(try required("type"))
             if slotType == "appWidget" { slotKind = 3; appWidget = try required("appWidgetID") }
-            else {
+            else if slotType == "condition" {
+                slotKind = 7; condRef = try required("condRef")
+                for c in e.all("Item") {
+                    guard let r = c.raw("ref") else { throw FaceCompilerError("Error on line \(c.line): field ref is required!") }
+                    slotItems.append(r)
+                }
+                if slotItems.count != 2 { throw FaceCompilerError("Condition slot \(name) needs exactly 2 Items (true, default)") }
+            } else {
                 slotKind = ["widget": 0, "time": 1, "dualTime": 6][slotType] ?? 0
                 for c in e.all("Item") {
                     guard let r = c.raw("ref") else { throw FaceCompilerError("Error on line \(c.line): field ref is required!") }
@@ -162,6 +173,26 @@ final class BuildItem {
                 if e.has("slotFlags") { slotFlags = Int(toInt(e.raw("slotFlags")) ?? 0) }
                 if e.has("slotTail") { slotTail = str(e.raw("slotTail") ?? []).split(separator: ",").map { UInt32(bitPattern: toInt(Array($0.trimmingCharacters(in: .whitespaces).utf8)) ?? 0) } }
             }
+        case 10:
+            name = str(try required("name"))
+            for cmp in e.all("Compare") {
+                var leaves: [(UInt16, Int, Int)] = []
+                for pr in cmp.all("Param") {
+                    guard let sr = pr.raw("source"), let os = pr.raw("operators"), let vr = pr.raw("value") else {
+                        throw FaceCompilerError("Error on line \(pr.line): fields source, operators and value are required!")
+                    }
+                    let src = try Lookup.sourceId(sr)
+                    // лише перевірені на Band 11 операції: 1, 5 і більші коди ЛАМАЮТЬ браслет
+                    let op: Int
+                    switch str(os) { case "==": op = 0; case ">=": op = 2; case "<": op = 3; case "<=": op = 4
+                    default: throw FaceCompilerError("Condition operator unknown or unsupported: \(str(os))") }
+                    leaves.append((src, op, Int(toInt(vr) ?? 0)))
+                }
+                if !leaves.isEmpty { condBranches.append(leaves) }
+            }
+            if condBranches.isEmpty { throw FaceCompilerError("Condition \(name) has no Compare/Param") }
+            // перевірено на Band 11: гілка 0 з двома й більше листками сама не спрацьовує; з дублем гілки (як пише стоковий збирач) працює
+            if condBranches[0].count > 1 { condBranches.insert(condBranches[0], at: 1) }
         case 9:
             name = str(try required("name"))
             let wn = e.raw("widgetName") ?? []
@@ -213,6 +244,7 @@ final class BuildItem {
         case 6: return "Translation"
         case 8: return "Slot"
         case 9: return "Widget"
+        case 10: return "Condition"
         default: return ["Text", "ImageNumber", "ImageValues", "Pointer", "ArcProgress", "LineProgress"][min(kind, 5)]
         }
     }
@@ -328,7 +360,10 @@ final class BuildItem {
         switch type {
         case 0: return ref.isEmpty ? [] : [try L(ref, -1)]
         case 4: return [try L(ref, 3)]
-        case 8: return try slotItems.map { try L($0, -1) }
+        case 8:
+            var out: [UInt32] = []
+            if let c = condRef { out.append(try L(c, 10)) }
+            return out + (try slotItems.map { try L($0, -1) })
         case 9:
             var out: [UInt32] = []
             if let t = tname { out.append(try L(t, 6)) }
@@ -394,8 +429,19 @@ final class BuildItem {
             var lens = ByteWriter(), body: [UInt8] = []
             for (i, s) in strs.enumerated() where !s.isEmpty { mask |= 1 << UInt64(i); lens.u32(s.count); body += s }
             o.u64(mask); o.append(lens.bytes); o.append(body)
+        case 10:
+            // гілки [0][1][листків]; після першої — опис [джерело першого листка][1][листків]; листок [0][оп][джерело][значення]; кінець u16 0
+            for (bi, br) in condBranches.enumerated() {
+                o.u16(0); o.u16(1); o.u32(br.count)
+                if bi == 0 { o.u16(Int(br[0].0)); o.u16(1); o.u32(br.count) }
+                for lf in br { o.u16(0); o.u16(lf.1); o.u16(Int(lf.0)); o.u16(lf.2) }
+            }
+            o.u16(0)
         case 8:
-            if slotType == "appWidget" {
+            if slotType == "condition" {
+                // 28 байтів: 2, 0, прапорці 0x0070, умова, вибір=1, ref_true, 0, індекс «інакше»=1, ref_default
+                o.u8(2); o.u8(0); o.u16(0x0070); o.u32(try b.lookup(condRef ?? [], 10)); o.u32(1); o.u32(try L(slotItems[0])); o.u32(0); o.u32(1); o.u32(try L(slotItems[1]))
+            } else if slotType == "appWidget" {
                 guard let v = Lookup.appWidgetByName[str(appWidget ?? [])] else {
                     throw FaceCompilerError("appWidgetId '\(str(appWidget ?? []))' is unknown!")
                 }
