@@ -239,7 +239,7 @@ namespace BandFace.Faces
                         {
                             var src = Lookup.SourceId(Required2(pr, "source"));
                             var opS = Bytes.Str(Required2(pr, "operators"));
-                            int op = opS == "==" ? 0 : opS == "!=" ? 1 : opS == ">=" ? 2 : opS == "<" ? 3 : opS == ">" ? 4 : opS == "<=" ? 5 : opS.StartsWith("#") ? (Num.ToInt(Bytes.Utf8(opS.Substring(1))) ?? -1) : -1;
+                            int op = opS == "==" ? 0 : opS == ">=" ? 2 : opS == "<" ? 3 : opS == "<=" ? 4 : -1;   // 1, 5 і більші коди ЛАМАЮТЬ браслет (перевірено): не дозволяти
                             if (op < 0) throw new FaceCompilerException("Condition operator unknown: " + opS);
                             leaves.Add(Tuple.Create(src, op, Num.ToInt(Required2(pr, "value")) ?? 0));
                         }
