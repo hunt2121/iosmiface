@@ -434,7 +434,7 @@ enum WidgetSlots {
     static func refreshPreviews(_ p: FaceProject, band11: Bool = false) {
         let sc: CGFloat = band11 ? 1 : previewScale
         let r = FaceRenderer(p)
-        for slot in p.resources.elements where slot.tag == "Slot" {
+        for slot in p.resources.elements where slot.tag == "Slot" && !ConditionalElement.isCond(slot) {   // слоти-умови: без мініатюр і рамки
             for w in widgets(p, slot) where w.has("w") && w.has("h") {
                 if hasImportedPreviews(p, slot, w) { continue }     // мініатюри й рамки з імпортованого файла лишаються як є
                 let W = CGFloat(w.int("w")), H = CGFloat(w.int("h"))
@@ -467,7 +467,7 @@ enum WidgetSlots {
         for sp in p.resources.elements where sp.tag == "Sprite" && !sp.has("sprFlags") { sp.set("sprFlags", "0x101") }
         let flexKeys = ["flex_direction", "justify_content", "align_content", "align_items", "gap"]
         var done: [ObjectIdentifier] = []
-        for slot in p.resources.elements where slot.tag == "Slot" {
+        for slot in p.resources.elements where slot.tag == "Slot" && !ConditionalElement.isCond(slot) {   // слоти-умови лишаються простими (перевірено на Band 11)
             for w in widgets(p, slot) {
                 if done.contains(ObjectIdentifier(w)) { continue }
                 done.append(ObjectIdentifier(w))

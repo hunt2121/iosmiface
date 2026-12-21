@@ -23514,6 +23514,318 @@
           }
         }
       }
+    },
+    "Тестові функції (BETA)": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Тестові функції (BETA)" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Test features (BETA)" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Тестовые функции (BETA)" } }
+      }
+    },
+    "Ранні можливості, які ще перевіряються на браслеті. Зараз: елемент «Змінюється сам» у редакторі (лише Band 11).": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Ранні можливості, які ще перевіряються на браслеті. Зараз: елемент «Змінюється сам» у редакторі (лише Band 11)." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Early features that are still being checked on the band. Currently: the “Changes by itself” element in the editor (Band 11 only)." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Ранние возможности, которые ещё проверяются на браслете. Сейчас: элемент «Меняется сам» в редакторе (только Band 11)." } }
+      }
+    },
+    "Змінюється сам": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Змінюється сам" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Changes by itself" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Меняется сам" } }
+      }
+    },
+    "показує одне або інше за умовою · Band 11 · BETA": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "показує одне або інше за умовою · Band 11 · BETA" } },
+        "en": { "stringUnit": { "state": "translated", "value": "shows one thing or another by a rule · Band 11 · BETA" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "показывает одно или другое по условию · Band 11 · BETA" } }
+      }
+    },
+    "Коли показувати інше?": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Коли показувати інше?" } },
+        "en": { "stringUnit": { "state": "translated", "value": "When to show the other one?" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Когда показывать другое?" } }
+      }
+    },
+    "Показує одне або інше залежно від часу, заряду чи зв'язку. Працює лише на Band 11; на Band 10 лишається другий варіант.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Показує одне або інше залежно від часу, заряду чи зв'язку. Працює лише на Band 11; на Band 10 лишається другий варіант." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Shows one thing or another depending on time, charge or connection. Works on Band 11 only; on Band 10 the second variant stays." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Показывает одно или другое в зависимости от времени, заряда или связи. Работает только на Band 11; на Band 10 остаётся второй вариант." } }
+      }
+    },
+    "Потім торкніться кожного варіанта на екрані елемента й змініть текст, картинку чи колір, як у звичайних елементах.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Потім торкніться кожного варіанта на екрані елемента й змініть текст, картинку чи колір, як у звичайних елементах." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Then tap each variant on the element screen and change its text, picture or colour, as in ordinary elements." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Затем коснитесь каждого варианта на экране элемента и измените текст, картинку или цвет, как в обычных элементах." } }
+      }
+    },
+    "Ранок і вечір": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Ранок і вечір" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Morning and evening" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Утро и вечер" } }
+      }
+    },
+    "До і після 12:00. Лише при 12-годинному часі": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "До і після 12:00. Лише при 12-годинному часі" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Before and after 12:00. 12-hour time only" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "До и после 12:00. Только при 12-часовом времени" } }
+      }
+    },
+    "День і ніч": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "День і ніч" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Day and night" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "День и ночь" } }
+      }
+    },
+    "Від світанку до сутінків, і решта. Межі визначає браслет": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Від світанку до сутінків, і решта. Межі визначає браслет" } },
+        "en": { "stringUnit": { "state": "translated", "value": "From dawn to dusk, and the rest. The band decides the limits" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "От рассвета до сумерек и остальное. Границы определяет браслет" } }
+      }
+    },
+    "Робочі години": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Робочі години" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Working hours" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Рабочие часы" } }
+      }
+    },
+    "З 9:00 до 18:00": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "З 9:00 до 18:00" } },
+        "en": { "stringUnit": { "state": "translated", "value": "From 9:00 to 18:00" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "С 9:00 до 18:00" } }
+      }
+    },
+    "Заряд низький": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Заряд низький" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Low charge" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Заряд низкий" } }
+      }
+    },
+    "Менше ніж 20%": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Менше ніж 20%" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Below 20%" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Меньше 20%" } }
+      }
+    },
+    "Йде зарядка": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Йде зарядка" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Charging" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Идёт зарядка" } }
+      }
+    },
+    "Показується, поки йде зарядка": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Показується, поки йде зарядка" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Shown while charging" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Показывается, пока идёт зарядка" } }
+      }
+    },
+    "Немає зв'язку з телефоном": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Немає зв'язку з телефоном" } },
+        "en": { "stringUnit": { "state": "translated", "value": "No connection to the phone" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Нет связи с телефоном" } }
+      }
+    },
+    "Показується, коли втрачено зв'язок": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Показується, коли втрачено зв'язок" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Shown when the connection is lost" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Показывается, когда потеряна связь" } }
+      }
+    },
+    "Вранці": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Вранці" } },
+        "en": { "stringUnit": { "state": "translated", "value": "In the morning" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Утром" } }
+      }
+    },
+    "Ввечері": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Ввечері" } },
+        "en": { "stringUnit": { "state": "translated", "value": "In the evening" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Вечером" } }
+      }
+    },
+    "Удень": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Удень" } },
+        "en": { "stringUnit": { "state": "translated", "value": "By day" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Днём" } }
+      }
+    },
+    "Вночі": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Вночі" } },
+        "en": { "stringUnit": { "state": "translated", "value": "At night" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Ночью" } }
+      }
+    },
+    "У робочий час": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "У робочий час" } },
+        "en": { "stringUnit": { "state": "translated", "value": "During work" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "В рабочее время" } }
+      }
+    },
+    "Поза роботою": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Поза роботою" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Off work" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Вне работы" } }
+      }
+    },
+    "Інакше (порожньо)": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Інакше (порожньо)" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Otherwise (empty)" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Иначе (пусто)" } }
+      }
+    },
+    "Немає зв'язку": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Немає зв'язку" } },
+        "en": { "stringUnit": { "state": "translated", "value": "No connection" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Нет связи" } }
+      }
+    },
+    "Є зв'язок (порожньо)": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Є зв'язок (порожньо)" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Connected (empty)" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Есть связь (пусто)" } }
+      }
+    },
+    "ДЕНЬ": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "ДЕНЬ" } },
+        "en": { "stringUnit": { "state": "translated", "value": "DAY" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "ДЕНЬ" } }
+      }
+    },
+    "НІЧ": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "НІЧ" } },
+        "en": { "stringUnit": { "state": "translated", "value": "NIGHT" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "НОЧЬ" } }
+      }
+    },
+    "РОБОТА": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "РОБОТА" } },
+        "en": { "stringUnit": { "state": "translated", "value": "WORK" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "РАБОТА" } }
+      }
+    },
+    "ВІЛЬНО": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "ВІЛЬНО" } },
+        "en": { "stringUnit": { "state": "translated", "value": "FREE" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "СВОБОДНО" } }
+      }
+    },
+    "МАЛО": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "МАЛО" } },
+        "en": { "stringUnit": { "state": "translated", "value": "LOW" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "МАЛО" } }
+      }
+    },
+    "ЗАРЯДКА": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "ЗАРЯДКА" } },
+        "en": { "stringUnit": { "state": "translated", "value": "CHARGING" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "ЗАРЯДКА" } }
+      }
+    },
+    "НЕМАЄ ЗВ'ЯЗКУ": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "НЕМАЄ ЗВ'ЯЗКУ" } },
+        "en": { "stringUnit": { "state": "translated", "value": "NO LINK" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "НЕТ СВЯЗИ" } }
+      }
+    },
+    "КОЛИ ПОКАЗУВАТИ ІНШЕ": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "КОЛИ ПОКАЗУВАТИ ІНШЕ" } },
+        "en": { "stringUnit": { "state": "translated", "value": "WHEN TO SHOW THE OTHER ONE" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "КОГДА ПОКАЗЫВАТЬ ДРУГОЕ" } }
+      }
+    },
+    "ЩО ПОКАЗУВАТИ В КОЖНОМУ ВИПАДКУ": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "ЩО ПОКАЗУВАТИ В КОЖНОМУ ВИПАДКУ" } },
+        "en": { "stringUnit": { "state": "translated", "value": "WHAT TO SHOW IN EACH CASE" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "ЧТО ПОКАЗЫВАТЬ В КАЖДОМ СЛУЧАЕ" } }
+      }
+    },
+    "торкніться, щоб змінити": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "торкніться, щоб змінити" } },
+        "en": { "stringUnit": { "state": "translated", "value": "tap to change" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "коснитесь, чтобы изменить" } }
+      }
+    },
+    "Торкніться варіанта: він з'явиться на полотні, і його можна змінити. На браслеті варіант обирається сам. У превʼю завжди видно перший варіант: умови там не рахуються.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Торкніться варіанта: він з'явиться на полотні, і його можна змінити. На браслеті варіант обирається сам. У превʼю завжди видно перший варіант: умови там не рахуються." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Tap a variant: it appears on the canvas and can be changed. On the band the variant is chosen automatically. The preview always shows the first variant: rules are not evaluated there." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Коснитесь варианта: он появится на полотне, и его можно изменить. На браслете вариант выбирается сам. В превью всегда виден первый вариант: условия там не считаются." } }
+      }
     }
   },
   "version": "1.0"

@@ -86,6 +86,7 @@ struct ContentView: View {
         let face: FaceFile
     }
     @AppStorage("verboseLog") private var verboseLog = false
+    @AppStorage("betaFeatures") private var betaFeatures = false
     @Environment(\.scenePhase) private var scenePhase
 
     private var keyValid: Bool {
@@ -395,6 +396,11 @@ struct ContentView: View {
                     Text("Застосунок")
                 } footer: {
                     Text("BandFace працює з Xiaomi Smart Band 10 і 11. Сумісність з іншими моделями браслетів і годинників не протестована.")
+                }
+                Section {
+                    Toggle(isOn: $betaFeatures) { SettingsLabel("Тестові функції (BETA)", tile: .beta) }
+                } footer: {
+                    Text("Ранні можливості, які ще перевіряються на браслеті. Зараз: елемент «Змінюється сам» у редакторі (лише Band 11).")
                 }
             }
             .navigationTitle("Налаштування")
@@ -1332,7 +1338,7 @@ private extension Text {
 /// Профіль градієнта виміряно з прикладу: світлий довше тримається вгорі, темніє ближче до низу.
 /// Кольори однакові для світлої й темної теми; масиви створюються один раз.
 enum SettingsTile {
-    case key, log, theme, language, version, restore, privacy
+    case key, log, theme, language, version, restore, privacy, beta
 
     private static func rgb(_ hex: UInt32) -> Color {
         Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
@@ -1344,6 +1350,7 @@ enum SettingsTile {
     private static let versionColors = [rgb(0x9D9DA0), rgb(0x9A9A9C), rgb(0x89898C)]
     private static let restoreColors = [rgb(0xFF6483), rgb(0xFF5578), rgb(0xE93D66)]
     private static let privacyColors = [rgb(0x6B7CFF), rgb(0x5B6CF5), rgb(0x4452E0)]
+    private static let betaColors = [rgb(0xFF8A4C), rgb(0xFF7A33), rgb(0xEC6419)]
 
     var colors: [Color] {
         switch self {
@@ -1354,6 +1361,7 @@ enum SettingsTile {
         case .version: return Self.versionColors
         case .restore: return Self.restoreColors
         case .privacy: return Self.privacyColors
+        case .beta: return Self.betaColors
         }
     }
 
@@ -1367,6 +1375,7 @@ enum SettingsTile {
         case .version: InfoGlyph().frame(width: 20, height: 20)
         case .restore: RestoreGlyph().frame(width: 20, height: 20)
         case .privacy: ShieldGlyph().frame(width: 20, height: 20)
+        case .beta: Image(systemName: "wand.and.stars").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
         }
     }
 }

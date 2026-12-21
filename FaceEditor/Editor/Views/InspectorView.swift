@@ -26,7 +26,7 @@ struct InspectorView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(kind.title).font(.title3.weight(.bold))
+                    Text(ConditionalElement.isCond(res) ? loc("Змінюється сам") : kind.title).font(.title3.weight(.bold))
                     if let s = res?.string("source") { Text(SampleData.title(s)).font(.footnote).foregroundStyle(.secondary) }
                 }
                 Spacer()

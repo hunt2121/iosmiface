@@ -567,6 +567,7 @@ final class FaceProject: ObservableObject, Identifiable {
         let (st, log) = prepareStorage()
         // Band 10/11 знає лише indexed8: усі картинки не в палітрі (фото, циферблати від інших браслетів) — у 256 кольорів (Б-1);
         // ≤ 256 кольорів — точно, інакше округлення to256
+        ConditionalElement.flattenForBand10(st)   // Band 10 без умов: лишається другий («інакше») варіант
         Band10.fixImages(st)
         let data = try WatchfaceCompiler.build(from: st, log: log)
         return (data, log.warnings)
@@ -579,6 +580,7 @@ final class FaceProject: ObservableObject, Identifiable {
     func compileAsync(band11: Bool = false) async throws -> (Data, [String]) {
         let target = band11 ? FaceProject(id: id, folder: folder, root: root.copy(), files: loadedFiles ?? files, meta: meta) : self
         let (st, log) = target.prepareStorage(band11: band11)
+        if !band11 { ConditionalElement.flattenForBand10(st) }   // Band 10 без умов: лишається другий («інакше») варіант
         let box = CompileJob(storage: st, log: log)
         return try await Task.detached(priority: .userInitiated) {
             Band10.fixImages(box.storage)

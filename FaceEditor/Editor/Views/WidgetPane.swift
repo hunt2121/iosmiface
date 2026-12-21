@@ -55,6 +55,7 @@ private struct CardRow<M: View>: View {
     let sub: String
     var badge: String? = nil
     var selected = false
+    var showMenu = true
     @ViewBuilder let menu: () -> M
 
     var body: some View {
@@ -72,8 +73,10 @@ private struct CardRow<M: View>: View {
                 Text(verbatim: sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            Menu { menu() } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary).frame(width: 32, height: 32)
+            if showMenu {
+                Menu { menu() } label: {
+                    Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary).frame(width: 32, height: 32)
+                }
             }
         }
         .padding(.horizontal, 12).frame(height: 56)
@@ -222,6 +225,7 @@ struct SlotPane: View {
     var body: some View {
         let ws = WidgetSlots.widgets(project, slot)
         let origin = CGPoint(x: CGFloat(layout.int("x")), y: CGFloat(layout.int("y")))
+        let isCond = ConditionalElement.isCond(slot)   // «Змінюється сам» (BETA): два варіанти, браслет обирає за умовою
         VStack(alignment: .leading, spacing: 10) {
             if let o = open, ws.contains(where: { $0 === o }) {
                 Button { open = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
@@ -229,11 +233,16 @@ struct SlotPane: View {
             } else {
                 let shownIdx = min(WidgetSlots.shown(project, slot), max(0, ws.count - 1))
                 SizeRow(project: project, widgets: ws, layout: layout, isSlot: true)
-                Text(verbatim: loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                if isCond, let pr = ConditionalElement.preset(of: project, slot) {
+                    Text(verbatim: loc("КОЛИ ПОКАЗУВАТИ ІНШЕ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(verbatim: pr.title + " · " + pr.caption).font(.subheadline)
+                }
+                Text(verbatim: isCond ? loc("ЩО ПОКАЗУВАТИ В КОЖНОМУ ВИПАДКУ") : loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 ForEach(Array(ws.enumerated()), id: \.offset) { i, w in
-                    let sub = String(format: loc("натискання: %@"), appTitle(w.string("jumpApp"))) + (i == shownIdx ? " · " + loc("на полотні") : "")
+                    let sub = isCond ? (i == shownIdx ? loc("на полотні") : loc("торкніться, щоб змінити"))
+                        : String(format: loc("натискання: %@"), appTitle(w.string("jumpApp"))) + (i == shownIdx ? " · " + loc("на полотні") : "")
                     CardRow(project: project, res: w, title: w.string("widgetName") ?? loc("Віджет"), sub: sub,
-                            badge: i == 0 ? loc("типовий") : nil, selected: i == shownIdx) {
+                            badge: isCond ? nil : (i == 0 ? loc("типовий") : nil), selected: i == shownIdx, showMenu: !isCond) {
                         if i > 0 { Button { project.edit { _ in WidgetSlots.moveItem(slot, i, -1) } } label: { Label(loc("Вище"), systemImage: "arrow.up") } }
                         if i < ws.count - 1 { Button { project.edit { _ in WidgetSlots.moveItem(slot, i, 1) } } label: { Label(loc("Нижче"), systemImage: "arrow.down") } }
                         Button { open = nil; project.edit { WidgetSlots.slotTakeOut($0, slot, i) } } label: { Label(loc("Вийняти зі слота"), systemImage: "rectangle.portrait.and.arrow.right") }
@@ -247,6 +256,10 @@ struct SlotPane: View {
                         project.objectWillChange.send()
                     }
                 }
+                if isCond {
+                    Text("Торкніться варіанта: він з'явиться на полотні, і його можна змінити. На браслеті варіант обирається сам. У превʼю завжди видно перший варіант: умови там не рахуються.")
+                        .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
                 HStack(spacing: 8) {
                     Button {
                         var made: XNode?
@@ -277,6 +290,7 @@ struct SlotPane: View {
                 Text("На браслеті: утримуйте циферблат → «Налаштувати» → торкніться цього місця й виберіть, що показувати. Мініатюри для вибору застосунок робить сам.")
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 SlotFramePanel(project: project, slot: slot)
+                }
             }
         }
     }

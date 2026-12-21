@@ -34,14 +34,18 @@ struct AddElementSheet: View {
     @State private var showDigitPhotos = false
     @State private var askSet = false
     @State private var fontArtFor: XNode?
+    /// Налаштування → «Тестові функції (BETA)»: елемент «Змінюється сам» (лише Band 11)
+    @AppStorage("betaFeatures") private var beta = false
+    @State private var showCond = false
 
     private struct Tile: Identifiable {
         let kind: ElementKind; let caption: String; let filter: Filter; let enabled: Bool
         var preset: String? = nil
-        var title: String { preset == "clock" ? loc("Годинник") : kind.title }
+        var title: String { preset == "clock" ? loc("Годинник") : preset == "cond" ? loc("Змінюється сам") : kind.title }
         var id: String { preset ?? kind.rawValue }
     }
-    private let tiles: [Tile] = [
+    private var tiles: [Tile] { baseTiles + (beta ? [Tile(kind: .slot, caption: "показує одне або інше за умовою · Band 11 · BETA", filter: .decor, enabled: true, preset: "cond")] : []) }
+    private let baseTiles: [Tile] = [
         Tile(kind: .label, caption: "рядок картинкою", filter: .decor, enabled: true),
         Tile(kind: .digits, caption: "картинки цифр", filter: .data, enabled: true),
         Tile(kind: .values, caption: "своя картинка для кожного стану", filter: .data, enabled: true),
@@ -74,11 +78,11 @@ struct AddElementSheet: View {
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                         ForEach(tiles.filter { (filter == .all || $0.filter == filter) && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || loc($0.caption).localizedCaseInsensitiveContains(query)) }) { t in
-                            Button { if t.preset == "clock" { addClock() } else { choose(t.kind) } } label: { tile(t) }
+                            Button { if t.preset == "clock" { addClock() } else if t.preset == "cond" { showCond = true } else { choose(t.kind) } } label: { tile(t) }
                                 .buttonStyle(.plain)
                                 // довге натискання — «Як це виглядає»
                                 .contextMenu {
-                                    Button { if t.preset == "clock" { addClock() } else { choose(t.kind) } } label: { Label("Додати", systemImage: "plus") }
+                                    Button { if t.preset == "clock" { addClock() } else if t.preset == "cond" { showCond = true } else { choose(t.kind) } } label: { Label("Додати", systemImage: "plus") }
                                 } preview: {
                                     GalleryPreviewCard(kind: t.kind, clock: t.preset == "clock", title: t.title)
                                 }
@@ -97,6 +101,14 @@ struct AddElementSheet: View {
             .navigationTitle("Додати елемент")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Скасувати") { dismiss() } } }
+            .sheet(isPresented: $showCond) {
+                ConditionPresetSheet { preset in
+                    let c = center
+                    project.edit { ConditionalElement.add($0, preset: preset, theme: theme, center: c) }
+                    showCond = false
+                    finish()
+                }
+            }
             .navigationDestination(isPresented: $showSource) {
                 DataSourcePicker(current: nil, onPick: { src in if let k = pendingKind { add(k, source: src) } }, keepOpen: true, kind: pendingKind)
             }

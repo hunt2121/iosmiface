@@ -394,7 +394,7 @@
 ```
 [var body] VStack(alignment: .leading, spacing: 14) {
 [var body] VStack(alignment: .leading, spacing: 2) {
-[var body] Text(kind.title).font(.title3.weight(.bold))
+[var body] Text(ConditionalElement.isCond(res) ? loc("Змінюється сам") : kind.title).font(.title3.weight(.bold))
 [var body] if let s = res?.string("source") { Text(SampleData.title(s)).font(.footnote).foregroundStyle(.secondary) }
 [var body] Spacer()
 [var body] .padding(.horizontal, 16)
@@ -850,7 +850,10 @@
 [var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 [var body] VStack(alignment: .leading, spacing: 10) {
 [var body] Button { open = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
-[var body] Text(verbatim: loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+[var body] Text(verbatim: loc("КОЛИ ПОКАЗУВАТИ ІНШЕ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+[var body] Text(verbatim: pr.title + " · " + pr.caption).font(.subheadline)
+[var body] Text(verbatim: isCond ? loc("ЩО ПОКАЗУВАТИ В КОЖНОМУ ВИПАДКУ") : loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+[var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 [var body] HStack(spacing: 8) {
 [var body] Text("+ Новий віджет").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 40)
 [var body] .buttonStyle(.plain)
@@ -998,6 +1001,7 @@
 [func rgb] case .version: InfoGlyph().frame(width: 20, height: 20)
 [func rgb] case .restore: RestoreGlyph().frame(width: 20, height: 20)
 [func rgb] case .privacy: ShieldGlyph().frame(width: 20, height: 20)
+[func rgb] case .beta: Image(systemName: "wand.and.stars").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
 [var body] let shape = RoundedRectangle(cornerRadius: 8.3, style: .continuous)
 [var body] .frame(width: 30, height: 30)
 [var body] VStack(alignment: .leading, spacing: 4) {
@@ -1517,4 +1521,23 @@
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] .presentationDetents([.medium])
 [func row] Spacer()
+```
+
+## Файл: FaceEditor/Editor/Views/ConditionPresetSheet.swift — FaceEditor/Editor/Views/ConditionPresetSheet.swift
+Статус: 🔒
+
+```
+[var body] VStack(alignment: .leading, spacing: 10) {
+[var body] .font(.footnote).foregroundStyle(.secondary)
+[var body] VStack(alignment: .leading, spacing: 2) {
+[var body] Text(verbatim: pr.title).font(.body.weight(.semibold))
+[var body] Text(verbatim: pr.caption).font(.caption).foregroundStyle(.secondary)
+[var body] .frame(maxWidth: .infinity, alignment: .leading)
+[var body] .padding(.horizontal, 14).padding(.vertical, 12)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] .buttonStyle(.plain)
+[var body] .font(.footnote).foregroundStyle(.secondary)
+[var body] .padding(16)
+[var body] .navigationBarTitleDisplayMode(.inline)
+[var body] .presentationDetents([.large])
 ```
