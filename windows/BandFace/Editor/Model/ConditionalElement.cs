@@ -13,7 +13,7 @@ namespace BandFace.Creator
     static class ConditionalElement
     {
         /// <summary>Готові приклади (ключі для S.Get: cp_*, cpc_*, cpy_*, cpn_*, cpyt_*, cpnt_*)</summary>
-        public static readonly string[] Presets = { "amPm", "dayNight", "workHours", "lowBattery", "charging", "noConnection" };
+        public static readonly string[] Presets = { "amPm", "dayNight", "workHours", "lowBattery", "charging", "noConnection", "weekday", "tempUnit" };
 
         /// <summary>Налаштування → «Тестові функції (BETA)»</summary>
         public static bool Enabled => BandFace.Storage.LoadText("beta") == "1";
@@ -30,13 +30,15 @@ namespace BandFace.Creator
                 case "workHours": return new[] { Tuple.Create("timeHour", ">=", 9), Tuple.Create("timeHour", "<", 18) };
                 case "lowBattery": return new[] { Tuple.Create("systemStatusBattery", "<", 20) };
                 case "charging": return new[] { Tuple.Create("systemStatusCharge", "==", 1) };
+                case "weekday": return new[] { Tuple.Create("dateWeek", ">=", 1), Tuple.Create("dateWeek", "<=", 5) };
+                case "tempUnit": return new[] { Tuple.Create("weatherTemperatureUnit", "==", 0) };
                 default: return new[] { Tuple.Create("systemStatusBluetooth", "==", 0) };   // noConnection
             }
         }
 
         /// <summary>Напис у варіанті за замовчуванням; null — порожній варіант</summary>
-        static string YesText(string id) => id == "amPm" ? "AM" : S.Get("cpyt_" + id);
-        static string NoText(string id) => id == "amPm" ? "PM" : id == "dayNight" || id == "workHours" ? S.Get("cpnt_" + id) : null;
+        static string YesText(string id) => id == "amPm" ? "AM" : id == "tempUnit" ? "°C" : S.Get("cpyt_" + id);
+        static string NoText(string id) => id == "amPm" ? "PM" : id == "tempUnit" ? "°F" : id == "dayNight" || id == "workHours" || id == "weekday" ? S.Get("cpnt_" + id) : null;
 
         /// <summary>Який готовий приклад задає умову слота</summary>
         public static string PresetOf(FaceProject p, XNode slot)
