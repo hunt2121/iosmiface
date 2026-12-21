@@ -53,7 +53,7 @@ namespace BandFace.Faces
         // Translation
         byte[][] strs;
         // Slot
-        string slotType = ""; byte[] condRef; int slotKind;
+        string slotType = ""; byte[] condRef; byte[] condRaw; int slotKind;
         // Condition: гілки (OR) із листками (AND): (джерело, операція, значення)
         readonly List<List<Tuple<ushort, int, int>>> condBranches = new List<List<Tuple<ushort, int, int>>>();
         public bool IsCondSlot => Type == 8 && slotType == "condition"; byte[] appWidget; readonly List<byte[]> slotItems = new List<byte[]>();
@@ -224,6 +224,14 @@ namespace BandFace.Faces
                     break;
                 case 10:
                     Name = Bytes.Str(Required("name"));
+                    if (e.Has("raw"))
+                    {
+                        // тест: готові байти запису Condition (hex)
+                        var hx = Bytes.Str(e.Raw("raw")).Replace(" ", "");
+                        condRaw = new byte[hx.Length / 2];
+                        for (int i = 0; i < condRaw.Length; i++) condRaw[i] = Convert.ToByte(hx.Substring(i * 2, 2), 16);
+                        break;
+                    }
                     foreach (var cmp in e.All("Compare"))
                     {
                         var leaves = new List<Tuple<ushort, int, int>>();
@@ -555,6 +563,7 @@ namespace BandFace.Faces
                 {
                     // гілки (АБО) з листками (І): заголовок гілки [0][1][листків]; після першого — опис [джерело][1][листків]; листок [0][оп][джерело][знач]; кінець u16 0
                     int bi = 0;
+                    if (condRaw != null) { o.Append(condRaw); break; }
                     foreach (var br in condBranches)
                     {
                         o.U16(0); o.U16(1); o.U32(br.Count);
