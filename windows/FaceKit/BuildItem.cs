@@ -246,6 +246,8 @@ namespace BandFace.Faces
                         if (leaves.Count > 0) condBranches.Add(leaves);
                     }
                     if (condBranches.Count == 0) throw new FaceCompilerException("Condition " + Name + " has no Compare/Param");
+                    // перевірено на Band 11: гілка 0 з двома й більше листками сама не спрацьовує; з дублем гілки (як пише стоковий збирач) — працює
+                    if (condBranches[0].Count > 1) condBranches.Insert(1, condBranches[0]);
                     break;
                 case 9:
                 {
