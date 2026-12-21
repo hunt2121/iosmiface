@@ -851,7 +851,8 @@
 [var body] VStack(alignment: .leading, spacing: 10) {
 [var body] Button { open = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
 [var body] Text(verbatim: loc("КОЛИ ПОКАЗУВАТИ ІНШЕ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-[var body] Text(verbatim: pr.title + " · " + pr.caption).font(.subheadline)
+[var body] if let pr = ConditionalElement.preset(of: project, slot) { Text(verbatim: pr.title).font(.subheadline.weight(.semibold)) }
+[var body] Text(verbatim: rt.text).font(.subheadline)
 [var body] Text(verbatim: isCond ? loc("ЩО ПОКАЗУВАТИ В КОЖНОМУ ВИПАДКУ") : loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
 [var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 [var body] HStack(spacing: 8) {
@@ -1536,8 +1537,25 @@
 [var body] .padding(.horizontal, 14).padding(.vertical, 12)
 [var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [var body] .buttonStyle(.plain)
+[var body] VStack(alignment: .leading, spacing: 2) {
+[var body] Text(verbatim: loc("Свої правила…")).font(.body.weight(.semibold))
+[var body] Text(verbatim: loc("Створіть умову самі: один параметр і до двох перевірок.")).font(.caption).foregroundStyle(.secondary)
+[var body] .frame(maxWidth: .infinity, alignment: .leading)
+[var body] .padding(.horizontal, 14).padding(.vertical, 12)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] .buttonStyle(.plain)
 [var body] .font(.footnote).foregroundStyle(.secondary)
 [var body] .padding(16)
+[var body] .navigationBarTitleDisplayMode(.inline)
+[var body] .presentationDetents([.large])
+```
+
+## Файл: FaceEditor/Editor/Views/CustomRuleSheet.swift — FaceEditor/Editor/Views/CustomRuleSheet.swift
+Статус: 🔒
+
+```
+[var body] if let h = r.source.hint { Text(verbatim: h).font(.footnote).foregroundStyle(.secondary) }
+[var body] Section(loc("Показувати, коли")) { Text(verbatim: r.sentence).font(.body.weight(.semibold)) }
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] .presentationDetents([.large])
 ```

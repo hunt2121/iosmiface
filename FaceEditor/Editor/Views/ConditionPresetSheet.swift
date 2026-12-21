@@ -5,6 +5,8 @@ import SwiftUI
 
 struct ConditionPresetSheet: View {
     var onPick: (ConditionPreset) -> Void
+    var onCustom: (CustomRule) -> Void = { _ in }   // «Свої правила…» (CustomRuleSheet.swift)
+    @State private var showCustom = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -25,6 +27,16 @@ struct ConditionPresetSheet: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    Button { showCustom = true } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: loc("Свої правила…")).font(.body.weight(.semibold))
+                            Text(verbatim: loc("Створіть умову самі: один параметр і до двох перевірок.")).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+                    }
+                    .buttonStyle(.plain)
                     Text("Потім торкніться кожного варіанта на екрані елемента й змініть текст, картинку чи колір, як у звичайних елементах.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -35,5 +47,6 @@ struct ConditionPresetSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Скасувати") { dismiss() } } }
         }
         .presentationDetents([.large])
+        .sheet(isPresented: $showCustom) { CustomRuleSheet { r in onCustom(r) } }
     }
 }

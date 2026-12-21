@@ -102,12 +102,17 @@ struct AddElementSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Скасувати") { dismiss() } } }
             .sheet(isPresented: $showCond) {
-                ConditionPresetSheet { preset in
+                ConditionPresetSheet(onPick: { preset in
                     let c = center
                     project.edit { ConditionalElement.add($0, preset: preset, theme: theme, center: c) }
                     showCond = false
                     finish()
-                }
+                }, onCustom: { rule in
+                    let c = center
+                    project.edit { ConditionalElement.addCustom($0, rule: rule, theme: theme, center: c) }
+                    showCond = false
+                    finish()
+                })
             }
             .navigationDestination(isPresented: $showSource) {
                 DataSourcePicker(current: nil, onPick: { src in if let k = pendingKind { add(k, source: src) } }, keepOpen: true, kind: pendingKind)

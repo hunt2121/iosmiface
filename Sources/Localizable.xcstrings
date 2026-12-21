@@ -23906,6 +23906,246 @@
         "en": { "stringUnit": { "state": "translated", "value": "WEEKEND" } },
         "ru": { "stringUnit": { "state": "translated", "value": "ВЫХОДНЫЕ" } }
       }
+    },
+    "0 глибока ніч, 1 світанок, 2 ранній ранок, 3 перша половина дня, 4 полудень, 5 по обіді, 6 вечір до заходу, 7 сутінки, 8 вечір і ніч. Точні межі визначає браслет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "0 глибока ніч, 1 світанок, 2 ранній ранок, 3 перша половина дня, 4 полудень, 5 по обіді, 6 вечір до заходу, 7 сутінки, 8 вечір і ніч. Точні межі визначає браслет." } },
+        "en": { "stringUnit": { "state": "translated", "value": "0 deep night, 1 dawn, 2 early morning, 3 first half of the day, 4 noon, 5 afternoon, 6 evening before sunset, 7 twilight, 8 evening and night. The exact limits are set by the band." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "0 глубокая ночь, 1 рассвет, 2 раннее утро, 3 первая половина дня, 4 полдень, 5 после обеда, 6 вечер до заката, 7 сумерки, 8 вечер и ночь. Точные границы определяет браслет." } }
+      }
+    },
+    "0 неділя, 1 понеділок … 6 субота": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "0 неділя, 1 понеділок … 6 субота" } },
+        "en": { "stringUnit": { "state": "translated", "value": "0 Sunday, 1 Monday … 6 Saturday" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "0 воскресенье, 1 понедельник … 6 суббота" } }
+      }
+    },
+    "І ще одна перевірка": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "І ще одна перевірка" } },
+        "en": { "stringUnit": { "state": "translated", "value": "And one more check" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "И ещё одна проверка" } }
+      }
+    },
+    "Інакше": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Інакше" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Otherwise" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Иначе" } }
+      }
+    },
+    "Година": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Година" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Hour" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Час" } }
+      }
+    },
+    "Друга перевірка": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Друга перевірка" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Second check" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Вторая проверка" } }
+      }
+    },
+    "Заряд, %": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Заряд, %" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Battery, %" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Заряд, %" } }
+      }
+    },
+    "Значення": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Значення" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Value" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Значение" } }
+      }
+    },
+    "Коли так": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Коли так" } },
+        "en": { "stringUnit": { "state": "translated", "value": "When yes" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Когда да" } }
+      }
+    },
+    "Кроки до цілі, %": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Кроки до цілі, %" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Steps to goal, %" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Шаги до цели, %" } }
+      }
+    },
+    "НІ": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "НІ" } },
+        "en": { "stringUnit": { "state": "translated", "value": "NO" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "НЕТ" } }
+      }
+    },
+    "ТАК": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "ТАК" } },
+        "en": { "stringUnit": { "state": "translated", "value": "YES" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "ДА" } }
+      }
+    },
+    "Параметр": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Параметр" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Parameter" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Параметр" } }
+      }
+    },
+    "Перша перевірка": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Перша перевірка" } },
+        "en": { "stringUnit": { "state": "translated", "value": "First check" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Первая проверка" } }
+      }
+    },
+    "Показувати, коли": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Показувати, коли" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Show when" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Показывать, когда" } }
+      }
+    },
+    "Свої правила": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Свої правила" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Custom rules" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Свои правила" } }
+      }
+    },
+    "Свої правила…": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Свої правила…" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Custom rules…" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Свои правила…" } }
+      }
+    },
+    "Складне правило, лише перегляд": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Складне правило, лише перегляд" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Complex rule, view only" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Сложное правило, только просмотр" } }
+      }
+    },
+    "Текст, коли ні": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Текст, коли ні" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Text when no" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Текст, когда нет" } }
+      }
+    },
+    "Текст, коли так": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Текст, коли так" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Text when yes" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Текст, когда да" } }
+      }
+    },
+    "Умова": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Умова" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Condition" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Условие" } }
+      }
+    },
+    "Частина доби": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Частина доби" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Part of day" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Часть суток" } }
+      }
+    },
+    "Що перевіряти": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Що перевіряти" } },
+        "en": { "stringUnit": { "state": "translated", "value": "What to check" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Что проверять" } }
+      }
+    },
+    "або": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "або" } },
+        "en": { "stringUnit": { "state": "translated", "value": "or" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "или" } }
+      }
+    },
+    "дорівнює": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "дорівнює" } },
+        "en": { "stringUnit": { "state": "translated", "value": "equals" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "равно" } }
+      }
+    },
+    "менше ніж": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "менше ніж" } },
+        "en": { "stringUnit": { "state": "translated", "value": "less than" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "меньше чем" } }
+      }
+    },
+    "не більше": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "не більше" } },
+        "en": { "stringUnit": { "state": "translated", "value": "at most" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "не больше" } }
+      }
+    },
+    "не менше": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "не менше" } },
+        "en": { "stringUnit": { "state": "translated", "value": "at least" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "не меньше" } }
+      }
+    },
+    "і": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "і" } },
+        "en": { "stringUnit": { "state": "translated", "value": "and" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "и" } }
+      }
+    },
+    "Створіть умову самі: один параметр і до двох перевірок.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Створіть умову самі: один параметр і до двох перевірок." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Make your own rule: one parameter and up to two checks." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Создайте условие сами: один параметр и до двух проверок." } }
+      }
     }
   },
   "version": "1.0"

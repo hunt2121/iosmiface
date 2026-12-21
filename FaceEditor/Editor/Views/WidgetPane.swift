@@ -233,9 +233,10 @@ struct SlotPane: View {
             } else {
                 let shownIdx = min(WidgetSlots.shown(project, slot), max(0, ws.count - 1))
                 SizeRow(project: project, widgets: ws, layout: layout, isSlot: true)
-                if isCond, let pr = ConditionalElement.preset(of: project, slot) {
+                if isCond, let rt = ConditionalElement.ruleText(project, slot) {
                     Text(verbatim: loc("КОЛИ ПОКАЗУВАТИ ІНШЕ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(verbatim: pr.title + " · " + pr.caption).font(.subheadline)
+                    if let pr = ConditionalElement.preset(of: project, slot) { Text(verbatim: pr.title).font(.subheadline.weight(.semibold)) }
+                    Text(verbatim: rt.text).font(.subheadline)
                 }
                 Text(verbatim: isCond ? loc("ЩО ПОКАЗУВАТИ В КОЖНОМУ ВИПАДКУ") : loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 ForEach(Array(ws.enumerated()), id: \.offset) { i, w in

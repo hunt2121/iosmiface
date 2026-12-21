@@ -108,7 +108,7 @@ enum ConditionalElement {
     }
 
     /// Напис картинкою (білий, жирний); розмір по тексту
-    private static func labelImage(_ text: String) -> RGBAImage {
+    static func labelImage(_ text: String) -> RGBAImage {
         let font = UIFont.systemFont(ofSize: 22, weight: .bold)
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.white]
         let size = (text as NSString).size(withAttributes: attrs)
@@ -117,9 +117,9 @@ enum ConditionalElement {
     }
 
     /// Порожній варіант: прозора картинка 2×2 (віджет без елементів на браслеті не перевірявся)
-    private static func emptyImage() -> RGBAImage { AssetFactory.render(2, 2) { _ in } }
+    static func emptyImage() -> RGBAImage { AssetFactory.render(2, 2) { _ in } }
 
-    private static func variant(_ p: FaceProject, title: String, img: RGBAImage, w: Int, h: Int) -> XNode {
+    static func variant(_ p: FaceProject, title: String, img: RGBAImage, w: Int, h: Int) -> XNode {
         let name = ElementFactory.addImageResource(p, img, base: "cond_label")
         let wd = WidgetSlots.newWidget(p, title: title, w: w, h: h)
         wd.add("Item").set("ref", "@" + name).set("x", int: 0).set("y", int: 0)
