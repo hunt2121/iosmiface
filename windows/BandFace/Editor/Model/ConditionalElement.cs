@@ -37,10 +37,6 @@ namespace BandFace.Creator
             }
         }
 
-        /// <summary>Напис у варіанті за замовчуванням; null — порожній варіант</summary>
-        static string YesText(string id) => id == "amPm" ? "AM" : id == "tempUnit" ? "°C" : S.Get("cpyt_" + id);
-        static string NoText(string id) => id == "amPm" ? "PM" : id == "tempUnit" ? "°F" : id == "dayNight" || id == "workHours" || id == "weekday" ? S.Get("cpnt_" + id) : null;
-
         /// <summary>Який готовий приклад задає умову слота</summary>
         public static string PresetOf(FaceProject p, XNode slot)
         {
@@ -54,9 +50,14 @@ namespace BandFace.Creator
         static RgbaImage Label(string text)
             => AssetFactory.LabelImage(new Generator(GenKind.Label) { Color = "#FFFFFF", FontSize = 22, Weight = 700, Style = "rounded", Text = text });
 
-        internal static XNode Variant(FaceProject p, string title, RgbaImage img, int w, int h)
+        static RgbaImage EmptyImage() => new RgbaImage(2, 2, new byte[16]);   // віджет без елементів на браслеті не перевірявся
+        public static bool IsPlaceholder(XNode it) => (it.Str("ref") ?? "").StartsWith("@cond_empty");
+        public static bool IsEmptyVariant(XNode w) => w.All("Item").All(IsPlaceholder);
+        public static XNode EmptyVariant(FaceProject p, string title) => Variant(p, title, EmptyImage(), 2, 2, "cond_empty");
+
+        internal static XNode Variant(FaceProject p, string title, RgbaImage img, int w, int h, string baseName = "cond_label")
         {
-            var name = ElementFactory.AddImageResource(p, img, "cond_label");
+            var name = ElementFactory.AddImageResource(p, img, baseName);
             var wd = WidgetSlots.NewWidget(p, title, w, h);
             wd.Add("Item").Set("ref", "@" + name).Set("x", 0).Set("y", 0);
             return wd;
@@ -65,13 +66,9 @@ namespace BandFace.Creator
         /// <summary>Додає елемент «Змінюється сам» по центру: умова, два варіанти й слот</summary>
         public static void Add(FaceProject p, string preset, int theme, int cx, int cy)
         {
-            var yi = Label(YesText(preset));
-            var nt = NoText(preset);
-            // порожній варіант: прозора картинка 2×2 (віджет без елементів на браслеті не перевірявся)
-            var ni = nt != null ? Label(nt) : new RgbaImage(2, 2, new byte[16]);
-            int w = Math.Max(yi.W, ni.W), h = Math.Max(yi.H, ni.H);
-            var yes = Variant(p, S.Get("cpy_" + preset), yi, w, h);
-            var no = Variant(p, S.Get("cpn_" + preset), ni, w, h);
+            var yes = EmptyVariant(p, S.Get("cpy_" + preset));
+            var no = EmptyVariant(p, S.Get("cpn_" + preset));
+            int w = 40, h = 40;
             var cond = new XNode("Condition");
             cond.Set("name", p.UniqueName("cond")).Set("logic_op", "or").Set("preset", preset);
             var cmp = cond.Add("Compare");
@@ -109,6 +106,56 @@ namespace BandFace.Creator
                 res.Kids.Remove(s);
             }
             st.Files["manifest.xml"] = Xml.Print(root);
+        }
+
+        /// <summary>Кладе картинку у варіант (заглушку прибирає) і підганяє розмір слота</summary>
+        public static void AddMark(FaceProject p, XNode w, RgbaImage img)
+        {
+            w.Kids.RemoveAll(k => !k.IsComment && k.Tag == "Item" && IsPlaceholder(k));
+            var name = ElementFactory.AddImageResource(p, img, "mark");
+            w.Add("Item").Set("ref", "@" + name).Set("x", 0).Set("y", 0);
+            Refit(p, w);
+        }
+
+        /// <summary>Текст, який ввів сам користувач: білий напис картинкою</summary>
+        public static void AddText(FaceProject p, XNode w, string text)
+        {
+            var t = (text ?? "").Trim();
+            if (t.Length == 0) return;
+            AddMark(p, w, Label(t));
+        }
+
+        public static void RemoveItem(FaceProject p, XNode w, XNode it)
+        {
+            w.Kids.Remove(it);
+            if (w.All("Item").Count == 0)
+            {
+                var name = ElementFactory.AddImageResource(p, EmptyImage(), "cond_empty");
+                w.Add("Item").Set("ref", "@" + name).Set("x", 0).Set("y", 0);
+            }
+            Refit(p, w);
+        }
+
+        static void Refit(FaceProject p, XNode w)
+        {
+            WidgetSlots.Fit(p, w);
+            var s = WidgetSlots.SlotsOf(p, w).FirstOrDefault();
+            var l = s == null ? null : p.Themes.SelectMany(t => t.All("Layout")).FirstOrDefault(x => x.Str("ref") == "@" + s.Str("name"));
+            if (l != null) WidgetSlots.SetAutoSlot(p, WidgetSlots.Widgets(p, s), l);
+        }
+
+        /// <summary>Міняє правило слота на місці: варіанти лишаються. preset або custom</summary>
+        public static void ReplaceRule(FaceProject p, XNode slot, string preset, CustomRule custom)
+        {
+            var c = p.ResourceRef(slot.Str("condRef"));
+            if (c == null) return;
+            var leaves = preset != null ? Leaves(preset) : custom?.Leaves().ToArray();
+            if (leaves == null || leaves.Length == 0) return;
+            c.Kids.RemoveAll(k => !k.IsComment && k.Tag == "Compare");
+            var cmp = c.Add("Compare");
+            cmp.Set("logic_op", "and").Set("type", "data");
+            foreach (var lf in leaves) cmp.Add("Param").Set("value", lf.Item3).Set("source", lf.Item1).Set("operators", lf.Item2);
+            c.Set("preset", preset ?? "custom");
         }
     }
 }

@@ -249,16 +249,17 @@ namespace BandFace.Creator
                 back.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
                 back.MouseLeftButtonUp += (s, e) => { slotWidget = null; BuildInspector(); };
                 Add(back);
-                WidgetSection(slotWidget, origin, null, layout);
+                if (ConditionalElement.IsCond(slot)) CondVariantSection(slotWidget); else WidgetSection(slotWidget, origin, null, layout);
                 return;
             }
             SizeSection(ws, layout, true);
             bool isCond = ConditionalElement.IsCond(slot);   // «Змінюється сам» (BETA): два варіанти, браслет обирає за умовою
-            if (isCond && CustomRule.RuleText(project, slot, out _) is string rtext)
+            if (isCond && CustomRule.RuleText(project, slot, out var viewOnlyRule) is string rtext)
             {
                 Add(Ui.Header(S.Get("cpWhen")));
                 if (ConditionalElement.PresetOf(project, slot) is string pid) Add(Ui.Note(S.Get("cp_" + pid)));
                 Add(Ui.Note(rtext));
+                if (!viewOnlyRule) Add(Ui.Button(S.Get("cvChange"), () => PickRule(slot)));
             }
             Add(Ui.Header(isCond ? S.Get("cpEach") : S.Get("slChoices") + " · " + ws.Count));
             int shownIdx = Math.Min(WidgetSlots.Shown(project, slot), Math.Max(0, ws.Count - 1));
@@ -266,7 +267,7 @@ namespace BandFace.Creator
             {
                 int idx = i;
                 var w = ws[i];
-                var sub = isCond ? (idx == shownIdx ? S.Get("slShown") : S.Get("cpTapToChange"))
+                var sub = isCond ? (ConditionalElement.IsEmptyVariant(w) ? S.Get("cvNothing") : idx == shownIdx ? S.Get("slShown") : S.Get("cpTapToChange"))
                     : S.Get("slTap", TapTitle(w.Str("jumpApp"))) + (idx == shownIdx ? " · " + S.Get("slShown") : "");
                 Add(Card(w, w.Str("widgetName") ?? S.Get("elWidget"), sub, idx == shownIdx, () =>
                 {

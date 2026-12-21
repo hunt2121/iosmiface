@@ -19,7 +19,7 @@ namespace BandFace.Creator
         public static int Max(string s) => s == "timeHour" ? 23 : s == "miscTimeSection" ? 8 : s == "dateWeek" ? 6 : 100;
         public static string Hint(string s) => s == "miscTimeSection" ? S.Get("crh_section") : s == "dateWeek" ? S.Get("crh_week") : null;
 
-        public string Source = "timeHour", Op1 = ">=", Op2 = "<", YesText, NoText;
+        public string Source = "timeHour", Op1 = ">=", Op2 = "<";
         public int Val1 = 9, Val2 = 18;
         public bool UseSecond;
 
@@ -53,11 +53,9 @@ namespace BandFace.Creator
 
         public static void Add(FaceProject p, CustomRule r, int theme, int cx, int cy)
         {
-            var yi = ConditionalElement.LabelImage(r.YesText ?? "");
-            var ni = ConditionalElement.LabelImage(r.NoText ?? "");
-            int w = Math.Max(yi.W, ni.W), h = Math.Max(yi.H, ni.H);
-            var yes = ConditionalElement.Variant(p, S.Get("crWhenYes"), yi, w, h);
-            var no = ConditionalElement.Variant(p, S.Get("crOtherwise"), ni, w, h);
+            var yes = ConditionalElement.EmptyVariant(p, S.Get("crWhenYes"));
+            var no = ConditionalElement.EmptyVariant(p, S.Get("crOtherwise"));
+            int w = 40, h = 40;
             var cond = new XNode("Condition");
             cond.Set("name", p.UniqueName("cond")).Set("logic_op", "or").Set("preset", "custom");
             var cmp = cond.Add("Compare");

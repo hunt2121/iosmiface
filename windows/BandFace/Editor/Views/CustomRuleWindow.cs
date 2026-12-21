@@ -10,9 +10,9 @@ namespace BandFace.Creator
 {
     sealed class CustomRuleWindow : Window
     {
-        readonly CustomRule r = new CustomRule { YesText = S.Get("crYes"), NoText = S.Get("crNo") };
+        readonly CustomRule r = new CustomRule();
         readonly ComboBox src = new ComboBox(), op1 = new ComboBox(), op2 = new ComboBox();
-        readonly TextBox v1 = new TextBox { Text = "9" }, v2 = new TextBox { Text = "18" }, yes = new TextBox(), no = new TextBox();
+        readonly TextBox v1 = new TextBox { Text = "9" }, v2 = new TextBox { Text = "18" };
         readonly CheckBox more = new CheckBox { Content = S.Get("crMore"), Margin = new Thickness(0, 8, 0, 0) };
         readonly TextBlock sentence = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         readonly TextBlock hint = Ui.Note("");
@@ -30,7 +30,6 @@ namespace BandFace.Creator
             foreach (var s in CustomRule.Sources) src.Items.Add(CustomRule.SourceTitle(s));
             foreach (var o in CustomRule.Ops) { op1.Items.Add(CustomRule.OpTitle(o)); op2.Items.Add(CustomRule.OpTitle(o)); }
             src.SelectedIndex = 0; op1.SelectedIndex = 1; op2.SelectedIndex = 2;
-            yes.Text = r.YesText; no.Text = r.NoText;
             var sp = new StackPanel { Margin = new Thickness(20) };
             sp.Children.Add(Ui.Header(S.Get("crWhat")));
             sp.Children.Add(src); sp.Children.Add(hint);
@@ -41,9 +40,6 @@ namespace BandFace.Creator
             second.Children.Add(Ui.Header(S.Get("crCheck2")));
             second.Children.Add(Pair(op2, v2));
             sp.Children.Add(second);
-            sp.Children.Add(Ui.Header(S.Get("crShow")));
-            sp.Children.Add(Ui.Row(S.Get("crTextYes"), yes, 180));
-            sp.Children.Add(Ui.Row(S.Get("crTextNo"), no, 180));
             sp.Children.Add(Ui.Header(S.Get("crWhen")));
             sp.Children.Add(sentence);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
@@ -81,7 +77,6 @@ namespace BandFace.Creator
             r.Val1 = Math.Min(max, Math.Max(0, int.TryParse(v1.Text, out var a) ? a : 0));
             r.Val2 = Math.Min(max, Math.Max(0, int.TryParse(v2.Text, out var b) ? b : 0));
             r.UseSecond = more.IsChecked == true;
-            r.YesText = yes.Text; r.NoText = no.Text;
             second.Visibility = r.UseSecond ? Visibility.Visible : Visibility.Collapsed;
             var h = CustomRule.Hint(r.Source);
             hint.Text = h ?? ""; hint.Visibility = h == null ? Visibility.Collapsed : Visibility.Visible;
