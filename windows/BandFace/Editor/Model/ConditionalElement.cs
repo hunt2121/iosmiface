@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+// «Змінюється сам» (BETA, лише Band 11): слот-умова. Браслет сам показує один із двох віджетів за умовою (AM/PM, заряд…).
+// У маніфесті це <Condition> (гілки АБО з листками І) і <Slot type="condition">; перший віджет — «умова вірна», другий — «інакше».
+// Лише умови, перевірені на Band 11: операції ==, >=, <, <=; не більше двох листків в одній умові, джерело в умові одне;
+// вкладення умов у віджети не робимо (на браслеті не показується).
+
+using System;
+using System.Linq;
+using BandFace.Faces;
+
+namespace BandFace.Creator
+{
+    static class ConditionalElement
+    {
+        /// <summary>Готові приклади (ключі для S.Get: cp_*, cpc_*, cpy_*, cpn_*, cpyt_*, cpnt_*)</summary>
+        public static readonly string[] Presets = { "amPm", "dayNight", "workHours", "lowBattery", "charging", "noConnection" };
+
+        /// <summary>Налаштування → «Тестові функції (BETA)»</summary>
+        public static bool Enabled => BandFace.Storage.LoadText("beta") == "1";
+
+        public static bool IsCond(XNode n) => n != null && n.Tag == "Slot" && n.Str("type") == "condition";
+
+        /// <summary>Листки умови (І): (джерело, операція, значення) — лише перевірене на Band 11</summary>
+        static Tuple<string, string, int>[] Leaves(string id)
+        {
+            switch (id)
+            {
+                case "amPm": return new[] { Tuple.Create("miscIsAM", "==", 1) };
+                case "dayNight": return new[] { Tuple.Create("miscTimeSection", ">=", 1), Tuple.Create("miscTimeSection", "<", 7) };
+                case "workHours": return new[] { Tuple.Create("timeHour", ">=", 9), Tuple.Create("timeHour", "<", 18) };
+                case "lowBattery": return new[] { Tuple.Create("systemStatusBattery", "<", 20) };
+                case "charging": return new[] { Tuple.Create("systemStatusCharge", "==", 1) };
+                default: return new[] { Tuple.Create("systemStatusBluetooth", "==", 0) };   // noConnection
+            }
+        }
+
+        /// <summary>Напис у варіанті за замовчуванням; null — порожній варіант</summary>
+        static string YesText(string id) => id == "amPm" ? "AM" : S.Get("cpyt_" + id);
+        static string NoText(string id) => id == "amPm" ? "PM" : id == "dayNight" || id == "workHours" ? S.Get("cpnt_" + id) : null;
+
+        /// <summary>Який готовий приклад задає умову слота</summary>
+        public static string PresetOf(FaceProject p, XNode slot)
+        {
+            var c = p.ResourceRef(slot.Str("condRef"));
+            var id = c?.Str("preset");
+            return id != null && Presets.Contains(id) ? id : null;
+        }
+
+        static RgbaImage Label(string text)
+            => AssetFactory.LabelImage(new Generator(GenKind.Label) { Color = "#FFFFFF", FontSize = 22, Weight = 700, Style = "rounded", Text = text });
+
+        static XNode Variant(FaceProject p, string title, RgbaImage img, int w, int h)
+        {
+            var name = ElementFactory.AddImageResource(p, img, "cond_label");
+            var wd = WidgetSlots.NewWidget(p, title, w, h);
+            wd.Add("Item").Set("ref", "@" + name).Set("x", 0).Set("y", 0);
+            return wd;
+        }
+
+        /// <summary>Додає елемент «Змінюється сам» по центру: умова, два варіанти й слот</summary>
+        public static void Add(FaceProject p, string preset, int theme, int cx, int cy)
+        {
+            var yi = Label(YesText(preset));
+            var nt = NoText(preset);
+            // порожній варіант: прозора картинка 2×2 (віджет без елементів на браслеті не перевірявся)
+            var ni = nt != null ? Label(nt) : new RgbaImage(2, 2, new byte[16]);
+            int w = Math.Max(yi.W, ni.W), h = Math.Max(yi.H, ni.H);
+            var yes = Variant(p, S.Get("cpy_" + preset), yi, w, h);
+            var no = Variant(p, S.Get("cpn_" + preset), ni, w, h);
+            var cond = new XNode("Condition");
+            cond.Set("name", p.UniqueName("cond")).Set("logic_op", "or").Set("preset", preset);
+            var cmp = cond.Add("Compare");
+            cmp.Set("logic_op", "and").Set("type", "data");
+            foreach (var lf in Leaves(preset)) cmp.Add("Param").Set("value", lf.Item3).Set("source", lf.Item1).Set("operators", lf.Item2);
+            p.Resources.Kids.Add(cond);
+            var cn = "@" + cond.Str("name");
+            var slot = new XNode("Slot");
+            slot.Set("name", p.UniqueName("slot")).Set("type", "condition").Set("condRef", cn);
+            slot.Add("Item").Set("ref", "@" + yes.Str("name")).Set("condition", cn).Set("selectMethod", "inOrder");
+            slot.Add("Item").Set("ref", "@" + no.Str("name"));
+            p.Resources.Kids.Add(slot);
+            ElementFactory.AddLayout(p, slot.Str("name"), theme, cx - w / 2, cy - h / 2);
+        }
+
+        /// <summary>Для Band 10 (умов там немає): слот-умова замінюється на свій другий («інакше») віджет, умова зникає.
+        /// Працює на маніфесті збірки, живий проєкт не змінюється.</summary>
+        public static void FlattenForBand10(MemoryStorage st)
+        {
+            if (!st.Files.TryGetValue("manifest.xml", out var xml)) return;
+            var root = Xml.Parse(xml);
+            var res = root?.First("Resources");
+            if (res == null) return;
+            var slots = res.Elements.Where(IsCond).ToList();
+            if (slots.Count == 0) return;
+            foreach (var s in slots)
+            {
+                var name = s.Str("name");
+                var dflt = s.All("Item").LastOrDefault()?.Str("ref");
+                if (name == null || dflt == null) continue;
+                foreach (var th in root.All("Theme"))
+                    foreach (var l in th.All("Layout").Where(l => l.Str("ref") == "@" + name)) l.Set("ref", dflt);
+                var cr = s.Str("condRef");
+                if (cr != null) res.Kids.RemoveAll(k => !k.IsComment && k.Tag == "Condition" && "@" + k.Str("name") == cr);
+                res.Kids.Remove(s);
+            }
+            st.Files["manifest.xml"] = Xml.Print(root);
+        }
+    }
+}

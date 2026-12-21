@@ -253,26 +253,34 @@ namespace BandFace.Creator
                 return;
             }
             SizeSection(ws, layout, true);
-            Add(Ui.Header(S.Get("slChoices") + " · " + ws.Count));
+            bool isCond = ConditionalElement.IsCond(slot);   // «Змінюється сам» (BETA): два варіанти, браслет обирає за умовою
+            if (isCond && ConditionalElement.PresetOf(project, slot) is string pid)
+            {
+                Add(Ui.Header(S.Get("cpWhen")));
+                Add(Ui.Note(S.Get("cp_" + pid) + " · " + S.Get("cpc_" + pid)));
+            }
+            Add(Ui.Header(isCond ? S.Get("cpEach") : S.Get("slChoices") + " · " + ws.Count));
             int shownIdx = Math.Min(WidgetSlots.Shown(project, slot), Math.Max(0, ws.Count - 1));
             for (int i = 0; i < ws.Count; i++)
             {
                 int idx = i;
                 var w = ws[i];
-                var sub = S.Get("slTap", TapTitle(w.Str("jumpApp"))) + (idx == shownIdx ? " · " + S.Get("slShown") : "");
+                var sub = isCond ? (idx == shownIdx ? S.Get("slShown") : S.Get("cpTapToChange"))
+                    : S.Get("slTap", TapTitle(w.Str("jumpApp"))) + (idx == shownIdx ? " · " + S.Get("slShown") : "");
                 Add(Card(w, w.Str("widgetName") ?? S.Get("elWidget"), sub, idx == shownIdx, () =>
                 {
                     WidgetSlots.Show(project, slot, idx);
                     slotWidget = w;
                     RefreshAll();
-                }, cm =>
+                }, isCond ? (Action<ContextMenu>)null : cm =>
                 {
                     if (idx > 0) Ui.MenuAdd(cm, S.Get("moveUp"), "", () => EditRes(() => WidgetSlots.SlotMove(slot, idx, -1)));
                     if (idx < ws.Count - 1) Ui.MenuAdd(cm, S.Get("moveDown"), "", () => EditRes(() => WidgetSlots.SlotMove(slot, idx, 1)));
                     Ui.MenuAdd(cm, S.Get("slTakeOut"), "", () => { slotWidget = null; project.Edit(p => WidgetSlots.SlotTakeOut(p, slot, idx)); });
                     if (ws.Count > 1) Ui.MenuAdd(cm, S.Get("slRemove"), "", () => project.Edit(p => WidgetSlots.SlotRemove(p, slot, idx)), true);
-                }, idx == 0 ? S.Get("slDefault") : null));
+                }, isCond || idx != 0 ? null : S.Get("slDefault")));
             }
+            if (isCond) { Add(Ui.Note(S.Get("cpHint"))); return; }
             var row = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 8) };
             var nw = new Button { Content = "+ " + S.Get("slNew"), Style = (Style)FindResource("Btn"), Margin = new Thickness(0, 0, 4, 0) };
             nw.Click += (s, e) =>

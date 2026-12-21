@@ -558,7 +558,7 @@ namespace BandFace.Creator
             // Band 10: мініатюра й рамка 0.634 від віджета; Band 11: 1:1 (як в офіційних файлах)
             double sc = band11 ? 1.0 : PreviewScale;
             var r = new FaceRenderer(p);
-            foreach (var slot in p.Resources.Elements.Where(e => e.Tag == "Slot").ToList())
+            foreach (var slot in p.Resources.Elements.Where(e => e.Tag == "Slot" && !ConditionalElement.IsCond(e)).ToList())   // слоти-умови: без мініатюр і рамки
                 foreach (var w in Widgets(p, slot))
                 {
                     if (!w.Has("w") || !w.Has("h")) continue;
@@ -658,7 +658,7 @@ namespace BandFace.Creator
             foreach (var sp in p.Resources.Elements.Where(e => e.Tag == "Sprite")) if (!sp.Has("sprFlags")) sp.Set("sprFlags", "0x101");
             string[] flexKeys = { "flex_direction", "justify_content", "align_content", "align_items", "gap" };
             var done = new HashSet<XNode>();
-            foreach (var slot in p.Resources.Elements.Where(e => e.Tag == "Slot").ToList())
+            foreach (var slot in p.Resources.Elements.Where(e => e.Tag == "Slot" && !ConditionalElement.IsCond(e)).ToList())   // слоти-умови лишаються простими (перевірено на Band 11)
                 foreach (var w in Widgets(p, slot))
                 {
                     if (!done.Add(w) || !w.Has("flex_direction") || !w.Has("w") || !w.Has("h") || HasImportedPreviews(p, slot, w)) continue;   // без розміру не огортаємо: вкладений віджет не знав би його

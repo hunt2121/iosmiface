@@ -311,6 +311,8 @@ namespace BandFace
             RowLogText.Text = TitleLog.Text = S.Get("log");
             RowThemeText.Text = S.Get("theme");
             RowLangText.Text = S.Get("language");
+            RowBetaText.Text = S.Get("betaRow");
+            RowBetaDesc.Text = S.Get("betaDesc");
             RowVersionText.Text = S.Get("about");
             RowPrivacyText.Text = S.Get("privacy");
             CompatNote.Text = S.Get("compatNote");
@@ -448,12 +450,16 @@ namespace BandFace
             LangBox.Items.Add("Русский");
             LangBox.SelectedIndex = Math.Max(0, Array.IndexOf(LangKeys, Storage.LoadText("lang")));
             WelcomeSwitch.IsChecked = Storage.LoadText("notifyWelcome") != "0";
+            BetaSwitch.IsChecked = Storage.LoadText("beta") == "1";
             ForwardSwitch.IsChecked = Storage.LoadText("notifyForward") == "1";
             var apps = ForwardKinds();
             AppWa.IsChecked = apps.Contains("wa"); AppTg.IsChecked = apps.Contains("tg"); AppOther.IsChecked = apps.Contains("other");
             RefreshForward(null);
             _loadingSettings = false;
         }
+
+        /// <summary>Тестові функції (BETA): зараз — елемент «Змінюється сам» у редакторі (Band 11)</summary>
+        void Beta_Click(object sender, RoutedEventArgs e) => Storage.SaveText("beta", BetaSwitch.IsChecked == true ? "1" : "");
 
         void Theme_Changed(object sender, SelectionChangedEventArgs e)
         {

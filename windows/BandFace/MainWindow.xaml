@@ -268,6 +268,16 @@
             </Border>
             <Border Style="{StaticResource SettingCard}">
               <DockPanel>
+                <TextBlock Style="{StaticResource SettingGlyph}" Text="&#xE90F;"/>
+                <CheckBox x:Name="BetaSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="Beta_Click"/>
+                <StackPanel VerticalAlignment="Center" Margin="0,12,16,12">
+                  <TextBlock x:Name="RowBetaText" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock x:Name="RowBetaDesc" Style="{StaticResource SettingDesc}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource SettingCard}">
+              <DockPanel>
                 <TextBlock Style="{StaticResource SettingGlyph}" Text="&#xE946;"/>
                 <StackPanel VerticalAlignment="Center" Margin="0,12">
                   <TextBlock x:Name="RowVersionText" Style="{StaticResource SettingTitle}"/>

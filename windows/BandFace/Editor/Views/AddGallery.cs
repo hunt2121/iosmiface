@@ -27,7 +27,11 @@ namespace BandFace.Creator
             public string DefaultSource;
         }
 
-        static readonly Item[] Items =
+        // «Змінюється сам» — лише з Налаштування → «Тестові функції (BETA)» (Band 11)
+        static readonly Item CondItem = new Item { Kind = "cond", Group = "decor" };
+        static Item[] Items => ConditionalElement.Enabled ? BaseItems.Concat(new[] { CondItem }).ToArray() : BaseItems;
+
+        static readonly Item[] BaseItems =
         {
             new Item { Kind = "digits", Group = "data", NeedsSource = true, DefaultSource = "timeHour" },
             new Item { Kind = "values", Group = "data", NeedsSource = true, DefaultSource = "systemStatusBattery" },
@@ -316,6 +320,14 @@ namespace BandFace.Creator
                     c.Children.Add(d2);
                     break;
                 }
+                case "cond":
+                {
+                    var r = S1(new Rectangle { Width = 32, Height = 22, RadiusX = 5, RadiusY = 5, Margin = new Thickness(4, 9, 0, 0) });
+                    c.Children.Add(r);
+                    var t1 = T("AM", 11); Canvas.SetLeft(t1, 7); Canvas.SetTop(t1, 14); c.Children.Add(t1);
+                    var t2 = T("PM", 11); t2.Opacity = 0.45; Canvas.SetLeft(t2, 22); Canvas.SetTop(t2, 14); c.Children.Add(t2);
+                    break;
+                }
                 case "slot":
                 {
                     var r = S1(new Rectangle { Width = 32, Height = 22, RadiusX = 5, RadiusY = 5, Margin = new Thickness(4, 9, 0, 0) });
@@ -473,6 +485,9 @@ namespace BandFace.Creator
                 case "image": ElementFactory.AddImage(p, SampleArt(120, 90, "#5E8BFF", "#B05EFF"), 0, cx, cy); break;
                 case "animation": ElementFactory.AddAnimation(p, new List<RgbaImage> { SampleArt(90, 90, "#FF9500", "#FF375F") }, 100, 0, cx, cy); break;
                 case "background": ElementFactory.AddBackground(p, SampleArt(p.Meta.Device.Width, p.Meta.Device.Height, "#1E3C72", "#2A5298"), 0); break;
+                case "cond":
+                    ConditionalElement.Add(p, "amPm", 0, cx, cy);
+                    break;
                 case "widget":
                 case "slot":
                 {

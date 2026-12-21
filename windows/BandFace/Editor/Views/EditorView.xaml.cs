@@ -780,6 +780,13 @@ namespace BandFace.Creator
                 case "background": AddBackground(); break;
                 case "widget": AddAndSelect(p => WidgetSlots.AddWidget(p, theme, cx, cy, S.Get("widgetDefault"))); break;
                 case "slot": AddAndSelect(p => WidgetSlots.AddSlot(p, theme, cx, cy, S.Get("widgetDefault"))); break;
+                case "cond":
+                {
+                    var items = ConditionalElement.Presets.Select(id => new ChoiceBox.Item { Title = S.Get("cp_" + id), Sub = S.Get("cpc_" + id) }).ToList();
+                    int pi = ChoiceBox.Ask(Owner, S.Get("cpTitle"), items);
+                    if (pi >= 0) { var id = ConditionalElement.Presets[pi]; AddAndSelect(p => ConditionalElement.Add(p, id, theme, cx, cy)); }
+                    break;
+                }
             }
         }
 

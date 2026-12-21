@@ -338,7 +338,7 @@ namespace BandFace.Creator
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var titles = new StackPanel();
-            titles.Children.Add(Title(Elements.Title(kind)));
+            titles.Children.Add(Title(ConditionalElement.IsCond(res) ? S.Get("kind_cond") : Elements.Title(kind)));
             titles.Children.Add(new TextBlock { Text = resName, FontSize = 12, Foreground = (Brush)FindResource("Sub"), TextTrimming = TextTrimming.CharacterEllipsis });
             head.Children.Add(titles);
             var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
