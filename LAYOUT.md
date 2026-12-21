@@ -924,6 +924,8 @@
 Статус: 🔒
 
 ```
+[var body] .overlay(alignment: .top) {
+[var body] Color.clear.frame(width: 1, height: 1).padding(.top, 360)
 [var body] HStack(spacing: 18) {
 [var body] HStack(alignment: .firstTextBaseline, spacing: 8) {
 [var body] .inlineLargeTitle()

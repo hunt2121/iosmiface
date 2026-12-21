@@ -185,13 +185,18 @@ struct ContentView: View {
             Task { @MainActor in await FaceThumbCache.preloadStored(); otherFaces = otherFaces }
         }
         .onOpenURL { openExternal($0) }
-        .confirmationDialog(openedFile.map { $0.name } ?? "", isPresented: Binding(get: { openedFile != nil }, set: { if !$0 { openedFile = nil } }),
-                            titleVisibility: .visible, presenting: openedFile) { f in
-            Button("Встановити на пристрій") { useOpened(f) }
-            Button("Відкрити в редакторі") { openInEditor(f) }
-            Button("Скасувати", role: .cancel) {}
-        } message: { _ in
-            Text("Що зробити з цим циферблатом?")
+        // діалог вспливає біля того елемента, до якого прикріплений: прикріплюємо до невидимої точки по центру екрана по горизонталі, під карткою встановлення
+        .overlay(alignment: .top) {
+            Color.clear.frame(width: 1, height: 1).padding(.top, 360)
+                .confirmationDialog(openedFile.map { $0.name } ?? "", isPresented: Binding(get: { openedFile != nil }, set: { if !$0 { openedFile = nil } }),
+                                    titleVisibility: .visible, presenting: openedFile) { f in
+                    Button("Встановити на пристрій") { useOpened(f) }
+                    Button("Відкрити в редакторі") { openInEditor(f) }
+                    Button("Скасувати", role: .cancel) {}
+                } message: { _ in
+                    Text("Що зробити з цим циферблатом?")
+                }
+                .allowsHitTesting(false)
         }
         // Каталог з сервера: спершу збережений, потім свіжий
         .task {
