@@ -254,10 +254,11 @@ namespace BandFace.Creator
             }
             SizeSection(ws, layout, true);
             bool isCond = ConditionalElement.IsCond(slot);   // «Змінюється сам» (BETA): два варіанти, браслет обирає за умовою
-            if (isCond && ConditionalElement.PresetOf(project, slot) is string pid)
+            if (isCond && CustomRule.RuleText(project, slot, out _) is string rtext)
             {
                 Add(Ui.Header(S.Get("cpWhen")));
-                Add(Ui.Note(S.Get("cp_" + pid) + " · " + S.Get("cpc_" + pid)));
+                if (ConditionalElement.PresetOf(project, slot) is string pid) Add(Ui.Note(S.Get("cp_" + pid)));
+                Add(Ui.Note(rtext));
             }
             Add(Ui.Header(isCond ? S.Get("cpEach") : S.Get("slChoices") + " · " + ws.Count));
             int shownIdx = Math.Min(WidgetSlots.Shown(project, slot), Math.Max(0, ws.Count - 1));

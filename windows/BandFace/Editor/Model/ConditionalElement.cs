@@ -48,10 +48,12 @@ namespace BandFace.Creator
             return id != null && Presets.Contains(id) ? id : null;
         }
 
+        internal static RgbaImage LabelImage(string text) => Label(text);
+
         static RgbaImage Label(string text)
             => AssetFactory.LabelImage(new Generator(GenKind.Label) { Color = "#FFFFFF", FontSize = 22, Weight = 700, Style = "rounded", Text = text });
 
-        static XNode Variant(FaceProject p, string title, RgbaImage img, int w, int h)
+        internal static XNode Variant(FaceProject p, string title, RgbaImage img, int w, int h)
         {
             var name = ElementFactory.AddImageResource(p, img, "cond_label");
             var wd = WidgetSlots.NewWidget(p, title, w, h);

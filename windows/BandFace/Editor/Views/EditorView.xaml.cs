@@ -783,8 +783,14 @@ namespace BandFace.Creator
                 case "cond":
                 {
                     var items = ConditionalElement.Presets.Select(id => new ChoiceBox.Item { Title = S.Get("cp_" + id), Sub = S.Get("cpc_" + id) }).ToList();
+                    items.Add(new ChoiceBox.Item { Title = S.Get("crItem"), Sub = S.Get("crItemSub") });   // «Свої правила» (CustomRuleWindow.cs)
                     int pi = ChoiceBox.Ask(Owner, S.Get("cpTitle"), items);
-                    if (pi >= 0) { var id = ConditionalElement.Presets[pi]; AddAndSelect(p => ConditionalElement.Add(p, id, theme, cx, cy)); }
+                    if (pi == ConditionalElement.Presets.Length)
+                    {
+                        var rule = CustomRuleWindow.Ask(Owner);
+                        if (rule != null) AddAndSelect(p => CustomRule.Add(p, rule, theme, cx, cy));
+                    }
+                    else if (pi >= 0) { var id = ConditionalElement.Presets[pi]; AddAndSelect(p => ConditionalElement.Add(p, id, theme, cx, cy)); }
                     break;
                 }
             }
