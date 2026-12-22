@@ -22,15 +22,15 @@ struct ConditionPresetSheet: View {
         self.onCustom = onCustom
         self.initialRule = rule
         _values = State(initialValue: values)
-        let start: [Step] = current.map { $0.hasValues ? [.values($0)] : [] } ?? (rule != nil ? [.custom] : [])
+        let start: [Step] = current.map { $0.hasScreen ? [.values($0)] : [] } ?? (rule != nil ? [.custom] : [])
         _path = State(initialValue: start)
     }
 
     private static let filters: [(String, [ConditionPreset])] = [
         ("Усі", ConditionPreset.allCases),
-        ("Час", [.amPm, .dayNight, .workHours, .weekday]),
+        ("Час", [.amPm, .dayNight, .sunEvent, .workHours, .weekday]),
         ("Браслет", [.lowBattery, .charging, .noConnection, .stepGoal]),
-        ("Погода", [.tempUnit]),
+        ("Погода", [.tempUnit, .sunEvent]),
     ]
 
     var body: some View {
@@ -53,7 +53,7 @@ struct ConditionPresetSheet: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                         ForEach(Self.filters[filter].1) { pr in
                             tile(pr.symbol, pr.title, pr.short) {
-                                if pr.hasValues { path.append(.values(pr)) } else { onPick(pr, pr.leaves) }
+                                if pr.hasScreen { path.append(.values(pr)) } else { onPick(pr, pr.leaves) }
                             }
                         }
                         if filter == 0 {
@@ -111,11 +111,25 @@ struct PresetValuesView: View {
                     StepValueRow(title: loc("Менше ніж"), value: $values.battery, range: 5...95, step: 5, format: { "\($0) %" })
                 }
                 section("ЯК ЦЕ ПРАЦЮВАТИМЕ")
-                Text(verbatim: String(format: loc("%@ — «%@», решту часу — «%@»"), preset.describe(values), preset.yesTitle, preset.noTitle))
+                Text(verbatim: preset == .sunEvent ? preset.caption : String(format: loc("%@ — «%@», решту часу — «%@»"), preset.describe(values), preset.yesTitle, preset.noTitle))
                     .font(.subheadline).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+                if preset == .sunEvent {
+                    HStack {
+                        sample(rise: false, "15:36").frame(maxWidth: .infinity)
+                        sample(rise: true, "07:27").frame(maxWidth: .infinity)
+                    }
+                    .padding(14)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+                    section("ПОТРІБНО")
+                    Text(verbatim: loc("Band 11 і погода з телефона. Під елементом лежить заливка під колір фону: інші елементи під ним не видно."))
+                        .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+                }
                 if !possible {
                     Text(verbatim: loc("Так не буває: жодне значення не підходить під ці перевірки.")).font(.footnote).foregroundStyle(.orange)
                 }
@@ -125,6 +139,13 @@ struct PresetValuesView: View {
         .navigationTitle(preset.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(loc("Додати"), action: onAdd).disabled(!possible) } }
+    }
+
+    private func sample(rise: Bool, _ time: String) -> some View {
+        HStack(spacing: 6) {
+            if let cg = SunEvent.icon(rise: rise).cgImage { Image(decorative: cg, scale: 1).resizable().frame(width: 24, height: 24) }
+            Text(verbatim: time).font(.headline).monospacedDigit()
+        }
     }
 
     private func section(_ s: String) -> some View {

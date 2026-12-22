@@ -25966,6 +25966,134 @@
           }
         }
       }
+    },
+    "Схід і захід" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunrise and sunset"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восход и закат"
+          }
+        }
+      }
+    },
+    "Від сходу до заходу — час заходу, решту доби — час сходу. Перемикається в ту саму хвилину" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From sunrise to sunset it shows the sunset time, otherwise the sunrise time. It switches at that exact minute"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "От восхода до заката — время заката, в остальное время суток — время восхода. Переключается в ту же минуту"
+          }
+        }
+      }
+    },
+    "Удень: захід" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day: sunset"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Днём: закат"
+          }
+        }
+      }
+    },
+    "Вночі: схід" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Night: sunrise"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ночью: восход"
+          }
+        }
+      }
+    },
+    "наступна подія" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "next event"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "следующее событие"
+          }
+        }
+      }
+    },
+    "показує наступну подію" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "shows the next event"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "показывает следующее событие"
+          }
+        }
+      }
+    },
+    "ПОТРІБНО" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "REQUIRED"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "НУЖНО"
+          }
+        }
+      }
+    },
+    "Band 11 і погода з телефона. Під елементом лежить заливка під колір фону: інші елементи під ним не видно." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Band 11 and weather from the phone. A background-colored fill lies under the element, so other elements behind it are hidden."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Band 11 и погода с телефона. Под элементом лежит заливка под цвет фона: другие элементы под ним не видны."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

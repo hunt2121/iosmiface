@@ -16,13 +16,14 @@ struct PresetValues: Equatable {
 
 /// Готові приклади: що перевіряє браслет і що показуємо за замовчуванням
 enum ConditionPreset: String, CaseIterable, Identifiable {
-    case amPm, dayNight, workHours, lowBattery, charging, noConnection, weekday, tempUnit, stepGoal
+    case amPm, dayNight, sunEvent, workHours, lowBattery, charging, noConnection, weekday, tempUnit, stepGoal
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .amPm: return loc("Ранок і вечір")
         case .dayNight: return loc("День і ніч")
+        case .sunEvent: return loc("Схід і захід")
         case .workHours: return loc("Робочі години")
         case .lowBattery: return loc("Заряд низький")
         case .charging: return loc("Йде зарядка")
@@ -36,6 +37,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         switch self {
         case .amPm: return loc("До і після 12:00. Лише при 12-годинному часі")
         case .dayNight: return loc("Від світанку до сутінків, і решта. Межі визначає браслет")
+        case .sunEvent: return loc("Від сходу до заходу — час заходу, решту доби — час сходу. Перемикається в ту саму хвилину")
         case .workHours: return loc("З 9:00 до 18:00")
         case .lowBattery: return loc("Менше ніж 20%")
         case .charging: return loc("Показується, поки йде зарядка")
@@ -50,6 +52,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         switch self {
         case .amPm: return loc("Вранці")
         case .dayNight: return loc("Удень")
+        case .sunEvent: return loc("Удень: захід")
         case .workHours: return loc("У робочий час")
         case .lowBattery: return loc("Низький заряд")
         case .charging: return loc("Заряджається")
@@ -63,6 +66,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         switch self {
         case .amPm: return loc("Ввечері")
         case .dayNight: return loc("Вночі")
+        case .sunEvent: return loc("Вночі: схід")
         case .workHours: return loc("Поза роботою")
         case .lowBattery, .charging, .stepGoal: return loc("Інакше")
         case .weekday: return loc("Вихідний")
@@ -74,6 +78,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         switch self {
         case .amPm: return "circle.lefthalf.filled"
         case .dayNight: return "sun.max"
+        case .sunEvent: return "sunrise"
         case .workHours: return "briefcase"
         case .lowBattery: return "battery.25"
         case .charging: return "bolt"
@@ -88,6 +93,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         switch self {
         case .amPm: return loc("до і після 12:00")
         case .dayNight: return loc("світанок — сутінки")
+        case .sunEvent: return loc("наступна подія")
         case .workHours: return loc("з 9 до 18")
         case .lowBattery: return loc("менше 20 %")
         case .charging: return loc("поки заряджається")
@@ -98,6 +104,8 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         }
     }
     var hasValues: Bool { self == .workHours || self == .lowBattery }
+    /// Перед додаванням відкривається окремий екран (значення або пояснення)
+    var hasScreen: Bool { hasValues || self == .sunEvent }
     func rules(_ v: PresetValues) -> [(source: String, op: String, value: Int)] {
         switch self {
         case .workHours: return [("timeHour", ">=", v.from), ("timeHour", "<", v.to)]
@@ -117,6 +125,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
     var leaves: [(source: String, op: String, value: Int)] {
         switch self {
         case .amPm: return [("miscIsAM", "==", 1)]
+        case .sunEvent: return [("weatherCurrentSunSetHour", ">=", 0)]   // позначка; справжні умови пише SunEvent.expand
         case .dayNight: return [("miscTimeSection", ">=", 1), ("miscTimeSection", "<", 7)]
         case .workHours: return [("timeHour", ">=", 9), ("timeHour", "<", 18)]
         case .lowBattery: return [("systemStatusBattery", "<", 20)]
@@ -216,6 +225,7 @@ enum ConditionalElement {
 
     /// Додає елемент «Змінюється сам» по центру: умова, два варіанти й слот
     static func add(_ p: FaceProject, preset: ConditionPreset, leaves: [(source: String, op: String, value: Int)]? = nil, theme: Int, center: (Int, Int)) {
+        if preset == .sunEvent { SunEvent.add(p, theme: theme, center: center); return }
         let (yes, no) = emptyVariants(p, yes: preset.yesTitle, no: preset.noTitle)
         let w = 40, h = 40
         let cond = XNode("Condition")
@@ -240,7 +250,11 @@ enum ConditionalElement {
         let slots = res.elements.filter { isCond($0) }
         guard !slots.isEmpty else { return }
         for s in slots {
-            guard let name = s.string("name"), let dflt = s.all("Item").last?.string("ref") else { continue }
+            // «Схід і захід» на Band 10 показує захід (перший варіант), решта умов — «інакше»
+            let cond = res.elements.first { $0.tag == "Condition" && "@" + ($0.string("name") ?? "") == s.string("condRef") }
+            let items = s.all("Item")
+            let item = cond?.string("preset") == ConditionPreset.sunEvent.rawValue ? items.first : items.last
+            guard let name = s.string("name"), let dflt = item?.string("ref") else { continue }
             for th in root.all("Theme") {
                 for l in th.all("Layout") where l.string("ref") == "@" + name { l.set("ref", dflt) }
             }

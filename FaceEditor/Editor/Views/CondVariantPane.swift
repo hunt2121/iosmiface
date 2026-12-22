@@ -17,7 +17,7 @@ struct CondSlotPane: View {
         let shown = min(WidgetSlots.shown(project, slot), max(0, ws.count - 1))
         let preset = ConditionalElement.preset(of: project, slot)
         VStack(alignment: .leading, spacing: 10) {
-            if let rt = ConditionalElement.ruleText(project, slot) {
+            if let rt = preset == .sunEvent ? (text: loc("показує наступну подію"), viewOnly: false) : ConditionalElement.ruleText(project, slot) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: preset?.title ?? loc("Свої правила")).font(.body.weight(.semibold))

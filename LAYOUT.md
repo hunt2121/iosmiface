@@ -1592,9 +1592,20 @@
 [var body] .frame(maxWidth: .infinity, alignment: .leading)
 [var body] .padding(14)
 [var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] sample(rise: false, "15:36").frame(maxWidth: .infinity)
+[var body] sample(rise: true, "07:27").frame(maxWidth: .infinity)
+[var body] .padding(14)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+[var body] .frame(maxWidth: .infinity, alignment: .leading)
+[var body] .padding(14)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [var body] Text(verbatim: loc("Так не буває: жодне значення не підходить під ці перевірки.")).font(.footnote).foregroundStyle(.orange)
 [var body] .padding(16)
 [var body] .navigationBarTitleDisplayMode(.inline)
+[func sample] HStack(spacing: 6) {
+[func sample] if let cg = SunEvent.icon(rise: rise).cgImage { Image(decorative: cg, scale: 1).resizable().frame(width: 24, height: 24) }
+[func sample] Text(verbatim: time).font(.headline).monospacedDigit()
 [func section] Text(verbatim: loc(s)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
 [var body] HStack(spacing: 8) {
 [var body] Text(verbatim: title).font(.subheadline)

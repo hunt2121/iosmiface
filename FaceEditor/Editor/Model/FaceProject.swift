@@ -600,6 +600,7 @@ final class FaceProject: ObservableObject, Identifiable {
         let target = band11 ? FaceProject(id: id, folder: folder, root: root.copy(), files: loadedFiles ?? files, meta: meta) : self
         let (st, log) = target.prepareStorage(band11: band11)
         if !band11 { ConditionalElement.flattenForBand10(st) }   // Band 10 без умов: лишається другий («інакше») варіант
+        else { SunEvent.expand(st, target) }
         let box = CompileJob(storage: st, log: log)
         return try await Task.detached(priority: .userInitiated) {
             Band10.fixImages(box.storage)
