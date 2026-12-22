@@ -192,9 +192,14 @@ namespace BandFace.Creator
         {
             var r = Xml.Parse(s.Xml);
             if (r == null) return;
+            // на диск пишеться лише різниця (знімки ділять незмінені масиви), а не всі файли
+            var before = Files;
             Root = r; Files = s.Files; Meta = s.Meta;
+            foreach (var kv in s.Files)
+                if (!before.TryGetValue(kv.Key, out var old) || !ReferenceEquals(old, kv.Value)) { dirty.Add(kv.Key); removed.Remove(kv.Key); }
+            foreach (var k in before.Keys)
+                if (!s.Files.ContainsKey(k)) { removed.Add(k); dirty.Remove(k); }
             Images.Clear();
-            fullSave = true;
             Revision++;
             Save();
             Changed?.Invoke();

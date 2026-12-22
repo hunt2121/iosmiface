@@ -47,7 +47,7 @@ namespace BandFace.Faces
         byte[] rgba = new byte[0];
         List<byte[]> frames = new List<byte[]>();
         // Sprite
-        int interval, repeatCount; int sprFlags; bool sprExt; int slotFlags; uint[] slotTail; byte[] itemExtraRaw; readonly List<uint> witemExtra = new List<uint>();
+        int interval, repeatCount; int sprFlags; bool sprExt; int slotFlags; uint[] slotTail; readonly List<uint> witemExtra = new List<uint>();
         // File
         byte[] filename = new byte[0], fileData = new byte[0];
         // Translation
