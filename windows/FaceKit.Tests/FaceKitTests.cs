@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Перевірки C#-порту компілятора: ті самі, що в Swift-версії, і прогін справжніх циферблатів.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -110,6 +111,26 @@ public class FaceKitTests
             1, 0, 1, 0, 0, 0, 0, 0,  2, 0, 0x08, 0x11, 22, 0, 0, 0,
             1, 0, 2, 0, 0, 0, 0, 0,  3, 0, 0x08, 0x11, 7, 0, 0, 0,  0, 0, 0x08, 0x41, 5, 0, 0, 0 };
         Assert.True(Enumerable.Range(0, bin.Length - expected.Length + 1).Any(i => bin.Skip(i).Take(expected.Length).SequenceEqual(expected)));
+    }
+
+    /// <summary>«Схід і захід»: частини разом дають правильний блок у кожну хвилину доби</summary>
+    [Fact]
+    public void SunLayersShowNextEvent()
+    {
+        var layers = SunLayers.Build();
+        Assert.All(layers, l => Assert.True(l.Branches.Count <= SunLayers.MaxBranches));
+        var v = new Dictionary<string, int>();
+        Func<System.Tuple<string, string, int>, bool> ok = x => x.Item2 == "==" ? v[x.Item1] == x.Item3 : x.Item2 == ">=" ? v[x.Item1] >= x.Item3 : v[x.Item1] < x.Item3;
+        foreach (var (rh, rm, sh, sm) in new[] { (7, 27, 15, 36), (2, 0, 23, 59), (11, 59, 13, 0), (4, 55, 21, 1), (6, 30, 19, 30) })
+            for (int t = 0; t < 1440; t++)
+            {
+                v["timeHour"] = t / 60; v["timeMinute"] = t % 60;
+                v["weatherCurrentSunRiseHour"] = rh; v["weatherCurrentSunRiseMinute"] = rm;
+                v["weatherCurrentSunSetHour"] = sh; v["weatherCurrentSunSetMinute"] = sm;
+                bool rise = false;
+                foreach (var l in layers) if (l.Branches.Any(b => b.All(ok))) rise = l.Rise;
+                Assert.Equal(!(t >= rh * 60 + rm && t < sh * 60 + sm), rise);
+            }
     }
 
     /// <summary>Назва-переклад у заголовку (Band 11): збирається, розпаковується в HeaderName і збирається знову тим самим файлом</summary>

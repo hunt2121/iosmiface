@@ -19,7 +19,7 @@ namespace BandFace.Creator
     static class ConditionalElement
     {
         /// <summary>Готові приклади (ключі для S.Get: cp_*, cpc_*, cpy_*, cpn_*, cpyt_*, cpnt_*)</summary>
-        public static readonly string[] Presets = { "amPm", "dayNight", "workHours", "lowBattery", "charging", "noConnection", "weekday", "tempUnit", "stepGoal" };
+        public static readonly string[] Presets = { "amPm", "dayNight", "sunEvent", "workHours", "lowBattery", "charging", "noConnection", "weekday", "tempUnit", "stepGoal" };
 
         public static bool HasValues(string id) => id == "workHours" || id == "lowBattery";
 
@@ -35,6 +35,7 @@ namespace BandFace.Creator
             v = v ?? new PresetValues();
             switch (id)
             {
+                case SunEvent.Id: return new[] { Tuple.Create("weatherCurrentSunSetHour", ">=", 0) };   // позначка; справжні умови пише SunEvent.Expand
                 case "amPm": return new[] { Tuple.Create("miscIsAM", "==", 1) };
                 case "dayNight": return new[] { Tuple.Create("miscTimeSection", ">=", 1), Tuple.Create("miscTimeSection", "<", 7) };
                 case "workHours": return new[] { Tuple.Create("timeHour", ">=", v.From), Tuple.Create("timeHour", "<", v.To) };
@@ -139,6 +140,7 @@ namespace BandFace.Creator
         /// <summary>Додає елемент «Змінюється сам» по центру: умова, два варіанти й слот</summary>
         public static void Add(FaceProject p, string preset, int theme, int cx, int cy, PresetValues values = null)
         {
+            if (preset == SunEvent.Id) { SunEvent.Add(p, theme, cx, cy); return; }
             var yes = EmptyVariant(p, S.Get("cpy_" + preset));
             var no = EmptyVariant(p, S.Get("cpn_" + preset));
             int w = 40, h = 40;
@@ -170,7 +172,10 @@ namespace BandFace.Creator
             foreach (var s in slots)
             {
                 var name = s.Str("name");
-                var dflt = s.All("Item").LastOrDefault()?.Str("ref");
+                // «Схід і захід» на Band 10 показує захід (перший варіант), решта умов — «інакше»
+                var cond = res.Elements.FirstOrDefault(k => k.Tag == "Condition" && "@" + k.Str("name") == s.Str("condRef"));
+                var items = s.All("Item");
+                var dflt = (cond?.Str("preset") == SunEvent.Id ? items.FirstOrDefault() : items.LastOrDefault())?.Str("ref");
                 if (name == null || dflt == null) continue;
                 foreach (var th in root.All("Theme"))
                     foreach (var l in th.All("Layout").Where(l => l.Str("ref") == "@" + name)) l.Set("ref", dflt);

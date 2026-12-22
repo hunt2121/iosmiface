@@ -21,7 +21,9 @@ namespace BandFace.Creator
             var ws = WidgetSlots.Widgets(project, slot);
             int shown = Math.Max(0, Math.Min(WidgetSlots.Shown(project, slot), ws.Count - 1));
             var preset = ConditionalElement.PresetOf(project, slot);
-            if (CustomRule.RuleText(project, slot, out var viewOnly) is string rtext)
+            var ruleText = CustomRule.RuleText(project, slot, out var viewOnly);
+            if (preset == SunEvent.Id) { ruleText = S.Get("cpr_" + preset); viewOnly = false; }
+            if (ruleText is string rtext)
             {
                 var card = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 8, 8, 8), Margin = new Thickness(0, 12, 0, 0) };
                 card.SetResourceReference(Border.BorderBrushProperty, "CardBorder");

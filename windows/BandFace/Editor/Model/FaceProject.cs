@@ -430,6 +430,7 @@ namespace BandFace.Creator
             CropBackgrounds(st);
             // Band 10 без умов: слот-умова лишає свій другий («інакше») варіант
             if (((Num.ToInt(Root.Raw("hdr4")) ?? 0) & 0xFFFF) < 3) ConditionalElement.FlattenForBand10(st);
+            else SunEvent.Expand(st, this);
             // Band 10/11 знає лише indexed8: картинки інших форматів (фото, циферблати від інших браслетів) — у 256 кольорів (Б-1)
             var fix = Band10.FixImagesReport(st);
             LastColorReport = fix.ToString();             // звіт збирання: скільки ресурсів у палітру, чи було округлення (макс. відхилення каналу)

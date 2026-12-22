@@ -20,14 +20,14 @@ namespace BandFace.Creator
         static readonly string[][] Filters =
         {
             ConditionalElement.Presets,
-            new[] { "amPm", "dayNight", "workHours", "weekday" },
+            new[] { "amPm", "dayNight", "sunEvent", "workHours", "weekday" },
             new[] { "lowBattery", "charging", "noConnection", "stepGoal" },
-            new[] { "tempUnit" },
+            new[] { "tempUnit", "sunEvent" },
         };
         static readonly string[] FilterKeys = { "cpfAll", "cpfTime", "cpfBand", "cpfWeather" };
         static readonly Dictionary<string, string> Glyphs = new Dictionary<string, string>
         {
-            ["amPm"] = "\uE793", ["dayNight"] = "\uE706", ["workHours"] = "\uE821", ["lowBattery"] = "\uE851", ["charging"] = "\uE945",
+            ["amPm"] = "\uE793", ["dayNight"] = "\uE706", ["sunEvent"] = "\uE74A", ["workHours"] = "\uE821", ["lowBattery"] = "\uE851", ["charging"] = "\uE945",
             ["noConnection"] = "\uE71B", ["weekday"] = "\uE787", ["tempUnit"] = "\uE9CA", ["stepGoal"] = "\uE7C1", ["custom"] = "\uE713",
         };
 
@@ -65,7 +65,7 @@ namespace BandFace.Creator
                 var id = id0;
                 grid.Children.Add(Tile(Glyphs[id], S.Get("cp_" + id), S.Get("cps_" + id), () =>
                 {
-                    if (ConditionalElement.HasValues(id)) Values(id);
+                    if (ConditionalElement.HasValues(id) || id == SunEvent.Id) Values(id);
                     else Done(new Result { Preset = id, Values = values });
                 }));
             }
@@ -112,7 +112,7 @@ namespace BandFace.Creator
             ok.SetResourceReference(StyleProperty, "PrimaryBtn");
             Action update = () =>
             {
-                how.Text = S.Get("cpHowText", ConditionalElement.Describe(id, values), S.Get("cpy_" + id), S.Get("cpn_" + id));
+                how.Text = id == SunEvent.Id ? S.Get("cpc_" + id) : S.Get("cpHowText", ConditionalElement.Describe(id, values), S.Get("cpy_" + id), S.Get("cpn_" + id));
                 bool possible = id != "workHours" || values.From < values.To;
                 warn.Visibility = possible ? Visibility.Collapsed : Visibility.Visible;
                 ok.IsEnabled = possible;
@@ -123,7 +123,7 @@ namespace BandFace.Creator
                 body.Children.Add(Step(S.Get("cpFrom"), values.From, 0, 23, 1, "{0}:00", v => { values.From = v; update(); }));
                 body.Children.Add(Step(S.Get("cpTo"), values.To, 1, 23, 1, "{0}:00", v => { values.To = v; update(); }));
             }
-            else
+            else if (id == "lowBattery")
             {
                 body.Children.Add(Ui.Header(S.Get("cpCharge")));
                 body.Children.Add(Step(S.Get("cpBelow"), values.Battery, 5, 95, 5, "{0} %", v => { values.Battery = v; update(); }));
@@ -131,6 +131,15 @@ namespace BandFace.Creator
             body.Children.Add(Ui.Header(S.Get("cpHow")));
             body.Children.Add(how);
             body.Children.Add(warn);
+            if (id == SunEvent.Id)
+            {
+                var samples = new UniformGrid { Columns = 2, Margin = new Thickness(0, 10, 0, 0) };
+                samples.Children.Add(Sample(false, "15:36"));
+                samples.Children.Add(Sample(true, "07:27"));
+                body.Children.Add(samples);
+                body.Children.Add(Ui.Header(S.Get("cpNeeds")));
+                body.Children.Add(Ui.Note(S.Get("cpSunNeeds")));
+            }
             ok.Click += (s, e) => Done(new Result { Preset = id, Values = values });
             var cancel = new Button { Content = S.Get("cancel"), IsCancel = true };
             cancel.SetResourceReference(StyleProperty, "Btn");
@@ -138,6 +147,16 @@ namespace BandFace.Creator
             row.Children.Add(cancel); row.Children.Add(ok);
             body.Children.Add(row);
             update();
+        }
+
+        /// <summary>Приклад того, що буде на екрані: значок і час на чорному</summary>
+        static FrameworkElement Sample(bool rise, string time)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            var icon = SunEvent.Icon(rise);
+            row.Children.Add(new Image { Source = icon.ToBitmap(), Width = 24, Height = 24, Margin = new Thickness(0, 0, 8, 0) });
+            row.Children.Add(new TextBlock { Text = time, FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
+            return new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(8), Padding = new Thickness(10), Margin = new Thickness(0, 0, 8, 0), Child = row };
         }
 
         /// <summary>Рядок «назва — значення» з кнопками «−» і «+»</summary>
@@ -168,7 +187,7 @@ namespace BandFace.Creator
         public static Result Ask(Window owner, string current = null, PresetValues v = null, CustomRule rule = null)
         {
             var w = new CondPickWindow(v, rule) { Owner = owner };
-            if (current != null && ConditionalElement.HasValues(current)) w.Values(current); else w.Tiles();
+            if (current != null && (ConditionalElement.HasValues(current) || current == SunEvent.Id)) w.Values(current); else w.Tiles();
             return w.ShowDialog() == true ? w.result : null;
         }
     }
