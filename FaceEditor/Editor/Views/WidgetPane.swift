@@ -56,6 +56,7 @@ private struct CardRow<M: View>: View {
     var badge: String? = nil
     var selected = false
     var showMenu = true
+    var chevron = false
     @ViewBuilder let menu: () -> M
 
     var body: some View {
@@ -78,6 +79,7 @@ private struct CardRow<M: View>: View {
                     Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary).frame(width: 32, height: 32)
                 }
             }
+            if chevron { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
         }
         .padding(.horizontal, 12).frame(height: 56)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
@@ -171,13 +173,14 @@ struct WidgetPane: View {
             }
             ForEach(Array(items.enumerated()), id: \.offset) { i, it in
                 let child = project.resource(ref: it.string("ref"))
-                CardRow(project: project, res: child, title: itemTitle(project, child), sub: itemSub(project, child)) {
+                CardRow(project: project, res: child, title: itemTitle(project, child), sub: itemSub(project, child), chevron: true) {
                     if i > 0 { Button { project.edit { _ in WidgetSlots.moveItem(w, i, -1) } } label: { Label(loc("Вище"), systemImage: "arrow.up") } }
                     if i < items.count - 1 { Button { project.edit { _ in WidgetSlots.moveItem(w, i, 1) } } label: { Label(loc("Нижче"), systemImage: "arrow.down") } }
                     Button { let o = origin, t = theme; project.edit { WidgetSlots.takeOut($0, w, index: i, origin: o, theme: t, own: ownLayout) } } label: {
                         Label(loc("Вийняти з віджета"), systemImage: "arrow.up.right.square")
                     }
                 }
+                .onTapGesture { project.innerItem = InnerItem(widget: w.string("name") ?? "", index: i) }
             }
             HStack(spacing: 8) {
                 Menu {
@@ -226,7 +229,6 @@ struct SlotPane: View {
     let theme: Int
     let slot: XNode
     let layout: XNode
-    @State private var open: XNode?
     @State private var showRule = false   // «Змінити» правило («Змінюється сам», BETA)
 
     var body: some View {
@@ -234,8 +236,8 @@ struct SlotPane: View {
         let origin = CGPoint(x: CGFloat(layout.int("x")), y: CGFloat(layout.int("y")))
         let isCond = ConditionalElement.isCond(slot)   // «Змінюється сам» (BETA): два варіанти, браслет обирає за умовою
         VStack(alignment: .leading, spacing: 10) {
-            if let o = open, ws.contains(where: { $0 === o }) {
-                Button { open = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
+            if let o = ws.first(where: { $0.string("name") == project.innerItem?.widget }) {
+                Button { project.innerItem = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
                 WidgetPane(project: project, theme: theme, widget: o, origin: origin, ownLayout: nil, slotLayout: layout, condVariant: isCond)
             } else {
                 let shownIdx = min(WidgetSlots.shown(project, slot), max(0, ws.count - 1))
@@ -261,15 +263,14 @@ struct SlotPane: View {
                             badge: isCond ? nil : (i == 0 ? loc("типовий") : nil), selected: i == shownIdx, showMenu: !isCond) {
                         if i > 0 { Button { project.edit { _ in WidgetSlots.moveItem(slot, i, -1) } } label: { Label(loc("Вище"), systemImage: "arrow.up") } }
                         if i < ws.count - 1 { Button { project.edit { _ in WidgetSlots.moveItem(slot, i, 1) } } label: { Label(loc("Нижче"), systemImage: "arrow.down") } }
-                        Button { open = nil; project.edit { WidgetSlots.slotTakeOut($0, slot, i) } } label: { Label(loc("Вийняти зі слота"), systemImage: "rectangle.portrait.and.arrow.right") }
+                        Button { project.edit { WidgetSlots.slotTakeOut($0, slot, i) } } label: { Label(loc("Вийняти зі слота"), systemImage: "rectangle.portrait.and.arrow.right") }
                         if ws.count > 1 {
                             Button(role: .destructive) { project.edit { WidgetSlots.slotRemove($0, slot, i) } } label: { Label(loc("Прибрати зі слота"), systemImage: "trash") }
                         }
                     }
                     .onTapGesture {
                         WidgetSlots.show(project, slot, i)
-                        open = w
-                        project.objectWillChange.send()
+                        project.innerItem = InnerItem(widget: w.string("name") ?? "", index: nil)
                     }
                 }
                 if isCond {
@@ -281,7 +282,7 @@ struct SlotPane: View {
                         var made: XNode?
                         project.edit { made = WidgetSlots.slotNewWidget($0, slot, title: loc("Віджет")) }
                         WidgetSlots.show(project, slot, WidgetSlots.widgets(project, slot).count - 1)
-                        open = made
+                        project.innerItem = made?.string("name").map { InnerItem(widget: $0, index: nil) }
                     } label: {
                         Text("+ Новий віджет").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 40)
                             .background(Capsule().fill(Color.editorTile))

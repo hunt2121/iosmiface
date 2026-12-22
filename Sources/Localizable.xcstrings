@@ -25422,6 +25422,38 @@
           }
         }
       }
+    },
+    "Віджет «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widget “%@”"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виджет «%@»"
+          }
+        }
+      }
+    },
+    "Місце задає віджет (в ряд чи стовпчиком). Порядок елементів — меню ⋯ у складі віджета." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The widget sets the place (row or column). Order the elements in the ⋯ menu of the widget contents."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Место задаёт виджет (в ряд или столбиком). Порядок элементов — меню ⋯ в составе виджета."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

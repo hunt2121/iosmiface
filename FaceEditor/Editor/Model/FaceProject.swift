@@ -296,6 +296,12 @@ struct DemoValues: Codable, Equatable {
     }
 }
 
+/// Відкритий віджет (за назвою ресурсу) і номер елемента в ньому; nil — сам віджет
+struct InnerItem: Equatable {
+    var widget: String
+    var index: Int?
+}
+
 final class FaceProject: ObservableObject, Identifiable {
     let id: String
     let folder: URL
@@ -317,6 +323,8 @@ final class FaceProject: ObservableObject, Identifiable {
     private var filesPending = false
     private let filesLock = NSRecursiveLock()
     @Published var meta: ProjectMeta
+    /// Віджет, відкритий у панелі, і елемент усередині нього (редагування без виймання)
+    @Published var innerItem: InnerItem?
     /// Останнє збереження на диск не вдалося (редактор показує попередження)
     @Published var saveFailed = false
     /// Лічильник змін — перерисовує полотно
@@ -417,6 +425,8 @@ final class FaceProject: ObservableObject, Identifiable {
         if undoStack.count > 40 { undoStack.removeFirst() }
         redoStack.removeAll()
         change(self)
+        // редагується елемент усередині віджета — віджет (і слот) підлаштовується під нього
+        if let t = innerItem, t.index != nil, let w = resource(named: t.widget), w.tag == "Widget" { WidgetSlots.refit(self, w) }
         AodDim.keepOnTop(self)
         NumberBadge.sync(self)
         meta.modified = Date()
@@ -439,6 +449,7 @@ final class FaceProject: ObservableObject, Identifiable {
     }
 
     private func restore(_ r: XNode, _ f: [String: Data], _ m: ProjectMeta) {
+        innerItem = nil
         // на диск пишеться лише різниця зі знімком, а не всі файли проєкту
         let before = files
         root = r; files = f; meta = m

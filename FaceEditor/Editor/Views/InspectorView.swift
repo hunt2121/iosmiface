@@ -15,6 +15,16 @@ struct InspectorView: View {
     var onSource: () -> Void
     var onDuplicate: () -> Void
     var onDelete: () -> Void
+    /// Редагування всередині віджета: layout — це Item віджета (x, y відносно віджета)
+    var inWidget: XNode? = nil
+
+    /// Відкритий елемент усередині віджета цього шару (або віджета слота)
+    private var innerTarget: (XNode, Int)? {
+        guard inWidget == nil, let t = project.innerItem, let i = t.index, let r = res else { return nil }
+        let ws = WidgetSlots.isUserWidget(project, r) ? [r] : r.tag == "Slot" ? WidgetSlots.widgets(project, r) : []
+        guard let w = ws.first(where: { $0.string("name") == t.widget }), i < w.all("Item").count else { return nil }
+        return (w, i)
+    }
 
     /// Сам елемент (для обгортки «дія при натисканні» — те, що всередині)
     private var res: XNode? { project.element(of: layout) }
@@ -23,6 +33,14 @@ struct InspectorView: View {
     private var gen: Generator? { project.meta.generators[resName] }
 
     var body: some View {
+        if let t = innerTarget {
+            InnerItemPane(project: project, theme: theme, widget: t.0, index: t.1)
+        } else {
+            mainBody
+        }
+    }
+
+    private var mainBody: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -40,7 +58,9 @@ struct InspectorView: View {
             switch tab {
             case .look: look
             case .color: colors
-            case .position: PositionPane(project: project, theme: theme, layout: layout, snap: $snap, grid: $grid)
+            case .position:
+                if let w = inWidget { ItemPositionPane(project: project, widget: w, item: layout) }
+                else { PositionPane(project: project, theme: theme, layout: layout, snap: $snap, grid: $grid) }
             }
         }
         .padding(.horizontal, 16)
@@ -58,6 +78,15 @@ struct InspectorView: View {
     /// x числа — точка прив'язки (лівий край / середина / правий край), тож при зміні вирівнювання
     /// переносимо її так, щоб число лишилося на місці.
     private func setNumberAlign(_ r: XNode, _ v: String) {
+        if inWidget != nil {
+            // усередині віджета: число лишається на місці
+            let before = FaceRenderer(project).measure(r)
+            project.edit { p in
+                r.set("align", v)
+                if let b = before, let a = FaceRenderer(p).measure(r) { layout.set("x", int: Int(layout.int("x")) + Int((b.minX - a.minX).rounded())) }
+            }
+            return
+        }
         // іконка ліворуч на час зміни прибирається, щоб рамка числа була без її зсуву
         project.edit { LeftIcon.suspend($0, r) }
         let b = FaceRenderer(project).boxes(theme: theme).first { $0.layout === layout }?.rect
@@ -117,7 +146,7 @@ struct InspectorView: View {
             if kind != .slot && !WidgetSlots.isUserWidget(project, r) {
                 if !WeatherIcons.isWeather(r) { ElementImages(project: project, res: r, layout: layout) }
                 if r.tag.hasPrefix("DataItem") { renderRuleRow(r) }
-                tapRow
+                if inWidget == nil { tapRow }
             }
         }
     }
@@ -259,8 +288,9 @@ struct InspectorView: View {
                 project.edit { p in UnitGap.set(p, r, v) }
             }
         }
-        Toggle("Показати іконку ліворуч", isOn: Binding(get: { ex.showLeft }, set: { v in project.edit { LeftIcon.setShow($0, r, v) } })).font(.subheadline)
-        if ex.showLeft {
+        if inWidget == nil { Toggle("Показати іконку ліворуч", isOn: Binding(get: { ex.showLeft }, set: { v in project.edit { LeftIcon.setShow($0, r, v) } })).font(.subheadline)
+        }
+        if ex.showLeft, inWidget == nil {
             StepperRow(title: "Відступ іконки до цифр", value: ex.gap, range: 0...30) { v in
                 project.edit { p in var e = p.meta.extras[name] ?? DigitExtras(); e.gap = v; p.meta.extras[name] = e; LeftIcon.refresh(p, r) }
             }
@@ -545,6 +575,97 @@ struct PositionPane: View {
                 key("chevron.right", "Праворуч", 1, 0)
             }
             key("chevron.down", "Вниз", 0, 1)
+        }
+    }
+}
+
+// MARK: - Елемент усередині віджета
+
+/// Та сама панель, що й у вийнятого елемента, але елемент лишається у віджеті
+struct InnerItemPane: View {
+    @ObservedObject var project: FaceProject
+    let theme: Int
+    let widget: XNode
+    let index: Int
+    @State private var tab: InspectorTab = .look
+    @State private var showSource = false
+
+    var body: some View {
+        let items = widget.all("Item")
+        let name = widget.string("name") ?? ""
+        let item = items[min(index, items.count - 1)]
+        VStack(alignment: .leading, spacing: 10) {
+            Button { project.innerItem = InnerItem(widget: name, index: nil) } label: {
+                Label(String(format: loc("Віджет «%@»"), widget.string("widgetName") ?? loc("Віджет")), systemImage: "chevron.left")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .padding(.horizontal, 16)
+            InspectorView(project: project, theme: theme, layout: item, tab: $tab, snap: .constant(true), grid: .constant(1),
+                          onSource: { showSource = true },
+                          onDuplicate: {
+                              let i = index
+                              project.innerItem = InnerItem(widget: name, index: i + 1)
+                              project.edit { WidgetSlots.duplicateItem($0, widget, i) }
+                          },
+                          onDelete: {
+                              let i = index
+                              project.innerItem = InnerItem(widget: name, index: nil)
+                              project.edit { WidgetSlots.deleteItem($0, widget, i); WidgetSlots.refit($0, widget) }
+                          },
+                          inWidget: widget)
+                .id(ObjectIdentifier(item))
+        }
+        .sheet(isPresented: $showSource) {
+            if let res = project.element(of: item) {
+                NavigationStack {
+                    DataSourcePicker(current: res.string("source")) { src in project.edit { _ in res.set("source", src) } }
+                }
+            }
+        }
+    }
+}
+
+/// Місце елемента всередині віджета
+struct ItemPositionPane: View {
+    @ObservedObject var project: FaceProject
+    let widget: XNode
+    let item: XNode
+
+    private func move(_ dx: Int, _ dy: Int) {
+        project.edit { _ in item.set("x", int: Int(item.int("x")) + dx).set("y", int: Int(item.int("y")) + dy) }
+    }
+
+    var body: some View {
+        if WidgetSlots.arrange(widget) == "free" {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    NumberField(title: "X", value: Int(item.int("x"))) { v in move(v - Int(item.int("x")), 0) }
+                    NumberField(title: "Y", value: Int(item.int("y"))) { v in move(0, v - Int(item.int("y"))) }
+                }
+                DirectionKeys(move: move)
+            }
+        } else {
+            Text(verbatim: loc("Місце задає віджет (в ряд чи стовпчиком). Порядок елементів — меню ⋯ у складі віджета."))
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct DirectionKeys: View {
+    var move: (Int, Int) -> Void
+    private func key(_ icon: String, _ label: String, _ dx: Int, _ dy: Int) -> some View {
+        Button { move(dx, dy) } label: {
+            Image(systemName: icon).font(.system(size: 14, weight: .bold)).frame(maxWidth: .infinity).frame(height: 36)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.editorTile))
+        }
+        .buttonStyle(.plain).accessibilityLabel(Text(loc(label)))
+    }
+    var body: some View {
+        HStack(spacing: 6) {
+            key("chevron.left", "Ліворуч", -1, 0)
+            key("chevron.up", "Вгору", 0, -1)
+            key("chevron.down", "Вниз", 0, 1)
+            key("chevron.right", "Праворуч", 1, 0)
         }
     }
 }

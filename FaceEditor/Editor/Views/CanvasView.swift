@@ -22,6 +22,8 @@ struct CanvasView: View {
     /// Останній намальований кадр: поки проєкт і вигляд не змінилися, циферблат не малюється заново
     @State private var frameCache = FrameCache()
     @State private var dragLayout: XNode?
+    /// Дотик почався на вже вибраному шарі (другий дотик відкриває елемент усередині віджета)
+    @State private var tapOnSelected = false
     @State private var dragStart = CGPoint.zero      // позиція шару на початку
     @State private var dragPos: CGPoint?             // поточна (у пікселях браслета)
     @State private var guideV = false
@@ -99,6 +101,7 @@ struct CanvasView: View {
                             .position(x: rect.midX, y: max(8, rect.minY - 12))
                     }
                 }
+                if cache == nil { innerFrame(scale: scale) }
                 if cache == nil || handle != nil { handlesOverlay(scale: scale) }
                 // повернуте число: червона крапка рівно в точці повороту (точка макета), поверх кутової ручки
                 if selectedBox(boxes) != nil, gauge == nil, let s = selected, let res = project.resource(ref: s.string("ref")),
@@ -120,6 +123,7 @@ struct CanvasView: View {
             .contentShape(Rectangle())
             .gesture(drag(scale: scale, origin: origin, boxes: boxes, W: W, H: H))
             .onChange(of: zoom) { _ in pan = .zero }
+            .onChange(of: selected.map { ObjectIdentifier($0) }) { _ in project.innerItem = nil }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Полотно циферблата")
             .accessibilityIdentifier("canvas")
@@ -192,6 +196,28 @@ struct CanvasView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Другий дотик по вибраному віджету чи слоту: відкрити елемент під пальцем
+    private func openInner(_ pt: CGPoint, _ l: XNode) {
+        guard let (w, rects) = WidgetSlots.innerRects(project, l), let name = w.string("name") else { return }
+        let i = rects.lastIndex { !$0.isNull && $0.insetBy(dx: -4, dy: -4).contains(pt) }
+        project.innerItem = InnerItem(widget: name, index: i)
+    }
+
+    private var innerFrameRect: CGRect? {
+        guard let t = project.innerItem, let i = t.index, let s = selected, let found = WidgetSlots.innerRects(project, s),
+              found.widget.string("name") == t.widget, i < found.rects.count, !found.rects[i].isNull else { return nil }
+        return found.rects[i]
+    }
+
+    /// Пунктир навколо відкритого елемента всередині віджета
+    @ViewBuilder private func innerFrame(scale: CGFloat) -> some View {
+        if let r = innerFrameRect {
+            RoundedRectangle(cornerRadius: 3).stroke(Color.blue, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                .frame(width: r.width * scale + 6, height: r.height * scale + 6)
+                .position(x: r.midX * scale, y: r.midY * scale)
         }
     }
 
@@ -529,6 +555,7 @@ struct CanvasView: View {
                         if zoom > 1, abs(v.translation.width) + abs(v.translation.height) > 4 { panStart = CGSize(width: pan.width - v.translation.width, height: pan.height - v.translation.height) }
                         return
                     }
+                    tapOnSelected = selected === l
                     selected = l
                     dragLayout = l
                     dragStart = CGPoint(x: CGFloat(l.int("x")), y: CGFloat(l.int("y")))
@@ -561,16 +588,27 @@ struct CanvasView: View {
                 if locked {
                     // замок: дотик лише вибирає шар (або знімає вибір)
                     let start = CGPoint(x: (v.startLocation.x - origin.x) / scale, y: (v.startLocation.y - origin.y) / scale)
-                    selected = hit(start, boxes)
+                    let l = hit(start, boxes)
+                    if let l, l === selected { openInner(start, l) }
+                    selected = l
                     return
                 }
-                if sizeHandle != nil { endSize(); return }
+                if sizeHandle != nil {
+                    // дотик (без руху) біля краю маленького віджета — теж відкриває елемент
+                    if abs(v.translation.width) + abs(v.translation.height) <= 3, let s = selected {
+                        openInner(CGPoint(x: (v.startLocation.x - origin.x) / scale, y: (v.startLocation.y - origin.y) / scale), s)
+                    }
+                    endSize(); return
+                }
                 if handle != nil { if freeMode != nil { endHandle() } else { handle = nil }; return }
                 defer { dragLayout = nil; dragPos = nil; guideV = false; guideH = false; dragCache = nil }
                 guard let l = dragLayout else {
                     // дотик повз шари — зняти вибір
                     selected = nil
                     return
+                }
+                if !moved, tapOnSelected {
+                    openInner(CGPoint(x: (v.startLocation.x - origin.x) / scale, y: (v.startLocation.y - origin.y) / scale), l)
                 }
                 if moved, let pos = dragPos {
                     project.edit { pr in LeftIcon.move(pr, l, toX: Int(pos.x), toY: Int(pos.y)) }

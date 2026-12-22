@@ -14,6 +14,59 @@ enum WidgetSlots {
     /// Росте, коли на полотні показують інший віджет слота (для кешу кадру)
     private(set) static var shownStamp = 0
 
+    // MARK: Редагування всередині
+
+    /// Після зміни елемента всередині віджета: розмір віджета, а в слоті — і слота
+    static func refit(_ p: FaceProject, _ w: XNode) {
+        func layout(_ name: String) -> XNode? { p.themes.flatMap { $0.all("Layout") }.first { $0.string("ref") == "@" + name } }
+        if let s = slotsOf(p, w).first {
+            fit(p, w)
+            if let l = layout(s.string("name") ?? "") { setAutoSlot(p, widgets(p, s), layout: l) }
+        } else {
+            fit(p, w, layout: layout(w.string("name") ?? ""))
+        }
+    }
+
+    /// Копія елемента поруч із оригіналом, зі своїм ресурсом і картинками
+    static func duplicateItem(_ p: FaceProject, _ w: XNode, _ index: Int) {
+        let items = w.all("Item")
+        guard index >= 0, index < items.count, let res = p.resource(ref: items[index].string("ref")),
+              let at = w.kids.firstIndex(where: { $0 === items[index] }) else { return }
+        let it = items[index].copy()
+        it.set("ref", "@" + ElementFactory.clone(p, res))
+        if arrange(w) == "free" { it.set("x", int: Int(it.int("x")) + 6).set("y", int: Int(it.int("y")) + 6) }
+        w.kids.insert(it, at: at + 1)
+    }
+
+    /// Прибирає елемент віджета разом із його ресурсом
+    static func deleteItem(_ p: FaceProject, _ w: XNode, _ index: Int) {
+        let items = w.all("Item")
+        guard index >= 0, index < items.count else { return }
+        let it = items[index], ref = it.string("ref") ?? ""
+        if slotsOf(p, w).contains(where: { ConditionalElement.isCond($0) }) { ConditionalElement.removeItem(p, w, it) }
+        else { w.kids.removeAll { $0 === it } }
+        ElementFactory.collect(p, ref: ref)
+    }
+
+    /// Елементи віджета шару (або показаного віджета слота) з рамками на полотні, пікселі браслета
+    static func innerRects(_ p: FaceProject, _ layout: XNode) -> (widget: XNode, rects: [CGRect])? {
+        guard let r = p.element(of: layout) else { return nil }
+        let w: XNode
+        if isUserWidget(p, r) { w = r }
+        else if r.tag == "Slot" {
+            let ws = widgets(p, r)
+            guard !ws.isEmpty else { return nil }
+            w = ws[min(max(0, shown(p, r)), ws.count - 1)]
+        } else { return nil }
+        let rd = FaceRenderer(p)
+        let offs = rd.widgetOffsets(w)
+        let rects = w.all("Item").enumerated().map { i, it -> CGRect in
+            guard !ConditionalElement.isPlaceholder(it), i < offs.count, let m = rd.measure(p.resource(ref: it.string("ref"))) else { return .null }
+            return m.offsetBy(dx: CGFloat(layout.int("x")) + offs[i].x, dy: CGFloat(layout.int("y")) + offs[i].y)
+        }
+        return (w, rects)
+    }
+
     // MARK: Віджет
 
     /// Віджет, який користувач бачить як віджет (не службова обгортка «натиснув — відкрився застосунок»)

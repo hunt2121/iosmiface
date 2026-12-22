@@ -28,6 +28,9 @@
 [var body] .frame(width: size.width, height: size.height)
 [var body] .position(x: geo.size.width / 2 + pn.width, y: geo.size.height / 2 + pn.height)
 [var body] .frame(width: geo.size.width, height: geo.size.height)
+[func openInner] RoundedRectangle(cornerRadius: 3).stroke(Color.blue, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+[func openInner] .frame(width: r.width * scale + 6, height: r.height * scale + 6)
+[func openInner] .position(x: r.midX * scale, y: r.midY * scale)
 [func endSize] ZStack(alignment: .topLeading) {
 [func endSize] Rectangle().fill(Color.blue.opacity(0.07)).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
 [func endSize] RoundedRectangle(cornerRadius: 6).fill(Color.white).overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.blue, lineWidth: 2))
@@ -419,7 +422,7 @@
 [func setTap] .font(.caption).foregroundStyle(.secondary)
 [func setTap] .font(.subheadline)
 [func setTap] })).font(.subheadline)
-[func setTap] Toggle("Показати іконку ліворуч", isOn: Binding(get: { ex.showLeft }, set: { v in project.edit { LeftIcon.setShow($0, r, v) } })).font(.subheadline)
+[func setTap] if inWidget == nil { Toggle("Показати іконку ліворуч", isOn: Binding(get: { ex.showLeft }, set: { v in project.edit { LeftIcon.setShow($0, r, v) } })).font(.subheadline)
 [func setTap] })).font(.subheadline)
 [func styleTitle] HStack(spacing: 8) {
 [func styleTitle] Text("Вісь — точка картинки стрілки, навколо якої вона обертається.").font(.caption).foregroundStyle(.secondary)
@@ -462,6 +465,16 @@
 [func key] VStack(spacing: 4) {
 [func key] HStack(spacing: 4) {
 [func key] Text(verbatim: "\(max(1, grid)) px").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.accentColor).frame(width: 32)
+[var body] VStack(alignment: .leading, spacing: 10) {
+[var body] .font(.subheadline.weight(.semibold))
+[var body] .padding(.horizontal, 16)
+[var body] VStack(alignment: .leading, spacing: 10) {
+[var body] HStack(spacing: 8) {
+[var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+[func key] Image(systemName: icon).font(.system(size: 14, weight: .bold)).frame(maxWidth: .infinity).frame(height: 36)
+[func key] .background(RoundedRectangle(cornerRadius: 10).fill(Color.editorTile))
+[func key] .buttonStyle(.plain).accessibilityLabel(Text(loc(label)))
+[var body] HStack(spacing: 6) {
 [var body] VStack(alignment: .leading, spacing: 4) {
 [var body] Text(loc(title)).font(.subheadline)
 [var body] Spacer()
@@ -847,6 +860,7 @@
 [var body] Text(verbatim: sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
 [var body] Spacer(minLength: 0)
 [var body] Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary).frame(width: 32, height: 32)
+[var body] if chevron { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
 [var body] .padding(.horizontal, 12).frame(height: 56)
 [var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [var body] .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
@@ -874,7 +888,7 @@
 [var body] .buttonStyle(.plain)
 [var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 [var body] VStack(alignment: .leading, spacing: 10) {
-[var body] Button { open = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
+[var body] Button { project.innerItem = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
 [var body] Text(verbatim: loc("КОЛИ ПОКАЗУВАТИ ІНШЕ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
 [var body] HStack(alignment: .top) {
 [var body] VStack(alignment: .leading, spacing: 2) {

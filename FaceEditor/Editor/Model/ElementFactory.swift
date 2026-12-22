@@ -345,7 +345,7 @@ enum ElementFactory {
 
     /// Незалежна копія ресурсу. Віджет і слот копіюються разом зі складом (і правилом слота-умови),
     /// щоб зміна копії не міняла оригінал. Повертає назву копії.
-    private static func clone(_ p: FaceProject, _ res: XNode) -> String {
+    static func clone(_ p: FaceProject, _ res: XNode) -> String {
         let copy = res.copy()
         if copy.tag == "Widget" || copy.tag == "Slot" {
             for item in copy.all("Item") {
