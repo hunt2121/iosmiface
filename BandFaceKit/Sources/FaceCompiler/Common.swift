@@ -81,6 +81,8 @@ extension Array where Element == UInt8 {
     /// Відрізок; за межами масиву — нулі (exe читає за кінець запису без перевірки).
     func slice(_ o: Int, _ n: Int) -> [UInt8] {
         guard n > 0 else { return [] }
+        // розмір із пошкодженого файлу не має виділяти гігабайти пам'яті
+        let n = Swift.min(n, Swift.max(count, 1 << 20))
         if o >= 0, o + n <= count { return Array(self[o..<(o + n)]) }
         return (0..<n).map { u8(o + $0) }
     }

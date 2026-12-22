@@ -68,7 +68,7 @@ public final class FaceUnpacker {
         for t in themes.indices {
             for ty in 0..<(ext ? 12 : 10) {
                 let (c, o) = themes[t].tables[ty]
-                for i in 0..<c {
+                for i in 0..<min(c, b.count / 16) {
                     let r = o + 16 * i
                     let iid = b.u32(r), ro = Int(b.u32(r + 8)), rs = Int(b.u32(r + 12))
                     if rs == 0 || ro == 0 { continue }

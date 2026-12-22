@@ -106,6 +106,7 @@ enum PixelFormat {
     /// Сирі дані -> RGBA8888.
     static func decode(_ fmt: UInt8, _ raw: [UInt8], _ w: Int, _ h: Int) throws -> [UInt8] {
         let n = w * h
+        guard n <= 16_000_000 else { throw FaceCompilerError("Image too large: \(w)x\(h)") }
         var out = [UInt8](repeating: 0, count: n * 4)
         switch fmt {
         case 0:
