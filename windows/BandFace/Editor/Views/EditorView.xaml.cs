@@ -875,6 +875,12 @@ namespace BandFace.Creator
                 case ElementKind.Line:
                     AddAndSelect(p => ElementFactory.AddLine(p, src, new Generator(GenKind.Line) { Color = "#0A6CF0", BgColor = "#3A3A3C", Width = 8, Length = 140 }, theme, cx, cy));
                     break;
+                case ElementKind.Values when src == WeatherIcons.Source:
+                {
+                    var picked = WeatherAddWindow.Show(Owner, AskWeatherIcon);
+                    if (picked is (var on, var own)) AddAndSelect(p => WeatherIcons.Add(p, on, own, theme, cx, cy));
+                    break;
+                }
                 case ElementKind.Values:
                 {
                     // картинки — свої файли або намальовані шрифтом (дні тижня, місяці, AM/PM, числа)
@@ -938,6 +944,23 @@ namespace BandFace.Creator
 
         /// <summary>Інші циферблати редактора (для «З іншого циферблата»); задає CreatorView</summary>
         public Func<FaceProject, IEnumerable<FaceProject>> OtherFaces;
+
+        /// <summary>Значок погоди: своя картинка; для вже заміненого — ще й «Повернути типовий значок» (Image = null)</summary>
+        (bool Changed, RgbaImage Image) AskWeatherIcon(int code, bool own)
+        {
+            if (own)
+            {
+                var c = ChoiceBox.Ask(Owner, S.Get("wxAsk", WeatherIcons.Name(code), code), new List<ChoiceBox.Item>
+                {
+                    new ChoiceBox.Item { Title = S.Get("wxPick") },
+                    new ChoiceBox.Item { Title = S.Get("wxRevert") },
+                });
+                if (c < 0) return (false, null);
+                if (c == 1) return (true, null);
+            }
+            var imgs = PickImages(false, double.MaxValue, MaxImageSide);
+            return imgs.Count == 0 ? (false, null) : (true, imgs[0]);
+        }
 
         public List<RgbaImage> PickImages(bool many, double maxSide, int reject = 0)
         {

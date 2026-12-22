@@ -410,6 +410,18 @@ namespace BandFace.Creator
                         });
                     }));
                     break;
+                case ElementKind.Values when WeatherIcons.IsWeather(res):
+                {
+                    var (on, own) = WeatherIcons.Read(project, res);
+                    Add(WeatherList.Build(on, own,
+                        c => project.Edit(p => WeatherIcons.Toggle(p, res, c)),
+                        c =>
+                        {
+                            var (changed, image) = AskWeatherIcon(c, own.ContainsKey(c));
+                            if (changed) project.Edit(p => WeatherIcons.SetImage(p, res, c, image));
+                        }));
+                    break;
+                }
                 case ElementKind.Values:
                 {
                     Add(Ui.Note(S.Get("valuesHint")));
@@ -437,7 +449,7 @@ namespace BandFace.Creator
                     break;
             }
 
-            BuildImageActions(res);
+            if (!WeatherIcons.IsWeather(res)) BuildImageActions(res);
             BuildVariantRow(res);
 
             if (res.Tag.StartsWith("DataItem", StringComparison.Ordinal))

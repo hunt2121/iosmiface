@@ -25,6 +25,8 @@
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\ShotBandLight.png" />
     <Resource Include="Assets\ShotBandDark.png" />
+    <!-- типові значки погоди -->
+    <Resource Include="Editor\Weather\*.png" />
     <!-- компілятор циферблатів (спільний з тестами FaceKit.Tests) -->
     <Compile Include="..\FaceKit\*.cs" Link="FaceKit\%(Filename)%(Extension)" />
   </ItemGroup>
