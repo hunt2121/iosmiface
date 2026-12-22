@@ -103,7 +103,7 @@ struct InspectorView: View {
                 CommitSlider(title: "Інтервал кадрів, мс", value: Double(r.int("interval")), range: 30...2000, step: 10) { v in edit { $0.set("interval", int: Int(v)) } }
                 StepperRow(title: "Повтори (0 — без кінця)", value: Int(r.int("repeatCount")), range: 0...50) { v in edit { $0.set("repeatCount", int: v) } }
             case .values:
-                ValuesLook(project: project, res: r)
+                if WeatherIcons.isWeather(r) { weatherLook(r) } else { ValuesLook(project: project, res: r) }
             case .image:
                 EmptyView()
             case .widget where WidgetSlots.isUserWidget(project, r):
@@ -115,11 +115,18 @@ struct InspectorView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if kind != .slot && !WidgetSlots.isUserWidget(project, r) {
-                ElementImages(project: project, res: r, layout: layout)
+                if !WeatherIcons.isWeather(r) { ElementImages(project: project, res: r, layout: layout) }
                 if r.tag.hasPrefix("DataItem") { renderRuleRow(r) }
                 tapRow
             }
         }
+    }
+
+    private func weatherLook(_ r: XNode) -> some View {
+        let w = WeatherIcons.read(project, r)
+        return WeatherCodeList(project: project, on: w.on, own: w.own,
+                               onToggle: { c in project.edit { WeatherIcons.toggle($0, r, code: c) } },
+                               onImage: { c, img in project.edit { WeatherIcons.set($0, r, code: c, image: img) } })
     }
 
     /// Коли ховати елемент (правило браслета)
@@ -930,5 +937,118 @@ struct ValuesLook: View {
             guard !imgs.isEmpty else { return }
             project.edit { p in ElementFactory.replaceValueImages(p, element: res, images: imgs) }
         }
+    }
+}
+
+// MARK: - Значки погоди
+
+/// Усі коди погоди з перемикачами; торкання значка — поставити свій. Той самий список при додаванні й редагуванні.
+struct WeatherCodeList: View {
+    let project: FaceProject
+    let on: Set<Int>
+    let own: [Int: Data]
+    var onToggle: (Int) -> Void
+    /// nil — повернути типовий значок
+    var onImage: (Int, RGBAImage?) -> Void
+    @State private var target = 0
+    @State private var showPick = false
+    @State private var tooBig: String?
+
+    private var codes: [Int] { Set(WeatherIcons.names.map { $0.code }).union(on).union(own.keys).sorted() }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                pencil(size: 22)
+                Text(loc("Торкніться значка, щоб поставити свій.")).font(.footnote.weight(.semibold))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.16)))
+            LazyVStack(spacing: 0) {
+                ForEach(codes, id: \.self) { c in
+                    if c != codes.first { Divider().padding(.leading, 66).padding(.trailing, 14) }
+                    row(c)
+                }
+            }
+            .background(RoundedRectangle(cornerRadius: 16).fill(Color.editorTile))
+        }
+        .imageTooBigAlert($tooBig)
+        .imageSource(isPresented: $showPick, maxCount: 1, current: project,
+                     title: dialogTitle, revert: revert) { list in
+            guard let img = list.first else { return }
+            if let m = AssetFactory.tooBigMessage(img) { tooBig = m; return }
+            onImage(target, AssetFactory.fromUIImage(img, maxSide: CGFloat(AssetFactory.maxImageSide)))
+        }
+    }
+
+    private var dialogTitle: String {
+        let first = String(format: loc("%@, код %d"), WeatherIcons.name(target), target)
+        return first + "\n" + loc("Звідки взяти картинку?")
+    }
+
+    private var revert: (() -> Void)? {
+        guard own[target] != nil else { return nil }
+        let code = target, apply = onImage
+        return { apply(code, nil) }
+    }
+
+    private func pencil(size: CGFloat) -> some View {
+        Image(systemName: "pencil").font(.system(size: size * 0.55, weight: .bold)).foregroundStyle(.white)
+            .frame(width: size, height: size).background(Circle().fill(Color.accentColor))
+    }
+
+    private func row(_ c: Int) -> some View {
+        let enabled = on.contains(c)
+        let image = own[c].flatMap { UIImage(data: $0) } ?? WeatherIcons.defaultImage(c)
+        return HStack(spacing: 12) {
+            Button { target = c; showPick = true } label: {
+                ZStack {
+                    CheckerBackground(cornerRadius: 8)
+                    if let image { Image(uiImage: image).resizable().scaledToFit().padding(5) }
+                }
+                .frame(width: 40, height: 40)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor, lineWidth: enabled ? 1 : 0))
+                .overlay(alignment: .bottomTrailing) { if enabled { pencil(size: 18).offset(x: 5, y: 5) } }
+                .opacity(enabled ? 1 : 0.4)
+            }
+            .buttonStyle(.plain)
+            .disabled(!enabled)
+            .accessibilityLabel(Text(loc("Замінити значок") + ": " + WeatherIcons.name(c)))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: WeatherIcons.name(c)).foregroundStyle(enabled ? Color.primary : Color.secondary)
+                HStack(spacing: 4) {
+                    Text(verbatim: String(format: loc("Код %d"), c)).foregroundStyle(.secondary)
+                    if own[c] != nil { Text(verbatim: "· " + loc("свій значок")).foregroundStyle(Color.accentColor) }
+                }
+                .font(.caption)
+            }
+            Spacer(minLength: 6)
+            Toggle("", isOn: Binding(get: { enabled }, set: { _ in onToggle(c) }))
+                .labelsHidden()
+                .disabled(enabled && (c == WeatherIcons.fallback || on.count < 2))
+                .accessibilityLabel(Text(verbatim: WeatherIcons.name(c)))
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 56)
+    }
+}
+
+/// «Додати елемент» → погода: спершу вибір станів і значків, тоді «Додати»
+struct WeatherAddView: View {
+    let project: FaceProject
+    var onAdd: (Set<Int>, [Int: Data]) -> Void
+    @State private var on = WeatherIcons.defaultOn
+    @State private var own: [Int: Data] = [:]
+
+    var body: some View {
+        ScrollView {
+            WeatherCodeList(project: project, on: on, own: own,
+                            onToggle: { c in if on.contains(c) { on.remove(c) } else { on.insert(c) } },
+                            onImage: { c, img in own[c] = img?.png })
+                .padding(16)
+        }
+        .navigationTitle(loc("Стани погоди"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(loc("Додати")) { onAdd(on, own) } } }
     }
 }

@@ -403,13 +403,13 @@
 [func circle] .frame(width: 36, height: 36).background(Circle().fill(Color.editorTile))
 [func regen] .font(.footnote).foregroundStyle(.secondary)
 [func regen] .font(.footnote).foregroundStyle(.secondary)
-[func regen] VStack(alignment: .leading, spacing: 6) {
-[func regen] Text(loc("Показується, лише якщо одиниця цього джерела збігається з налаштуванням браслета. Поставте на одне місце два числа, °C і °F: покажеться те, що відповідає налаштуванню.")).font(.footnote).foregroundStyle(.secondary)
-[func regen] Text("Натискання відкриває").font(.subheadline)
-[func regen] Spacer()
-[func regen] .font(.subheadline.weight(.semibold))
-[func regen] .padding(.horizontal, 14).frame(height: 44)
-[func regen] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[func weatherLook] VStack(alignment: .leading, spacing: 6) {
+[func weatherLook] Text(loc("Показується, лише якщо одиниця цього джерела збігається з налаштуванням браслета. Поставте на одне місце два числа, °C і °F: покажеться те, що відповідає налаштуванню.")).font(.footnote).foregroundStyle(.secondary)
+[func weatherLook] Text("Натискання відкриває").font(.subheadline)
+[func weatherLook] Spacer()
+[func weatherLook] .font(.subheadline.weight(.semibold))
+[func weatherLook] .padding(.horizontal, 14).frame(height: 44)
+[func weatherLook] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [func setTap] .font(.caption).foregroundStyle(.secondary)
 [func setTap] Text("Цифри — це картинки 0–9. Замінюйте їх по одній у блоці «Зображення» нижче.").font(.caption).foregroundStyle(.secondary)
 [func setTap] Toggle("Мінус для від'ємних", isOn: Binding(get: { g.minus || g.dot }, set: { v in regen { $0.minus = v; if !v { $0.dot = false } } })).font(.subheadline)
@@ -539,6 +539,31 @@
 [var body] VStack(alignment: .leading, spacing: 8) {
 [var body] Text("Картинка змінюється, коли значення досягає порогу.").font(.caption).foregroundStyle(.secondary)
 [var body] Label("Замінити картинки", systemImage: "photo.stack").font(.subheadline.weight(.semibold))
+[var body] VStack(alignment: .leading, spacing: 10) {
+[var body] HStack(spacing: 10) {
+[var body] Text(loc("Торкніться значка, щоб поставити свій.")).font(.footnote.weight(.semibold))
+[var body] Spacer(minLength: 0)
+[var body] .padding(.horizontal, 12).padding(.vertical, 9)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.16)))
+[var body] LazyVStack(spacing: 0) {
+[var body] if c != codes.first { Divider().padding(.leading, 66).padding(.trailing, 14) }
+[var body] .background(RoundedRectangle(cornerRadius: 16).fill(Color.editorTile))
+[func pencil] Image(systemName: "pencil").font(.system(size: size * 0.55, weight: .bold)).foregroundStyle(.white)
+[func pencil] .frame(width: size, height: size).background(Circle().fill(Color.accentColor))
+[func row] return HStack(spacing: 12) {
+[func row] CheckerBackground(cornerRadius: 8)
+[func row] if let image { Image(uiImage: image).resizable().scaledToFit().padding(5) }
+[func row] .frame(width: 40, height: 40)
+[func row] .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor, lineWidth: enabled ? 1 : 0))
+[func row] .overlay(alignment: .bottomTrailing) { if enabled { pencil(size: 18).offset(x: 5, y: 5) } }
+[func row] .buttonStyle(.plain)
+[func row] VStack(alignment: .leading, spacing: 1) {
+[func row] HStack(spacing: 4) {
+[func row] .font(.caption)
+[func row] Spacer(minLength: 6)
+[func row] .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 56)
+[var body] .padding(16)
+[var body] .navigationBarTitleDisplayMode(.inline)
 ```
 
 ## Файл: FaceEditor/Editor/Views/ProjectsView.swift — BandFace: Редактор — список циферблатів

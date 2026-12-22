@@ -25,6 +25,9 @@ struct ImageSourceModifier: ViewModifier {
     @Binding var isPresented: Bool
     var maxCount: Int
     var current: FaceProject?
+    /// Інший заголовок вікна та «Повернути типовий значок» (значки погоди)
+    var title: String? = nil
+    var revert: (() -> Void)? = nil
     var onImages: ([UIImage]) -> Void
     @Environment(\.otherFaces) private var faces
     @State private var askSource = false
@@ -41,7 +44,7 @@ struct ImageSourceModifier: ViewModifier {
                 isPresented = false
                 askSource = true
             }
-            .confirmationDialog(loc("Звідки взяти картинку?"), isPresented: $askSource, titleVisibility: .visible) {
+            .confirmationDialog(title ?? loc("Звідки взяти картинку?"), isPresented: $askSource, titleVisibility: .visible) {
                 Button(loc("З Фото")) { showPhotos = true }
                 Button(loc("З Файлів")) {
                     FilesPicker.pickImages { urls in
@@ -50,6 +53,7 @@ struct ImageSourceModifier: ViewModifier {
                     }
                 }
                 if !others.isEmpty { Button(loc("З іншого циферблата")) { showFace = true } }
+                if let revert { Button(loc("Повернути типовий значок")) { revert() } }
                 Button(loc("Скасувати"), role: .cancel) {}
             }
             .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: max(1, maxCount), matching: .images)
@@ -74,8 +78,8 @@ struct ImageSourceModifier: ViewModifier {
 
 extension View {
     /// Питає, звідки взяти картинки (Фото, Файли, інший циферблат), і віддає їх як UIImage
-    func imageSource(isPresented: Binding<Bool>, maxCount: Int = 1, current: FaceProject? = nil, onImages: @escaping ([UIImage]) -> Void) -> some View {
-        modifier(ImageSourceModifier(isPresented: isPresented, maxCount: maxCount, current: current, onImages: onImages))
+    func imageSource(isPresented: Binding<Bool>, maxCount: Int = 1, current: FaceProject? = nil, title: String? = nil, revert: (() -> Void)? = nil, onImages: @escaping ([UIImage]) -> Void) -> some View {
+        modifier(ImageSourceModifier(isPresented: isPresented, maxCount: maxCount, current: current, title: title, revert: revert, onImages: onImages))
     }
 }
 

@@ -37,6 +37,8 @@ struct AddElementSheet: View {
     /// Налаштування → «Тестові функції (BETA)»: елемент «Змінюється сам» (лише Band 11)
     @AppStorage("betaFeatures") private var beta = false
     @State private var showCond = false
+    /// Погода: замість вибору картинок — список кодів із перемикачами
+    @State private var showWeather = false
 
     private struct Tile: Identifiable {
         let kind: ElementKind; let caption: String; let filter: Filter; let enabled: Bool
@@ -116,6 +118,13 @@ struct AddElementSheet: View {
             }
             .navigationDestination(isPresented: $showSource) {
                 DataSourcePicker(current: nil, onPick: { src in if let k = pendingKind { add(k, source: src) } }, keepOpen: true, kind: pendingKind)
+                    .navigationDestination(isPresented: $showWeather) {
+                        WeatherAddView(project: project) { on, own in
+                            let c = center
+                            project.edit { WeatherIcons.add($0, on: on, own: own, theme: theme, center: c) }
+                            finish()
+                        }
+                    }
             }
         }
         .imageSource(isPresented: $showPhoto, maxCount: 1, current: project) { imgs in
@@ -228,6 +237,7 @@ struct AddElementSheet: View {
     }
 
     private func add(_ k: ElementKind, source: String) {
+        if k == .values && source == WeatherIcons.source { showWeather = true; return }
         if k == .values || k == .digits {
             // далі — звідки картинки: шрифт, свої, набір цього циферблата
             valuesSource = source
