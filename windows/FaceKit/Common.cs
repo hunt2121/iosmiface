@@ -95,6 +95,8 @@ namespace BandFace.Faces
         public static byte[] Slice(this byte[] a, int o, int n)
         {
             if (n <= 0) return new byte[0];
+            // розмір із пошкодженого файлу не має виділяти гігабайти пам'яті
+            n = Math.Min(n, Math.Max(a.Length, 1 << 20));
             var r = new byte[n];
             if (o >= 0 && o + n <= a.Length) { Buffer.BlockCopy(a, o, r, 0, n); return r; }
             for (int i = 0; i < n; i++) r[i] = a.U8(o + i);

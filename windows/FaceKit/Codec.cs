@@ -111,6 +111,7 @@ namespace BandFace.Faces
         /// <summary>Сирі дані → RGBA8888.</summary>
         public static byte[] Decode(byte fmt, byte[] raw, int w, int h)
         {
+            if ((long)w * h > 16_000_000) throw new FaceCompilerException("Image too large: " + w + "x" + h);
             int n = w * h;
             var o = new byte[n * 4];
             switch (fmt)

@@ -78,7 +78,7 @@ namespace BandFace.Faces
                 {
                     int c = themes[t].Tables[ty][0], o = themes[t].Tables[ty][1];
                     if (c < 0 || c > 100000) throw new FaceCompilerException("Invalid resource table");
-                    for (int i = 0; i < c; i++)
+                    for (int i = 0; i < Math.Min(c, b.Length / 16); i++)
                     {
                         int r = o + 16 * i;
                         uint iid = b.U32(r);
