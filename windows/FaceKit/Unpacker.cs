@@ -406,25 +406,28 @@ namespace BandFace.Faces
         List<List<Tuple<ushort, string, int>>> ParseCondition()
         {
             var ops = new Dictionary<int, string> { [0] = "==", [2] = ">=", [3] = "<", [4] = "<=" };
-            int p = 0;
             var res = new List<List<Tuple<ushort, string, int>>>();
-            while (p + 2 < n)
+            // [0][S джерел][N гілок][S × джерело], далі гілки [1][M][0] з листками [оп][джерело][значення][0]
+            if (n < 8 || d.U16(0) != 0) return null;
+            int sources = d.U16(2), count = (int)d.U32(4), p = 8 + 2 * sources;
+            if (sources < 1 || count < 1 || count > 64 || p > n) return null;
+            for (int b = 0; b < count; b++)
             {
-                if (d.U16(p) != 0 || d.U16(p + 2) != 1) return null;
-                int cnt = (int)d.U32(p + 4); p += 8;
+                if (p + 8 > n || d.U16(p) != 1 || d.U16(p + 6) != 0) return null;
+                int cnt = (int)d.U32(p + 2); p += 8;
                 if (cnt < 1 || cnt > 2) return null;
-                if (res.Count == 0) { if (p + 8 > n || d.U16(p + 2) != 1 || (int)d.U32(p + 4) != cnt) return null; p += 8; }
                 var leaves = new List<Tuple<ushort, string, int>>();
                 for (int i = 0; i < cnt; i++)
                 {
-                    if (p + 8 > n || d.U16(p) != 0 || !ops.TryGetValue(d.U16(p + 2), out var op)) return null;
-                    leaves.Add(Tuple.Create((ushort)d.U16(p + 4), op, (int)d.U16(p + 6))); p += 8;
+                    if (p + 8 > n || !ops.TryGetValue(d.U16(p), out var op) || d.U16(p + 6) != 0) return null;
+                    leaves.Add(Tuple.Create((ushort)d.U16(p + 2), op, (int)d.U16(p + 4))); p += 8;
                 }
                 if (leaves.Any(l => l.Item1 != leaves[0].Item1)) return null;
                 res.Add(leaves);
             }
-            if (p + 2 != n || d.U16(p) != 0 || res.Count == 0) return null;
-            if (res.Count >= 2 && res[0].Count > 1 && res[1].Count == res[0].Count && res[0].Zip(res[1], (a, b) => a.Equals(b)).All(x => x)) res.RemoveAt(1);
+            if (p != n) return null;
+            // старі файли: гілка 0 з двома листками записана двічі — у дереві дубль не потрібен
+            if (res.Count >= 2 && res[0].Count > 1 && res[1].Count == res[0].Count && res[0].Zip(res[1], (a, c) => a.Equals(c)).All(x => x)) res.RemoveAt(1);
             return res;
         }
 

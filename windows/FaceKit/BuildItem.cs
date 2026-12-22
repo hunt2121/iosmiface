@@ -246,8 +246,6 @@ namespace BandFace.Faces
                         if (leaves.Count > 0) condBranches.Add(leaves);
                     }
                     if (condBranches.Count == 0) throw new FaceCompilerException("Condition " + Name + " has no Compare/Param");
-                    // перевірено на Band 11: гілка 0 з двома й більше листками сама не спрацьовує; з дублем гілки (як пише стоковий збирач) — працює
-                    if (condBranches[0].Count > 1) condBranches.Insert(1, condBranches[0]);
                     break;
                 case 9:
                 {
@@ -563,17 +561,17 @@ namespace BandFace.Faces
                 }
                 case 10:
                 {
-                    // гілки (АБО) з листками (І): заголовок гілки [0][1][листків]; після першого — опис [джерело][1][листків]; листок [0][оп][джерело][знач]; кінець u16 0
-                    int bi = 0;
+                    // формат перевірено на Band 11 (тести 12А і 12Б): [0][S джерел][N гілок АБО][S × джерело],
+                    // далі кожна гілка: [1][M листків][0] і M × [оп][джерело][значення][0]
                     if (condRaw != null) { o.Append(condRaw); break; }
+                    var sources = condBranches.SelectMany(b => b).Select(l => l.Item1).Distinct().ToList();
+                    o.U16(0); o.U16(sources.Count); o.U32(condBranches.Count);
+                    foreach (var s in sources) o.U16(s);
                     foreach (var br in condBranches)
                     {
-                        o.U16(0); o.U16(1); o.U32(br.Count);
-                        if (bi == 0) { o.U16(br[0].Item1); o.U16(1); o.U32(br.Count); }
-                        foreach (var lf in br) { o.U16(0); o.U16(lf.Item2); o.U16(lf.Item1); o.U16(lf.Item3); }
-                        bi++;
+                        o.U16(1); o.U32(br.Count); o.U16(0);
+                        foreach (var lf in br) { o.U16(lf.Item2); o.U16(lf.Item1); o.U16(lf.Item3); o.U16(0); }
                     }
-                    o.U16(0);
                     break;
                 }
                 case 8:

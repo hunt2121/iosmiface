@@ -87,6 +87,31 @@ public class FaceKitTests
         Assert.Equal(bin, WatchfaceCompiler.Build(o));
     }
 
+    /// <summary>Формат умови, перевірений на Band 11 (тести 12А і 12Б): «АБО» з «І» та двома джерелами</summary>
+    [Fact]
+    public void ConditionBytesAsVerifiedOnBand()
+    {
+        var manifest = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Watchface id=""123456789"" name=""Test"" hdr4=""0x10004"" hdr10=""0x903"" hdr14=""0x10000"">
+    <Resources>
+        <Condition name=""c"" logic_op=""or"">
+            <Compare logic_op=""and""><Param source=""timeHour"" operators="">="" value=""22""/></Compare>
+            <Compare logic_op=""and""><Param source=""timeHour"" operators=""&lt;"" value=""7""/><Param source=""systemStatusBattery"" operators=""=="" value=""5""/></Compare>
+        </Condition>
+        <Widget name=""a"" widgetName=""a"" groupType=""general"" w=""1"" h=""1""/>
+        <Widget name=""b"" widgetName=""b"" groupType=""general"" w=""1"" h=""1""/>
+        <Slot name=""s"" type=""condition"" condRef=""@c""><Item ref=""@a""/><Item ref=""@b""/></Slot>
+    </Resources>
+    <Theme type=""normal"" name=""main"" bgColor=""#000000""><Layout ref=""@s"" x=""0"" y=""0""/></Theme>
+</Watchface>";
+        var bin = WatchfaceCompiler.Build(new MemoryStorage(new Dictionary<string, byte[]> { ["manifest.xml"] = U(manifest) }));
+        var expected = new byte[] {
+            0, 0, 2, 0, 2, 0, 0, 0, 0x08, 0x11, 0x08, 0x41,
+            1, 0, 1, 0, 0, 0, 0, 0,  2, 0, 0x08, 0x11, 22, 0, 0, 0,
+            1, 0, 2, 0, 0, 0, 0, 0,  3, 0, 0x08, 0x11, 7, 0, 0, 0,  0, 0, 0x08, 0x41, 5, 0, 0, 0 };
+        Assert.True(Enumerable.Range(0, bin.Length - expected.Length + 1).Any(i => bin.Skip(i).Take(expected.Length).SequenceEqual(expected)));
+    }
+
     /// <summary>Назва-переклад у заголовку (Band 11): збирається, розпаковується в HeaderName і збирається знову тим самим файлом</summary>
     [Fact]
     public void HeaderTranslationNameRoundtrip()
