@@ -2,6 +2,7 @@
 // Полотно: циферблат у формі браслета, вибір шару дотиком, перетягування з прив'язкою до центру, країв і сітки.
 
 import SwiftUI
+import Combine
 import FaceCompiler
 
 struct CanvasView: View {
@@ -18,6 +19,8 @@ struct CanvasView: View {
     var locked = false
 
     @State private var renderer: FaceRenderer?
+    /// Останній намальований кадр: поки проєкт і вигляд не змінилися, циферблат не малюється заново
+    @State private var frameCache = FrameCache()
     @State private var dragLayout: XNode?
     @State private var dragStart = CGPoint.zero      // позиція шару на початку
     @State private var dragPos: CGPoint?             // поточна (у пікселях браслета)
@@ -123,7 +126,24 @@ struct CanvasView: View {
         }
     }
 
+    private final class FrameCache {
+        var key = ""
+        var value: (UIImage, [LayerBox])?
+        var watched: ObjectIdentifier?
+        var sub: AnyCancellable?
+    }
+
     private func currentRender(_ pixelScale: CGFloat) -> (UIImage, [LayerBox]) {
+        let fc = frameCache
+        if fc.watched != ObjectIdentifier(project) {
+            // будь-яка зміна проєкту скидає кадр ще до перемальовування
+            fc.watched = ObjectIdentifier(project)
+            fc.value = nil
+            fc.sub = project.objectWillChange.sink { [weak fc] _ in fc?.value = nil }
+        }
+        let moving = dragPos.map { "\($0.x),\($0.y)" } ?? ""
+        let key = "\(theme) \(variant) \(pixelScale) \(WidgetSlots.shownStamp) \(moving) \(dragLayout.map { "\(ObjectIdentifier($0).hashValue)" } ?? "")"
+        if fc.key == key, let v = fc.value { return v }
         let rd = renderer ?? FaceRenderer(project)
         if renderer == nil { DispatchQueue.main.async { renderer = rd } }
         rd.overrides = [:]
@@ -133,7 +153,9 @@ struct CanvasView: View {
             let dx = p.x - CGFloat(l.int("x")), dy = p.y - CGFloat(l.int("y"))
             for g in LeftIcon.iconLayouts(project, l) { rd.overrides[ObjectIdentifier(g)] = CGPoint(x: CGFloat(g.int("x")) + dx, y: CGFloat(g.int("y")) + dy) }
         }
-        return rd.render(theme: theme, scale: max(1, pixelScale))
+        let v = rd.render(theme: theme, scale: max(1, pixelScale))
+        fc.key = key; fc.value = v
+        return v
     }
 
     /// Три шари для перетягування: під вибраним, вибраний, над ним

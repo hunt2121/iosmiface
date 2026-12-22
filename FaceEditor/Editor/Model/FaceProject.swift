@@ -439,9 +439,12 @@ final class FaceProject: ObservableObject, Identifiable {
     }
 
     private func restore(_ r: XNode, _ f: [String: Data], _ m: ProjectMeta) {
+        // на диск пишеться лише різниця зі знімком, а не всі файли проєкту
+        let before = files
         root = r; files = f; meta = m
+        for (p, d) in f where before[p] != d { dirty.insert(p); removed.remove(p) }
+        for p in before.keys where f[p] == nil { removed.insert(p); dirty.remove(p) }
         images.removeAll()
-        fullSave = true
         revision += 1
         save()
     }

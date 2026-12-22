@@ -10,7 +10,9 @@ enum WidgetSlots {
 
     private static var shownMap: [String: Int] = [:]
     static func shown(_ p: FaceProject, _ slot: XNode) -> Int { shownMap[p.id + "/" + (slot.string("name") ?? "")] ?? 0 }
-    static func show(_ p: FaceProject, _ slot: XNode, _ i: Int) { shownMap[p.id + "/" + (slot.string("name") ?? "")] = i }
+    static func show(_ p: FaceProject, _ slot: XNode, _ i: Int) { shownMap[p.id + "/" + (slot.string("name") ?? "")] = i; shownStamp += 1 }
+    /// Росте, коли на полотні показують інший віджет слота (для кешу кадру)
+    private(set) static var shownStamp = 0
 
     // MARK: Віджет
 
