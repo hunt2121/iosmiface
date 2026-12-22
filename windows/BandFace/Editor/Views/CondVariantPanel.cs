@@ -83,6 +83,20 @@ namespace BandFace.Creator
             name.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) commitName(); };
             Add(Ui.Row(S.Get("wName"), name, 220));
 
+            // як стоять елементи варіанта — ті самі налаштування, що й у віджета
+            Add(Ui.Header(S.Get("wLayout")));
+            var arr = WidgetSlots.Arrange(w);
+            Action<string, string, int> setLayout = (a, al, g) => project.Edit(p => { WidgetSlots.SetLayout(p, w, a, al, g, null); WidgetSlots.Refit(p, w); });
+            Add(Ui.Chips(S.Get("wArrange"), new[] { P("row", S.Get("wRow")), P("column", S.Get("wColumn")), P("free", S.Get("wFree")) }, arr,
+                v => setLayout(v, WidgetSlots.Align(w), Math.Max(WidgetSlots.Gap(w), v == "free" ? 0 : 4))));
+            if (arr != "free")
+            {
+                Add(Ui.Chips(S.Get("wAlign"), new[] { P("start", S.Get("wLeft")), P("center", S.Get("wCenter")), P("end", S.Get("wRight")) }, WidgetSlots.Align(w),
+                    v => setLayout(arr, v, WidgetSlots.Gap(w))));
+                Add(Ui.Slider(S.Get("wGap") + ", px", WidgetSlots.Gap(w), 0, 40, 1,
+                    v => { int g = (int)Math.Round(v); if (g != WidgetSlots.Gap(w)) setLayout(arr, WidgetSlots.Align(w), g); }));
+            }
+
             var all = w.All("Item");
             var items = all.Where(x => !ConditionalElement.IsPlaceholder(x)).ToList();
             Add(Ui.Header(S.Get("cvContent") + " · " + items.Count));
@@ -132,6 +146,7 @@ namespace BandFace.Creator
             };
             row.Children.Add(add); row.Children.Add(from);
             Add(row);
+            if (items.Count > 0) Add(Ui.Button(S.Get("cvClear"), () => project.Edit(p => ConditionalElement.ClearVariant(p, w))));
         }
 
         /// <summary>Шари циферблата переходять у варіант</summary>

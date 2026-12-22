@@ -86,6 +86,14 @@ namespace BandFace.Creator
             items[1].Set("ref", a);
         }
 
+        /// <summary>Прибирає з варіанта все (лишається прозора заглушка)</summary>
+        public static void ClearVariant(FaceProject p, XNode w)
+        {
+            for (int i = w.All("Item").Count - 1; i >= 0; i--)
+                if (!IsPlaceholder(w.All("Item")[i])) WidgetSlots.DeleteItem(p, w, i);
+            WidgetSlots.Refit(p, w);
+        }
+
         /// <summary>Вміст одного варіанта копіюється в інший (замість того, що там було)</summary>
         public static void CopyVariant(FaceProject p, XNode slot, int from)
         {

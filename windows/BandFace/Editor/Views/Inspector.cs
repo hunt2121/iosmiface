@@ -369,8 +369,9 @@ namespace BandFace.Creator
             if (kind == ElementKind.Slot)
             {
                 SlotSection(res, layout);
-                if (ConditionalElement.IsCond(res) && slotWidget != null) return;   // відкритий варіант — лише він
+                // відкритий варіант умови: колір — його, позиція — всього елемента
                 if (!ConditionalElement.IsCond(res)) BuildVariantRow(res);
+                else if (slotWidget != null && WidgetSlots.Widgets(project, res).Contains(slotWidget)) BuildVariantRow(slotWidget);
                 BuildPosition(layout);
                 return;
             }

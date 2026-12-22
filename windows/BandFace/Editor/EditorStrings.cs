@@ -380,6 +380,7 @@ namespace BandFace.Creator
             ["cpCopy"] = new[] { "Скопіювати в інший", "Copy to the other", "Скопировать в другой" },
             ["cpBackToCond"] = new[] { "Змінюється сам", "Changes by itself", "Меняется сам" },
             ["cpEdit"] = new[] { "Змінити", "Change", "Изменить" },
+            ["cvClear"] = new[] { "Очистити варіант", "Clear variant", "Очистить вариант" },
             ["cvAddElement"] = new[] { "Додати елемент", "Add element", "Добавить элемент" },
             ["cvNewElement"] = new[] { "Новий елемент…", "New element…", "Новый элемент…" },
             ["cvFromFace"] = new[] { "З циферблата", "From the face", "С циферблата" },
