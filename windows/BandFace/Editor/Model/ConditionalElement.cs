@@ -10,10 +10,18 @@ using BandFace.Faces;
 
 namespace BandFace.Creator
 {
+    /// <summary>Значення, які можна міняти в готових прикладах</summary>
+    sealed class PresetValues
+    {
+        public int From = 9, To = 18, Battery = 20;
+    }
+
     static class ConditionalElement
     {
         /// <summary>Готові приклади (ключі для S.Get: cp_*, cpc_*, cpy_*, cpn_*, cpyt_*, cpnt_*)</summary>
-        public static readonly string[] Presets = { "amPm", "dayNight", "workHours", "lowBattery", "charging", "noConnection", "weekday", "tempUnit" };
+        public static readonly string[] Presets = { "amPm", "dayNight", "workHours", "lowBattery", "charging", "noConnection", "weekday", "tempUnit", "stepGoal" };
+
+        public static bool HasValues(string id) => id == "workHours" || id == "lowBattery";
 
         /// <summary>Налаштування → «Тестові функції (BETA)»</summary>
         public static Func<bool> EnabledFn = () => false;   // ставить MainWindow (Storage недоступний тестам редактора)
@@ -22,16 +30,18 @@ namespace BandFace.Creator
         public static bool IsCond(XNode n) => n != null && n.Tag == "Slot" && n.Str("type") == "condition";
 
         /// <summary>Листки умови (І): (джерело, операція, значення) — лише перевірене на Band 11</summary>
-        static Tuple<string, string, int>[] Leaves(string id)
+        public static Tuple<string, string, int>[] Leaves(string id, PresetValues v = null)
         {
+            v = v ?? new PresetValues();
             switch (id)
             {
                 case "amPm": return new[] { Tuple.Create("miscIsAM", "==", 1) };
                 case "dayNight": return new[] { Tuple.Create("miscTimeSection", ">=", 1), Tuple.Create("miscTimeSection", "<", 7) };
-                case "workHours": return new[] { Tuple.Create("timeHour", ">=", 9), Tuple.Create("timeHour", "<", 18) };
-                case "lowBattery": return new[] { Tuple.Create("systemStatusBattery", "<", 20) };
+                case "workHours": return new[] { Tuple.Create("timeHour", ">=", v.From), Tuple.Create("timeHour", "<", v.To) };
+                case "lowBattery": return new[] { Tuple.Create("systemStatusBattery", "<", v.Battery) };
                 case "charging": return new[] { Tuple.Create("systemStatusCharge", "==", 1) };
                 case "weekday": return new[] { Tuple.Create("dateWeek", ">=", 1), Tuple.Create("dateWeek", "<=", 5) };
+                case "stepGoal": return new[] { Tuple.Create("healthStepProgress", ">=", 100) };
                 case "tempUnit": return new[] { Tuple.Create("weatherTemperatureUnit", "==", 0) };
                 default: return new[] { Tuple.Create("systemStatusBluetooth", "==", 0) };   // noConnection
             }
@@ -43,6 +53,61 @@ namespace BandFace.Creator
             var c = p.ResourceRef(slot.Str("condRef"));
             var id = c?.Str("preset");
             return id != null && Presets.Contains(id) ? id : null;
+        }
+
+        /// <summary>Чинні значення умови слота (для «Змінити»)</summary>
+        public static PresetValues Values(FaceProject p, XNode slot)
+        {
+            var v = new PresetValues();
+            var cmp = p.ResourceRef(slot.Str("condRef"))?.All("Compare").FirstOrDefault();
+            if (cmp == null) return v;
+            foreach (var q in cmp.All("Param"))
+            {
+                var key = (q.Str("source") ?? "") + (q.Str("operators") ?? "");
+                if (key == "timeHour>=") v.From = q.Int("value");
+                else if (key == "timeHour<") v.To = q.Int("value");
+                else if (key == "systemStatusBattery<") v.Battery = q.Int("value");
+            }
+            return v;
+        }
+
+        /// <summary>Умова словами з вибраними значеннями</summary>
+        public static string Describe(string id, PresetValues v)
+            => id == "workHours" ? S.Get("cpd_workHours", v.From, v.To) : id == "lowBattery" ? S.Get("cpd_lowBattery", v.Battery) : S.Get("cpc_" + id);
+
+        /// <summary>Варіанти міняються місцями: той, що був «інакше», стає «умова вірна»</summary>
+        public static void SwapVariants(XNode slot)
+        {
+            var items = slot.All("Item");
+            if (items.Count != 2) return;
+            string a = items[0].Str("ref"), b = items[1].Str("ref");
+            if (a == null || b == null) return;
+            items[0].Set("ref", b);
+            items[1].Set("ref", a);
+        }
+
+        /// <summary>Вміст одного варіанта копіюється в інший (замість того, що там було)</summary>
+        public static void CopyVariant(FaceProject p, XNode slot, int from)
+        {
+            var ws = WidgetSlots.Widgets(p, slot);
+            if (ws.Count != 2 || from < 0 || from > 1) return;
+            XNode src = ws[from], dst = ws[1 - from];
+            var old = dst.All("Item").Select(i => i.Str("ref")).Where(r => r != null).ToList();
+            dst.Kids.RemoveAll(k => !k.IsComment && k.Tag == "Item");
+            foreach (var r in old) ElementFactory.Collect(p, r);
+            foreach (var key in new[] { "flex_direction", "justify_content", "align_content", "align_items", "gap" })
+            {
+                var val = src.Str(key);
+                if (val != null) dst.Set(key, val); else dst.Remove(key);
+            }
+            foreach (var it in src.All("Item"))
+            {
+                var c = it.Copy();
+                var res = p.ResourceRef(it.Str("ref"));
+                if (res != null) c.Set("ref", "@" + ElementFactory.Clone(p, res));
+                dst.Kids.Add(c);
+            }
+            WidgetSlots.Refit(p, dst);
         }
 
         internal static RgbaImage LabelImage(string text) => Label(text);
@@ -64,7 +129,7 @@ namespace BandFace.Creator
         }
 
         /// <summary>Додає елемент «Змінюється сам» по центру: умова, два варіанти й слот</summary>
-        public static void Add(FaceProject p, string preset, int theme, int cx, int cy)
+        public static void Add(FaceProject p, string preset, int theme, int cx, int cy, PresetValues values = null)
         {
             var yes = EmptyVariant(p, S.Get("cpy_" + preset));
             var no = EmptyVariant(p, S.Get("cpn_" + preset));
@@ -73,7 +138,7 @@ namespace BandFace.Creator
             cond.Set("name", p.UniqueName("cond")).Set("logic_op", "or").Set("preset", preset);
             var cmp = cond.Add("Compare");
             cmp.Set("logic_op", "and").Set("type", "data");
-            foreach (var lf in Leaves(preset)) cmp.Add("Param").Set("value", lf.Item3).Set("source", lf.Item1).Set("operators", lf.Item2);
+            foreach (var lf in Leaves(preset, values)) cmp.Add("Param").Set("value", lf.Item3).Set("source", lf.Item1).Set("operators", lf.Item2);
             p.Resources.Kids.Add(cond);
             var cn = "@" + cond.Str("name");
             var slot = new XNode("Slot");
@@ -145,11 +210,11 @@ namespace BandFace.Creator
         }
 
         /// <summary>Міняє правило слота на місці: варіанти лишаються. preset або custom</summary>
-        public static void ReplaceRule(FaceProject p, XNode slot, string preset, CustomRule custom)
+        public static void ReplaceRule(FaceProject p, XNode slot, string preset, CustomRule custom, PresetValues values = null)
         {
             var c = p.ResourceRef(slot.Str("condRef"));
             if (c == null) return;
-            var leaves = preset != null ? Leaves(preset) : custom?.Leaves().ToArray();
+            var leaves = preset != null ? Leaves(preset, values) : custom?.Leaves().ToArray();
             if (leaves == null || leaves.Length == 0) return;
             // назви варіантів ідуть за правилом; перейменовані вручну не чіпаються
             var old = c.Str("preset");

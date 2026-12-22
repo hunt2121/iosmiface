@@ -29,7 +29,10 @@ namespace BandFace.Creator
 
         // «Змінюється сам» — лише з Налаштування → «Тестові функції (BETA)» (Band 11)
         static readonly Item CondItem = new Item { Kind = "cond", Group = "decor" };
-        static Item[] Items => ConditionalElement.Enabled ? BaseItems.Concat(new[] { CondItem }).ToArray() : BaseItems;
+        /// <summary>Лише звичайні елементи (для варіанта «Змінюється сам»): без віджетів, слотів і фону</summary>
+        static bool plain;
+        static Item[] Items => plain ? BaseItems.Where(i => i.Kind != "widget" && i.Kind != "slot" && i.Kind != "background").ToArray()
+            : ConditionalElement.Enabled ? BaseItems.Concat(new[] { CondItem }).ToArray() : BaseItems;
 
         static readonly Item[] BaseItems =
         {
@@ -525,8 +528,9 @@ namespace BandFace.Creator
             return w;
         }
 
-        public static Choice Pick(Window owner)
+        public static Choice Pick(Window owner, bool plainOnly = false)
         {
+            plain = plainOnly;
             var w = new AddGallery { Owner = owner };
             return w.ShowDialog() == true ? w.result : null;
         }

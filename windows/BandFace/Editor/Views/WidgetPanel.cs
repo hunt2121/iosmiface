@@ -138,7 +138,7 @@ namespace BandFace.Creator
             {
                 int idx = i;
                 var child = project.ResourceRef(items[i].Str("ref"));
-                Add(Card(child, ItemTitle(child), ItemSub(child), false, null, cm =>
+                Add(Card(child, ItemTitle(child), ItemSub(child), false, () => SetInner(w, w.All("Item")[idx]), cm =>
                 {
                     if (idx > 0) Ui.MenuAdd(cm, S.Get("moveUp"), "", () => EditRes(() => WidgetSlots.MoveItem(w, idx, -1)));
                     if (idx < items.Count - 1) Ui.MenuAdd(cm, S.Get("moveDown"), "", () => EditRes(() => WidgetSlots.MoveItem(w, idx, 1)));
@@ -245,44 +245,36 @@ namespace BandFace.Creator
             var origin = new Point(layout.Int("x"), layout.Int("y"));
             if (slotWidget != null && ws.Contains(slotWidget))
             {
-                var back = new TextBlock { Text = "‹ " + S.Get("wBackToSlot"), FontSize = 13, Cursor = Cursors.Hand, Margin = new Thickness(0, 8, 0, 0) };
+                var back = new TextBlock { Text = "‹ " + S.Get(ConditionalElement.IsCond(slot) ? "cpBackToCond" : "wBackToSlot"), FontSize = 13, Cursor = Cursors.Hand, Margin = new Thickness(0, 8, 0, 0) };
                 back.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
                 back.MouseLeftButtonUp += (s, e) => { slotWidget = null; BuildInspector(); };
                 Add(back);
-                if (ConditionalElement.IsCond(slot)) CondVariantSection(slotWidget); else WidgetSection(slotWidget, origin, null, layout);
+                if (ConditionalElement.IsCond(slot)) CondVariantSection(slotWidget, origin, layout); else WidgetSection(slotWidget, origin, null, layout);
                 return;
             }
+            // «Змінюється сам» (BETA) — своя панель (CondVariantPanel.cs)
+            if (ConditionalElement.IsCond(slot)) { CondSlotSection(slot, layout); return; }
             SizeSection(ws, layout, true);
-            bool isCond = ConditionalElement.IsCond(slot);   // «Змінюється сам» (BETA): два варіанти, браслет обирає за умовою
-            if (isCond && CustomRule.RuleText(project, slot, out var viewOnlyRule) is string rtext)
-            {
-                Add(Ui.Header(S.Get("cpWhen")));
-                if (ConditionalElement.PresetOf(project, slot) is string pid) Add(Ui.Note(S.Get("cp_" + pid)));
-                Add(Ui.Note(rtext));
-                if (!viewOnlyRule) Add(Ui.Button(S.Get("cvChange"), () => PickRule(slot)));
-            }
-            Add(Ui.Header(isCond ? S.Get("cpEach") : S.Get("slChoices") + " · " + ws.Count));
+            Add(Ui.Header(S.Get("slChoices") + " · " + ws.Count));
             int shownIdx = Math.Min(WidgetSlots.Shown(project, slot), Math.Max(0, ws.Count - 1));
             for (int i = 0; i < ws.Count; i++)
             {
                 int idx = i;
                 var w = ws[i];
-                var sub = isCond ? (ConditionalElement.IsEmptyVariant(w) ? S.Get("cvNothing") : idx == shownIdx ? S.Get("slShown") : S.Get("cpTapToChange"))
-                    : S.Get("slTap", TapTitle(w.Str("jumpApp"))) + (idx == shownIdx ? " · " + S.Get("slShown") : "");
+                var sub = S.Get("slTap", TapTitle(w.Str("jumpApp"))) + (idx == shownIdx ? " · " + S.Get("slShown") : "");
                 Add(Card(w, w.Str("widgetName") ?? S.Get("elWidget"), sub, idx == shownIdx, () =>
                 {
                     WidgetSlots.Show(project, slot, idx);
                     slotWidget = w;
                     RefreshAll();
-                }, isCond ? (Action<ContextMenu>)null : cm =>
+                }, cm =>
                 {
                     if (idx > 0) Ui.MenuAdd(cm, S.Get("moveUp"), "", () => EditRes(() => WidgetSlots.SlotMove(slot, idx, -1)));
                     if (idx < ws.Count - 1) Ui.MenuAdd(cm, S.Get("moveDown"), "", () => EditRes(() => WidgetSlots.SlotMove(slot, idx, 1)));
                     Ui.MenuAdd(cm, S.Get("slTakeOut"), "", () => { slotWidget = null; project.Edit(p => WidgetSlots.SlotTakeOut(p, slot, idx)); });
                     if (ws.Count > 1) Ui.MenuAdd(cm, S.Get("slRemove"), "", () => project.Edit(p => WidgetSlots.SlotRemove(p, slot, idx)), true);
-                }, isCond || idx != 0 ? null : S.Get("slDefault")));
+                }, idx != 0 ? null : S.Get("slDefault")));
             }
-            if (isCond) { Add(Ui.Note(S.Get("cpHint"))); return; }
             var row = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 8) };
             var nw = new Button { Content = "+ " + S.Get("slNew"), Style = (Style)FindResource("Btn"), Margin = new Thickness(0, 0, 4, 0) };
             nw.Click += (s, e) =>

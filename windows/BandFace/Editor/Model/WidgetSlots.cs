@@ -174,6 +174,48 @@ namespace BandFace.Creator
             layout.Set("x", layout.Int("x") + dx).Set("y", layout.Int("y") + dy);
         }
 
+        // MARK: Редагування всередині
+
+        /// <summary>Після зміни елемента всередині віджета: розмір віджета, а в слоті — і слота</summary>
+        public static void Refit(FaceProject p, XNode w)
+        {
+            Func<string, XNode> layout = name => p.Themes.SelectMany(t => t.All("Layout")).FirstOrDefault(l => l.Str("ref") == "@" + name);
+            var s = SlotsOf(p, w).FirstOrDefault();
+            if (s != null)
+            {
+                Fit(p, w);
+                var l = layout(s.Str("name") ?? "");
+                if (l != null) SetAutoSlot(p, Widgets(p, s), l);
+            }
+            else Fit(p, w, layout(w.Str("name") ?? ""));
+        }
+
+        /// <summary>Копія елемента поруч із оригіналом, зі своїм ресурсом і картинками</summary>
+        public static void DuplicateItem(FaceProject p, XNode w, int index)
+        {
+            var items = w.All("Item");
+            if (index < 0 || index >= items.Count) return;
+            var res = p.ResourceRef(items[index].Str("ref"));
+            int at = w.Kids.IndexOf(items[index]);
+            if (res == null || at < 0) return;
+            var it = items[index].Copy();
+            it.Set("ref", "@" + ElementFactory.Clone(p, res));
+            if (Arrange(w) == "free") it.Set("x", it.Int("x") + 6).Set("y", it.Int("y") + 6);
+            w.Kids.Insert(at + 1, it);
+        }
+
+        /// <summary>Прибирає елемент віджета разом із його ресурсом</summary>
+        public static void DeleteItem(FaceProject p, XNode w, int index)
+        {
+            var items = w.All("Item");
+            if (index < 0 || index >= items.Count) return;
+            var it = items[index];
+            var r = it.Str("ref") ?? "";
+            if (SlotsOf(p, w).Any(ConditionalElement.IsCond)) ConditionalElement.RemoveItem(p, w, it);
+            else w.Kids.Remove(it);
+            ElementFactory.Collect(p, r);
+        }
+
         public static void Fit(FaceProject p, XNode w, XNode layout = null, bool shrink = false)
         {
             if (IsManual(p, w)) return;

@@ -155,12 +155,17 @@ namespace BandFace.Creator
         Snapshot Snap() => new Snapshot { Xml = Xml.Print(Root), Files = new Dictionary<string, byte[]>(Files), Meta = Meta.Copy() };
 
         /// <summary>Будь-яка зміна проходить тут: знімок для «Скасувати», зміна, збереження.</summary>
+        /// <summary>Віджет, елемент усередині якого зараз редагують (ставить редактор)</summary>
+        public XNode InnerWidget;
+
         public void Edit(Action<FaceProject> change)
         {
             undo.Add(Snap());
             if (undo.Count > 60) undo.RemoveAt(0);
             redo.Clear();
             change(this);
+            // редагується елемент усередині віджета — віджет (і слот) підлаштовується під нього
+            if (InnerWidget != null && Resources.Kids.Contains(InnerWidget)) WidgetSlots.Refit(this, InnerWidget);
             AodDim.KeepOnTop(this);
             NumberBadge.Sync(this);
             Meta.Modified = DateTime.UtcNow;

@@ -265,11 +265,13 @@ namespace BandFace.Creator
             if (syncingList) return;
             var l = (LayersList.SelectedItem as ListBoxItem)?.Tag as XNode;
             if (l == selected) return;
+            ClearInner();
             Select(l);
         }
 
         void Select(XNode l)
         {
+            if (l != selected) ClearInner();
             selected = l;
             syncingList = true;
             LayersList.SelectedItem = LayersList.Items.Cast<ListBoxItem>().FirstOrDefault(i => i.Tag == l);
@@ -303,6 +305,7 @@ namespace BandFace.Creator
 
         void DuplicateSelected()
         {
+            if (InnerOpen) { DuplicateInner(); return; }
             if (selected == null) return;
             var l = selected;
             XNode copy = null;
@@ -312,6 +315,7 @@ namespace BandFace.Creator
 
         void DeleteSelected()
         {
+            if (InnerOpen) { DeleteInner(); return; }
             if (selected == null) return;
             var l = selected;
             selected = null;
@@ -494,6 +498,13 @@ namespace BandFace.Creator
             }
             DrawHandles(sel);
             DrawSizeHandles(sel);
+            // пунктир навколо відкритого елемента всередині віджета
+            if (!(dragPos.HasValue && moved) && InnerFrame() is Rect inr)
+            {
+                var fr = new Rectangle { Width = inr.Width * zoom + 6, Height = inr.Height * zoom + 6, Stroke = (Brush)FindResource("Accent"), StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 3, 2 }, RadiusX = 3, RadiusY = 3, IsHitTestVisible = false };
+                Canvas.SetLeft(fr, inr.X * zoom - 3); Canvas.SetTop(fr, inr.Y * zoom - 3);
+                Overlay.Children.Add(fr);
+            }
             var guide = (Brush)FindResource("Guide");
             if (guideV) Ui.GuideLine(Overlay, true, dev.Width * zoom / 2, dev.Height * zoom, guide);
             if (guideH) Ui.GuideLine(Overlay, false, dev.Height * zoom / 2, dev.Width * zoom, guide);
@@ -591,6 +602,10 @@ namespace BandFace.Creator
             LockBtn.ToolTip = S.Get(locked ? "unlockMove" : "lockMove");
         }
 
+        /// <summary>Натиск почався на вже вибраному шарі (другий клік відкриває елемент усередині віджета)</summary>
+        bool tapOnSelected;
+        Point pressPoint;
+
         void Stage_Down(object sender, MouseButtonEventArgs e)
         {
             if (project == null) return;
@@ -600,6 +615,7 @@ namespace BandFace.Creator
             {
                 var hit = Hit(pt);
                 if (hit != selected) Select(hit);
+                else OpenInner(pt, hit);
                 panFrom = e.GetPosition(Workspace);
                 panH = Workspace.HorizontalOffset; panV = Workspace.VerticalOffset;
                 StageHost.CaptureMouse();
@@ -607,10 +623,13 @@ namespace BandFace.Creator
                 e.Handled = true;
                 return;
             }
+            pressPoint = pt;
+            tapOnSelected = false;
             if (StartSizeDrag(pt)) { StageHost.CaptureMouse(); e.Handled = true; return; }
             if (StartHandleDrag(pt)) { StageHost.CaptureMouse(); e.Handled = true; return; }
             var l = Hit(pt);
             if (l == null) { if (selected != null) Select(null); return; }
+            tapOnSelected = l == selected;
             if (l != selected) Select(l);
             dragLayout = l;
             dragStart = new Point(l.Int("x"), l.Int("y"));
@@ -667,7 +686,14 @@ namespace BandFace.Creator
         void Stage_Up(object sender, MouseButtonEventArgs e)
         {
             if (panFrom.HasValue) { panFrom = null; StageHost.ReleaseMouseCapture(); StageHost.Cursor = null; return; }
-            if (sizeHandle != null) { StageHost.ReleaseMouseCapture(); EndSizeDrag(); return; }
+            if (sizeHandle != null)
+            {
+                StageHost.ReleaseMouseCapture(); EndSizeDrag();
+                // клік без руху біля краю маленького віджета — теж відкриває елемент
+                var up = FacePoint(e);
+                if ((Math.Abs(up.X - pressPoint.X) + Math.Abs(up.Y - pressPoint.Y)) * zoom < 3) OpenInner(pressPoint, selected);
+                return;
+            }
             if (handle != null) { StageHost.ReleaseMouseCapture(); EndHandleDrag(); return; }
             if (dragLayout == null) return;
             StageHost.ReleaseMouseCapture();
@@ -677,7 +703,11 @@ namespace BandFace.Creator
             dragLayout = null; dragPos = null; moved = false; guideV = guideH = false;
             if (wasMoved && p.HasValue && (p.Value.X != l.Int("x") || p.Value.Y != l.Int("y")))
                 project.Edit(x => LeftIcon.MoveTo(x, l, (int)p.Value.X, (int)p.Value.Y));
-            else Redraw();
+            else
+            {
+                Redraw();
+                if (!wasMoved && tapOnSelected) OpenInner(mouseStart, l);
+            }
         }
 
         /// <summary>Три шари для перетягування: під вибраним, сам шар і над ним (далі лише зсувається картинка шару)</summary>
@@ -698,6 +728,7 @@ namespace BandFace.Creator
         void Nudge(int dx, int dy)
         {
             if (selected == null || locked) return;
+            if (InnerOpen) { MoveInner(dx, dy); return; }
             var l = selected;
             int step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : Math.Max(1, grid);
             project.Edit(p => LeftIcon.Move(p, l, dx * step, dy * step));
@@ -765,10 +796,12 @@ namespace BandFace.Creator
         // MARK: Додавання елементів
 
         /// <summary>Галерея «Додати елемент»: що додати, потім (для чисел і шкал) — що показувати</summary>
-        void Add_Click(object sender, RoutedEventArgs e)
+        void Add_Click(object sender, RoutedEventArgs e) => AddFromGallery(false);
+
+        void AddFromGallery(bool plainOnly)
         {
             if (project == null) return;
-            var c = AddGallery.Pick(Owner);
+            var c = AddGallery.Pick(Owner, plainOnly);
             if (c == null) return;
             Center(out var cx, out var cy);
             switch (c.Kind)
@@ -787,15 +820,9 @@ namespace BandFace.Creator
                 case "slot": AddAndSelect(p => WidgetSlots.AddSlot(p, theme, cx, cy, S.Get("widgetDefault"))); break;
                 case "cond":
                 {
-                    var items = ConditionalElement.Presets.Select(id => new ChoiceBox.Item { Title = S.Get("cp_" + id), Sub = S.Get("cpc_" + id) }).ToList();
-                    items.Add(new ChoiceBox.Item { Title = S.Get("crItem"), Sub = S.Get("crItemSub") });   // «Свої правила» (CustomRuleWindow.cs)
-                    int pi = ChoiceBox.Ask(Owner, S.Get("cpTitle"), items);
-                    if (pi == ConditionalElement.Presets.Length)
-                    {
-                        var rule = CustomRuleWindow.Ask(Owner);
-                        if (rule != null) AddAndSelect(p => CustomRule.Add(p, rule, theme, cx, cy));
-                    }
-                    else if (pi >= 0) { var id = ConditionalElement.Presets[pi]; AddAndSelect(p => ConditionalElement.Add(p, id, theme, cx, cy)); }
+                    var r = CondPickWindow.Ask(Owner);
+                    if (r?.Custom != null) AddAndSelect(p => CustomRule.Add(p, r.Custom, theme, cx, cy));
+                    else if (r != null) AddAndSelect(p => ConditionalElement.Add(p, r.Preset, theme, cx, cy, r.Values));
                     break;
                 }
             }

@@ -270,7 +270,7 @@ namespace BandFace.Creator
         void BuildSetRow(XNode res)
         {
             var arr = ImageSets.SetOf(project, res);
-            var layout = selected;
+            var layout = InnerOpen ? null : selected;
             if (arr == null && (layout == null || ImageSets.LayoutsFast(project, res).Count < 2)) return;
             if (arr != null)
             {

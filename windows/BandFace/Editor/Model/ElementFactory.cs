@@ -375,7 +375,7 @@ namespace BandFace.Creator
 
         /// <summary>Незалежна копія ресурсу. Віджет і слот копіюються разом зі складом (і правилом слота-умови),
         /// щоб зміна копії не міняла оригінал. Повертає назву копії.</summary>
-        static string Clone(FaceProject p, XNode res)
+        public static string Clone(FaceProject p, XNode res)
         {
             var copy = res.Copy();
             if (copy.Tag == "Widget" || copy.Tag == "Slot")

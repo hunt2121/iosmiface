@@ -37,8 +37,13 @@ namespace BandFace.Creator
             InspectorPanel.Children.Clear();
             inspectorToken++;
             if (project == null) return;
-            if (selected != null && project.Layouts(theme).Contains(selected)) BuildElement(selected);
-            else BuildFace();
+            if (InnerOpen) BuildInner();
+            else
+            {
+                ClearInner();
+                if (selected != null && project.Layouts(theme).Contains(selected)) BuildElement(selected);
+                else BuildFace();
+            }
             // після зміни властивості панель лишається на тому ж місці
             // спершу компоновка нового вмісту — інакше зсув обмежується старою (чи нульовою) висотою вмісту
             InspectorScroll.UpdateLayout();
@@ -351,7 +356,8 @@ namespace BandFace.Creator
             head.Children.Add(acts);
             Add(head);
             if (res == null) { Add(Ui.Note(S.Get("missingRes"))); BuildPosition(layout); return; }
-            if (kind != ElementKind.Slot) slotWidget = null;
+            bool inner = layout == innerItem;
+            if (kind != ElementKind.Slot && !inner) slotWidget = null;
             // віджет і слот — власні налаштування (макет погоджено 9 листопада)
             if (kind == ElementKind.Widget && WidgetSlots.IsUserWidget(project, res))
             {
@@ -363,7 +369,8 @@ namespace BandFace.Creator
             if (kind == ElementKind.Slot)
             {
                 SlotSection(res, layout);
-                BuildVariantRow(res);
+                if (ConditionalElement.IsCond(res) && slotWidget != null) return;   // відкритий варіант — лише він
+                if (!ConditionalElement.IsCond(res)) BuildVariantRow(res);
                 BuildPosition(layout);
                 return;
             }
@@ -460,6 +467,7 @@ namespace BandFace.Creator
                 if (res.Str("renderRule") == "hideWhenUnitMismatch") Add(Ui.Note(S.Get("rrUnitHint")));
             }
 
+            if (inner) { BuildItemPosition(layout); return; }
             Add(Ui.Header(S.Get("tap")));
             var cur = ElementFactory.TapApp(project, layout) ?? "";
             var apps = new List<KeyValuePair<string, string>> { P("", S.Get("tapNone")) };
@@ -712,7 +720,7 @@ namespace BandFace.Creator
             })));
             if (unitOn && res.Has("unitIcon"))
                 Add(Ui.NumberRow(S.Get("unitGap"), ex.UnitGap, v => project.Edit(p => UnitGap.Set(p, res, v)), 0, 30));
-            Add(Ui.Switch(S.Get("showLeftIcon"), ex.ShowLeft, v => project.Edit(p => LeftIcon.SetShow(p, res, v))));
+            if (!InnerOpen) Add(Ui.Switch(S.Get("showLeftIcon"), ex.ShowLeft, v => project.Edit(p => LeftIcon.SetShow(p, res, v))));
             if (ex.ShowLeft)
             {
                 Add(Ui.NumberRow(S.Get("leftIconGap"), ex.Gap, v => project.Edit(p =>
@@ -732,6 +740,18 @@ namespace BandFace.Creator
         /// <summary>x числа — точка прив'язки (лівий край / середина / правий край): при зміні вирівнювання число лишається на місці</summary>
         void SetNumberAlign(XNode layout, XNode res, string v)
         {
+            if (layout == innerItem)
+            {
+                // усередині віджета: число лишається на місці
+                var was = new FaceRenderer(project).VisibleBounds(res);
+                project.Edit(p =>
+                {
+                    res.Set("align", v);
+                    var now = new FaceRenderer(p).VisibleBounds(res);
+                    if (was.HasValue && now.HasValue) layout.Set("x", layout.Int("x") + (int)Math.Round(was.Value.X - now.Value.X));
+                });
+                return;
+            }
             // іконка ліворуч на час зміни прибирається, щоб рамка числа була без її зсуву
             project.Edit(p => LeftIcon.Suspend(p, res));
             var b = new FaceRenderer(project).Boxes(theme).FirstOrDefault(x => x.Layout == layout)?.Rect;
@@ -867,7 +887,7 @@ namespace BandFace.Creator
         void LineLook(XNode res, Generator gen)
         {
             var name = res.Str("name") ?? "";
-            var layout = selected;
+            var layout = InnerOpen ? null : selected;   // усередині віджета лінію не переставляємо на полотні
             double ang = Math.Round(gen.Angle, 1);
             var dir = LineDirs.FirstOrDefault(d => Math.Abs(Norm(d.Item2) - Norm(ang)) < 0.05)?.Item1 ?? "custom";
             var items = LineDirs.Select(d => P(d.Item1, d.Item1)).ToList();
