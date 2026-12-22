@@ -12,11 +12,34 @@ struct PresetValues: Equatable {
     var from = 9
     var to = 18
     var battery = 20
+    var nightFrom = 22
+    var nightTo = 7
+    /// Дні робочих годин, як у браслета: 0 неділя … 6 субота
+    var days: Set<Int> = [1, 2, 3, 4, 5]
+}
+
+/// Листок умови: (джерело, операція, значення); правило — «АБО» з груп, у кожній групі всі листки разом («І»)
+typealias CondLeaf = (source: String, op: String, value: Int)
+typealias CondRule = [[CondLeaf]]
+
+enum WeekDays {
+    /// Порядок на екрані: з понеділка
+    static let order = [1, 2, 3, 4, 5, 6, 0]
+    static func short(_ d: Int) -> String { loc(["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"][max(0, min(6, d))]) }
+    static func full(_ d: Int) -> String { loc(["неділя", "понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота"][max(0, min(6, d))]) }
+    /// «Пн–Пт» для днів поспіль, інакше «Пн, Ср»
+    static func text(_ days: Set<Int>) -> String {
+        let list = order.filter { days.contains($0) }
+        guard let first = list.first, let last = list.last else { return "" }
+        let a = order.firstIndex(of: first)!, b = order.firstIndex(of: last)!
+        if list.count >= 3 && b - a == list.count - 1 { return short(first) + "–" + short(last) }
+        return list.map { short($0) }.joined(separator: ", ")
+    }
 }
 
 /// Готові приклади: що перевіряє браслет і що показуємо за замовчуванням
 enum ConditionPreset: String, CaseIterable, Identifiable {
-    case amPm, dayNight, sunEvent, workHours, lowBattery, charging, noConnection, weekday, tempUnit, stepGoal
+    case amPm, dayNight, sunEvent, night, workHours, lowBattery, charging, noConnection, weekday, tempUnit, stepGoal
     var id: String { rawValue }
 
     var title: String {
@@ -24,6 +47,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .amPm: return loc("Ранок і вечір")
         case .dayNight: return loc("День і ніч")
         case .sunEvent: return loc("Схід і захід")
+        case .night: return loc("Ніч")
         case .workHours: return loc("Робочі години")
         case .lowBattery: return loc("Заряд низький")
         case .charging: return loc("Йде зарядка")
@@ -38,6 +62,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .amPm: return loc("До і після 12:00. Лише при 12-годинному часі")
         case .dayNight: return loc("Від світанку до сутінків, і решта. Межі визначає браслет")
         case .sunEvent: return loc("Від сходу до заходу — час заходу, решту доби — час сходу. Перемикається в ту саму хвилину")
+        case .night: return String(format: loc("З %d:00 до %d:00"), 22, 7)
         case .workHours: return loc("З 9:00 до 18:00")
         case .lowBattery: return loc("Менше ніж 20%")
         case .charging: return loc("Показується, поки йде зарядка")
@@ -53,6 +78,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .amPm: return loc("Вранці")
         case .dayNight: return loc("Удень")
         case .sunEvent: return loc("Удень: захід")
+        case .night: return loc("Вночі")
         case .workHours: return loc("У робочий час")
         case .lowBattery: return loc("Низький заряд")
         case .charging: return loc("Заряджається")
@@ -67,6 +93,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .amPm: return loc("Ввечері")
         case .dayNight: return loc("Вночі")
         case .sunEvent: return loc("Вночі: схід")
+        case .night: return loc("Інакше")
         case .workHours: return loc("Поза роботою")
         case .lowBattery, .charging, .stepGoal: return loc("Інакше")
         case .weekday: return loc("Вихідний")
@@ -79,6 +106,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .amPm: return "circle.lefthalf.filled"
         case .dayNight: return "sun.max"
         case .sunEvent: return "sunrise"
+        case .night: return "moon"
         case .workHours: return "briefcase"
         case .lowBattery: return "battery.25"
         case .charging: return "bolt"
@@ -94,6 +122,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .amPm: return loc("до і після 12:00")
         case .dayNight: return loc("світанок — сутінки")
         case .sunEvent: return loc("наступна подія")
+        case .night: return loc("з 22 до 7")
         case .workHours: return loc("з 9 до 18")
         case .lowBattery: return loc("менше 20 %")
         case .charging: return loc("поки заряджається")
@@ -103,20 +132,40 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
         case .stepGoal: return loc("досягнуто")
         }
     }
-    var hasValues: Bool { self == .workHours || self == .lowBattery }
+    var hasValues: Bool { self == .night || self == .workHours || self == .lowBattery }
     /// Перед додаванням відкривається окремий екран (значення або пояснення)
     var hasScreen: Bool { hasValues || self == .sunEvent }
-    func rules(_ v: PresetValues) -> [(source: String, op: String, value: Int)] {
+    func rules(_ v: PresetValues) -> CondRule {
         switch self {
-        case .workHours: return [("timeHour", ">=", v.from), ("timeHour", "<", v.to)]
-        case .lowBattery: return [("systemStatusBattery", "<", v.battery)]
-        default: return leaves
+        case .night:
+            // через північ (22–7) — «АБО»: від 22 або до 7
+            let from: CondLeaf = ("timeHour", ">=", v.nightFrom), to: CondLeaf = ("timeHour", "<", v.nightTo)
+            return v.nightFrom > v.nightTo ? [[from], [to]] : [[from, to]]
+        case .workHours:
+            let hours: [CondLeaf] = [("timeHour", ">=", v.from), ("timeHour", "<", v.to)]
+            let days = v.days.sorted()
+            guard let a = days.first, let b = days.last, days.count < 7 else { return [hours] }
+            if days.count == 1 { return [hours + [("dateWeek", "==", a)]] }
+            if b - a == days.count - 1 { return [hours + [("dateWeek", ">=", a), ("dateWeek", "<=", b)]] }
+            return days.map { hours + [("dateWeek", "==", $0)] }
+        case .lowBattery: return [[("systemStatusBattery", "<", v.battery)]]
+        default: return [leaves]
+        }
+    }
+    func possible(_ v: PresetValues) -> Bool {
+        switch self {
+        case .night: return v.nightFrom != v.nightTo
+        case .workHours: return v.from < v.to && !v.days.isEmpty
+        default: return true
         }
     }
     /// Умова словами з вибраними значеннями
     func describe(_ v: PresetValues) -> String {
         switch self {
-        case .workHours: return String(format: loc("З %d:00 до %d:00"), v.from, v.to)
+        case .night: return String(format: loc("З %d:00 до %d:00"), v.nightFrom, v.nightTo)
+        case .workHours:
+            if v.days.count == 7 || v.days.isEmpty { return String(format: loc("З %d:00 до %d:00"), v.from, v.to) }
+            return String(format: loc("%@ з %d:00 до %d:00"), WeekDays.text(v.days), v.from, v.to)
         case .lowBattery: return String(format: loc("Менше ніж %d %%"), v.battery)
         default: return caption
         }
@@ -125,6 +174,7 @@ enum ConditionPreset: String, CaseIterable, Identifiable {
     var leaves: [(source: String, op: String, value: Int)] {
         switch self {
         case .amPm: return [("miscIsAM", "==", 1)]
+        case .night: return [("timeHour", ">=", 22)]   // справжні гілки дає rules()
         case .sunEvent: return [("weatherCurrentSunSetHour", ">=", 0)]   // позначка; справжні умови пише SunEvent.expand
         case .dayNight: return [("miscTimeSection", ">=", 1), ("miscTimeSection", "<", 7)]
         case .workHours: return [("timeHour", ">=", 9), ("timeHour", "<", 18)]
@@ -150,17 +200,45 @@ enum ConditionalElement {
     /// Чинні значення умови слота (для «Змінити»)
     static func values(_ p: FaceProject, _ slot: XNode) -> PresetValues {
         var v = PresetValues()
-        guard let c = p.resource(ref: slot.string("condRef")), let params = c.first("Compare")?.all("Param") else { return v }
-        for q in params {
-            let x = Int(q.string("value") ?? "") ?? 0
-            switch (q.string("source") ?? "", q.string("operators") ?? "") {
-            case ("timeHour", ">="): v.from = x
-            case ("timeHour", "<"): v.to = x
-            case ("systemStatusBattery", "<"): v.battery = x
-            default: break
+        guard let c = p.resource(ref: slot.string("condRef")) else { return v }
+        let id = ConditionPreset(rawValue: c.string("preset") ?? "")
+        var days: Set<Int> = []
+        for group in readRule(c) {
+            var lo: Int?, hi: Int?
+            for q in group {
+                switch (q.source, q.op) {
+                case ("timeHour", ">="): if id == .night { v.nightFrom = q.value } else { v.from = q.value }
+                case ("timeHour", "<"): if id == .night { v.nightTo = q.value } else { v.to = q.value }
+                case ("systemStatusBattery", "<"): v.battery = q.value
+                case ("dateWeek", "=="): days.insert(q.value)
+                case ("dateWeek", ">="): lo = q.value
+                case ("dateWeek", "<="): hi = q.value
+                default: break
+                }
+            }
+            if let lo, let hi, lo <= hi { days.formUnion(lo...hi) }
+        }
+        // робочі години без перевірки дня — щодня
+        if id == .workHours { v.days = days.isEmpty ? Set(0...6) : days }
+        return v
+    }
+
+    static func readRule(_ c: XNode) -> CondRule {
+        c.all("Compare").map { cmp in
+            cmp.all("Param").map { q -> CondLeaf in
+                (q.string("source") ?? "", q.string("operators") ?? "==", Int(q.string("value") ?? "") ?? 0)
             }
         }
-        return v
+    }
+
+    /// Замінює перевірки умови: по одному Compare на кожну гілку «АБО»
+    static func writeRule(_ c: XNode, _ rule: CondRule) {
+        c.kids.removeAll { $0.tag == "Compare" }
+        for group in rule {
+            let cmp = c.add("Compare")
+            cmp.set("logic_op", "and").set("type", "data")
+            for lf in group { cmp.add("Param").set("value", int: lf.value).set("source", lf.source).set("operators", lf.op) }
+        }
     }
 
     /// Варіанти міняються місцями: той, що був «інакше», стає «умова вірна»
@@ -224,15 +302,13 @@ enum ConditionalElement {
     }
 
     /// Додає елемент «Змінюється сам» по центру: умова, два варіанти й слот
-    static func add(_ p: FaceProject, preset: ConditionPreset, leaves: [(source: String, op: String, value: Int)]? = nil, theme: Int, center: (Int, Int)) {
+    static func add(_ p: FaceProject, preset: ConditionPreset, rules: CondRule? = nil, theme: Int, center: (Int, Int)) {
         if preset == .sunEvent { SunEvent.add(p, theme: theme, center: center); return }
         let (yes, no) = emptyVariants(p, yes: preset.yesTitle, no: preset.noTitle)
         let w = 40, h = 40
         let cond = XNode("Condition")
         cond.set("name", p.uniqueName("cond")).set("logic_op", "or").set("preset", preset.rawValue)
-        let cmp = cond.add("Compare")
-        cmp.set("logic_op", "and").set("type", "data")
-        for lf in leaves ?? preset.leaves { cmp.add("Param").set("value", int: lf.value).set("source", lf.source).set("operators", lf.op) }
+        writeRule(cond, rules ?? preset.rules(PresetValues()))
         p.resources.kids.append(cond)
         let cn = "@" + (cond.string("name") ?? "")
         let slot = XNode("Slot")

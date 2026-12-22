@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // «Змінюється сам» (BETA): власні правила й опис умови словами. Окремий файл: видалення функції = видалити файл
-// і рядок «Свої правила…» у ConditionPresetSheet.swift. Лише перевірене на Band 11: ==, >=, <, <=; одне джерело, до двох перевірок (І).
+// і рядок «Свої правила…» у ConditionPresetSheet.swift. Лише перевірене на Band 11: ==, >=, <, <=; до 4 перевірок разом (І) у варіанті й до 6 варіантів (АБО).
 
 import Foundation
 import FaceCompiler
@@ -48,50 +48,63 @@ enum RuleOp {
     }
 }
 
-struct CustomRule {
+/// Одна перевірка «джерело — операція — значення»
+struct RuleCheck: Identifiable {
+    let id = UUID()
     var source: RuleSource = .timeHour
-    var op1 = ">="
-    var val1 = 9
-    var useSecond = false
-    var op2 = "<"
-    var val2 = 18
+    var op = ">="
+    var value = 9
 
-    var leaves: [(source: String, op: String, value: Int)] {
-        var l = [(source.rawValue, op1, val1)]
-        if useSecond { l.append((source.rawValue, op2, val2)) }
-        return l
-    }
-    var sentence: String { ConditionalElement.sentence(leaves: leaves) }
-
-    /// Чи є хоч одне значення, що проходить обидві перевірки
-    var isPossible: Bool {
-        func ok(_ v: Int, _ op: String, _ x: Int) -> Bool {
-            switch op {
-            case "==": return v == x
-            case ">=": return v >= x
-            case "<": return v < x
-            default: return v <= x
-            }
+    func passes(_ v: Int) -> Bool {
+        switch op {
+        case "==": return v == value
+        case ">=": return v >= value
+        case "<": return v < value
+        default: return v <= value
         }
-        return source.range.contains { ok($0, op1, val1) && (!useSecond || ok($0, op2, val2)) }
     }
+}
+
+/// Варіант: перевірки, що мають збігтись усі
+struct RuleGroup: Identifiable {
+    let id = UUID()
+    var checks: [RuleCheck] = [RuleCheck()]
+
+    var leaves: [CondLeaf] { checks.map { ($0.source.rawValue, $0.op, $0.value) } }
+    /// Чи для кожного джерела є значення, що проходить усі його перевірки
+    var isPossible: Bool {
+        Dictionary(grouping: checks, by: { $0.source }).allSatisfy { source, list in
+            source.range.contains { v in list.allSatisfy { $0.passes(v) } }
+        }
+    }
+}
+
+struct CustomRule {
+    /// Межі, перевірені на Band 11
+    static let maxChecks = 4, maxGroups = 6
+    var groups: [RuleGroup] = [RuleGroup()]
+
+    var rules: CondRule { groups.map { $0.leaves } }
+    var isPossible: Bool { groups.allSatisfy { $0.isPossible } }
 
     init() {}
 
-    /// Чинне правило слота, якщо його можна показати в «Свої правила»: одне джерело, одна-дві перевірки
+    /// Чинне правило слота, якщо його можна показати в «Свої правила»
     init?(_ p: FaceProject, _ slot: XNode) {
-        guard let c = p.resource(ref: slot.string("condRef")), c.string("raw") == nil, c.all("Compare").count == 1,
-              let params = c.first("Compare")?.all("Param"), (1...2).contains(params.count),
-              let src = RuleSource(rawValue: params[0].string("source") ?? ""),
-              params.allSatisfy({ $0.string("source") == src.rawValue }) else { return nil }
-        source = src
-        op1 = params[0].string("operators") ?? "=="
-        val1 = Int(params[0].string("value") ?? "") ?? 0
-        if params.count == 2 {
-            useSecond = true
-            op2 = params[1].string("operators") ?? "=="
-            val2 = Int(params[1].string("value") ?? "") ?? 0
+        guard let c = p.resource(ref: slot.string("condRef")), c.string("raw") == nil else { return nil }
+        let rule = ConditionalElement.readRule(c)
+        guard (1...Self.maxGroups).contains(rule.count) else { return nil }
+        var list: [RuleGroup] = []
+        for leaves in rule {
+            guard (1...Self.maxChecks).contains(leaves.count) else { return nil }
+            var checks: [RuleCheck] = []
+            for lf in leaves {
+                guard let src = RuleSource(rawValue: lf.source), RuleOp.all.contains(lf.op) else { return nil }
+                checks.append(RuleCheck(source: src, op: lf.op, value: lf.value))
+            }
+            list.append(RuleGroup(checks: checks))
         }
+        groups = list
     }
 }
 
@@ -113,8 +126,13 @@ extension ConditionalElement {
             default: break
             }
         }
-        var s = RuleSource.title(of: f.source) + " " + RuleOp.title(f.op) + " \(f.value)"
-        for lf in leaves.dropFirst() { s += " " + loc("і") + " " + RuleOp.title(lf.op) + " \(lf.value)" }
+        func value(_ lf: CondLeaf) -> String { lf.source == "dateWeek" ? WeekDays.full(lf.value) : "\(lf.value)" }
+        var s = RuleSource.title(of: f.source) + " " + RuleOp.title(f.op) + " " + value(f)
+        var last = f.source
+        for lf in leaves.dropFirst() {
+            s += " " + loc("і") + " " + (lf.source == last ? "" : RuleSource.title(of: lf.source) + " ") + RuleOp.title(lf.op) + " " + value(lf)
+            last = lf.source
+        }
         return s
     }
 
@@ -142,9 +160,7 @@ extension ConditionalElement {
         let w = 40, h = 40
         let cond = XNode("Condition")
         cond.set("name", p.uniqueName("cond")).set("logic_op", "or").set("preset", "custom")
-        let cmp = cond.add("Compare")
-        cmp.set("logic_op", "and").set("type", "data")
-        for lf in r.leaves { cmp.add("Param").set("value", int: lf.value).set("source", lf.source).set("operators", lf.op) }
+        writeRule(cond, r.rules)
         p.resources.kids.append(cond)
         let cn = "@" + (cond.string("name") ?? "")
         let slot = XNode("Slot")
@@ -192,8 +208,8 @@ extension ConditionalElement {
     }
 
     /// Міняє правило слота на місці: варіанти лишаються
-    static func replaceRule(_ p: FaceProject, _ slot: XNode, preset: ConditionPreset?, leaves: [(source: String, op: String, value: Int)]) {
-        guard let c = p.resource(ref: slot.string("condRef")), !leaves.isEmpty else { return }
+    static func replaceRule(_ p: FaceProject, _ slot: XNode, preset: ConditionPreset?, rules: CondRule) {
+        guard let c = p.resource(ref: slot.string("condRef")), !rules.isEmpty, rules.allSatisfy({ !$0.isEmpty }) else { return }
         // назви варіантів ідуть за правилом; перейменовані вручну не чіпаються
         let old = ConditionPreset(rawValue: c.string("preset") ?? "")
         let was = [old?.yesTitle ?? loc("Коли так"), old?.noTitle ?? loc("Інакше")]
@@ -201,10 +217,7 @@ extension ConditionalElement {
         for (i, w) in WidgetSlots.widgets(p, slot).prefix(2).enumerated() where w.string("widgetName") == was[i] {
             w.set("widgetName", now[i])
         }
-        c.kids.removeAll { $0.tag == "Compare" }
-        let cmp = c.add("Compare")
-        cmp.set("logic_op", "and").set("type", "data")
-        for lf in leaves { cmp.add("Param").set("value", int: lf.value).set("source", lf.source).set("operators", lf.op) }
+        writeRule(c, rules)
         c.set("preset", preset?.rawValue ?? "custom")
     }
 }

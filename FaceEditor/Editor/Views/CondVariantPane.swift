@@ -54,11 +54,11 @@ struct CondSlotPane: View {
         .sheet(isPresented: $showRule) {
             ConditionPresetSheet(current: preset, values: ConditionalElement.values(project, slot),
                                  rule: preset == nil ? CustomRule(project, slot) : nil,
-                                 onPick: { pr, leaves in
-                                     project.edit { ConditionalElement.replaceRule($0, slot, preset: pr, leaves: leaves) }
+                                 onPick: { pr, rules in
+                                     project.edit { ConditionalElement.replaceRule($0, slot, preset: pr, rules: rules) }
                                      showRule = false
                                  }, onCustom: { r in
-                                     project.edit { ConditionalElement.replaceRule($0, slot, preset: nil, leaves: r.leaves) }
+                                     project.edit { ConditionalElement.replaceRule($0, slot, preset: nil, rules: r.rules) }
                                      showRule = false
                                  })
         }

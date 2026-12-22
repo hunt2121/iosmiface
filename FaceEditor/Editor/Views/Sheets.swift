@@ -106,9 +106,9 @@ struct AddElementSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Скасувати") { dismiss() } } }
             .sheet(isPresented: $showCond) {
-                ConditionPresetSheet(onPick: { preset, leaves in
+                ConditionPresetSheet(onPick: { preset, rules in
                     let c = center
-                    project.edit { ConditionalElement.add($0, preset: preset, leaves: leaves, theme: theme, center: c) }
+                    project.edit { ConditionalElement.add($0, preset: preset, rules: rules, theme: theme, center: c) }
                     showCond = false
                     finish()
                 }, onCustom: { rule in

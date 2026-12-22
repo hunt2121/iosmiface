@@ -4,7 +4,7 @@
 import SwiftUI
 
 struct ConditionPresetSheet: View {
-    var onPick: (ConditionPreset, [(source: String, op: String, value: Int)]) -> Void
+    var onPick: (ConditionPreset, CondRule) -> Void
     var onCustom: (CustomRule) -> Void = { _ in }   // «Свої правила» (CustomRuleSheet.swift)
     @State private var path: [Step]
     @State private var values: PresetValues
@@ -16,7 +16,7 @@ struct ConditionPresetSheet: View {
 
     /// «Змінити»: current — чинний приклад (nil — свої правила або нова умова), одразу відкривається його екран
     init(current: ConditionPreset? = nil, values: PresetValues = PresetValues(), rule: CustomRule? = nil,
-         onPick: @escaping (ConditionPreset, [(source: String, op: String, value: Int)]) -> Void,
+         onPick: @escaping (ConditionPreset, CondRule) -> Void,
          onCustom: @escaping (CustomRule) -> Void = { _ in }) {
         self.onPick = onPick
         self.onCustom = onCustom
@@ -28,7 +28,7 @@ struct ConditionPresetSheet: View {
 
     private static let filters: [(String, [ConditionPreset])] = [
         ("Усі", ConditionPreset.allCases),
-        ("Час", [.amPm, .dayNight, .sunEvent, .workHours, .weekday]),
+        ("Час", [.amPm, .dayNight, .sunEvent, .night, .workHours, .weekday]),
         ("Браслет", [.lowBattery, .charging, .noConnection, .stepGoal]),
         ("Погода", [.tempUnit, .sunEvent]),
     ]
@@ -53,7 +53,7 @@ struct ConditionPresetSheet: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                         ForEach(Self.filters[filter].1) { pr in
                             tile(pr.symbol, pr.title, pr.short) {
-                                if pr.hasScreen { path.append(.values(pr)) } else { onPick(pr, pr.leaves) }
+                                if pr.hasScreen { path.append(.values(pr)) } else { onPick(pr, pr.rules(values)) }
                             }
                         }
                         if filter == 0 {
@@ -97,7 +97,7 @@ struct PresetValuesView: View {
     @Binding var values: PresetValues
     var onAdd: () -> Void
 
-    private var possible: Bool { preset != .workHours || values.from < values.to }
+    private var possible: Bool { preset.possible(values) }
 
     var body: some View {
         ScrollView {
@@ -106,6 +106,12 @@ struct PresetValuesView: View {
                     section("ГОДИНИ")
                     StepValueRow(title: loc("З"), value: $values.from, range: 0...23, format: { "\($0):00" })
                     StepValueRow(title: loc("До"), value: $values.to, range: 1...23, format: { "\($0):00" })
+                    section("ДНІ")
+                    dayChips
+                } else if preset == .night {
+                    section("ГОДИНИ")
+                    StepValueRow(title: loc("З"), value: $values.nightFrom, range: 0...23, format: { "\($0):00" })
+                    StepValueRow(title: loc("До"), value: $values.nightTo, range: 0...23, format: { "\($0):00" })
                 } else if preset == .lowBattery {
                     section("ЗАРЯД")
                     StepValueRow(title: loc("Менше ніж"), value: $values.battery, range: 5...95, step: 5, format: { "\($0) %" })
@@ -141,6 +147,22 @@ struct PresetValuesView: View {
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(loc("Додати"), action: onAdd).disabled(!possible) } }
     }
 
+    private var dayChips: some View {
+        HStack(spacing: 6) {
+            ForEach(WeekDays.order, id: \.self) { d in
+                let on = values.days.contains(d)
+                Button { if on { values.days.remove(d) } else { values.days.insert(d) } } label: {
+                    Text(verbatim: WeekDays.short(d)).font(.caption.weight(on ? .semibold : .medium))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity).frame(height: 30)
+                        .foregroundStyle(on ? Color.white : Color.primary)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(on ? Color.accentColor : Color.editorTile))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
     private func sample(rise: Bool, _ time: String) -> some View {
         HStack(spacing: 6) {
             if let cg = SunEvent.icon(rise: rise).cgImage { Image(decorative: cg, scale: 1).resizable().frame(width: 24, height: 24) }
@@ -153,7 +175,7 @@ struct PresetValuesView: View {
     }
 }
 
-/// Рядок «назва — значення» з кнопками «−» і «+»
+/// Рядок «назва — значення» з системним лічильником, як у панелі елемента
 struct StepValueRow: View {
     let title: String
     @Binding var value: Int
@@ -162,25 +184,12 @@ struct StepValueRow: View {
     var format: (Int) -> String = { "\($0)" }
 
     var body: some View {
-        HStack(spacing: 8) {
+        Stepper(value: $value, in: range, step: step) {
             HStack {
                 Text(verbatim: title).font(.subheadline)
                 Spacer()
-                Text(verbatim: format(value)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor).monospacedDigit()
+                Text(verbatim: format(value)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 14).frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
-            button("minus") { value = max(range.lowerBound, value - step) }
-            button("plus") { value = min(range.upperBound, value + step) }
         }
-    }
-
-    private func button(_ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 17, weight: .bold)).foregroundStyle(Color.accentColor)
-                .frame(width: 48, height: 48).background(Circle().fill(Color.editorTile))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(loc(icon == "plus" ? "Більше" : "Менше")))
     }
 }

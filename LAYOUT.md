@@ -1603,19 +1603,19 @@
 [var body] Text(verbatim: loc("Так не буває: жодне значення не підходить під ці перевірки.")).font(.footnote).foregroundStyle(.orange)
 [var body] .padding(16)
 [var body] .navigationBarTitleDisplayMode(.inline)
+[var body] HStack(spacing: 6) {
+[var body] Text(verbatim: WeekDays.short(d)).font(.caption.weight(on ? .semibold : .medium))
+[var body] .lineLimit(1).minimumScaleFactor(0.7)
+[var body] .frame(maxWidth: .infinity).frame(height: 30)
+[var body] .background(RoundedRectangle(cornerRadius: 9).fill(on ? Color.accentColor : Color.editorTile))
+[var body] .buttonStyle(.plain)
 [func sample] HStack(spacing: 6) {
 [func sample] if let cg = SunEvent.icon(rise: rise).cgImage { Image(decorative: cg, scale: 1).resizable().frame(width: 24, height: 24) }
 [func sample] Text(verbatim: time).font(.headline).monospacedDigit()
 [func section] Text(verbatim: loc(s)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
-[var body] HStack(spacing: 8) {
 [var body] Text(verbatim: title).font(.subheadline)
 [var body] Spacer()
-[var body] Text(verbatim: format(value)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor).monospacedDigit()
-[var body] .padding(.horizontal, 14).frame(height: 48)
-[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
-[func button] Image(systemName: icon).font(.system(size: 17, weight: .bold)).foregroundStyle(Color.accentColor)
-[func button] .frame(width: 48, height: 48).background(Circle().fill(Color.editorTile))
-[func button] .buttonStyle(.plain)
+[var body] Text(verbatim: format(value)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
 ```
 
 ## Файл: FaceEditor/Editor/Views/CustomRuleSheet.swift — FaceEditor/Editor/Views/CustomRuleSheet.swift
@@ -1626,15 +1626,35 @@
 [func menuRow] Spacer()
 [func menuRow] Label(name(sel.wrappedValue), systemImage: "chevron.up.chevron.down").labelStyle(.titleAndIcon)
 [func menuRow] .font(.subheadline.weight(.semibold))
-[func menuRow] .padding(.horizontal, 14).frame(height: 48)
+[func menuRow] .padding(.horizontal, 14).frame(height: 44)
 [func menuRow] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[func binding] if let h = c.wrappedValue.source.hint { Text(verbatim: h).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+[func binding] Text(verbatim: loc("Умова")).font(.subheadline)
+[func binding] HStack(spacing: 6) {
+[func binding] Text(verbatim: RuleOp.title(op)).font(.caption.weight(on ? .semibold : .medium))
+[func binding] .lineLimit(1).minimumScaleFactor(0.7)
+[func binding] .frame(maxWidth: .infinity).frame(height: 30)
+[func binding] .background(RoundedRectangle(cornerRadius: 9).fill(on ? Color.accentColor : Color.editorTile))
+[func binding] .buttonStyle(.plain)
+[func section] Text(verbatim: s).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+[func trash] Image(systemName: "trash").font(.system(size: 15, weight: .semibold)).foregroundStyle(.red)
+[func trash] .frame(width: 36, height: 36).background(Circle().fill(Color.editorTile))
+[func trash] .buttonStyle(.plain)
+[func pill] Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+[func pill] .frame(maxWidth: .infinity).frame(height: 40)
+[func pill] .buttonStyle(.plain)
+[func pill] Text(verbatim: String(format: loc("Варіант %d"), number)).font(.title3.weight(.bold))
+[func pill] Spacer()
+[func pill] Spacer()
 [var body] VStack(alignment: .leading, spacing: 10) {
-[var body] if let h = r.source.hint { Text(verbatim: h).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-[var body] Toggle(loc("І ще одна перевірка"), isOn: $r.useSecond).font(.subheadline)
-[var body] .padding(.horizontal, 14).frame(height: 48)
+[var body] HStack(spacing: 8) {
+[var body] .padding(.top, 4)
+[var body] VStack(alignment: .leading, spacing: 4) {
+[var body] if i > 0 { Text(verbatim: loc("або")).font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor) }
+[var body] Text(verbatim: ConditionalElement.sentence(leaves: g.leaves)).font(.subheadline)
+[var body] .frame(maxWidth: .infinity, alignment: .leading)
+[var body] .padding(14)
 [var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
-[var body] Text(verbatim: loc("Показувати, коли")).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
-[var body] Text(verbatim: r.sentence).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
 [var body] if !r.isPossible { Text(verbatim: loc("Так не буває: жодне значення не підходить під ці перевірки.")).font(.footnote).foregroundStyle(.orange) }
 [var body] .padding(16)
 [var body] .navigationBarTitleDisplayMode(.inline)
