@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // «Змінюється сам» (BETA, лише Band 11): слот-умова. Браслет сам показує один із двох віджетів за умовою (AM/PM, заряд…).
 // У маніфесті це <Condition> (гілки АБО з листками І) і <Slot type="condition">; перший віджет — «умова вірна», другий — «інакше».
-// Лише умови, перевірені на Band 11: операції ==, >=, <, <=; не більше двох листків в одній умові, джерело в умові одне;
+// Лише умови, перевірені на Band 11: операції ==, >=, <, <=; до 4 листків у гілці й до 6 гілок («Свої правила»);
 // вкладення умов у віджети не робимо (на браслеті не показується).
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using BandFace.Faces;
 
@@ -13,15 +14,35 @@ namespace BandFace.Creator
     /// <summary>Значення, які можна міняти в готових прикладах</summary>
     sealed class PresetValues
     {
-        public int From = 9, To = 18, Battery = 20;
+        public int From = 9, To = 18, Battery = 20, NightFrom = 22, NightTo = 7;
+        /// <summary>Дні робочих годин, як у браслета: 0 неділя … 6 субота</summary>
+        public HashSet<int> Days = new HashSet<int> { 1, 2, 3, 4, 5 };
+    }
+
+    static class WeekDays
+    {
+        /// <summary>Порядок на екрані: з понеділка</summary>
+        public static readonly int[] Order = { 1, 2, 3, 4, 5, 6, 0 };
+        public static string Short(int d) => S.Get("wd_s" + Math.Max(0, Math.Min(6, d)));
+        public static string Full(int d) => S.Get("wd_f" + Math.Max(0, Math.Min(6, d)));
+
+        /// <summary>«Пн–Пт» для днів поспіль, інакше «Пн, Ср»</summary>
+        public static string Text(ICollection<int> days)
+        {
+            var list = Order.Where(days.Contains).ToList();
+            if (list.Count == 0) return "";
+            int a = Array.IndexOf(Order, list[0]), b = Array.IndexOf(Order, list[list.Count - 1]);
+            if (list.Count >= 3 && b - a == list.Count - 1) return Short(list[0]) + "–" + Short(list[list.Count - 1]);
+            return string.Join(", ", list.Select(Short));
+        }
     }
 
     static class ConditionalElement
     {
         /// <summary>Готові приклади (ключі для S.Get: cp_*, cpc_*, cpy_*, cpn_*, cpyt_*, cpnt_*)</summary>
-        public static readonly string[] Presets = { "amPm", "dayNight", "sunEvent", "workHours", "lowBattery", "charging", "noConnection", "weekday", "tempUnit", "stepGoal" };
+        public static readonly string[] Presets = { "amPm", "dayNight", "sunEvent", "night", "workHours", "lowBattery", "charging", "noConnection", "weekday", "tempUnit", "stepGoal" };
 
-        public static bool HasValues(string id) => id == "workHours" || id == "lowBattery";
+        public static bool HasValues(string id) => id == "night" || id == "workHours" || id == "lowBattery";
 
         /// <summary>Налаштування → «Тестові функції (BETA)»</summary>
         public static Func<bool> EnabledFn = () => false;   // ставить MainWindow (Storage недоступний тестам редактора)
@@ -36,6 +57,7 @@ namespace BandFace.Creator
             switch (id)
             {
                 case SunEvent.Id: return new[] { Tuple.Create("weatherCurrentSunSetHour", ">=", 0) };   // позначка; справжні умови пише SunEvent.Expand
+                case "night": return new[] { Tuple.Create("timeHour", ">=", v.NightFrom) };   // справжні гілки дає Rules()
                 case "amPm": return new[] { Tuple.Create("miscIsAM", "==", 1) };
                 case "dayNight": return new[] { Tuple.Create("miscTimeSection", ">=", 1), Tuple.Create("miscTimeSection", "<", 7) };
                 case "workHours": return new[] { Tuple.Create("timeHour", ">=", v.From), Tuple.Create("timeHour", "<", v.To) };
@@ -45,6 +67,51 @@ namespace BandFace.Creator
                 case "stepGoal": return new[] { Tuple.Create("healthStepProgress", ">=", 100) };
                 case "tempUnit": return new[] { Tuple.Create("weatherTemperatureUnit", "==", 0) };
                 default: return new[] { Tuple.Create("systemStatusBluetooth", "==", 0) };   // noConnection
+            }
+        }
+
+        /// <summary>Правило: «АБО» з груп, у кожній групі всі перевірки разом («І»)</summary>
+        public static List<Tuple<string, string, int>[]> Rules(string id, PresetValues v = null)
+        {
+            v = v ?? new PresetValues();
+            if (id == "night")
+            {
+                // через північ (22–7) — «АБО»: від 22 або до 7
+                var from = Tuple.Create("timeHour", ">=", v.NightFrom);
+                var to = Tuple.Create("timeHour", "<", v.NightTo);
+                return v.NightFrom > v.NightTo ? new List<Tuple<string, string, int>[]> { new[] { from }, new[] { to } }
+                    : new List<Tuple<string, string, int>[]> { new[] { from, to } };
+            }
+            if (id == "workHours")
+            {
+                var hours = Leaves(id, v);
+                var days = v.Days.OrderBy(d => d).ToList();
+                if (days.Count == 0 || days.Count >= 7) return new List<Tuple<string, string, int>[]> { hours };
+                int a = days[0], b = days[days.Count - 1];
+                if (days.Count == 1) return new List<Tuple<string, string, int>[]> { hours.Concat(new[] { Tuple.Create("dateWeek", "==", a) }).ToArray() };
+                if (b - a == days.Count - 1)
+                    return new List<Tuple<string, string, int>[]> { hours.Concat(new[] { Tuple.Create("dateWeek", ">=", a), Tuple.Create("dateWeek", "<=", b) }).ToArray() };
+                return days.Select(d => hours.Concat(new[] { Tuple.Create("dateWeek", "==", d) }).ToArray()).ToList();
+            }
+            return new List<Tuple<string, string, int>[]> { Leaves(id, v) };
+        }
+
+        public static bool Possible(string id, PresetValues v)
+            => id == "night" ? v.NightFrom != v.NightTo : id != "workHours" || (v.From < v.To && v.Days.Count > 0);
+
+        public static List<Tuple<string, string, int>[]> ReadRule(XNode cond)
+            => cond.All("Compare").Select(cmp => cmp.All("Param").Select(q =>
+                Tuple.Create(q.Str("source") ?? "", q.Str("operators") ?? "==", int.TryParse(q.Str("value"), out var v) ? v : 0)).ToArray()).ToList();
+
+        /// <summary>Замінює перевірки умови: по одному Compare на кожну гілку «АБО»</summary>
+        public static void WriteRule(XNode cond, IEnumerable<Tuple<string, string, int>[]> rule)
+        {
+            cond.Kids.RemoveAll(k => !k.IsComment && k.Tag == "Compare");
+            foreach (var group in rule)
+            {
+                var cmp = cond.Add("Compare");
+                cmp.Set("logic_op", "and").Set("type", "data");
+                foreach (var lf in group) cmp.Add("Param").Set("value", lf.Item3).Set("source", lf.Item1).Set("operators", lf.Item2);
             }
         }
 
@@ -60,21 +127,38 @@ namespace BandFace.Creator
         public static PresetValues Values(FaceProject p, XNode slot)
         {
             var v = new PresetValues();
-            var cmp = p.ResourceRef(slot.Str("condRef"))?.All("Compare").FirstOrDefault();
-            if (cmp == null) return v;
-            foreach (var q in cmp.All("Param"))
+            var c = p.ResourceRef(slot.Str("condRef"));
+            if (c == null) return v;
+            var id = c.Str("preset");
+            var days = new HashSet<int>();
+            foreach (var group in ReadRule(c))
             {
-                var key = (q.Str("source") ?? "") + (q.Str("operators") ?? "");
-                if (key == "timeHour>=") v.From = q.Int("value");
-                else if (key == "timeHour<") v.To = q.Int("value");
-                else if (key == "systemStatusBattery<") v.Battery = q.Int("value");
+                int lo = -1, hi = -1;
+                foreach (var q in group)
+                {
+                    var key = q.Item1 + q.Item2;
+                    if (key == "timeHour>=") { if (id == "night") v.NightFrom = q.Item3; else v.From = q.Item3; }
+                    else if (key == "timeHour<") { if (id == "night") v.NightTo = q.Item3; else v.To = q.Item3; }
+                    else if (key == "systemStatusBattery<") v.Battery = q.Item3;
+                    else if (key == "dateWeek==") days.Add(q.Item3);
+                    else if (key == "dateWeek>=") lo = q.Item3;
+                    else if (key == "dateWeek<=") hi = q.Item3;
+                }
+                if (lo >= 0) for (int d = lo; d <= hi; d++) days.Add(d);
             }
+            // робочі години без перевірки дня — щодня
+            if (id == "workHours") v.Days = days.Count > 0 ? days : new HashSet<int>(Enumerable.Range(0, 7));
             return v;
         }
 
         /// <summary>Умова словами з вибраними значеннями</summary>
         public static string Describe(string id, PresetValues v)
-            => id == "workHours" ? S.Get("cpd_workHours", v.From, v.To) : id == "lowBattery" ? S.Get("cpd_lowBattery", v.Battery) : S.Get("cpc_" + id);
+        {
+            if (id == "night") return S.Get("cpd_workHours", v.NightFrom, v.NightTo);
+            if (id == "workHours")
+                return v.Days.Count == 7 || v.Days.Count == 0 ? S.Get("cpd_workHours", v.From, v.To) : S.Get("cpd_workDays", WeekDays.Text(v.Days), v.From, v.To);
+            return id == "lowBattery" ? S.Get("cpd_lowBattery", v.Battery) : S.Get("cpc_" + id);
+        }
 
         /// <summary>Варіанти міняються місцями: той, що був «інакше», стає «умова вірна»</summary>
         public static void SwapVariants(XNode slot)
@@ -146,9 +230,7 @@ namespace BandFace.Creator
             int w = 40, h = 40;
             var cond = new XNode("Condition");
             cond.Set("name", p.UniqueName("cond")).Set("logic_op", "or").Set("preset", preset);
-            var cmp = cond.Add("Compare");
-            cmp.Set("logic_op", "and").Set("type", "data");
-            foreach (var lf in Leaves(preset, values)) cmp.Add("Param").Set("value", lf.Item3).Set("source", lf.Item1).Set("operators", lf.Item2);
+            WriteRule(cond, Rules(preset, values));
             p.Resources.Kids.Add(cond);
             var cn = "@" + cond.Str("name");
             var slot = new XNode("Slot");
@@ -227,8 +309,8 @@ namespace BandFace.Creator
         {
             var c = p.ResourceRef(slot.Str("condRef"));
             if (c == null) return;
-            var leaves = preset != null ? Leaves(preset, values) : custom?.Leaves().ToArray();
-            if (leaves == null || leaves.Length == 0) return;
+            var rule = preset != null ? Rules(preset, values) : custom?.Rules();
+            if (rule == null || rule.Count == 0 || rule.Any(g => g.Length == 0)) return;
             // назви варіантів ідуть за правилом; перейменовані вручну не чіпаються
             var old = c.Str("preset");
             var known = old != null && Presets.Contains(old);
@@ -237,10 +319,7 @@ namespace BandFace.Creator
             var ws = WidgetSlots.Widgets(p, slot);
             for (int i = 0; i < 2 && i < ws.Count; i++)
                 if (ws[i].Str("widgetName") == was[i]) ws[i].Set("widgetName", now[i]);
-            c.Kids.RemoveAll(k => !k.IsComment && k.Tag == "Compare");
-            var cmp = c.Add("Compare");
-            cmp.Set("logic_op", "and").Set("type", "data");
-            foreach (var lf in leaves) cmp.Add("Param").Set("value", lf.Item3).Set("source", lf.Item1).Set("operators", lf.Item2);
+            WriteRule(c, rule);
             c.Set("preset", preset ?? "custom");
         }
     }

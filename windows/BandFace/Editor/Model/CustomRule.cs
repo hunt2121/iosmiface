@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // «Змінюється сам» (BETA): власні правила й опис умови словами. Окремий файл: видалення функції = видалити файл
 // (і Views/CustomRuleWindow.cs) та рядок «Свої правила» у EditorView.xaml.cs. Лише перевірене на Band 11:
-// ==, >=, <, <=; одне джерело, до двох перевірок (І).
+// ==, >=, <, <=; до 4 перевірок разом (І) у варіанті й до 6 варіантів (АБО).
 
 using System;
 using System.Collections.Generic;
@@ -19,33 +19,41 @@ namespace BandFace.Creator
         public static int Max(string s) => s == "timeHour" ? 23 : s == "miscTimeSection" ? 8 : s == "dateWeek" ? 6 : 100;
         public static string Hint(string s) => s == "miscTimeSection" ? S.Get("crh_section") : s == "dateWeek" ? S.Get("crh_week") : null;
 
-        public string Source = "timeHour", Op1 = ">=", Op2 = "<";
-        public int Val1 = 9, Val2 = 18;
-        public bool UseSecond;
+        /// <summary>Межі, перевірені на Band 11</summary>
+        public const int MaxChecks = 4, MaxGroups = 6;
 
-        /// <summary>Чи є хоч одне значення, що проходить обидві перевірки</summary>
-        public bool IsPossible => Enumerable.Range(0, Max(Source) + 1).Any(v => Ok(v, Op1, Val1) && (!UseSecond || Ok(v, Op2, Val2)));
-        static bool Ok(int v, string op, int x) => op == "==" ? v == x : op == ">=" ? v >= x : op == "<" ? v < x : v <= x;
+        /// <summary>Одна перевірка «джерело — операція — значення»</summary>
+        public sealed class Check
+        {
+            public string Source = "timeHour", Op = ">=";
+            public int Value = 9;
+            public bool Passes(int v) => Op == "==" ? v == Value : Op == ">=" ? v >= Value : Op == "<" ? v < Value : v <= Value;
+        }
 
-        /// <summary>Чинне правило слота, якщо його можна показати у вікні: одне джерело, одна-дві перевірки</summary>
+        /// <summary>Варіанти («АБО»), у кожному — перевірки, що мають збігтись усі («І»)</summary>
+        public readonly List<List<Check>> Groups = new List<List<Check>>();
+
+        public static CustomRule New() { var r = new CustomRule(); r.Groups.Add(new List<Check> { new Check() }); return r; }
+
+        /// <summary>Чи в кожному варіанті для кожного джерела є значення, що проходить усі його перевірки</summary>
+        public bool IsPossible => Groups.Count > 0 && Groups.All(g => g.GroupBy(c => c.Source)
+            .All(s => Enumerable.Range(0, Max(s.Key) + 1).Any(v => s.All(c => c.Passes(v)))));
+
+        /// <summary>Чинне правило слота, якщо його можна показати у вікні</summary>
         public static CustomRule From(FaceProject p, XNode slot)
         {
             var c = p.ResourceRef(slot.Str("condRef"));
-            if (c == null || c.Str("raw") != null || c.All("Compare").Count != 1) return null;
-            var q = c.All("Compare")[0].All("Param");
-            if (q.Count < 1 || q.Count > 2) return null;
-            var src = q[0].Str("source");
-            if (!Sources.Contains(src) || q.Any(x => x.Str("source") != src)) return null;
-            var r = new CustomRule { Source = src, Op1 = q[0].Str("operators") ?? "==", Val1 = q[0].Int("value") };
-            if (q.Count == 2) { r.UseSecond = true; r.Op2 = q[1].Str("operators") ?? "=="; r.Val2 = q[1].Int("value"); }
+            if (c == null || c.Str("raw") != null) return null;
+            var rule = ConditionalElement.ReadRule(c);
+            if (rule.Count < 1 || rule.Count > MaxGroups) return null;
+            if (rule.Any(g => g.Length < 1 || g.Length > MaxChecks || g.Any(x => !Sources.Contains(x.Item1) || !Ops.Contains(x.Item2)))) return null;
+            var r = new CustomRule();
+            foreach (var g in rule) r.Groups.Add(g.Select(x => new Check { Source = x.Item1, Op = x.Item2, Value = x.Item3 }).ToList());
             return r;
         }
 
-        public IEnumerable<Tuple<string, string, int>> Leaves()
-        {
-            yield return Tuple.Create(Source, Op1, Val1);
-            if (UseSecond) yield return Tuple.Create(Source, Op2, Val2);
-        }
+        public List<Tuple<string, string, int>[]> Rules()
+            => Groups.Select(g => g.Select(c => Tuple.Create(c.Source, c.Op, c.Value)).ToArray()).ToList();
 
         /// <summary>«Година не менше 9 і менше ніж 18»</summary>
         public static string Sentence(IEnumerable<Tuple<string, string, int>> leaves)
@@ -58,8 +66,14 @@ namespace BandFace.Creator
                 var key = Flag(l[0].Item1, l[0].Item3);
                 if (key != null) return S.Get(key);
             }
-            var s = SourceTitle(l[0].Item1) + " " + OpTitle(l[0].Item2) + " " + l[0].Item3;
-            foreach (var x in l.Skip(1)) s += " " + S.Get("crAnd") + " " + OpTitle(x.Item2) + " " + x.Item3;
+            string Value(Tuple<string, string, int> x) => x.Item1 == "dateWeek" ? WeekDays.Full(x.Item3) : x.Item3.ToString();
+            var s = SourceTitle(l[0].Item1) + " " + OpTitle(l[0].Item2) + " " + Value(l[0]);
+            var last = l[0].Item1;
+            foreach (var x in l.Skip(1))
+            {
+                s += " " + S.Get("crAnd") + " " + (x.Item1 == last ? "" : SourceTitle(x.Item1) + " ") + OpTitle(x.Item2) + " " + Value(x);
+                last = x.Item1;
+            }
             return s;
         }
 
@@ -95,9 +109,7 @@ namespace BandFace.Creator
             int w = 40, h = 40;
             var cond = new XNode("Condition");
             cond.Set("name", p.UniqueName("cond")).Set("logic_op", "or").Set("preset", "custom");
-            var cmp = cond.Add("Compare");
-            cmp.Set("logic_op", "and").Set("type", "data");
-            foreach (var lf in r.Leaves()) cmp.Add("Param").Set("value", lf.Item3).Set("source", lf.Item1).Set("operators", lf.Item2);
+            ConditionalElement.WriteRule(cond, r.Rules());
             p.Resources.Kids.Add(cond);
             var cn = "@" + cond.Str("name");
             var slot = new XNode("Slot");

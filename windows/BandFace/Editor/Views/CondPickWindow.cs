@@ -20,14 +20,14 @@ namespace BandFace.Creator
         static readonly string[][] Filters =
         {
             ConditionalElement.Presets,
-            new[] { "amPm", "dayNight", "sunEvent", "workHours", "weekday" },
+            new[] { "amPm", "dayNight", "sunEvent", "night", "workHours", "weekday" },
             new[] { "lowBattery", "charging", "noConnection", "stepGoal" },
             new[] { "tempUnit", "sunEvent" },
         };
         static readonly string[] FilterKeys = { "cpfAll", "cpfTime", "cpfBand", "cpfWeather" };
         static readonly Dictionary<string, string> Glyphs = new Dictionary<string, string>
         {
-            ["amPm"] = "\uE793", ["dayNight"] = "\uE706", ["sunEvent"] = "\uE74A", ["workHours"] = "\uE821", ["lowBattery"] = "\uE851", ["charging"] = "\uE945",
+            ["amPm"] = "\uE793", ["dayNight"] = "\uE706", ["sunEvent"] = "\uE74A", ["night"] = "\uE708", ["workHours"] = "\uE821", ["lowBattery"] = "\uE851", ["charging"] = "\uE945",
             ["noConnection"] = "\uE71B", ["weekday"] = "\uE787", ["tempUnit"] = "\uE9CA", ["stepGoal"] = "\uE7C1", ["custom"] = "\uE713",
         };
 
@@ -113,7 +113,7 @@ namespace BandFace.Creator
             Action update = () =>
             {
                 how.Text = id == SunEvent.Id ? S.Get("cpc_" + id) : S.Get("cpHowText", ConditionalElement.Describe(id, values), S.Get("cpy_" + id), S.Get("cpn_" + id));
-                bool possible = id != "workHours" || values.From < values.To;
+                bool possible = ConditionalElement.Possible(id, values);
                 warn.Visibility = possible ? Visibility.Collapsed : Visibility.Visible;
                 ok.IsEnabled = possible;
             };
@@ -122,6 +122,23 @@ namespace BandFace.Creator
                 body.Children.Add(Ui.Header(S.Get("cpHours")));
                 body.Children.Add(Step(S.Get("cpFrom"), values.From, 0, 23, 1, "{0}:00", v => { values.From = v; update(); }));
                 body.Children.Add(Step(S.Get("cpTo"), values.To, 1, 23, 1, "{0}:00", v => { values.To = v; update(); }));
+                body.Children.Add(Ui.Header(S.Get("cpDays")));
+                var days = new UniformGrid { Columns = 7 };
+                foreach (var d0 in WeekDays.Order)
+                {
+                    int d = d0;
+                    var chip = new ToggleButton { Content = WeekDays.Short(d), IsChecked = values.Days.Contains(d), Margin = new Thickness(0, 0, 4, 0) };
+                    chip.SetResourceReference(StyleProperty, "Chip");
+                    chip.Click += (s, e) => { if (chip.IsChecked == true) values.Days.Add(d); else values.Days.Remove(d); update(); };
+                    days.Children.Add(chip);
+                }
+                body.Children.Add(days);
+            }
+            else if (id == "night")
+            {
+                body.Children.Add(Ui.Header(S.Get("cpHours")));
+                body.Children.Add(Step(S.Get("cpFrom"), values.NightFrom, 0, 23, 1, "{0}:00", v => { values.NightFrom = v; update(); }));
+                body.Children.Add(Step(S.Get("cpTo"), values.NightTo, 0, 23, 1, "{0}:00", v => { values.NightTo = v; update(); }));
             }
             else if (id == "lowBattery")
             {
@@ -160,9 +177,10 @@ namespace BandFace.Creator
         }
 
         /// <summary>Рядок «назва — значення» з кнопками «−» і «+»</summary>
-        static FrameworkElement Step(string title, int value, int min, int max, int step, string format, Action<int> changed)
+        internal static FrameworkElement Step(string title, int value, int min, int max, int step, string format, Action<int> changed, Func<int, string> name = null)
         {
-            var text = new TextBlock { Text = string.Format(format, value), FontSize = 14, FontWeight = FontWeights.SemiBold, Width = 60, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            string Show() => name != null ? name(value) : string.Format(format, value);
+            var text = new TextBlock { Text = Show(), FontSize = 14, FontWeight = FontWeights.SemiBold, Width = name != null ? 90 : 60, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             text.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
             var line = new StackPanel { Orientation = Orientation.Horizontal };
             foreach (var d0 in new[] { -step, step })
@@ -170,11 +188,11 @@ namespace BandFace.Creator
                 int d = d0;
                 var b = new Button { Content = d < 0 ? "−" : "+", Width = 32, Height = 30 };
                 b.SetResourceReference(StyleProperty, "Btn");
-                b.Click += (s, e) => { value = Math.Max(min, Math.Min(max, value + d)); text.Text = string.Format(format, value); changed(value); };
+                b.Click += (s, e) => { value = Math.Max(min, Math.Min(max, value + d)); text.Text = Show(); changed(value); };
                 if (d < 0) { line.Children.Add(b); line.Children.Add(text); }
                 else line.Children.Add(b);
             }
-            return Ui.Row(title, line, 130);
+            return Ui.Row(title, line, name != null ? 160 : 130);
         }
 
         void Done(Result r)
