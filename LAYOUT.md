@@ -395,14 +395,19 @@
 Статус: 🔒
 
 ```
-[var body] SlotPane(project: project, theme: theme, slot: r, layout: layout).padding(.horizontal, 16).padding(.bottom, 12)
-[var body] VStack(alignment: .leading, spacing: 14) {
-[var body] VStack(alignment: .leading, spacing: 2) {
-[var body] Text(ConditionalElement.isCond(res) ? loc("Змінюється сам") : kind.title).font(.title3.weight(.bold))
-[var body] if let s = res?.string("source") { Text(SampleData.title(s)).font(.footnote).foregroundStyle(.secondary) }
-[var body] Spacer()
-[var body] .padding(.horizontal, 16)
-[var body] .padding(.bottom, 12)
+[func condVariantBody] VStack(alignment: .leading, spacing: 14) {
+[func condVariantBody] Label(loc("Змінюється сам"), systemImage: "chevron.left").font(.subheadline.weight(.semibold))
+[func condVariantBody] Text(verbatim: w.string("widgetName") ?? loc("Віджет")).font(.title3.weight(.bold))
+[func condVariantBody] Spacer()
+[func condVariantBody] .padding(.horizontal, 16)
+[func condVariantBody] .padding(.bottom, 12)
+[func condVariantBody] VStack(alignment: .leading, spacing: 14) {
+[func condVariantBody] VStack(alignment: .leading, spacing: 2) {
+[func condVariantBody] Text(ConditionalElement.isCond(res) ? loc("Змінюється сам") : kind.title).font(.title3.weight(.bold))
+[func condVariantBody] if let s = res?.string("source") { Text(SampleData.title(s)).font(.footnote).foregroundStyle(.secondary) }
+[func condVariantBody] Spacer()
+[func condVariantBody] .padding(.horizontal, 16)
+[func condVariantBody] .padding(.bottom, 12)
 [func circle] Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(tint)
 [func circle] .frame(width: 36, height: 36).background(Circle().fill(Color.editorTile))
 [func regen] .font(.footnote).foregroundStyle(.secondary)
@@ -1649,7 +1654,6 @@
 [func set] .padding(.horizontal, 14).frame(height: 44)
 [func set] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [var body] VStack(alignment: .leading, spacing: 10) {
-[var body] Text(verbatim: w.string("widgetName") ?? loc("Віджет")).font(.title3.weight(.bold))
 [var body] Text("Назва").font(.subheadline)
 [var body] Spacer()
 [var body] Text(verbatim: w.string("widgetName") ?? loc("Віджет")).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
@@ -1659,6 +1663,8 @@
 [var body] Text(verbatim: loc("СКЛАД ВАРІАНТА") + " · \(items.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
 [var body] Text(verbatim: loc("Порожньо. Додайте позначку, текст чи будь-який елемент.")).font(.footnote).foregroundStyle(.secondary)
 [var body] HStack(spacing: 8) {
+[var body] Text("Розташування").font(.subheadline)
+[var body] Text("Вирівнювання").font(.subheadline)
 [func pill] Text(verbatim: title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
 [func pill] .frame(maxWidth: .infinity).frame(height: 40)
 ```

@@ -36,12 +36,38 @@ struct InspectorView: View {
         if let t = innerTarget {
             InnerItemPane(project: project, theme: theme, widget: t.0, index: t.1)
         } else if let r = res, ConditionalElement.isCond(r), let t = project.innerItem,
-                  WidgetSlots.widgets(project, r).contains(where: { $0.string("name") == t.widget }) {
-            // відкритий варіант умови: лише «назад» і його склад
-            SlotPane(project: project, theme: theme, slot: r, layout: layout).padding(.horizontal, 16).padding(.bottom, 12)
+                  let w = WidgetSlots.widgets(project, r).first(where: { $0.string("name") == t.widget }) {
+            condVariantBody(w)
         } else {
             mainBody
         }
+    }
+
+    /// Відкритий варіант «Змінюється сам»: ті самі вкладки, що й у віджета
+    private func condVariantBody(_ w: XNode) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button { project.innerItem = nil } label: {
+                Label(loc("Змінюється сам"), systemImage: "chevron.left").font(.subheadline.weight(.semibold))
+            }
+            HStack {
+                Text(verbatim: w.string("widgetName") ?? loc("Віджет")).font(.title3.weight(.bold))
+                Spacer()
+                circle("eraser", "Очистити варіант", .red) { project.edit { ConditionalElement.clearVariant($0, w) } }
+            }
+            Picker("", selection: $tab) {
+                ForEach(InspectorTab.allCases) { t in Text(loc(t.rawValue)).tag(t) }
+            }
+            .pickerStyle(.segmented)
+            switch tab {
+            case .look:
+                CondVariantPane(project: project, theme: theme, widget: w, origin: CGPoint(x: CGFloat(layout.int("x")), y: CGFloat(layout.int("y"))), slotLayout: layout)
+            case .color: variantRow(w)
+            // місце всього елемента — спільне для обох варіантів
+            case .position: PositionPane(project: project, theme: theme, layout: layout, snap: $snap, grid: $grid)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
     }
 
     private var mainBody: some View {

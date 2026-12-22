@@ -111,7 +111,6 @@ struct CondVariantPane: View {
         let name = w.string("name") ?? ""
         let items = Array(w.all("Item").enumerated()).filter { !ConditionalElement.isPlaceholder($0.element) }
         VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: w.string("widgetName") ?? loc("Віджет")).font(.title3.weight(.bold))
             HStack {
                 Text("Назва").font(.subheadline)
                 Spacer()
@@ -127,6 +126,7 @@ struct CondVariantPane: View {
             }
             .padding(.horizontal, 14).frame(height: 44)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.editorTile))
+            arrangement
             Text(verbatim: loc("СКЛАД ВАРІАНТА") + " · \(items.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
             if items.isEmpty {
                 Text(verbatim: loc("Порожньо. Додайте позначку, текст чи будь-який елемент.")).font(.footnote).foregroundStyle(.secondary)
@@ -168,6 +168,36 @@ struct CondVariantPane: View {
         }
         .sheet(isPresented: $showAdd) {
             AddElementSheet(project: project, theme: theme, onAdded: { l in if let l { move(l) } }, plainOnly: true)
+        }
+    }
+
+    /// Як стоять елементи варіанта — ті самі налаштування, що й у віджета
+    @ViewBuilder private var arrangement: some View {
+        let w = widget
+        let arr = WidgetSlots.arrange(w)
+        Text("Розташування").font(.subheadline)
+        Picker("", selection: Binding(get: { arr }, set: { v in setLayout(v, WidgetSlots.align(w), v == "free" ? 0 : max(WidgetSlots.gap(w), 4)) })) {
+            Text("В ряд").tag("row"); Text("Стовпчиком").tag("column"); Text("Вільно").tag("free")
+        }
+        .pickerStyle(.segmented)
+        if arr != "free" {
+            Text("Вирівнювання").font(.subheadline)
+            Picker("", selection: Binding(get: { WidgetSlots.align(w) }, set: { v in setLayout(arr, v, WidgetSlots.gap(w)) })) {
+                Text("Ліворуч").tag("start"); Text("По центру").tag("center"); Text("Праворуч").tag("end")
+            }
+            .pickerStyle(.segmented)
+            CommitSlider(title: "Проміжок, px", value: Double(WidgetSlots.gap(w)), range: 0...40, step: 1) { v in
+                let g = Int(v.rounded())
+                if g != WidgetSlots.gap(w) { setLayout(arr, WidgetSlots.align(w), g) }
+            }
+        }
+    }
+
+    private func setLayout(_ arrange: String, _ align: String, _ gap: Int) {
+        let w = widget
+        project.edit { p in
+            WidgetSlots.setLayout(p, w, arrange: arrange, align: align, gap: gap, layout: nil)
+            WidgetSlots.refit(p, w)
         }
     }
 

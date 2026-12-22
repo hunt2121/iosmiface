@@ -25950,6 +25950,22 @@
           }
         }
       }
+    },
+    "Очистити варіант" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear variant"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить вариант"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

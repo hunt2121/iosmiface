@@ -162,6 +162,12 @@ enum ConditionalElement {
         items[1].set("ref", a)
     }
 
+    /// Прибирає з варіанта все (лишається прозора заглушка)
+    static func clearVariant(_ p: FaceProject, _ w: XNode) {
+        for i in w.all("Item").indices.reversed() where !isPlaceholder(w.all("Item")[i]) { WidgetSlots.deleteItem(p, w, i) }
+        WidgetSlots.refit(p, w)
+    }
+
     /// Вміст одного варіанта копіюється в інший (замість того, що там було)
     static func copyVariant(_ p: FaceProject, _ slot: XNode, from i: Int) {
         let ws = WidgetSlots.widgets(p, slot)
