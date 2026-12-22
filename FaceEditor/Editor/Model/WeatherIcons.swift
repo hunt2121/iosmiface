@@ -155,7 +155,7 @@ enum WeatherIcons {
         st.own = files
         let arr = ElementFactory.addFrames(p, list, base: "weather")
         st.wrote = [:]
-        for (c, f) in zip(codes, list) where own[c] == nil { st.wrote[String(c)] = stamp(f.png) }
+        for (c, f) in zip(codes, list) { st.wrote[String(c)] = stamp(f.png) }
         res.set("ref", "@" + arr)
         if let old { ElementFactory.collect(p, ref: old) }
         res.kids.removeAll { $0.tag == "Param" }
