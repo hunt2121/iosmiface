@@ -366,8 +366,33 @@ namespace BandFace.Creator
             var th = p.Theme(theme);
             var res = p.ResourceRef(layout.Str("ref"));
             if (th == null || res == null) return null;
+            var name = Clone(p, res);
+            var l = layout.Copy();
+            l.Set("ref", "@" + name).Set("x", layout.Int("x") + 8).Set("y", layout.Int("y") + 8);
+            th.Kids.Add(l);
+            return l;
+        }
+
+        /// <summary>Незалежна копія ресурсу. Віджет і слот копіюються разом зі складом (і правилом слота-умови),
+        /// щоб зміна копії не міняла оригінал. Повертає назву копії.</summary>
+        static string Clone(FaceProject p, XNode res)
+        {
             var copy = res.Copy();
-            var name = p.UniqueName(res.Str("name") ?? "copy");
+            if (copy.Tag == "Widget" || copy.Tag == "Slot")
+                foreach (var item in copy.All("Item"))
+                {
+                    var child = p.ResourceRef(item.Str("ref"));
+                    if (child != null) item.Set("ref", "@" + Clone(p, child));
+                }
+            var cond = copy.Tag == "Slot" ? p.ResourceRef(copy.Str("condRef")) : null;
+            if (cond != null)
+            {
+                var cn = "@" + Clone(p, cond);
+                copy.Set("condRef", cn);
+                foreach (var item in copy.All("Item").Where(i => i.Has("condition"))) item.Set("condition", cn);
+            }
+            var old = res.Str("name") ?? "";
+            var name = p.UniqueName(old.Length == 0 ? "copy" : old);
             copy.Set("name", name);
             // свої файли картинок у копії: інакше видалення однієї копії стирало спільний файл, а зміна — обидві
             int n = 0;
@@ -389,12 +414,14 @@ namespace BandFace.Creator
             }
             OwnFiles(copy);
             p.Resources.Kids.Add(copy);
-            var g = p.Meta.Gen(res.Str("name"));
+            // параметри редактора — теж свої
+            var g = p.Meta.Gen(old);
             if (g != null) p.Meta.Generators[name] = g.Copy();
-            var l = layout.Copy();
-            l.Set("ref", "@" + name).Set("x", layout.Int("x") + 8).Set("y", layout.Int("y") + 8);
-            th.Kids.Add(l);
-            return l;
+            if (p.Meta.Extras.TryGetValue(old, out var ex)) p.Meta.Extras[name] = ex.Copy();
+            if (p.Meta.SlotFrames.TryGetValue(old, out var fr)) p.Meta.SlotFrames[name] = fr.Copy();
+            if (p.Meta.ManualSize.Contains(old)) p.Meta.ManualSize.Add(name);
+            if (p.Meta.ColorFollow.Contains(old)) p.Meta.ColorFollow.Add(name);
+            return name;
         }
 
         /// <summary>Видаляє шар; ресурс прибирається, якщо більше ніде не використовується.</summary>

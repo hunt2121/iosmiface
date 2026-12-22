@@ -40,6 +40,8 @@ namespace BandFace.Creator
         /// <summary>Лічильник змін — для перемальовування й ключів превʼю</summary>
         public int Revision { get; private set; }
         public event Action Changed;
+        /// <summary>Останнє збереження на диск не вдалося (редактор показує попередження)</summary>
+        public bool SaveFailed { get; private set; }
 
         sealed class Snapshot { public byte[] Xml; public Dictionary<string, byte[]> Files; public ProjectMeta Meta; }
         readonly List<Snapshot> undo = new List<Snapshot>(), redo = new List<Snapshot>();
@@ -256,8 +258,10 @@ namespace BandFace.Creator
                     System.IO.File.WriteAllBytes(f, kv.Value);
                 }
                 fullSave = false; dirty.Clear(); removed.Clear();
+                SaveFailed = false;
             }
-            catch (Exception) { }
+            // не записане лишається позначеним і запишеться наступного разу
+            catch (Exception) { SaveFailed = true; }
         }
 
         public static FaceProject Load(string folder)

@@ -23,6 +23,24 @@ namespace BandFace.Creator
         public int Val1 = 9, Val2 = 18;
         public bool UseSecond;
 
+        /// <summary>Чи є хоч одне значення, що проходить обидві перевірки</summary>
+        public bool IsPossible => Enumerable.Range(0, Max(Source) + 1).Any(v => Ok(v, Op1, Val1) && (!UseSecond || Ok(v, Op2, Val2)));
+        static bool Ok(int v, string op, int x) => op == "==" ? v == x : op == ">=" ? v >= x : op == "<" ? v < x : v <= x;
+
+        /// <summary>Чинне правило слота, якщо його можна показати у вікні: одне джерело, одна-дві перевірки</summary>
+        public static CustomRule From(FaceProject p, XNode slot)
+        {
+            var c = p.ResourceRef(slot.Str("condRef"));
+            if (c == null || c.Str("raw") != null || c.All("Compare").Count != 1) return null;
+            var q = c.All("Compare")[0].All("Param");
+            if (q.Count < 1 || q.Count > 2) return null;
+            var src = q[0].Str("source");
+            if (!Sources.Contains(src) || q.Any(x => x.Str("source") != src)) return null;
+            var r = new CustomRule { Source = src, Op1 = q[0].Str("operators") ?? "==", Val1 = q[0].Int("value") };
+            if (q.Count == 2) { r.UseSecond = true; r.Op2 = q[1].Str("operators") ?? "=="; r.Val2 = q[1].Int("value"); }
+            return r;
+        }
+
         public IEnumerable<Tuple<string, string, int>> Leaves()
         {
             yield return Tuple.Create(Source, Op1, Val1);
@@ -34,9 +52,28 @@ namespace BandFace.Creator
         {
             var l = leaves.ToList();
             if (l.Count == 0) return "";
+            // прапорці браслета (так/ні) — словами, без технічних назв
+            if (l.Count == 1 && l[0].Item2 == "==")
+            {
+                var key = Flag(l[0].Item1, l[0].Item3);
+                if (key != null) return S.Get(key);
+            }
             var s = SourceTitle(l[0].Item1) + " " + OpTitle(l[0].Item2) + " " + l[0].Item3;
             foreach (var x in l.Skip(1)) s += " " + S.Get("crAnd") + " " + OpTitle(x.Item2) + " " + x.Item3;
             return s;
+        }
+
+        static string Flag(string source, int v)
+        {
+            if (v != 0 && v != 1) return null;
+            switch (source)
+            {
+                case "miscIsAM": return v == 1 ? "crfAm" : "crfPm";
+                case "systemStatusCharge": return v == 1 ? "crfCharging" : "crfNotCharging";
+                case "systemStatusBluetooth": return v == 1 ? "crfPhone" : "crfNoPhone";
+                case "weatherTemperatureUnit": return v == 0 ? "crfC" : "crfF";
+                default: return null;
+            }
         }
 
         /// <summary>Правило слота словами; viewOnly — складне (чуже) правило, яке редактор не змінює</summary>

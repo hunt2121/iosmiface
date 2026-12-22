@@ -19,7 +19,10 @@ namespace BandFace.Creator
         readonly StackPanel second = new StackPanel();
         bool ready;
 
-        CustomRuleWindow()
+        readonly TextBlock warn = Ui.Note("");
+        readonly Button ok;
+
+        CustomRuleWindow(CustomRule initial)
         {
             Title = S.Get("crTitle");
             Width = 440; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
@@ -29,7 +32,12 @@ namespace BandFace.Creator
             SetResourceReference(ForegroundProperty, "Text");
             foreach (var s in CustomRule.Sources) src.Items.Add(CustomRule.SourceTitle(s));
             foreach (var o in CustomRule.Ops) { op1.Items.Add(CustomRule.OpTitle(o)); op2.Items.Add(CustomRule.OpTitle(o)); }
-            src.SelectedIndex = 0; op1.SelectedIndex = 1; op2.SelectedIndex = 2;
+            var start = initial ?? new CustomRule();
+            src.SelectedIndex = Math.Max(0, Array.IndexOf(CustomRule.Sources, start.Source));
+            op1.SelectedIndex = Math.Max(0, Array.IndexOf(CustomRule.Ops, start.Op1));
+            op2.SelectedIndex = Math.Max(0, Array.IndexOf(CustomRule.Ops, start.Op2));
+            v1.Text = start.Val1.ToString(); v2.Text = start.Val2.ToString();
+            more.IsChecked = start.UseSecond;
             var sp = new StackPanel { Margin = new Thickness(20) };
             sp.Children.Add(Ui.Header(S.Get("crWhat")));
             sp.Children.Add(src); sp.Children.Add(hint);
@@ -42,9 +50,11 @@ namespace BandFace.Creator
             sp.Children.Add(second);
             sp.Children.Add(Ui.Header(S.Get("crWhen")));
             sp.Children.Add(sentence);
+            warn.Foreground = Brushes.DarkOrange;
+            sp.Children.Add(warn);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
             var cancel = new Button { Content = S.Get("cancel"), Style = (Style)FindResource("Btn"), IsCancel = true };
-            var ok = new Button { Content = S.Get("add"), Style = (Style)FindResource("PrimaryBtn"), IsDefault = true, Margin = new Thickness(10, 0, 0, 0) };
+            ok = new Button { Content = S.Get("add"), Style = (Style)FindResource("PrimaryBtn"), IsDefault = true, Margin = new Thickness(10, 0, 0, 0) };
             ok.Click += (s, e) => { Sync(); DialogResult = true; };
             buttons.Children.Add(cancel); buttons.Children.Add(ok);
             sp.Children.Add(buttons);
@@ -81,11 +91,14 @@ namespace BandFace.Creator
             var h = CustomRule.Hint(r.Source);
             hint.Text = h ?? ""; hint.Visibility = h == null ? Visibility.Collapsed : Visibility.Visible;
             sentence.Text = CustomRule.Sentence(r.Leaves());
+            bool possible = r.IsPossible;
+            warn.Text = possible ? "" : S.Get("crImpossible"); warn.Visibility = possible ? Visibility.Collapsed : Visibility.Visible;
+            if (ok != null) ok.IsEnabled = possible;
         }
 
-        public static CustomRule Ask(Window owner)
+        public static CustomRule Ask(Window owner, CustomRule initial = null)
         {
-            var w = new CustomRuleWindow { Owner = owner };
+            var w = new CustomRuleWindow(initial) { Owner = owner };
             return w.ShowDialog() == true ? w.r : null;
         }
     }

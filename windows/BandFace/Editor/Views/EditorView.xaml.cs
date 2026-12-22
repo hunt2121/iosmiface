@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT
 // Редактор циферблата: шари, полотно з вибором і перетягуванням мишею (прив'язка до центру, країв і сітки),
 // масштаб, кольорові варіанти, додавання елементів, перегляд і збирання .bin. Властивості — Inspector.cs.
 
@@ -126,9 +126,14 @@ namespace BandFace.Creator
             Focus();
         }
 
+        bool saveWarned;
+
         void OnChanged()
         {
             if (project == null) return;
+            // попередження про невдале збереження — один раз, доки знову не вдасться
+            if (project.SaveFailed && !saveWarned) MessageBox.Show(Owner, S.Get("saveFail"), "BandFace", MessageBoxButton.OK, MessageBoxImage.Warning);
+            saveWarned = project.SaveFailed;
             if (theme >= project.Themes.Count) theme = 0;
             if (selected != null && !project.Layouts(theme).Contains(selected)) selected = null;
             if (variant >= ColorVariants.Colors(project).Count) variant = 0;
@@ -948,9 +953,11 @@ namespace BandFace.Creator
         /// <summary>Значок погоди: своя картинка; для вже заміненого — ще й «Повернути типовий значок» (Image = null)</summary>
         (bool Changed, RgbaImage Image) AskWeatherIcon(int code, bool own)
         {
+            // власник — активне вікно: при додаванні це «Стани погоди», а не головне
+            var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Owner;
             if (own)
             {
-                var c = ChoiceBox.Ask(Owner, S.Get("wxAsk", WeatherIcons.Name(code), code), new List<ChoiceBox.Item>
+                var c = ChoiceBox.Ask(owner, S.Get("wxAsk", WeatherIcons.Name(code), code), new List<ChoiceBox.Item>
                 {
                     new ChoiceBox.Item { Title = S.Get("wxPick") },
                     new ChoiceBox.Item { Title = S.Get("wxRevert") },
@@ -958,17 +965,18 @@ namespace BandFace.Creator
                 if (c < 0) return (false, null);
                 if (c == 1) return (true, null);
             }
-            var imgs = PickImages(false, double.MaxValue, MaxImageSide);
+            var imgs = PickImages(false, double.MaxValue, MaxImageSide, owner: owner);
             return imgs.Count == 0 ? (false, null) : (true, imgs[0]);
         }
 
-        public List<RgbaImage> PickImages(bool many, double maxSide, int reject = 0)
+        public List<RgbaImage> PickImages(bool many, double maxSide, int reject = 0, Window owner = null)
         {
+            var top = owner ?? Owner;
             // джерело: Файли або інший циферблат редактора (якщо він є)
             var others = OtherFaces?.Invoke(project)?.ToList();
             if (others != null && others.Count > 0)
             {
-                var c = ChoiceBox.Ask(Owner, S.Get("srcTitle"), new List<ChoiceBox.Item>
+                var c = ChoiceBox.Ask(top, S.Get("srcTitle"), new List<ChoiceBox.Item>
                 {
                     new ChoiceBox.Item { Title = S.Get("srcFiles") },
                     new ChoiceBox.Item { Title = S.Get("srcFace"), Sub = S.Get("srcFaceSub") },
@@ -976,13 +984,13 @@ namespace BandFace.Creator
                 if (c < 0) return new List<RgbaImage>();
                 if (c == 1)
                 {
-                    var got = FaceImagePicker.Pick(Owner, others, reject);
+                    var got = FaceImagePicker.Pick(top, others, reject);
                     return many || got.Count <= 1 ? got : got.Take(1).ToList();
                 }
             }
             var dlg = new OpenFileDialog { Multiselect = many, Filter = S.Get("images") + "|" + ImageFilter };
             var o = new List<RgbaImage>();
-            if (dlg.ShowDialog(Owner) != true) return o;
+            if (dlg.ShowDialog(top) != true) return o;
             foreach (var f in dlg.FileNames.OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase))
             {
                 try
@@ -990,12 +998,12 @@ namespace BandFace.Creator
                     var img = Imaging.Load(f, maxSide);
                     if (reject > 0 && Math.Max(img.W, img.H) > reject)
                     {
-                        MessageBox.Show(Owner, S.Get("imageTooBig", System.IO.Path.GetFileName(f), img.W, img.H, reject), "BandFace");
+                        MessageBox.Show(top, S.Get("imageTooBig", System.IO.Path.GetFileName(f), img.W, img.H, reject), "BandFace");
                         continue;
                     }
                     o.Add(img);
                 }
-                catch (Exception ex) { MessageBox.Show(Owner, S.Get("imageFail", System.IO.Path.GetFileName(f), ex.Message), "BandFace"); }
+                catch (Exception ex) { MessageBox.Show(top, S.Get("imageFail", System.IO.Path.GetFileName(f), ex.Message), "BandFace"); }
             }
             return o;
         }

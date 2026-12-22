@@ -151,6 +151,14 @@ namespace BandFace.Creator
             if (c == null) return;
             var leaves = preset != null ? Leaves(preset) : custom?.Leaves().ToArray();
             if (leaves == null || leaves.Length == 0) return;
+            // назви варіантів ідуть за правилом; перейменовані вручну не чіпаються
+            var old = c.Str("preset");
+            var known = old != null && Presets.Contains(old);
+            var was = new[] { known ? S.Get("cpy_" + old) : S.Get("crWhenYes"), known ? S.Get("cpn_" + old) : S.Get("crOtherwise") };
+            var now = new[] { preset != null ? S.Get("cpy_" + preset) : S.Get("crWhenYes"), preset != null ? S.Get("cpn_" + preset) : S.Get("crOtherwise") };
+            var ws = WidgetSlots.Widgets(p, slot);
+            for (int i = 0; i < 2 && i < ws.Count; i++)
+                if (ws[i].Str("widgetName") == was[i]) ws[i].Set("widgetName", now[i]);
             c.Kids.RemoveAll(k => !k.IsComment && k.Tag == "Compare");
             var cmp = c.Add("Compare");
             cmp.Set("logic_op", "and").Set("type", "data");

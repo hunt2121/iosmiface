@@ -19,9 +19,9 @@ namespace BandFace.Creator
                 var imgs = PickImages(false, 120, MaxImageSide);
                 if (imgs != null && imgs.Count > 0) project.Edit(p => ConditionalElement.AddMark(p, w, imgs[0]));
             }, "PrimaryBtn"));
-            Add(Ui.Button(S.Get("cvText"), () =>
+            Add(Ui.Button(S.Get("cvTextBtn"), () =>
             {
-                var t = InputBox.Ask(Owner, S.Get("cvText"), S.Get("cvTextAsk"));
+                var t = InputBox.Ask(Owner, S.Get("cvTextBtn"), S.Get("cvTextAsk"));
                 if (!string.IsNullOrEmpty(t)) project.Edit(p => ConditionalElement.AddText(p, w, t));
             }));
             var items = w.All("Item").Where(i => !ConditionalElement.IsPlaceholder(i)).ToList();
@@ -44,7 +44,7 @@ namespace BandFace.Creator
             int pi = ChoiceBox.Ask(Owner, S.Get("cpTitle"), items);
             if (pi == ConditionalElement.Presets.Length)
             {
-                var rule = CustomRuleWindow.Ask(Owner);
+                var rule = CustomRuleWindow.Ask(Owner, CustomRule.From(project, slot));
                 if (rule != null) project.Edit(p => ConditionalElement.ReplaceRule(p, slot, null, rule));
             }
             else if (pi >= 0) { var id = ConditionalElement.Presets[pi]; project.Edit(p => ConditionalElement.ReplaceRule(p, slot, id, null)); }
