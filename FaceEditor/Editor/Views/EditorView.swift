@@ -79,6 +79,9 @@ struct EditorView: View {
         .onChange(of: scenePhase) { ph in if ph == .active, project.reloadFromDisk() { dropMissingSelection() } }
         .fullScreenCover(isPresented: $showXml) { XmlEditorView(project: project, theme: theme, variant: variant).onDisappear { dropMissingSelection() } }
         .sheet(isPresented: $showFonts) { FontLibraryView() }
+        .alert(loc("Не вдалося зберегти зміни. Перевірте, чи є вільне місце."), isPresented: $project.saveFailed) {
+            Button("Гаразд", role: .cancel) {}
+        }
         .sheet(item: $sheet) { s in
             switch s {
             case .add:

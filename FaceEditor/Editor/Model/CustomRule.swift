@@ -62,12 +62,57 @@ struct CustomRule {
         return l
     }
     var sentence: String { ConditionalElement.sentence(leaves: leaves) }
+
+    /// Чи є хоч одне значення, що проходить обидві перевірки
+    var isPossible: Bool {
+        func ok(_ v: Int, _ op: String, _ x: Int) -> Bool {
+            switch op {
+            case "==": return v == x
+            case ">=": return v >= x
+            case "<": return v < x
+            default: return v <= x
+            }
+        }
+        return source.range.contains { ok($0, op1, val1) && (!useSecond || ok($0, op2, val2)) }
+    }
+
+    init() {}
+
+    /// Чинне правило слота, якщо його можна показати в «Свої правила»: одне джерело, одна-дві перевірки
+    init?(_ p: FaceProject, _ slot: XNode) {
+        guard let c = p.resource(ref: slot.string("condRef")), c.string("raw") == nil, c.all("Compare").count == 1,
+              let params = c.first("Compare")?.all("Param"), (1...2).contains(params.count),
+              let src = RuleSource(rawValue: params[0].string("source") ?? ""),
+              params.allSatisfy({ $0.string("source") == src.rawValue }) else { return nil }
+        source = src
+        op1 = params[0].string("operators") ?? "=="
+        val1 = Int(params[0].string("value") ?? "") ?? 0
+        if params.count == 2 {
+            useSecond = true
+            op2 = params[1].string("operators") ?? "=="
+            val2 = Int(params[1].string("value") ?? "") ?? 0
+        }
+    }
 }
 
 extension ConditionalElement {
     /// «Година не менше 9 і менше ніж 18»
     static func sentence(leaves: [(source: String, op: String, value: Int)]) -> String {
         guard let f = leaves.first else { return "" }
+        // прапорці браслета (так/ні) — словами, без технічних назв
+        if leaves.count == 1, f.op == "==" {
+            switch (f.source, f.value) {
+            case ("miscIsAM", 1): return loc("До полудня")
+            case ("miscIsAM", 0): return loc("Після полудня")
+            case ("systemStatusCharge", 1): return loc("Йде зарядка")
+            case ("systemStatusCharge", 0): return loc("Не заряджається")
+            case ("systemStatusBluetooth", 0): return loc("Немає зв'язку з телефоном")
+            case ("systemStatusBluetooth", 1): return loc("Є зв'язок")
+            case ("weatherTemperatureUnit", 0): return loc("Градуси Цельсія")
+            case ("weatherTemperatureUnit", 1): return loc("Градуси Фаренгейта")
+            default: break
+            }
+        }
         var s = RuleSource.title(of: f.source) + " " + RuleOp.title(f.op) + " \(f.value)"
         for lf in leaves.dropFirst() { s += " " + loc("і") + " " + RuleOp.title(lf.op) + " \(lf.value)" }
         return s
@@ -151,6 +196,13 @@ extension ConditionalElement {
         guard let c = p.resource(ref: slot.string("condRef")) else { return }
         let leaves = preset?.leaves ?? custom?.leaves ?? []
         guard !leaves.isEmpty else { return }
+        // назви варіантів ідуть за правилом; перейменовані вручну не чіпаються
+        let old = ConditionPreset(rawValue: c.string("preset") ?? "")
+        let was = [old?.yesTitle ?? loc("Коли так"), old?.noTitle ?? loc("Інакше")]
+        let now = [preset?.yesTitle ?? loc("Коли так"), preset?.noTitle ?? loc("Інакше")]
+        for (i, w) in WidgetSlots.widgets(p, slot).prefix(2).enumerated() where w.string("widgetName") == was[i] {
+            w.set("widgetName", now[i])
+        }
         c.kids.removeAll { $0.tag == "Compare" }
         let cmp = c.add("Compare")
         cmp.set("logic_op", "and").set("type", "data")

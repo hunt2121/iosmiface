@@ -240,10 +240,10 @@ struct ProjectsView: View {
         .task(id: FacePreviews.key(p)) {
             // з кешу, поки проєкт не змінювали; інакше малюється у фоні (картинка, потім анімація)
             let k = FacePreviews.key(p)
-            if thumbs[k] == nil, let t = await Task.detached(priority: .userInitiated, operation: { FacePreviews.thumbnail(p) }).value {
+            if thumbs[k] == nil, let t = await p.onSnapshot(priority: .userInitiated, { FacePreviews.thumbnail($0) }) {
                 thumbs[k] = t
             }
-            if gifs[k] == nil, let g = await Task.detached(priority: .utility, operation: { FacePreviews.projectGIF(p) }).value {
+            if gifs[k] == nil, let g = await p.onSnapshot(priority: .utility, { FacePreviews.projectGIF($0) }) {
                 gifs[k] = g
             }
             if sizes[k] == nil {

@@ -1586,7 +1586,8 @@
 
 ```
 [var body] if let h = r.source.hint { Text(verbatim: h).font(.footnote).foregroundStyle(.secondary) }
-[var body] Section(loc("Показувати, коли")) { Text(verbatim: r.sentence).font(.body.weight(.semibold)) }
+[var body] Text(verbatim: r.sentence).font(.body.weight(.semibold))
+[var body] if !r.isPossible { Text(verbatim: loc("Так не буває: жодне значення не підходить під ці перевірки.")).font(.footnote).foregroundStyle(.orange) }
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] .presentationDetents([.large])
 ```

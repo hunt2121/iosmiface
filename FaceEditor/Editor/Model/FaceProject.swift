@@ -317,6 +317,8 @@ final class FaceProject: ObservableObject, Identifiable {
     private var filesPending = false
     private let filesLock = NSRecursiveLock()
     @Published var meta: ProjectMeta
+    /// Останнє збереження на диск не вдалося (редактор показує попередження)
+    @Published var saveFailed = false
     /// Лічильник змін — перерисовує полотно
     @Published private(set) var revision = 0
     /// Тягнення кута рамки віджета зберігає пропорції (лише в сесії редактора)
@@ -462,12 +464,13 @@ final class FaceProject: ObservableObject, Identifiable {
 
     func save() {
         let fm = FileManager.default
+        var failed = false
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         var xml: [UInt8] = []
         for c in XML.print(root) { if c == 0x0A { xml.append(0x0D) }; xml.append(c) }
-        try? Data(xml).write(to: folder.appendingPathComponent("manifest.xml"))
+        do { try Data(xml).write(to: folder.appendingPathComponent("manifest.xml"), options: .atomic) } catch { failed = true }
         // параметри редактора — у прихованому файлі (як у Windows-версії); старий editor.json прибираємо
-        if let m = try? JSONEncoder().encode(meta) { try? m.write(to: folder.appendingPathComponent(Self.metaFile)) }
+        do { try JSONEncoder().encode(meta).write(to: folder.appendingPathComponent(Self.metaFile), options: .atomic) } catch { failed = true }
         try? fm.removeItem(at: folder.appendingPathComponent(Self.oldMetaFile))
         let filesDir = folder.appendingPathComponent("files")
         // лише змінені файли; повністю — після відкату й при першому збереженні
@@ -477,9 +480,11 @@ final class FaceProject: ObservableObject, Identifiable {
         for (p, d) in (filesPending ? [:] : storedFiles) where fullSave || dirty.contains(p) {
             let u = filesDir.appendingPathComponent(p)
             try? fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? d.write(to: u)
+            do { try d.write(to: u, options: .atomic) } catch { failed = true }
         }
-        fullSave = false; dirty.removeAll(); removed.removeAll()
+        // не записане лишається позначеним і запишеться наступного разу
+        if !failed { fullSave = false; dirty.removeAll(); removed.removeAll() }
+        if saveFailed != failed { saveFailed = failed }
     }
 
     /// Прихований файл налаштувань редактора в теці проєкту (спільний формат з Windows-версією)
@@ -605,6 +610,17 @@ final class FaceProject: ObservableObject, Identifiable {
         return await Task.detached(priority: .utility) { [self] in
             let snapshot = FaceProject(id: pid, folder: dir, root: rootCopy, files: loaded ?? self.files, meta: metaCopy)
             return (try? snapshot.compile())?.0.count
+        }.value
+    }
+
+    /// Виконати у фоні на незалежній копії (як compiledSize): живий проєкт у цей час може змінюватися.
+    /// Викликати з головного потоку.
+    func onSnapshot<T: Sendable>(priority: TaskPriority, _ work: @escaping @Sendable (FaceProject) -> T) async -> T {
+        let rootCopy = root.copy(), metaCopy = meta, pid = id, dir = folder, loaded = loadedFiles
+        return await Task.detached(priority: priority) { [self] in
+            let snapshot = FaceProject(id: pid, folder: dir, root: rootCopy, files: loaded ?? self.files, meta: metaCopy)
+            if loaded == nil { AodDim.markFromOrder(snapshot) }
+            return work(snapshot)
         }.value
     }
 

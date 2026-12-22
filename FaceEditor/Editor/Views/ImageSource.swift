@@ -126,7 +126,7 @@ private struct FaceRow: View {
         }
         .task {
             let f = face
-            thumb = await Task.detached(priority: .userInitiated) { FacePreviews.thumbnail(f) }.value
+            thumb = await f.onSnapshot(priority: .userInitiated) { FacePreviews.thumbnail($0) }
         }
     }
 }

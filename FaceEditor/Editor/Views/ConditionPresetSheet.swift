@@ -6,6 +6,7 @@ import SwiftUI
 struct ConditionPresetSheet: View {
     var onPick: (ConditionPreset) -> Void
     var onCustom: (CustomRule) -> Void = { _ in }   // «Свої правила…» (CustomRuleSheet.swift)
+    var initial: CustomRule? = nil   // «Змінити»: чинні значення для «Свої правила»
     @State private var showCustom = false
     @Environment(\.dismiss) private var dismiss
 
@@ -47,6 +48,6 @@ struct ConditionPresetSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Скасувати") { dismiss() } } }
         }
         .presentationDetents([.large])
-        .sheet(isPresented: $showCustom) { CustomRuleSheet { r in onCustom(r) } }
+        .sheet(isPresented: $showCustom) { CustomRuleSheet(initial: initial) { r in onCustom(r) } }
     }
 }

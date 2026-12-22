@@ -5,8 +5,13 @@ import SwiftUI
 
 struct CustomRuleSheet: View {
     var onAdd: (CustomRule) -> Void
-    @State private var r = CustomRule()
+    @State private var r: CustomRule
     @Environment(\.dismiss) private var dismiss
+
+    init(initial: CustomRule? = nil, onAdd: @escaping (CustomRule) -> Void) {
+        self.onAdd = onAdd
+        _r = State(initialValue: initial ?? CustomRule())
+    }
 
     private func rule(_ title: String, op: Binding<String>, val: Binding<Int>) -> some View {
         Section(title) {
@@ -25,7 +30,10 @@ struct CustomRuleSheet: View {
                 rule(loc("Перша перевірка"), op: $r.op1, val: $r.val1)
                 Section { Toggle(loc("І ще одна перевірка"), isOn: $r.useSecond) }
                 if r.useSecond { rule(loc("Друга перевірка"), op: $r.op2, val: $r.val2) }
-                Section(loc("Показувати, коли")) { Text(verbatim: r.sentence).font(.body.weight(.semibold)) }
+                Section(loc("Показувати, коли")) {
+                    Text(verbatim: r.sentence).font(.body.weight(.semibold))
+                    if !r.isPossible { Text(verbatim: loc("Так не буває: жодне значення не підходить під ці перевірки.")).font(.footnote).foregroundStyle(.orange) }
+                }
             }
             .onChange(of: r.source) { s in
                 r.val1 = min(max(r.val1, s.range.lowerBound), s.range.upperBound)
@@ -35,7 +43,7 @@ struct CustomRuleSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(loc("Скасувати")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button(loc("Додати")) { onAdd(r) } }
+                ToolbarItem(placement: .confirmationAction) { Button(loc("Додати")) { onAdd(r) }.disabled(!r.isPossible) }
             }
         }
         .presentationDetents([.large])

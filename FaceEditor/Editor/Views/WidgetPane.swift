@@ -316,7 +316,7 @@ struct SlotPane: View {
             }, onCustom: { r in
                 project.edit { ConditionalElement.replaceRule($0, slot, preset: nil, custom: r) }
                 showRule = false
-            })
+            }, initial: CustomRule(project, slot))
         }
     }
 }

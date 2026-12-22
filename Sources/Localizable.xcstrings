@@ -25310,6 +25310,118 @@
           }
         }
       }
+    },
+    "До полудня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before noon"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До полудня"
+          }
+        }
+      }
+    },
+    "Після полудня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After noon"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После полудня"
+          }
+        }
+      }
+    },
+    "Не заряджається" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not charging"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не заряжается"
+          }
+        }
+      }
+    },
+    "Градуси Цельсія" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celsius degrees"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Градусы Цельсия"
+          }
+        }
+      }
+    },
+    "Градуси Фаренгейта" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fahrenheit degrees"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Градусы Фаренгейта"
+          }
+        }
+      }
+    },
+    "Так не буває: жодне значення не підходить під ці перевірки." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible: no value passes these checks."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Так не бывает: ни одно значение не проходит эти проверки."
+          }
+        }
+      }
+    },
+    "Не вдалося зберегти зміни. Перевірте, чи є вільне місце." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save the changes. Check that there is free space."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить изменения. Проверьте, есть ли свободное место."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

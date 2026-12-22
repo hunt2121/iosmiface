@@ -336,8 +336,29 @@ enum ElementFactory {
 
     static func duplicate(_ p: FaceProject, layout: XNode, theme: Int) {
         guard let th = p.theme(theme), let res = p.resource(ref: layout.string("ref")) else { return }
+        let name = clone(p, res)
+        let l = layout.copy()
+        l.set("ref", "@" + name)
+        l.set("x", int: Int(layout.int("x")) + 8).set("y", int: Int(layout.int("y")) + 8)
+        th.kids.append(l)
+    }
+
+    /// Незалежна копія ресурсу. Віджет і слот копіюються разом зі складом (і правилом слота-умови),
+    /// щоб зміна копії не міняла оригінал. Повертає назву копії.
+    private static func clone(_ p: FaceProject, _ res: XNode) -> String {
         let copy = res.copy()
-        let name = p.uniqueName(res.string("name") ?? "copy")
+        if copy.tag == "Widget" || copy.tag == "Slot" {
+            for item in copy.all("Item") {
+                if let child = p.resource(ref: item.string("ref")) { item.set("ref", "@" + clone(p, child)) }
+            }
+        }
+        if copy.tag == "Slot", let c = p.resource(ref: copy.string("condRef")) {
+            let cn = "@" + clone(p, c)
+            copy.set("condRef", cn)
+            for item in copy.all("Item") where item.has("condition") { item.set("condition", cn) }
+        }
+        let old = res.string("name") ?? ""
+        let name = p.uniqueName(old.isEmpty ? "copy" : old)
         copy.set("name", name)
         // свої файли картинок у копії: інакше видалення однієї копії стирало спільний файл, а зміна — обидві
         var n = 0
@@ -354,10 +375,13 @@ enum ElementFactory {
         }
         ownFiles(copy)
         p.resources.kids.append(copy)
-        let l = layout.copy()
-        l.set("ref", "@" + name)
-        l.set("x", int: Int(layout.int("x")) + 8).set("y", int: Int(layout.int("y")) + 8)
-        th.kids.append(l)
+        // параметри редактора — теж свої
+        p.meta.generators[name] = p.meta.generators[old]
+        p.meta.extras[name] = p.meta.extras[old]
+        p.meta.slotFrames[name] = p.meta.slotFrames[old]
+        if p.meta.manualSize.contains(old) { p.meta.manualSize.insert(name) }
+        if p.meta.colorFollow.contains(old) { p.meta.colorFollow.insert(name) }
+        return name
     }
 
     /// Видаляє шар; ресурс прибирається, якщо більше ніде не використовується.
