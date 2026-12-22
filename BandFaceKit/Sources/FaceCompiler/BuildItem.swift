@@ -198,8 +198,6 @@ final class BuildItem {
                 if !leaves.isEmpty { condBranches.append(leaves) }
             }
             if condBranches.isEmpty { throw FaceCompilerError("Condition \(name) has no Compare/Param") }
-            // перевірено на Band 11: гілка 0 з двома й більше листками сама не спрацьовує; з дублем гілки (як пише стоковий збирач) працює
-            if condBranches[0].count > 1 { condBranches.insert(condBranches[0], at: 1) }
         case 9:
             name = str(try required("name"))
             let wn = e.raw("widgetName") ?? []
@@ -438,13 +436,16 @@ final class BuildItem {
             o.u64(mask); o.append(lens.bytes); o.append(body)
         case 10:
             if let r = condRaw { o.append(r); break }
-            // гілки [0][1][листків]; після першої — опис [джерело першого листка][1][листків]; листок [0][оп][джерело][значення]; кінець u16 0
-            for (bi, br) in condBranches.enumerated() {
-                o.u16(0); o.u16(1); o.u32(br.count)
-                if bi == 0 { o.u16(Int(br[0].0)); o.u16(1); o.u32(br.count) }
-                for lf in br { o.u16(0); o.u16(lf.1); o.u16(Int(lf.0)); o.u16(lf.2) }
+            // формат перевірено на Band 11 (тести 12А і 12Б): [0][S джерел][N гілок АБО][S × джерело],
+            // далі кожна гілка: [1][M листків][0] і M × [оп][джерело][значення][0]
+            var sources: [UInt16] = []
+            for br in condBranches { for lf in br where !sources.contains(lf.0) { sources.append(lf.0) } }
+            o.u16(0); o.u16(sources.count); o.u32(condBranches.count)
+            for s in sources { o.u16(Int(s)) }
+            for br in condBranches {
+                o.u16(1); o.u32(br.count); o.u16(0)
+                for lf in br { o.u16(lf.1); o.u16(Int(lf.0)); o.u16(lf.2); o.u16(0) }
             }
-            o.u16(0)
         case 8:
             if slotType == "condition" {
                 // 28 байтів: 2, 0, прапорці 0x0070, умова, вибір=1, ref_true, 0, індекс «інакше»=1, ref_default

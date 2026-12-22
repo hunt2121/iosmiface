@@ -351,23 +351,26 @@ final class UnpackItem {
     /// Гілки (АБО) з листками (І): (джерело, операція, значення). nil — запис складніший, ніж уміє редактор
     private func parseCondition() -> [[(UInt16, String, Int)]]? {
         let ops: [UInt16: String] = [0: "==", 2: ">=", 3: "<", 4: "<="]
-        var p = 0
         var out: [[(UInt16, String, Int)]] = []
-        while p + 2 < n {
-            guard d.u16(p) == 0, d.u16(p + 2) == 1 else { return nil }
-            let cnt = Int(d.u32(p + 4)); p += 8
+        // [0][S джерел][N гілок][S × джерело], далі гілки [1][M][0] з листками [оп][джерело][значення][0]
+        guard n >= 8, d.u16(0) == 0 else { return nil }
+        let sources = Int(d.u16(2)), count = Int(d.u32(4))
+        var p = 8 + 2 * sources
+        guard sources >= 1, count >= 1, count <= 64, p <= n else { return nil }
+        for _ in 0..<count {
+            guard p + 8 <= n, d.u16(p) == 1, d.u16(p + 6) == 0 else { return nil }
+            let cnt = Int(d.u32(p + 2)); p += 8
             guard cnt >= 1, cnt <= 2 else { return nil }
-            if out.isEmpty { guard p + 8 <= n, d.u16(p + 2) == 1, Int(d.u32(p + 4)) == cnt else { return nil }; p += 8 }
             var leaves: [(UInt16, String, Int)] = []
             for _ in 0..<cnt {
-                guard p + 8 <= n, d.u16(p) == 0, let op = ops[d.u16(p + 2)] else { return nil }
-                leaves.append((d.u16(p + 4), op, Int(d.u16(p + 6)))); p += 8
+                guard p + 8 <= n, let op = ops[d.u16(p)], d.u16(p + 6) == 0 else { return nil }
+                leaves.append((d.u16(p + 2), op, Int(d.u16(p + 4)))); p += 8
             }
             if leaves.contains(where: { $0.0 != leaves[0].0 }) { return nil }
             out.append(leaves)
         }
-        guard p + 2 == n, d.u16(p) == 0, !out.isEmpty else { return nil }
-        // компілятор сам дублює гілку 0 з двома листками: в дереві дубль не потрібен
+        guard p == n else { return nil }
+        // старі файли: гілка 0 з двома листками записана двічі — у дереві дубль не потрібен
         if out.count >= 2, out[0].count > 1, out[1].count == out[0].count, zip(out[0], out[1]).allSatisfy({ $0.0 == $1.0 && $0.1 == $1.1 && $0.2 == $1.2 }) { out.remove(at: 1) }
         return out
     }
