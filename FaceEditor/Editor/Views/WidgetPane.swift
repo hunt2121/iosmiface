@@ -36,19 +36,19 @@ private func appTitle(_ a: String?) -> String {
     return loc(ElementFactory.appTitles[a] ?? a)
 }
 
-private func itemTitle(_ p: FaceProject, _ r: XNode?) -> String {
+func itemTitle(_ p: FaceProject, _ r: XNode?) -> String {
     guard let r else { return "?" }
     if WidgetSlots.isUserWidget(p, r) { return r.string("widgetName") ?? loc("Віджет") }
     return ElementKind.of(r, in: p).title
 }
 
-private func itemSub(_ p: FaceProject, _ r: XNode?) -> String {
+func itemSub(_ p: FaceProject, _ r: XNode?) -> String {
     if let s = r?.string("source") { return SampleData.title(s) }
     return r?.string("name") ?? ""
 }
 
 /// Рядок-картка: мініатюра, назва, підпис, меню ⋯
-private struct CardRow<M: View>: View {
+struct CardRow<M: View>: View {
     let project: FaceProject
     let res: XNode?
     let title: String
@@ -103,7 +103,8 @@ struct WidgetPane: View {
     @Environment(\.inputBar) private var bar
 
     var body: some View {
-        if condVariant { CondVariantPane(project: project, widget: widget) } else { fullBody }
+        if condVariant { CondVariantPane(project: project, theme: theme, widget: widget, origin: origin, slotLayout: slotLayout) }
+        else { fullBody }
     }
 
     @ViewBuilder private var fullBody: some View {
@@ -229,7 +230,6 @@ struct SlotPane: View {
     let theme: Int
     let slot: XNode
     let layout: XNode
-    @State private var showRule = false   // «Змінити» правило («Змінюється сам», BETA)
 
     var body: some View {
         let ws = WidgetSlots.widgets(project, slot)
@@ -237,30 +237,18 @@ struct SlotPane: View {
         let isCond = ConditionalElement.isCond(slot)   // «Змінюється сам» (BETA): два варіанти, браслет обирає за умовою
         VStack(alignment: .leading, spacing: 10) {
             if let o = ws.first(where: { $0.string("name") == project.innerItem?.widget }) {
-                Button { project.innerItem = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
+                Button { project.innerItem = nil } label: { Label(isCond ? loc("Змінюється сам") : loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
                 WidgetPane(project: project, theme: theme, widget: o, origin: origin, ownLayout: nil, slotLayout: layout, condVariant: isCond)
+            } else if isCond {
+                CondSlotPane(project: project, slot: slot, layout: layout)
             } else {
                 let shownIdx = min(WidgetSlots.shown(project, slot), max(0, ws.count - 1))
                 SizeRow(project: project, widgets: ws, layout: layout, isSlot: true)
-                if isCond, let rt = ConditionalElement.ruleText(project, slot) {
-                    Text(verbatim: loc("КОЛИ ПОКАЗУВАТИ ІНШЕ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let pr = ConditionalElement.preset(of: project, slot) { Text(verbatim: pr.title).font(.subheadline.weight(.semibold)) }
-                            Text(verbatim: rt.text).font(.subheadline)
-                        }
-                        Spacer(minLength: 8)
-                        if !rt.viewOnly { Button(loc("Змінити")) { showRule = true }.font(.subheadline.weight(.semibold)) }
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
-                }
-                Text(verbatim: isCond ? loc("ЩО ПОКАЗУВАТИ В КОЖНОМУ ВИПАДКУ") : loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(verbatim: loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 ForEach(Array(ws.enumerated()), id: \.offset) { i, w in
-                    let sub = isCond ? (ConditionalElement.isEmptyVariant(w) ? loc("нічого не додано") : (i == shownIdx ? loc("на полотні") : loc("торкніться, щоб змінити")))
-                        : String(format: loc("натискання: %@"), appTitle(w.string("jumpApp"))) + (i == shownIdx ? " · " + loc("на полотні") : "")
+                    let sub = String(format: loc("натискання: %@"), appTitle(w.string("jumpApp"))) + (i == shownIdx ? " · " + loc("на полотні") : "")
                     CardRow(project: project, res: w, title: w.string("widgetName") ?? loc("Віджет"), sub: sub,
-                            badge: isCond ? nil : (i == 0 ? loc("типовий") : nil), selected: i == shownIdx, showMenu: !isCond) {
+                            badge: i == 0 ? loc("типовий") : nil, selected: i == shownIdx) {
                         if i > 0 { Button { project.edit { _ in WidgetSlots.moveItem(slot, i, -1) } } label: { Label(loc("Вище"), systemImage: "arrow.up") } }
                         if i < ws.count - 1 { Button { project.edit { _ in WidgetSlots.moveItem(slot, i, 1) } } label: { Label(loc("Нижче"), systemImage: "arrow.down") } }
                         Button { project.edit { WidgetSlots.slotTakeOut($0, slot, i) } } label: { Label(loc("Вийняти зі слота"), systemImage: "rectangle.portrait.and.arrow.right") }
@@ -273,10 +261,6 @@ struct SlotPane: View {
                         project.innerItem = InnerItem(widget: w.string("name") ?? "", index: nil)
                     }
                 }
-                if isCond {
-                    Text("Торкніться варіанта: він з'явиться на полотні, і його можна змінити. На браслеті варіант обирається сам. У превʼю завжди видно перший варіант: умови там не рахуються.")
-                        .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                } else {
                 HStack(spacing: 8) {
                     Button {
                         var made: XNode?
@@ -307,17 +291,7 @@ struct SlotPane: View {
                 Text("На браслеті: утримуйте циферблат → «Налаштувати» → торкніться цього місця й виберіть, що показувати. Мініатюри для вибору застосунок робить сам.")
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 SlotFramePanel(project: project, slot: slot)
-                }
             }
-        }
-        .sheet(isPresented: $showRule) {
-            ConditionPresetSheet(onPick: { pr in
-                project.edit { ConditionalElement.replaceRule($0, slot, preset: pr, custom: nil) }
-                showRule = false
-            }, onCustom: { r in
-                project.edit { ConditionalElement.replaceRule($0, slot, preset: nil, custom: r) }
-                showRule = false
-            }, initial: CustomRule(project, slot))
         }
     }
 }

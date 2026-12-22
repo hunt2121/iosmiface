@@ -395,6 +395,7 @@
 Статус: 🔒
 
 ```
+[var body] SlotPane(project: project, theme: theme, slot: r, layout: layout).padding(.horizontal, 16).padding(.bottom, 12)
 [var body] VStack(alignment: .leading, spacing: 14) {
 [var body] VStack(alignment: .leading, spacing: 2) {
 [var body] Text(ConditionalElement.isCond(res) ? loc("Змінюється сам") : kind.title).font(.title3.weight(.bold))
@@ -888,18 +889,8 @@
 [var body] .buttonStyle(.plain)
 [var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 [var body] VStack(alignment: .leading, spacing: 10) {
-[var body] Button { project.innerItem = nil } label: { Label(loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
-[var body] Text(verbatim: loc("КОЛИ ПОКАЗУВАТИ ІНШЕ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-[var body] HStack(alignment: .top) {
-[var body] VStack(alignment: .leading, spacing: 2) {
-[var body] if let pr = ConditionalElement.preset(of: project, slot) { Text(verbatim: pr.title).font(.subheadline.weight(.semibold)) }
-[var body] Text(verbatim: rt.text).font(.subheadline)
-[var body] Spacer(minLength: 8)
-[var body] if !rt.viewOnly { Button(loc("Змінити")) { showRule = true }.font(.subheadline.weight(.semibold)) }
-[var body] .padding(.horizontal, 14).padding(.vertical, 10)
-[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
-[var body] Text(verbatim: isCond ? loc("ЩО ПОКАЗУВАТИ В КОЖНОМУ ВИПАДКУ") : loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-[var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+[var body] Button { project.innerItem = nil } label: { Label(isCond ? loc("Змінюється сам") : loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
+[var body] Text(verbatim: loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
 [var body] HStack(spacing: 8) {
 [var body] Text("+ Новий віджет").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 40)
 [var body] .buttonStyle(.plain)
@@ -1573,37 +1564,64 @@
 Статус: 🔒
 
 ```
-[var body] VStack(alignment: .leading, spacing: 10) {
-[var body] .font(.footnote).foregroundStyle(.secondary)
-[var body] VStack(alignment: .leading, spacing: 2) {
-[var body] Text(verbatim: pr.title).font(.body.weight(.semibold))
-[var body] Text(verbatim: pr.caption).font(.caption).foregroundStyle(.secondary)
-[var body] .frame(maxWidth: .infinity, alignment: .leading)
-[var body] .padding(.horizontal, 14).padding(.vertical, 12)
-[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] VStack(alignment: .leading, spacing: 12) {
+[var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+[var body] HStack(spacing: 8) {
+[var body] Text(verbatim: loc(f.0)).font(.subheadline.weight(filter == i ? .semibold : .medium))
+[var body] .padding(.horizontal, 14).frame(height: 32)
 [var body] .buttonStyle(.plain)
-[var body] VStack(alignment: .leading, spacing: 2) {
-[var body] Text(verbatim: loc("Свої правила…")).font(.body.weight(.semibold))
-[var body] Text(verbatim: loc("Створіть умову самі: один параметр і до двох перевірок.")).font(.caption).foregroundStyle(.secondary)
-[var body] .frame(maxWidth: .infinity, alignment: .leading)
-[var body] .padding(.horizontal, 14).padding(.vertical, 12)
-[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
-[var body] .buttonStyle(.plain)
-[var body] .font(.footnote).foregroundStyle(.secondary)
+[var body] LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
 [var body] .padding(16)
 [var body] .navigationBarTitleDisplayMode(.inline)
 [var body] .presentationDetents([.large])
+[func tile] VStack(spacing: 6) {
+[func tile] Image(systemName: symbol).font(.system(size: 26)).foregroundStyle(Color.accentColor).frame(height: 34)
+[func tile] Text(verbatim: title).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+[func tile] Text(verbatim: sub).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+[func tile] .frame(maxWidth: .infinity, minHeight: 112, alignment: .top)
+[func tile] .padding(.vertical, 10).padding(.horizontal, 4)
+[func tile] .background(RoundedRectangle(cornerRadius: 16).fill(Color.editorTile))
+[func tile] .buttonStyle(.plain)
+[var body] VStack(alignment: .leading, spacing: 10) {
+[var body] .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+[var body] .frame(maxWidth: .infinity, alignment: .leading)
+[var body] .padding(14)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] Text(verbatim: loc("Так не буває: жодне значення не підходить під ці перевірки.")).font(.footnote).foregroundStyle(.orange)
+[var body] .padding(16)
+[var body] .navigationBarTitleDisplayMode(.inline)
+[func section] Text(verbatim: loc(s)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+[var body] HStack(spacing: 8) {
+[var body] Text(verbatim: title).font(.subheadline)
+[var body] Spacer()
+[var body] Text(verbatim: format(value)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor).monospacedDigit()
+[var body] .padding(.horizontal, 14).frame(height: 48)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[func button] Image(systemName: icon).font(.system(size: 17, weight: .bold)).foregroundStyle(Color.accentColor)
+[func button] .frame(width: 48, height: 48).background(Circle().fill(Color.editorTile))
+[func button] .buttonStyle(.plain)
 ```
 
 ## Файл: FaceEditor/Editor/Views/CustomRuleSheet.swift — FaceEditor/Editor/Views/CustomRuleSheet.swift
 Статус: 🔒
 
 ```
-[var body] if let h = r.source.hint { Text(verbatim: h).font(.footnote).foregroundStyle(.secondary) }
-[var body] Text(verbatim: r.sentence).font(.body.weight(.semibold))
+[func menuRow] Text(verbatim: title).font(.subheadline)
+[func menuRow] Spacer()
+[func menuRow] Label(name(sel.wrappedValue), systemImage: "chevron.up.chevron.down").labelStyle(.titleAndIcon)
+[func menuRow] .font(.subheadline.weight(.semibold))
+[func menuRow] .padding(.horizontal, 14).frame(height: 48)
+[func menuRow] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] VStack(alignment: .leading, spacing: 10) {
+[var body] if let h = r.source.hint { Text(verbatim: h).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+[var body] Toggle(loc("І ще одна перевірка"), isOn: $r.useSecond).font(.subheadline)
+[var body] .padding(.horizontal, 14).frame(height: 48)
+[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] Text(verbatim: loc("Показувати, коли")).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+[var body] Text(verbatim: r.sentence).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
 [var body] if !r.isPossible { Text(verbatim: loc("Так не буває: жодне значення не підходить під ці перевірки.")).font(.footnote).foregroundStyle(.orange) }
+[var body] .padding(16)
 [var body] .navigationBarTitleDisplayMode(.inline)
-[var body] .presentationDetents([.large])
 ```
 
 ## Файл: FaceEditor/Editor/Views/CondVariantPane.swift — FaceEditor/Editor/Views/CondVariantPane.swift
@@ -1611,22 +1629,50 @@
 
 ```
 [var body] VStack(alignment: .leading, spacing: 10) {
-[var body] Text(verbatim: loc("ДОДАТИ У ВАРІАНТ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-[var body] Text(verbatim: loc("Завантажити позначку")).font(.body.weight(.semibold)).foregroundStyle(.white)
-[var body] .frame(maxWidth: .infinity).frame(height: 44)
-[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor))
-[var body] .buttonStyle(.plain)
-[var body] Text(verbatim: loc("Текст")).font(.body.weight(.semibold))
-[var body] .frame(maxWidth: .infinity).frame(height: 44)
+[var body] HStack(alignment: .center) {
+[var body] VStack(alignment: .leading, spacing: 2) {
+[var body] Text(verbatim: preset?.title ?? loc("Свої правила")).font(.body.weight(.semibold))
+[var body] .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+[var body] Spacer(minLength: 8)
+[var body] if !rt.viewOnly { Button(loc("Змінити")) { showRule = true }.font(.subheadline.weight(.semibold)) }
+[var body] .padding(.horizontal, 14).padding(.vertical, 10)
 [var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
-[var body] .buttonStyle(.plain)
-[var body] Text(verbatim: loc("Порожньо. Завантажте позначку або додайте текст.")).font(.footnote).foregroundStyle(.secondary)
-[var body] Text(verbatim: loc("СКЛАД ВАРІАНТА") + " · \(items.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
-[var body] HStack(spacing: 12) {
-[var body] Text(verbatim: loc("Позначка")).font(.body)
-[var body] Spacer(minLength: 0)
-[var body] Image(systemName: "trash").frame(width: 32, height: 32)
-[var body] .padding(.horizontal, 12).frame(height: 56)
-[var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] Text(verbatim: loc("ЩО ПОКАЗУВАТИ")).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+[var body] HStack(spacing: 8) {
 [var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+[func pill] Text(verbatim: loc(title)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+[func pill] .frame(maxWidth: .infinity).frame(height: 40)
+[func pill] .buttonStyle(.plain)
+[func set] Text("Натискання відкриває").font(.subheadline)
+[func set] Spacer()
+[func set] Text(verbatim: title(current)).font(.subheadline.weight(.semibold))
+[func set] .padding(.horizontal, 14).frame(height: 44)
+[func set] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
+[var body] VStack(alignment: .leading, spacing: 10) {
+[var body] Text(verbatim: w.string("widgetName") ?? loc("Віджет")).font(.title3.weight(.bold))
+[var body] Text("Назва").font(.subheadline)
+[var body] Spacer()
+[var body] Text(verbatim: w.string("widgetName") ?? loc("Віджет")).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
+[var body] .buttonStyle(.plain)
+[var body] .padding(.horizontal, 14).frame(height: 44)
+[var body] .background(RoundedRectangle(cornerRadius: 10).fill(Color.editorTile))
+[var body] Text(verbatim: loc("СКЛАД ВАРІАНТА") + " · \(items.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+[var body] Text(verbatim: loc("Порожньо. Додайте позначку, текст чи будь-який елемент.")).font(.footnote).foregroundStyle(.secondary)
+[var body] HStack(spacing: 8) {
+[func pill] Text(verbatim: title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+[func pill] .frame(maxWidth: .infinity).frame(height: 40)
+```
+
+## Файл: FaceEditor/Editor/Model/CustomRule.swift — FaceEditor/Editor/Model/CustomRule.swift
+Статус: 🔒
+
+```
+
+```
+
+## Файл: FaceEditor/Editor/Model/ConditionalElement.swift — FaceEditor/Editor/Model/ConditionalElement.swift
+Статус: 🔒
+
+```
+
 ```

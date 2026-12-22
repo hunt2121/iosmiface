@@ -35,6 +35,10 @@ struct InspectorView: View {
     var body: some View {
         if let t = innerTarget {
             InnerItemPane(project: project, theme: theme, widget: t.0, index: t.1)
+        } else if let r = res, ConditionalElement.isCond(r), let t = project.innerItem,
+                  WidgetSlots.widgets(project, r).contains(where: { $0.string("name") == t.widget }) {
+            // відкритий варіант умови: лише «назад» і його склад
+            SlotPane(project: project, theme: theme, slot: r, layout: layout).padding(.horizontal, 16).padding(.bottom, 12)
         } else {
             mainBody
         }
@@ -52,12 +56,12 @@ struct InspectorView: View {
                 circle("trash", "Видалити", .red, onDelete)
             }
             Picker("", selection: $tab) {
-                ForEach(InspectorTab.allCases) { t in Text(loc(t.rawValue)).tag(t) }
+                ForEach(InspectorTab.allCases.filter { !(ConditionalElement.isCond(res) && $0 == .color) }) { t in Text(loc(t.rawValue)).tag(t) }
             }
             .pickerStyle(.segmented)
             switch tab {
             case .look: look
-            case .color: colors
+            case .color: if ConditionalElement.isCond(res) { look } else { colors }
             case .position:
                 if let w = inWidget { ItemPositionPane(project: project, widget: w, item: layout) }
                 else { PositionPane(project: project, theme: theme, layout: layout, snap: $snap, grid: $grid) }

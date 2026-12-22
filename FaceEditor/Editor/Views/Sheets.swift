@@ -11,6 +11,8 @@ struct AddElementSheet: View {
     @ObservedObject var project: FaceProject
     let theme: Int
     var onAdded: (XNode?) -> Void
+    /// Для варіанта «Змінюється сам»: без віджетів, слотів і наборів із кількох шарів
+    var plainOnly = false
     @Environment(\.dismiss) private var dismiss
 
     enum Filter: String, CaseIterable, Identifiable { case all = "Усі", data = "Дані", gauges = "Шкали", decor = "Декор"; var id: String { rawValue } }
@@ -46,7 +48,7 @@ struct AddElementSheet: View {
         var title: String { preset == "clock" ? loc("Годинник") : preset == "cond" ? loc("Змінюється сам") : kind.title }
         var id: String { preset ?? kind.rawValue }
     }
-    private var tiles: [Tile] { baseTiles + (beta ? [Tile(kind: .slot, caption: "показує одне або інше за умовою · Band 11 · BETA", filter: .decor, enabled: true, preset: "cond")] : []) }
+    private var tiles: [Tile] { plainOnly ? baseTiles.filter { $0.kind != .widget && $0.kind != .slot && $0.preset == nil } : baseTiles + (beta ? [Tile(kind: .slot, caption: "показує одне або інше за умовою · Band 11 · BETA", filter: .decor, enabled: true, preset: "cond")] : []) }
     private let baseTiles: [Tile] = [
         Tile(kind: .label, caption: "рядок картинкою", filter: .decor, enabled: true),
         Tile(kind: .digits, caption: "картинки цифр", filter: .data, enabled: true),
@@ -104,9 +106,9 @@ struct AddElementSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Скасувати") { dismiss() } } }
             .sheet(isPresented: $showCond) {
-                ConditionPresetSheet(onPick: { preset in
+                ConditionPresetSheet(onPick: { preset, leaves in
                     let c = center
-                    project.edit { ConditionalElement.add($0, preset: preset, theme: theme, center: c) }
+                    project.edit { ConditionalElement.add($0, preset: preset, leaves: leaves, theme: theme, center: c) }
                     showCond = false
                     finish()
                 }, onCustom: { rule in

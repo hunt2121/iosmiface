@@ -192,10 +192,8 @@ extension ConditionalElement {
     }
 
     /// Міняє правило слота на місці: варіанти лишаються
-    static func replaceRule(_ p: FaceProject, _ slot: XNode, preset: ConditionPreset?, custom: CustomRule?) {
-        guard let c = p.resource(ref: slot.string("condRef")) else { return }
-        let leaves = preset?.leaves ?? custom?.leaves ?? []
-        guard !leaves.isEmpty else { return }
+    static func replaceRule(_ p: FaceProject, _ slot: XNode, preset: ConditionPreset?, leaves: [(source: String, op: String, value: Int)]) {
+        guard let c = p.resource(ref: slot.string("condRef")), !leaves.isEmpty else { return }
         // назви варіантів ідуть за правилом; перейменовані вручну не чіпаються
         let old = ConditionPreset(rawValue: c.string("preset") ?? "")
         let was = [old?.yesTitle ?? loc("Коли так"), old?.noTitle ?? loc("Інакше")]
