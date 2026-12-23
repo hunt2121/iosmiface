@@ -165,3 +165,32 @@ extension BandLink {
         catch { return false }
     }
 }
+
+extension Command {
+    private static func app(_ w: inout ProtoWriter, _ app: RpkInfo) {
+        w.message(1) { $0.string(1, app.id); $0.bytes(2, app.sha) }
+    }
+    static func launchApp(_ app: RpkInfo, page: String?) -> [UInt8] {
+        build(20, 4) { w in w.message(22) { r in r.message(6) { m in
+            Self.app(&m, app)
+            if let page { m.string(2, page) }
+        } } }
+    }
+    static func phoneAppStatus(_ app: RpkInfo, _ status: UInt64) -> [UInt8] {
+        build(20, 7) { w in w.message(22) { r in r.message(8) { m in Self.app(&m, app); m.varint(2, status) } } }
+    }
+    static func messageToApp(_ app: RpkInfo, _ text: String) -> [UInt8] {
+        build(20, 8) { w in w.message(22) { r in r.message(9) { m in Self.app(&m, app); m.bytes(2, Array(text.utf8)) } } }
+    }
+    /// Текст від застосунку на браслеті (20/9). Номер вкладеного поля невідомий, тому шукаємо за нашим id.
+    func textFromApp(_ id: String) -> String? {
+        guard matches(20, 9), let box = root.message(22) else { return nil }
+        for field in box.fields {
+            guard let message = box.message(field.number), message.string(at: [1, 1]) == id,
+                  let bytes = message.bytes(2) else { continue }
+            let json = try? JSONSerialization.jsonObject(with: Data(bytes)) as? [String: Any]
+            return json?["t"] as? String ?? String(bytes: bytes, encoding: .utf8)
+        }
+        return nil
+    }
+}

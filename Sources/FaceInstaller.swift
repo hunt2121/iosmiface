@@ -132,12 +132,6 @@ final class FaceInstaller {
         return list
     }
 
-    /// Тест превʼю на браслеті (див. розширення внизу файла)
-    func sendPreviews(_ images: [BandPreviewImage], authKey: [UInt8],
-                      log: @escaping @Sendable (String) -> Void) async throws -> Bool {
-        try await run(authKey: authKey) { try await $0.previewTest(images, authKey: authKey, report: log) }
-    }
-
     /// Превʼю на браслеті (BandPreview внизу файла)
     func showPreview(_ jpeg: Data, key: String?, authKey: [UInt8]) async throws {
         try await run(authKey: authKey) { try await $0.showPreview(jpeg, key: key, authKey: authKey) }
@@ -341,34 +335,7 @@ extension BandError: @retroactive LocalizedError {
     }
 }
 
-/// Тест превʼю на браслеті («Режим розробника» → «Журнал»): кілька превʼю магазину надсилаються нашому
-/// міні-застосунку на браслеті, час і розміри — у журнал. Прибирання: RPK.md, «Превʼю на браслеті».
 extension FaceInstaller {
-    static let previewAppID = "com.bandface.preview"
-
-    /// Рядок для журналу; `images` — превʼю циферблатів магазину.
-    func previewTest(_ images: [(name: String, image: UIImage)], authKey: [UInt8],
-                     log: @escaping @Sendable (String) -> Void) async -> String {
-        guard let first = images.first else { return String(localized: "Тест превʼю: картинки магазину ще не завантажені") }
-        do {
-            guard try await rpkList(authKey: authKey).contains(where: { $0.id == Self.previewAppID }) else {
-                return String(localized: "Тест превʼю: спершу встановіть міні-застосунок у «Застосунках»")
-            }
-            var pictures = images.prefix(3).compactMap { item in
-                Self.bandSized(item.image).jpegData(compressionQuality: 0.8)
-                    .map { BandPreviewImage(name: item.name, ext: "jpg", data: $0) }
-            }
-            if let png = Self.bandSized(first.image).pngData() {
-                pictures.append(BandPreviewImage(name: first.name, ext: "png", data: png))
-            }
-            return try await sendPreviews(pictures, authKey: authKey, log: log)
-                ? String(localized: "Тест превʼю: пристрій показав картинку")
-                : String(localized: "Тест превʼю: пристрій не підтвердив показ")
-        } catch {
-            return String(localized: "Тест превʼю не вдався: \(error.localizedDescription)")
-        }
-    }
-
     /// Розмір екрана браслета, чорне тло: менше даних, ніж у превʼю магазину
     nonisolated static func bandSized(_ image: UIImage) -> UIImage {
         let format = UIGraphicsImageRendererFormat()

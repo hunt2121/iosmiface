@@ -1039,7 +1039,6 @@
 [func pickFace] .padding(.trailing, 8)
 [func pickFace] Spacer()
 [func pickFace] .font(.footnote).foregroundStyle(Color.errorRed)
-[func pickFace] VStack(spacing: 12) {
 [func pickFace] HStack(spacing: 12) {
 [func pickFace] .padding(.top, 4)
 [func pickFace] .padding(.bottom, 1)

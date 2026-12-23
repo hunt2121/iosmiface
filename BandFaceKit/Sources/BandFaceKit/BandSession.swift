@@ -506,7 +506,7 @@ public actor BandSession {
         }
     }
 
-    // MARK: - Повідомлення застосунків .rpk (див. BandPreview.swift, PreviewTest.swift)
+    // MARK: - Повідомлення застосунків .rpk (див. BandPreview.swift)
 
     private var appEvents: [Command] = []
     private var appEventWaiter: (id: UUID, continuation: CheckedContinuation<Command?, Never>)?

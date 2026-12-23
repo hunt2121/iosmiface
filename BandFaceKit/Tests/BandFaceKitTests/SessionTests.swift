@@ -150,7 +150,7 @@ final class MockBand: BandTransport, @unchecked Sendable {
         case (20, 0):
             return [Command.build(20, 0) { w in w.message(22) { r in r.message(1) { l in
                 l.message(1) { $0.string(1, "com.test"); $0.bytes(2, [1]); $0.string(5, "Test") }
-                if self.previewLimit != nil { l.message(1) { $0.string(1, PreviewTest.appID); $0.bytes(2, [2]) } }
+                if self.previewLimit != nil { l.message(1) { $0.string(1, BandPreview.appID); $0.bytes(2, [2]) } }
             } } }]
         case (20, 4):
             previewRunning = true
@@ -210,7 +210,7 @@ final class MockBand: BandTransport, @unchecked Sendable {
     private(set) var previewWords: [String] = []
     private func appReply(_ text: String) -> [UInt8] {
         Command.build(20, 9) { w in w.message(22) { r in r.message(10) { m in
-            m.message(1) { $0.string(1, PreviewTest.appID); $0.bytes(2, [2]) }
+            m.message(1) { $0.string(1, BandPreview.appID); $0.bytes(2, [2]) }
             m.bytes(2, Array("{\"t\":\"\(text)\"}".utf8))
         } } }
     }
