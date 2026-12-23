@@ -145,7 +145,7 @@ public actor BandLink {
 
     /// Дія у відкритій сесії; сесії вже немає — у новій; не вийшло й там — у новій з паузами, як раніше.
     /// `retry` — чи можна ще повторювати. Невдале відкриття сесії не повторюємо: перше спарювання чекає людину.
-    private func perform<T: Sendable>(
+    func perform<T: Sendable>(
         authKey: [UInt8], user: Bool, retry: @Sendable () -> Bool = { true },
         _ body: @Sendable (_ session: BandSession, _ reused: Bool) async throws -> T
     ) async throws -> T {

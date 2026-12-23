@@ -500,6 +500,47 @@ public actor BandSession {
             resumeAckWaiters(true) // розбудити передачу файлу, щоб вона перевірила статус
         }
         for (id, waiter) in eventWaiters where waiter.name == command.name { resumeEventWaiter(id, command) }
+        if command.type == 20, command.subtype != 2 {
+            if let waiter = appEventWaiter { appEventWaiter = nil; waiter.continuation.resume(returning: command) }
+            else if appEvents.count < 64 { appEvents.append(command) }
+        }
+    }
+
+    // MARK: - Повідомлення застосунків .rpk (тест превʼю, див. PreviewTest.swift)
+
+    private var appEvents: [Command] = []
+    private var appEventWaiter: (id: UUID, continuation: CheckedContinuation<Command?, Never>)?
+
+    func clearAppEvents() { appEvents.removeAll() }
+
+    /// Наступна команда 20/x, яку браслет надіслав сам; nil — за `timeout` нічого. Чекає лише один споживач.
+    func nextAppEvent(timeout: Duration) async -> Command? {
+        if !appEvents.isEmpty { return appEvents.removeFirst() }
+        guard state == .authenticated, appEventWaiter == nil else { return nil }
+        let id = UUID()
+        return await withCheckedContinuation { continuation in
+            appEventWaiter = (id, continuation)
+            Task {
+                try? await Task.sleep(for: timeout)
+                if let waiter = self.appEventWaiter, waiter.id == id {
+                    self.appEventWaiter = nil
+                    waiter.continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+
+    /// Багато команд поспіль без відповіді: не більше вікна в дорозі, непідтверджені повторюються (як частини файлу).
+    func sendCommandsInWindow(_ bodies: [[UInt8]]) async throws {
+        guard state == .authenticated, let keys else { throw BandError.notAuthenticated }
+        unackedFileFrames.removeAll()
+        installStatus = nil
+        for body in bodies {
+            try Task.checkCancellation()
+            try await waitForFileAcks(below: max(configuration.fileWindow / 2, 1))
+            try await writeData(DataPacket(channel: .protobuf, opcode: .encrypted, body: keys.encryptCommand(body)), trackAck: true)
+        }
+        try await waitForFileAcks(below: 1)
     }
 
     /// Чекає, поки браслет сам надішле команду «тип/підтип» (або вже надіслав після початку

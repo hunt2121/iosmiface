@@ -85,6 +85,7 @@ final class MockBand: BandTransport, @unchecked Sendable {
             let command = try! Command(body: body)
             commandsReceived.append(command.name)
             if mute.contains(command.name) { return [] }
+            if command.name == "20/8" { return [Frame.ack(frame.sequence).encoded()] + reply(to: command).flatMap { emit($0) } }
             return reply(to: command).flatMap { emit($0) }
         }
     }
@@ -149,7 +150,22 @@ final class MockBand: BandTransport, @unchecked Sendable {
         case (20, 0):
             return [Command.build(20, 0) { w in w.message(22) { r in r.message(1) { l in
                 l.message(1) { $0.string(1, "com.test"); $0.bytes(2, [1]); $0.string(5, "Test") }
+                if self.previewLimit != nil { l.message(1) { $0.string(1, PreviewTest.appID); $0.bytes(2, [2]) } }
             } } }]
+        case (20, 8):
+            guard let limit = previewLimit, let data = command.root.bytes(at: [22, 9, 2]), data.count <= limit,
+                  let text = String(bytes: data, encoding: .utf8), let colon = text.firstIndex(of: ":") else { return [] }
+            let head = text[text.index(after: text.startIndex)..<colon], tail = text[text.index(after: colon)...]
+            switch text.first {
+            case "P": return [appReply("p\(head):\(data.count)")]
+            case "I": previewSize = Int(tail.split(separator: ":")[1])!; previewData = Data(); return []
+            default:
+                guard Int(head) == previewData.count, let part = Data(base64Encoded: String(tail)) else { return [appReply("e0:order")] }
+                previewData += part
+                guard previewData.count == previewSize else { return [] }
+                previews.append(previewData)
+                return [appReply("d\(previews.count):\(previewSize):1:1"), appReply("c\(previews.count)")]
+            }
         case (2, 92):
             return [Command.build(2, 92)]
         case (4, 1):
@@ -165,6 +181,17 @@ final class MockBand: BandTransport, @unchecked Sendable {
     }
 
     private var pendingKeys: SessionKeys?
+
+    /// Міні-застосунок «превʼю»: nil — не встановлений, 0 — мовчить, інакше найбільше повідомлення, яке він отримає
+    var previewLimit: Int?
+    private(set) var previews: [Data] = []
+    private var previewData = Data(), previewSize = 0
+    private func appReply(_ text: String) -> [UInt8] {
+        Command.build(20, 9) { w in w.message(22) { r in r.message(10) { m in
+            m.message(1) { $0.string(1, PreviewTest.appID); $0.bytes(2, [2]) }
+            m.bytes(2, Array("{\"t\":\"\(text)\"}".utf8))
+        } } }
+    }
 }
 
 final class SessionTests: XCTestCase {
