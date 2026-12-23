@@ -87,12 +87,7 @@ namespace BandFace.Creator
             return string.Join(" · ", parts);
         }
 
-        static string Plural(int n, string key)
-        {
-            int a = n % 10, b = n % 100;
-            var form = a == 1 && b != 11 ? "1" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "2" : "5";
-            return S.Get(key + form, n);
-        }
+        static string Plural(int n, string key) => S.Get(key + LangPack.Form(n), n);
 
         // ---------- Тло ----------
 

@@ -391,7 +391,7 @@ namespace BandFace.Store
             sp.Children.Add(name);
             // «розмір · версія», праворуч кількість стилів
             var meta = new DockPanel { Margin = new Thickness(0, 3, 0, 0), LastChildFill = true };
-            if (v.Styles.Count > 1) { var st = Sub(Plural(v.Styles.Count, "storeStyle1", "storeStyle2", "storeStyle5"), 12); DockPanel.SetDock(st, Dock.Right); meta.Children.Add(st); }
+            if (v.Styles.Count > 1) { var st = Sub(Plural(v.Styles.Count, "storeStyle"), 12); DockPanel.SetDock(st, Dock.Right); meta.Children.Add(st); }
             meta.Children.Add(Sub(SizeText(v.Size) + " · v" + e.Version, 12));
             sp.Children.Add(meta);
 
@@ -482,8 +482,8 @@ namespace BandFace.Store
             string d = Short(st.Item2), vw = Short(st.Item1);
             return new StatsRow
             {
-                Downloads = PluralShort(st.Item2, d, "storeDl1", "storeDl2", "storeDl5"),
-                Views = PluralShort(st.Item1, vw, "storeView1", "storeView2", "storeView5"),
+                Downloads = PluralShort(st.Item2, d, "storeDl"),
+                Views = PluralShort(st.Item1, vw, "storeView"),
                 GapDownloads = d, GapViews = vw,
                 Spread = true, MinGap = 27, MaxGap = 44,
                 TextSize = 13,
@@ -867,11 +867,11 @@ namespace BandFace.Store
             {
                 var row = new StackPanel { Orientation = Orientation.Horizontal };
                 row.Children.Add(Dots(v.Colors, 12));
-                row.Children.Add(new TextBlock { Text = Plural(v.Colors.Count, "storeColor1", "storeColor2", "storeColor5"), FontSize = 12, Foreground = BrushOf("Sub"), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(new TextBlock { Text = Plural(v.Colors.Count, "storeColor"), FontSize = 12, Foreground = BrushOf("Sub"), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
                 lookNote = row;
             }
             else lookNote = new TextBlock { Text = S.Get("storeNoColors"), FontSize = 12, Foreground = BrushOf("Sub") };
-            tiles.Add(Tile("palette", S.Get("storeLook"), Plural(Math.Max(1, v.Styles.Count), "storeStyle1", "storeStyle2", "storeStyle5"), lookNote));
+            tiles.Add(Tile("palette", S.Get("storeLook"), Plural(Math.Max(1, v.Styles.Count), "storeStyle"), lookNote));
             var lang = v.Langs.FirstOrDefault(l => l != "*");
             tiles.Add(Tile("globe", S.Get("language"), lang == null ? S.Get("storeAllLangs") : StoreVariants.LanguageName(lang),
                 new TextBlock { Text = S.Get(v.Clock == "12h" ? "storeClock12" : v.Clock == "24h" ? "storeClock24" : "storeAnyClock"), FontSize = 12, Foreground = BrushOf("Sub") }));
@@ -1030,20 +1030,10 @@ namespace BandFace.Store
 
         TextBlock Sub(string text, double size) => new TextBlock { Text = text, FontSize = size, Foreground = BrushOf("Sub"), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
 
-        static string Plural(int n, string one, string few, string many)
-        {
-            int a = n % 10, b = n % 100;
-            var key = a == 1 && b != 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
-            return S.Get(key, n);
-        }
+        static string Plural(int n, string key) => S.Get(key + LangPack.Form(n), n);
 
         /// <summary>Коротке число (text) зі словом, узгодженим з повним n; від тисячі (1.2k) — завжди «переглядів»</summary>
-        static string PluralShort(long n, string text, string one, string few, string many)
-        {
-            long a = n % 10, b = n % 100;
-            var key = n >= 1000 ? many : a == 1 && b != 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
-            return S.Get(key, text);
-        }
+        static string PluralShort(long n, string text, string key) => S.Get(key + (n >= 1000 ? "5" : LangPack.Form(n)), text);
 
         Style StyleOf(string key) => (Style)FindResource(key);
         Brush BrushOf(string key) => (Brush)FindResource(key);

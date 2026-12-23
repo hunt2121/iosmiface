@@ -15,9 +15,14 @@ namespace BandFace
         public static readonly string[][] All =
         {
             new[] { "uk", "Українська" }, new[] { "en", "English" }, new[] { "ru", "Русский" }, new[] { "ja", "日本語" },
+            new[] { "fr", "Français" }, new[] { "de", "Deutsch" }, new[] { "pl", "Polski" }, new[] { "zh", "简体中文" },
+            new[] { "es", "Español" }, new[] { "pt", "Português" }, new[] { "it", "Italiano" }, new[] { "tr", "Türkçe" },
+            new[] { "ko", "한국어" }, new[] { "vi", "Tiếng Việt" }, new[] { "id", "Indonesia" }, new[] { "cs", "Čeština" },
+            new[] { "ar", "العربية" },
         };
 
-        static readonly Dictionary<string, string> Texts = Load(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+        static readonly string Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        static readonly Dictionary<string, string> Texts = Load(Lang);
 
         /// <summary>Мова інтерфейсу — з файла Lang</summary>
         public static bool Active => Texts.Count > 0;
@@ -26,6 +31,22 @@ namespace BandFace
 
         /// <summary>Текст із файла мови; null — немає</summary>
         public static string Get(string table, string key) => Texts.TryGetValue(table + "." + key, out var s) ? s : null;
+
+        /// <summary>Кінцівка ключа для кількості: «1» — «1 стиль», «2» — «3 стилі», «5» — «5 стилів» (за правилами мови інтерфейсу)</summary>
+        public static string Form(long n)
+        {
+            long a = n % 10, b = n % 100;
+            bool few = a >= 2 && a <= 4 && (b < 12 || b > 14);
+            switch (Lang)
+            {
+                case "uk": case "ru": return a == 1 && b != 11 ? "1" : few ? "2" : "5";
+                case "pl": return n == 1 ? "1" : few ? "2" : "5";
+                case "cs": return n == 1 ? "1" : n >= 2 && n <= 4 ? "2" : "5";
+                case "ar": return n == 1 ? "1" : b >= 3 && b <= 10 ? "2" : "5";
+                case "fr": case "pt": return n <= 1 ? "1" : "5";
+                default: return n == 1 ? "1" : "5";
+            }
+        }
 
         static Dictionary<string, string> Load(string code)
         {

@@ -15,6 +15,10 @@ on:
         description: "Зняти скріншоти вкладок"
         type: boolean
         default: false
+      langs:
+        description: "Зняти основні сторінки кожною мовою"
+        type: boolean
+        default: false
       scroll:
         description: "Діагностика прокрутки правого стовпця (без релізу)"
         type: boolean
@@ -140,6 +144,28 @@ jobs:
           foreach ($t in Get-ChildItem *.txt) { Write-Output ("::warning::" + ((Get-Content $t -Raw) -replace "`r?`n"," | ")) }
           $shots = Get-ChildItem *.png | ForEach-Object { $_.Name }
           if ($shots) { gh release create "shots-${{ github.run_number }}" @shots --draft --title "Shots ${{ github.run_number }}" --notes shots }
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Language screenshots
+        if: ${{ inputs.langs }}
+        shell: pwsh
+        run: |
+          $dir = "$env:APPDATA\BandFace"; New-Item $dir -ItemType Directory -Force | Out-Null
+          New-Item "$PWD\langs" -ItemType Directory -Force | Out-Null
+          function Shot($name, $arg) {
+            $p = Start-Process -FilePath "$PWD\windows\out\BandFace.exe" -ArgumentList $arg,"--shot=$PWD\langs\$name.png" -PassThru
+            $p.WaitForExit(40000) | Out-Null
+            if (!$p.HasExited) { Stop-Process $p -Force; Write-Output "::warning::timeout $name" } elseif ($p.ExitCode -ne 0) { Write-Output "::warning::exit $($p.ExitCode) for $name" }
+          }
+          foreach ($l in "uk","ja","fr","de","pl","zh","es","pt","it","tr","ko","vi","id","cs","ar") {
+            Set-Content "$dir\lang.txt" $l -NoNewline
+            Shot "$l-1faces" "--page=faces"; Shot "$l-2apps" "--page=apps --demo-app"; Shot "$l-3settings" "--page=settings"
+            Shot "$l-4key" "--page=key"; Shot "$l-5list" "--page=editor"; Shot "$l-6editor" "--demo"; Shot "$l-7gallery" "--demo=gallery"
+            Shot "$l-8digits" "--demo=digits"; Shot "$l-9store" "--store-face=visual"
+          }
+          if (Test-Path "$env:TEMP\bandface-crash.txt") { Write-Output ("::warning::" + ((Get-Content "$env:TEMP\bandface-crash.txt" -Raw) -replace "`r?`n"," | ")) }
+          Compress-Archive langs\* langs.zip
+          gh release create "langs-${{ github.run_number }}" langs.zip --draft --title "Langs ${{ github.run_number }}" --notes langs
         env:
           GH_TOKEN: ${{ github.token }}
       # знімки екрана ще й артефактом — їх можна забрати без входу в чернетки релізів

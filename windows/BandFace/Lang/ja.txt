@@ -800,7 +800,7 @@ editor.colorByImages=この要素の色は画像で決まります。
 editor.interval=フレーム間隔 (ms)
 editor.repeats=繰り返し (0 = 無限)
 editor.replaceFrames=画像を差し替え
-editor.wx0=消去
+editor.wx0=晴れ
 editor.wx1=晴れ時々曇り
 editor.wx2=曇り
 editor.wx3=にわか雨

@@ -333,8 +333,7 @@ namespace BandFace
             int n = (DateTime.Today - at.Value.Date).Days;
             if (n <= 0) return S.Get("chargeToday");
             if (n == 1) return S.Get("chargeYesterday");
-            int a = n % 10, b = n % 100;
-            return S.Get(a == 1 && b != 11 ? "chargeDays1" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "chargeDays2" : "chargeDays5", n);
+            return S.Get("chargeDays" + LangPack.Form(n), n);
         }
 
         MenuItem MenuRow(FrameworkElement icon, string title, string note, FrameworkElement right, Action click)
