@@ -4,6 +4,12 @@
     "NSBluetoothAlwaysUsageDescription": {
       "extractionState": "manual",
       "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xiaomi デバイスを見つけて文字盤をインストールするために Bluetooth が必要です。"
+          }
+        },
         "uk": {
           "stringUnit": {
             "state": "translated",
@@ -27,6 +33,12 @@
     "NSPhotoLibraryAddUsageDescription": {
       "extractionState": "manual",
       "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字盤のスクリーンショットを「写真」に保存するため。"
+          }
+        },
         "uk": {
           "stringUnit": {
             "state": "translated",

@@ -39,7 +39,7 @@ final class LocalizationTests: XCTestCase {
         XCTAssertGreaterThan(all.count, 500)
         for (key, entry) in all.sorted(by: { $0.key < $1.key }) {
             let keyPlaceholders = placeholders(key)
-            for lang in ["uk", "en", "ru"] {
+            for lang in ["uk", "en", "ru", "ja"] {
                 let vs = values(entry, lang)
                 XCTAssertFalse(vs.isEmpty, "нема перекладу \(lang): \(key)")
                 for v in vs {
