@@ -81,7 +81,13 @@ struct ContentView: View {
     @State private var bandLook: BandLook?
     @State private var bandMainLook: BandLook?
     private struct BandLook { let id: String; let image: UIImage }
-    private var homeBandID: String? { tab == .faces && bandPreview.enabled ? bandLook?.id : nil }
+    /// Список циферблатів цього браслета вже прочитано (`editorInstall.onBand` — справжній)
+    @State private var bandListRead = false
+    /// Встановлений циферблат на браслеті й так є: превʼю для нього не показуємо
+    private var homeBandID: String? {
+        guard tab == .faces, bandPreview.enabled, bandListRead, let face, !editorInstall.onBand.contains(face.id) else { return nil }
+        return bandLook?.id
+    }
     // Редактор циферблатів
     @StateObject private var editorStore = ProjectStore(deferLoad: true)
     /// Циферблат, відкритий у редакторі
@@ -180,7 +186,7 @@ struct ContentView: View {
             applyCatalog(); Task { await loadStorePreviews() }; selectKeyForConnected()
         }
         .onChange(of: purchases.owned) { _ in applyCatalog() }
-        .onChange(of: ble.connectedID) { if $0 == nil { bandPreview.disconnected(); editorInstall.activeID = nil; editorInstall.onBand = [] } }
+        .onChange(of: ble.connectedID) { if $0 == nil { bandPreview.disconnected(); bandListRead = false; editorInstall.activeID = nil; editorInstall.onBand = [] } }
         .onChange(of: ble.servicesReady) { ready in
             // Щоразу після підключення: список циферблатів, активний циферблат, батарея; для неспареного браслета ця ж автентифікація викликає спарювання.
             // Заодно відкривається спільна сесія, тож перша дія користувача вже не чекає
@@ -539,6 +545,7 @@ struct ContentView: View {
         confirmedFaceID = activeFaceID
         let ids = Set(list.map(\.id))
         editorInstall.onBand = ids
+        bandListRead = true
         // мініатюри циферблатів, яких на браслеті вже немає, прибираємо; решту підвантажуємо в памʼять для меню
         if !list.isEmpty { FaceThumbCache.prune(keeping: ids) }
         Task { @MainActor in

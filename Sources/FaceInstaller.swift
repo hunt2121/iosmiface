@@ -397,6 +397,11 @@ final class BandPreview: BandPreviewState {
     private var target: Target?
     /// Циферблат, який треба показати, але не зараз: щойно встановили або перемкнули інший — його й видно на браслеті
     private var held = false
+    /// Хвилина без дій: екран браслета погашено, поки не торкнуться телефона
+    private var resting = false
+    private var lastTouch = Date()
+    private static let restAfter: TimeInterval = 60
+    private lazy var touches = TouchWatcher { [weak self] in self?.touched() }
     private var sentID: String?
     private var loop: Task<Void, Never>?
     private var hiding: Task<Void, Never>?
@@ -536,6 +541,7 @@ final class BandPreview: BandPreviewState {
         guard enabled else { return }
         hiding?.cancel()
         held = false
+        wake()
         guard target?.id != id || sentID != id else { return }
         let replacing = target?.id != id && loop != nil
         target = Target(id: id, image: image, keep: keep)
@@ -567,7 +573,23 @@ final class BandPreview: BandPreviewState {
         guard let id = ble?.connectedID else { return }
         device = String(describing: id)
         refresh()
+        touches.attach()
+        wake()
         start()
+    }
+
+    private func wake() { lastTouch = Date(); resting = false }
+
+    /// Дотик до телефона: превʼю світиться ще хвилину, а погашене вмикається знову
+    private func touched() {
+        lastTouch = Date()
+        guard resting else { return }
+        resting = false
+        Task {
+            // дотик міг закрити екран із циферблатом: тоді вмикати вже нічого
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            start()
+        }
     }
 
     func disconnected() {
@@ -597,7 +619,7 @@ final class BandPreview: BandPreviewState {
 
     private func run() async {
         defer { loop = nil }
-        while let t = target, t.id != sentID, !held, enabled, ready, let ble, let key {
+        while let t = target, t.id != sentID, !held, !resting, enabled, ready, let ble, let key {
             guard let picture = await PreviewFiles.jpeg(t.image, id: t.id, keep: t.keep) else { return }
             guard target?.id == t.id, !held else { continue }
             do {
@@ -620,19 +642,48 @@ final class BandPreview: BandPreviewState {
         }
     }
 
-    /// Застосунок на браслеті закривається після 30 с тиші: поки циферблат відкрито на телефоні, нагадуємо про себе
+    /// Застосунок на браслеті закривається після 30 с тиші: поки циферблат відкрито на телефоні, нагадуємо про себе.
+    /// За хвилину без дотиків до телефона гасимо, щоб не витрачати заряд браслета
     private func keepAlive() {
         keeping?.cancel()
         keeping = Task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
                 guard !Task.isCancelled, let link = ble?.link, let key else { return }
+                if Date().timeIntervalSince(lastTouch) >= Self.restAfter {
+                    resting = true
+                    Task { await close() }
+                    return
+                }
                 guard await link.keepPreview(authKey: key) else {
                     if !Task.isCancelled { shown = nil; sentID = nil }
                     return
                 }
             }
         }
+    }
+}
+
+/// Помічає дотики до вікна застосунку, нічого в них не змінюючи: сам жест ніколи не спрацьовує
+@MainActor
+private final class TouchWatcher: NSObject, UIGestureRecognizerDelegate {
+    private let onTouch: () -> Void
+    private weak var window: UIWindow?
+    init(_ onTouch: @escaping () -> Void) { self.onTouch = onTouch }
+
+    func attach() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let now = windows.first(where: \.isKeyWindow) ?? windows.first, now !== window else { return }
+        window = now
+        let tap = UITapGestureRecognizer()
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        now.addGestureRecognizer(tap)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        onTouch()
+        return false
     }
 }
 

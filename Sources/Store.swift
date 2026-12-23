@@ -685,7 +685,13 @@ struct StoreDetailView: View {
             }
         }
         // на браслет — той самий вигляд, що вибрано тут; повторний виклик для вже показаного нічого не робить
-        .task(id: "\(band.enabled)/\(loadedLook)/\(lookID(look?.main))") {
+        // встановлений циферблат на браслеті й так є — для нього превʼю не показуємо
+        .task(id: "\(band.enabled)/\(installedVersion == nil)/\(loadedLook)/\(lookID(look?.main))") {
+            guard installedVersion == nil else {
+                if let bandLookID { band.hide(bandLookID) }
+                bandLookID = nil
+                return
+            }
             guard band.enabled, let image = look == nil ? item.preview : cache.image(look?.main) ?? (style == 0 && color == 0 ? item.preview : nil) else { return }
             let id = lookID(look?.main)
             bandLookID = id
