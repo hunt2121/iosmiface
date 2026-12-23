@@ -546,7 +546,7 @@ struct ContentView: View {
         let ids = Set(list.map(\.id))
         editorInstall.onBand = ids
         bandListRead = true
-        // мініатюри циферблатів, яких на браслеті вже немає, прибираємо; решту підвантажуємо в памʼять для меню
+        // найдавніші мініатюри понад ліміт прибираємо; решту підвантажуємо в памʼять для меню
         if !list.isEmpty { FaceThumbCache.prune(keeping: ids) }
         Task { @MainActor in
             await FaceThumbCache.preload(Array(ids))

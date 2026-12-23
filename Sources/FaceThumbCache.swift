@@ -75,17 +75,29 @@ enum FaceThumbCache {
         writes.async { try? FileManager.default.removeItem(at: url) }
     }
 
-    /// Прибирає мініатюри циферблатів, яких уже немає на браслеті (видалені на екрані годинника чи іншим застосунком).
-    /// Викликати лише з успішного непорожнього списку.
+    /// Скільки мініатюр зберігати
+    static let limit = 20
+
+    /// Лишає `limit` останніх мініатюр; циферблати з підключеного браслета (`ids`) — завжди.
+    /// Відсутність у списку не привід стирати: циферблат може бути на іншому браслеті, а взяти мініатюру вдруге нізвідки.
     static func prune(keeping ids: Set<String>) {
         guard let directory else { return }
         let keep = Set(ids.compactMap(name))
         writes.async {
-            for file in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] {
-                let base = (file as NSString).deletingPathExtension
-                guard !keep.contains(base) else { continue }
-                try? FileManager.default.removeItem(at: directory.appendingPathComponent(file))
-                if let id = base.removingPercentEncoding { put(nil, id) }
+            let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+            func base(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent }
+            // дата файла — коли циферблат востаннє бачили на браслеті
+            for url in files where keep.contains(base(url)) {
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+            }
+            guard files.count > limit else { return }
+            func seen(_ url: URL) -> Date {
+                (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date ?? .distantPast
+            }
+            let old = files.map { (url: $0, date: seen($0)) }.sorted { $0.date > $1.date }.dropFirst(limit)
+            for (url, _) in old where !keep.contains(base(url)) {
+                try? FileManager.default.removeItem(at: url)
+                if let id = base(url).removingPercentEncoding { put(nil, id) }
             }
         }
     }
