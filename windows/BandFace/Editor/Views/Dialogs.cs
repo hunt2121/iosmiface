@@ -243,12 +243,12 @@ namespace BandFace.Creator
                 CornerRadius = new CornerRadius(dev.Corner * 1.5 + 3), Child = face, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             };
             Content = new Viewbox { Child = ring, Margin = new Thickness(24), Stretch = Stretch.Uniform };
-            // крок: інтервал першої анімації на екрані, інакше — раз на секунду (живий час)
+            // крок: найшвидша анімація на екрані, але не рідше ніж раз на секунду (живий час)
             int ms = 1000;
             foreach (var l in p.Layouts(theme))
             {
                 var r = p.ResourceRef(l.Str("ref"));
-                if (r?.Tag == "Sprite") { ms = Math.Max(30, r.Int("interval", 100)); break; }
+                if (r?.Tag == "Sprite") ms = Math.Min(ms, Math.Max(30, r.Int("interval", 100)));
             }
             timer.Interval = TimeSpan.FromMilliseconds(ms);
             timer.Tick += (s, e) => Draw();
