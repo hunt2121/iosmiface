@@ -34,12 +34,16 @@ namespace BandFace
             AppDomain.CurrentDomain.UnhandledException += (s, a) => Crash(a.ExceptionObject as Exception);
             // мова, вибрана в Налаштуваннях (порожньо — мова Windows); до першого звернення до текстів
             var lang = Storage.LoadText("lang");
-            if (lang == "uk" || lang == "en" || lang == "ru")
+            if (LangPack.Known(lang))
             {
                 var c = new CultureInfo(lang);
                 CultureInfo.DefaultThreadCurrentUICulture = c;
                 Thread.CurrentThread.CurrentUICulture = c;
             }
+            // китайські ієрогліфи й кандзі: Windows бере шрифт за мовою елемента
+            if (LangPack.Active)
+                FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
+                    new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage(CultureInfo.CurrentUICulture.IetfLanguageTag)));
             Theme.Mode = Storage.LoadText("theme", "system");
             Theme.Apply(null); // ресурси кольорів мають існувати до створення вікна
             Theme.HookAllWindows();

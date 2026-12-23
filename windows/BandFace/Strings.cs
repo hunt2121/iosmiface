@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace BandFace
 {
-    /// <summary>Тексти інтерфейсу: українська (типова), англійська, російська.</summary>
+    /// <summary>Тексти інтерфейсу: українська (типова), англійська, російська; решта мов — LangPack.</summary>
     static class S
     {
         static readonly string Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
@@ -101,7 +101,6 @@ namespace BandFace
             ["keyDesc"] = new[] { "Auth key пристрою: вставити, знайти у файлі або отримати через QR", "Device auth key: paste, find in a file or get via QR", "Auth key устройства: вставить, найти в файле или получить через QR" },
             ["logDesc"] = new[] { "Події підключення й встановлення, режим розробника", "Connection and install events, developer mode", "События подключения и установки, режим разработчика" },
             ["themeDesc"] = new[] { "Світла, темна або як у Windows", "Light, dark or same as Windows", "Светлая, тёмная или как в Windows" },
-            ["langDesc"] = new[] { "Українська, English, Русский", "Українська, English, Русский", "Українська, English, Русский" },
             ["reconnecting"] = new[] { "Перепідключення…", "Reconnecting…", "Переподключение…" },
             ["closeBusyAsk"] = new[] { "Циферблат ще передається на пристрій. Закрити BandFace і перервати встановлення?", "The watch face is still being sent to the device. Close BandFace and stop the installation?", "Циферблат ещё передаётся на устройство. Закрыть BandFace и прервать установку?" },
             ["noBle"] = new[] { "Bluetooth недоступний на цьому комп'ютері", "Bluetooth is not available on this PC", "Bluetooth недоступен на этом компьютере" },
@@ -260,7 +259,7 @@ namespace BandFace
         public static string Get(string key, params object[] args)
         {
             int i = Lang == "uk" ? 0 : Lang == "ru" ? 2 : 1;   // англійська — типова: для мов, яких немає в переліку
-            string s = T[key][i];
+            string s = LangPack.Get("app", key) ?? T[key][i];
             return args.Length == 0 ? s : string.Format(s, args);
         }
     }

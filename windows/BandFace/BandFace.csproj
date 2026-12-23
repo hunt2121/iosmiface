@@ -22,6 +22,8 @@
     <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" />
     <!-- редактор XML у редакторі циферблатів: підсвітка, номери рядків (MIT) -->
     <PackageReference Include="AvalonEdit" Version="6.3.0.90" />
+    <!-- тексти додаткових мов: LangPack -->
+    <EmbeddedResource Include="Lang\*.txt" LogicalName="lang-%(Filename)" WithCulture="false" />
     <Resource Include="Assets\app.ico" />
     <!-- міні-застосунок показу превʼю на браслеті й мініатюра вбудованого циферблата -->
     <Resource Include="Assets\preview.rpk" />

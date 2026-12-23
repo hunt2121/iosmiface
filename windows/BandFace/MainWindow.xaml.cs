@@ -328,7 +328,7 @@ namespace BandFace
             RowKeyDesc.Text = S.Get("keyDesc");
             RowLogDesc.Text = S.Get("logDesc");
             RowThemeDesc.Text = S.Get("themeDesc");
-            RowLangDesc.Text = S.Get("langDesc");
+            RowLangDesc.Text = string.Join(", ", LangPack.All.Select(l => l[1]));
             CancelConnectBtn.Content = S.Get("cloudCancel");
             DisconnectBtn.ToolTip = S.Get("disconnect");
             KeyBackBtn.ToolTip = LogBackBtn.ToolTip = S.Get("settings");
@@ -447,7 +447,7 @@ namespace BandFace
         // ---------- Налаштування: тема й мова ----------
 
         static readonly string[] ThemeKeys = { "system", "light", "dark" };
-        static readonly string[] LangKeys = { "", "uk", "en", "ru" };
+        static readonly string[] LangKeys = new[] { "" }.Concat(LangPack.All.Select(l => l[0])).ToArray();
 
         void FillSettings()
         {
@@ -457,9 +457,7 @@ namespace BandFace
             ThemeBox.SelectedIndex = Math.Max(0, Array.IndexOf(ThemeKeys, Theme.Mode));
             LangBox.Items.Clear();
             LangBox.Items.Add(S.Get("langSystem"));
-            LangBox.Items.Add("Українська");
-            LangBox.Items.Add("English");
-            LangBox.Items.Add("Русский");
+            foreach (var l in LangPack.All) LangBox.Items.Add(l[1]);
             LangBox.SelectedIndex = Math.Max(0, Array.IndexOf(LangKeys, Storage.LoadText("lang")));
             WelcomeSwitch.IsChecked = Storage.LoadText("notifyWelcome") != "0";
             BandFace.Creator.ConditionalElement.EnabledFn = () => Storage.LoadText("beta") == "1";

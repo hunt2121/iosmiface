@@ -1132,7 +1132,7 @@ namespace BandFace.Creator
         public static string Get(string key, params object[] args)
         {
             if (!T.TryGetValue(key, out var v)) return key;
-            var s = v[Index];
+            var s = LangPack.Get("editor", key) ?? v[Index];
             return args.Length == 0 ? s : string.Format(s, args);
         }
 
