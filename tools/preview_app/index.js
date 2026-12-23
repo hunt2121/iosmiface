@@ -1,7 +1,12 @@
 // Сторінка міні-застосунку «превʼю на браслеті»: чорний екран, картинка з телефона на весь екран.
-// Телефон → браслет (текст): «P<n>:…» перевірка розміру; «I<n>:<ext>:<байтів>» початок картинки;
-// «D<зсув>:<base64>» частина. Браслет → телефон: hello, p<n>:<отримано>, d<n>:<байтів>:<мс прийому>:<мс розбору>,
-// w<n>:<мс запису>, c<n> (показано), e<n>:<помилка>.
+// Телефон → браслет (текст):
+//   S<n>:<ключ>                    показати збережену картинку (немає — відповідь m<n>)
+//   I<n>:<ext>:<байтів>[:<ключ>]   початок картинки; з ключем вона зберігається на наступні рази
+//   D<зсув>:<base64>               частина; новий I скасовує незавершену картинку
+//   K                              телефон ще на сторінці циферблата; X — закритися; P<n>:… — перевірка розміру
+// Браслет → телефон: hello, c<n> (показано), m<n>, e<n>:<помилка>, p<n>:<отримано>,
+//   d<n>:<байтів>:<мс прийому>:<мс розбору>, w<n>:<мс запису>.
+// Екран не гасне, доки застосунок відкритий; телефон мовчить SILENCE мс — застосунок закривається сам.
 export default function (g, e2, m3, exp, a5) {
   var req = g.$app_require$ || $app_require$, later = g.setTimeout
   function use(name, fails) {
@@ -29,56 +34,110 @@ export default function (g, e2, m3, exp, a5) {
     return at
   }
 
+  var DIR = 'internal://files/', KEEP = 40, SILENCE = 30000, none = function () {}
+
   function vm(mod) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
     Object.defineProperty(mod.exports, '__esModule', { value: true })
     mod.exports.default = {
       private: { src: '', shown: false, note: 'BandFace' },
       onInit() {
-        this.got = null; this.last = ''; this.n = 0
-        if (light) try { light.setKeepScreenOn({ keepScreenOn: true }) } catch (x) {}
+        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.gone = false
+        this.heard = Date.now()
         if (!link || !file) { this.note = 'no ' + fails.join(' '); return }
         try {
           var c = this.conn = link.instance()
-          c.onopen = () => { this.note = 'BandFace ·'; this.say('hello') }
-          c.onmessage = r => { try { this.take(r && r.data !== undefined ? r.data : r) } catch (x) { this.say('e' + this.n + ':' + x) } }
-          c.onerror = r => { this.note = 'error ' + (r && r.code) }
-          later(() => this.say('hello'), 300)
+          c.onmessage = r => {
+            this.heard = Date.now()
+            try { this.take(r && r.data !== undefined ? r.data : r) } catch (x) { this.say('e' + this.n + ':' + x) }
+          }
+          c.onopen = () => this.say('hello')
+          this.say('hello')
         } catch (x) { this.note = '' + x }
+        this.watch()
+        later(() => this.tidy(), 5000)
       },
-      onShow() {},
-      say(t) { try { this.conn.send({ data: { t: t }, success() {}, fail() {} }) } catch (x) { this.note = 'send ' + x } },
+      onShow() { this.awake(true) },
+      onHide() { this.awake(false) },
+      onDestroy() { this.gone = true; this.awake(false); this.drop(this.temp) },
+      awake(on) { if (light) try { light.setKeepScreenOn({ keepScreenOn: on, success: none, fail: none }) } catch (x) {} },
+      watch() {
+        if (this.gone) return
+        if (Date.now() - this.heard > SILENCE) return this.quit()
+        later(() => this.watch(), 5000)
+      },
+      quit() {
+        this.gone = true
+        this.awake(false)
+        this.$app.exit()
+      },
+      say(t) { try { this.conn.send({ data: { t: t }, success: none, fail: none }) } catch (x) {} },
       take(d) {
         if (typeof d !== 'string') d = d && d.t !== undefined ? d.t : JSON.stringify(d)
         if (d[0] === '{') d = JSON.parse(d).t
         var k = d[0], p = d.indexOf(':')
+        if (k === 'D') return this.part(d, p)
+        if (k === 'K') return
+        if (k === 'X') return this.quit()
         if (k === 'P') return this.say('p' + d.slice(1, p) + ':' + d.length)
-        if (k === 'I') {
-          var h = d.slice(1).split(':')
-          this.n = h[0]
-          this.got = { ext: h[1], size: +h[2], buf: new Uint8Array(+h[2]), have: 0, start: Date.now(), work: 0 }
-          return
+        var h = d.slice(1).split(':')
+        this.n = h[0]
+        this.got = null
+        if (k === 'S') {
+          var n = this.n, uri = DIR + 'c_' + h[1]
+          file.access({ uri: uri, success: () => { if (this.n === n) this.show(uri) }, fail: () => this.say('m' + n) })
+        } else if (k === 'I') {
+          this.got = { name: h[3] ? 'c_' + h[3] : 'p' + Date.now() + '.' + h[1], temp: !h[3], size: +h[2],
+            buf: new Uint8Array(+h[2]), have: 0, seen: {}, start: Date.now(), work: 0 }
         }
-        if (k !== 'D' || !this.got) return
-        var q = this.got, t = Date.now(), at = +d.slice(1, p)
-        q.have += decode(d, p + 1, q.buf, at) - at
+      },
+      part(d, p) {
+        var q = this.got, at = d.slice(1, p)
+        if (!q || q.seen[at]) return
+        q.seen[at] = 1
+        var t = Date.now()
+        q.have += decode(d, p + 1, q.buf, +at) - at
         q.work += Date.now() - t
         if (q.have < q.size) return
         this.got = null
-        this.say('d' + this.n + ':' + q.have + ':' + (Date.now() - q.start) + ':' + q.work)
-        var uri = 'internal://files/p' + Date.now() + '.' + q.ext, w = Date.now(), n = this.n
+        var n = this.n, uri = DIR + q.name, w = Date.now()
+        this.say('d' + n + ':' + q.have + ':' + (w - q.start) + ':' + q.work)
         file.writeArrayBuffer({
           uri: uri, buffer: q.buf,
-          success: () => { this.say('w' + n + ':' + (Date.now() - w)); this.old = this.last; this.last = uri; this.src = uri; this.shown = true },
+          success: () => {
+            this.say('w' + n + ':' + (Date.now() - w))
+            if (this.n !== n) { if (q.temp) this.drop(uri); return }
+            this.show(uri)
+            if (q.temp) this.temp = uri
+          },
           fail: (x, code) => this.say('e' + n + ':write ' + code)
         })
       },
-      done() {
-        this.say('c' + this.n)
-        if (this.old) { try { file.delete({ uri: this.old, success() {}, fail() {} }) } catch (x) {} this.old = '' }
+      show(uri) {
+        if (this.shown && this.src === uri) return this.say('c' + this.n)
+        this.old = this.temp; this.temp = ''
+        this.src = uri; this.shown = true
       },
-      bad() { this.say('e' + this.n + ':image') },
-      onDestroy() { if (this.last) try { file.delete({ uri: this.last, success() {}, fail() {} }) } catch (x) {} }
+      done() { this.say('c' + this.n); this.drop(this.old); this.old = '' },
+      // пошкоджений збережений файл прибираємо: телефон надішле його знову
+      bad() { this.drop(this.src); this.shown = false; this.src = ''; this.say('e' + this.n + ':image') },
+      drop(uri) { if (uri) try { file.delete({ uri: uri, success: none, fail: none }) } catch (x) {} },
+      // зайві збережені картинки — найдавніші; тимчасові, що лишилися з минулих разів, — усі
+      tidy() {
+        if (this.gone) return
+        try {
+          file.list({ uri: DIR, success: r => {
+            var saved = []
+            ;(r && r.fileList || []).forEach(f => {
+              var name = f.uri.split('/').pop()
+              if (name.indexOf('c_') === 0) saved.push(f)
+              else if (/^p\d+\./.test(name) && f.uri !== this.src && f.uri !== this.temp) this.drop(f.uri)
+            })
+            saved.sort((a, b) => (b.lastModifiedTime || 0) - (a.lastModifiedTime || 0))
+            saved.slice(KEEP).forEach(f => { if (f.uri !== this.src) this.drop(f.uri) })
+          }, fail: none })
+        } catch (x) {}
+      }
     }
     var c = mod.exports.default
     c.data = Object.assign({}, c.private)
