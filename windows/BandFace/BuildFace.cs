@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Збирання циферблата з теки проєкту без вікна (для збіркового сервера): --build-face=<тека>|<файл.bin>[|b11]; b11 — рамка й мініатюри віджетів 1:1 для Band 11
+// Збирання циферблата з теки проєкту без вікна (для збіркового сервера): --build-face=<тека>|<файл.bin>[|b11]; b11 — версія для Band 11, як у редакторі: рамка й мініатюри віджетів 1:1, заголовок Band 11, flex лише у вкладеному віджеті слота
 // Поруч пише журнал компілятора й кадри кожної теми, намальовані вже з готового .bin (перевірка повного кола).
 
 using System;
@@ -21,7 +21,9 @@ namespace BandFace
                 var p = FaceProject.Load(folder);
                 if (p == null) { File.WriteAllText(outBin + ".log", "cannot load " + folder); return 2; }
                 p.Meta.Edited = true;                     // превʼю для браслета малюються заново
-                WidgetSlots.RefreshPreviews(p, parts.Length > 2 && parts[2] == "b11");   // мініатюри й рамки віджетів слота, як при «Зберегти .bin»
+                bool b11 = parts.Length > 2 && parts[2] == "b11";
+                WidgetSlots.RefreshPreviews(p, b11);   // мініатюри й рамки віджетів слота, як при «Зберегти .bin»
+                if (b11) WidgetSlots.PrepareBand11(p);
                 var r = p.Compile();
                 File.WriteAllBytes(outBin, r.Item1);
                 File.WriteAllLines(outBin + ".log", r.Item2.DefaultIfEmpty("no warnings").Concat(new[] { p.LastColorReport }));
