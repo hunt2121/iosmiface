@@ -1,0 +1,21 @@
+BandFace – Zifferblätter für Xiaomi Smart Band 10 und 11: ein Store mit fertigen Zifferblättern, ein Editor für eigene und die Installation auf dem Band per Bluetooth.
+
+Neu in den letzten zwei Wochen
+
+• Vorschau auf dem Band: Sieh dir ein Zifferblatt vor der Installation auf dem Display des Bands an. Aktiviere „Show previews“ im Menü der Startseite. Auf dem Band wird eine kleine BandFace-App installiert.
+• Apps: Installiere .rpk-Apps auf dem Band, sieh dir die installierten an und lösche, was du nicht brauchst.
+• Schneller mit dem Band: Zifferblätter installieren, auswählen und löschen, ohne jedes Mal neu zu verbinden.
+• Unterstützung für Smart Band 11: Der Store zeigt Zifferblätter für dein Modell und der Editor speichert Dateien für Band 10 und Band 11.
+• „Changes by itself“ (BETA): Elemente ändern sich nach Uhrzeit, Wetter oder deinen eigenen Regeln. Das Element „Sunrise and sunset“ (Sonnenaufgang und Sonnenuntergang) ist sofort einsatzbereit. Aktiviere „Test features (BETA)“ in den Einstellungen.
+• Farben: Jeder Stil hat eine eigene Farbliste.
+• Wetter: Auswahl der Wetterlagen aus einer Liste, neue Symbole und eigene Bilder.
+• Editor: Elemente innerhalb von Widgets ändern, Zahlen drehen.
+
+Was du testen kannst
+
+1. Aktiviere die Vorschau und blättere durch Zifferblätter im Store, auf der Startseite und in der Vorschau des Editors.
+2. Installiere ein Zifferblatt, wähle ein anderes aus und lösche eines, das du nicht brauchst.
+3. Installiere eine .rpk-App und lösche sie wieder.
+4. Öffne dein eigenes Zifferblatt im Editor, ändere Farben und Wetter und installiere es auf dem Band.
+
+Wenn etwas nicht stimmt, nenne uns dein Band-Modell und füge ein Bildschirmfoto hinzu.

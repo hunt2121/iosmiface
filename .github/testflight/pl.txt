@@ -1,0 +1,21 @@
+BandFace – tarcze dla Xiaomi Smart Band 10 i 11: sklep z gotowymi tarczami, edytor do tworzenia własnych i instalacja na opasce przez Bluetooth.
+
+Nowości z ostatnich dwóch tygodni
+
+• Podgląd na opasce: zobacz tarczę na ekranie opaski, zanim ją zainstalujesz. Włącz „Show previews” w menu na stronie głównej. Na opasce pojawi się mała aplikacja BandFace.
+• Aplikacje: instaluj na opasce aplikacje .rpk, przeglądaj zainstalowane i usuwaj niepotrzebne.
+• Szybsza praca z opaską: instalowanie, wybieranie i usuwanie tarcz bez ponownego łączenia za każdym razem.
+• Obsługa Smart Band 11: sklep pokazuje tarcze dla Twojego modelu, a edytor zapisuje pliki dla Band 10 i Band 11.
+• „Changes by itself” (BETA): elementy zmieniają się zależnie od godziny, pogody lub Twoich reguł. Gotowy jest element „Sunrise and sunset” (wschód i zachód słońca). Włącz „Test features (BETA)” w ustawieniach.
+• Kolory: każdy styl ma własną listę kolorów.
+• Pogoda: wybór stanów z listy, nowe ikony i własne obrazy.
+• Edytor: zmiana elementów wewnątrz widżetów, obracanie liczb.
+
+Co sprawdzić
+
+1. Włącz podgląd i przejrzyj tarcze w sklepie, na stronie głównej i w podglądzie edytora.
+2. Zainstaluj tarczę, wybierz inną, usuń niepotrzebną.
+3. Zainstaluj aplikację .rpk i ją usuń.
+4. Otwórz własną tarczę w edytorze, zmień kolory i pogodę, a potem zainstaluj ją na opasce.
+
+Jeśli coś nie działa, podaj model opaski i dołącz zrzut ekranu.

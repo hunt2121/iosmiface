@@ -1,0 +1,21 @@
+BandFace: tampilan jam untuk Xiaomi Smart Band 10 dan 11. Toko tampilan jam siap pakai, editor untuk membuat sendiri, dan pemasangan ke gelang melalui Bluetooth.
+
+Yang baru dalam dua minggu terakhir
+
+• Pratinjau di gelang: lihat tampilan jam di layar gelang sebelum memasangnya. Aktifkan “Show previews” di menu Beranda. Aplikasi kecil BandFace akan ditambahkan ke gelang.
+• Aplikasi: pasang aplikasi .rpk di gelang, lihat yang sudah terpasang, dan hapus yang tidak diperlukan.
+• Lebih cepat dengan gelang: pasang, pilih, dan hapus tampilan jam tanpa menyambungkan ulang setiap kali.
+• Dukungan Smart Band 11: toko menampilkan tampilan jam untuk model Anda, dan editor menyimpan file untuk Band 10 dan Band 11.
+• “Changes by itself” (BETA): elemen berubah menurut waktu, cuaca, atau aturan Anda sendiri. Elemen “Sunrise and sunset” (matahari terbit dan terbenam) siap digunakan. Aktifkan “Test features (BETA)” di pengaturan.
+• Warna: setiap gaya memiliki daftar warnanya sendiri.
+• Cuaca: pilih kondisi dari daftar, ikon baru, dan gambar Anda sendiri.
+• Editor: ubah elemen di dalam widget, putar angka.
+
+Yang perlu diuji
+
+1. Aktifkan pratinjau dan jelajahi tampilan jam di toko, di Beranda, dan di pratinjau editor.
+2. Pasang satu tampilan jam, pilih yang lain, hapus yang tidak diperlukan.
+3. Pasang aplikasi .rpk, lalu hapus.
+4. Buka tampilan jam Anda di editor, ubah warna dan cuaca, lalu pasang di gelang.
+
+Jika ada masalah, sebutkan model gelang Anda dan lampirkan tangkapan layar.

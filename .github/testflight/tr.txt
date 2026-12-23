@@ -1,0 +1,21 @@
+BandFace: Xiaomi Smart Band 10 ve 11 için saat yüzleri. Hazır saat yüzleri mağazası, kendi saat yüzünüzü oluşturmak için düzenleyici ve Bluetooth ile bilekliğe yükleme.
+
+Son iki haftanın yenilikleri
+
+• Bileklikte önizleme: Bir saat yüzünü yüklemeden önce bileklik ekranında görün. Ana sayfadaki menüden “Show previews” seçeneğini açın. Bilekliğe küçük bir BandFace uygulaması eklenir.
+• Uygulamalar: Bilekliğe .rpk uygulamaları yükleyin, yüklü olanları görün ve gereksizleri silin.
+• Bileklikle daha hızlı çalışma: Her seferinde yeniden bağlanmadan saat yüzlerini yükleyin, seçin ve silin.
+• Smart Band 11 desteği: Mağaza modelinize uygun saat yüzlerini gösterir, düzenleyici Band 10 ve Band 11 için dosya kaydeder.
+• “Changes by itself” (BETA): Öğeler saate, hava durumuna veya kendi kurallarınıza göre değişir. “Sunrise and sunset” (gün doğumu ve gün batımı) öğesi kullanıma hazırdır. Ayarlardan “Test features (BETA)” seçeneğini açın.
+• Renkler: Her stilin kendi renk listesi var.
+• Hava durumu: Durumları listeden seçme, yeni simgeler ve kendi görselleriniz.
+• Düzenleyici: Araç takımlarının içindeki öğeleri değiştirme, sayıları döndürme.
+
+Neleri test etmeli
+
+1. Önizlemeyi açın ve mağazada, ana sayfada ve düzenleyici önizlemesinde saat yüzlerine göz atın.
+2. Bir saat yüzü yükleyin, başka birini seçin, gereksiz olanı silin.
+3. Bir .rpk uygulaması yükleyin ve silin.
+4. Kendi saat yüzünüzü düzenleyicide açın, renkleri ve hava durumunu değiştirin ve bilekliğe yükleyin.
+
+Bir sorun olursa bileklik modelinizi yazın ve ekran görüntüsü ekleyin.

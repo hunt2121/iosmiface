@@ -8,76 +8,18 @@ API = "https://api.appstoreconnect.apple.com/v1"
 PRIVACY = "https://bandface-store.bfapp.workers.dev/privacy"
 GROUP = "Public"
 
-DESCRIPTION = (
-    "BandFace — watch faces for Xiaomi Smart Band 10 and 11: a store of ready-made faces, "
-    "an editor to create your own, and installation on the band over Bluetooth.")
-WHAT_TO_TEST = """New in the last two weeks
-
-• Previews on the band: see a watch face on the band screen before you install it. Turn on “Show previews” in the Home menu. A small BandFace app will be added to the band.
-• Apps: install .rpk apps on the band, see what is installed and delete what you don't need.
-• Faster work with the band: install, select and delete watch faces without reconnecting every time.
-• Smart Band 11 support: the store shows watch faces for your model, and the editor saves files for Band 10 and Band 11.
-• “Changes by itself” (BETA): elements change with the time, the weather or your own rules. “Sunrise and sunset” is ready to use. Turn on “Test features (BETA)” in settings.
-• Colors: each style has its own list of colors.
-• Weather: pick conditions from a list, new icons and your own images.
-• Editor: change elements inside widgets, rotate numbers.
-
-What to check
-
-1. Turn on previews and browse watch faces in the store, on Home and in the editor preview.
-2. Install a watch face, select another one, delete one you don't need.
-3. Install an .rpk app and delete it.
-4. Open your own watch face in the editor, change colors and weather, and install it on the band.
-
-If something is wrong, tell us your band model and attach a screenshot."""
-# українською — для української мови в TestFlight
-DESCRIPTION_UK = (
-    "BandFace — циферблати для Xiaomi Smart Band 10 і 11: магазин готових циферблатів, "
-    "редактор для створення власних і встановлення на браслет через Bluetooth.")
-WHAT_TO_TEST_UK = """Нове за останні два тижні
-
-• Превʼю на браслеті: перегляньте циферблат на екрані браслета до встановлення. Вмикається в меню на Головній: «Показувати превʼю». На браслет додасться маленький застосунок BandFace.
-• Застосунки: встановлюйте на браслет застосунки .rpk, переглядайте встановлені й видаляйте зайві.
-• Швидша робота з браслетом: встановлення, вибір і видалення циферблатів без повторного підключення щоразу.
-• Підтримка Smart Band 11: магазин показує циферблати для вашої моделі, а редактор зберігає файли для Band 10 і Band 11.
-• «Змінюється сам» (BETA): елементи змінюються за часом, погодою чи вашими правилами. Є готовий «Схід і захід». Увімкніть «Тестові функції (BETA)» в налаштуваннях.
-• Кольори: у кожного стилю свій список кольорів.
-• Погода: вибір станів зі списку, нові значки й свої картинки.
-• Редактор: зміна елементів усередині віджетів, поворот чисел.
-
-Що перевірити
-
-1. Увімкніть превʼю й погортайте циферблати в магазині, на Головній і в перегляді редактора.
-2. Встановіть циферблат, виберіть інший, видаліть зайвий.
-3. Встановіть застосунок .rpk і видаліть його.
-4. Відкрийте свій циферблат у редакторі, змініть кольори й погоду та встановіть на браслет.
-
-Якщо щось не так, напишіть модель браслета й додайте знімок екрана."""
-# російською — для російської мови
-DESCRIPTION_RU = (
-    "BandFace — циферблаты для Xiaomi Smart Band 10 и 11: магазин готовых циферблатов, "
-    "редактор для создания своих и установка на браслет по Bluetooth.")
-WHAT_TO_TEST_RU = """Новое за последние две недели
-
-• Превью на браслете: посмотрите циферблат на экране браслета до установки. Включается в меню на Главной: «Показывать превью». На браслет добавится маленькое приложение BandFace.
-• Приложения: устанавливайте на браслет приложения .rpk, просматривайте установленные и удаляйте лишние.
-• Быстрая работа с браслетом: установка, выбор и удаление циферблатов без повторного подключения каждый раз.
-• Поддержка Smart Band 11: магазин показывает циферблаты для вашей модели, а редактор сохраняет файлы для Band 10 и Band 11.
-• «Меняется сам» (BETA): элементы меняются по времени, погоде или вашим правилам. Есть готовый «Восход и закат». Включите «Тестовые функции (BETA)» в настройках.
-• Цвета: у каждого стиля свой список цветов.
-• Погода: выбор состояний из списка, новые значки и свои картинки.
-• Редактор: изменение элементов внутри виджетов, поворот чисел.
-
-Что проверить
-
-1. Включите превью и полистайте циферблаты в магазине, на Главной и в просмотре редактора.
-2. Установите циферблат, выберите другой, удалите лишний.
-3. Установите приложение .rpk и удалите его.
-4. Откройте свой циферблат в редакторе, измените цвета и погоду и установите на браслет.
-
-Если что-то не так, напишите модель браслета и приложите снимок экрана."""
-LOCALES = ["en-US", "uk", "ru"]   # англійська — основна, українська й російська — окремо
-TEXT = {"uk": (DESCRIPTION_UK, WHAT_TO_TEST_UK), "ru": (DESCRIPTION_RU, WHAT_TO_TEST_RU)}
+# Тексти для TestFlight: .github/testflight/<мова>.txt — перший абзац: опис застосунку, решта: «Що тестувати».
+# Англійська — основна; її бачать і ті, чиєї мови немає. Нова мова — новий файл із кодом мови App Store Connect.
+TEXTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "testflight")
+TEXT = {}
+for name in sorted(os.listdir(TEXTS_DIR)):
+    if name.endswith(".txt"):
+        with open(os.path.join(TEXTS_DIR, name), encoding="utf-8") as f:
+            description, what = f.read().strip().split("\n\n", 1)
+        TEXT[name[:-4]] = (description, what)
+DESCRIPTION, WHAT_TO_TEST = TEXT["en-US"]
+MAIN = ["en-US", "uk", "ru"]   # без них збірку не публікуємо; помилка в іншій мові публікацію не зупиняє
+LOCALES = MAIN + [l for l in TEXT if l not in MAIN]
 
 REVIEW_NOTES = """BandFace installs watch faces on Xiaomi Smart Band 10/11 over Bluetooth Low Energy.
 
@@ -108,6 +50,16 @@ def call(method, path, ok=(), **kw):
     return r.json() if r.content else {}
 
 
+def localized(loc, method, path, **kw):
+    """Запис тексту однієї мови: для додаткових мов відмова Apple — попередження, а не зупинка публікації"""
+    try:
+        call(method, path, **kw)
+    except SystemExit as e:
+        if loc in MAIN or loc == primary:
+            raise
+        print(f"::warning::Мову {loc} не прийнято: {e}")
+
+
 env = os.environ
 contact = {k: env.get(v, "").strip() for k, v in
            [("first", "TF_CONTACT_FIRST_NAME"), ("last", "TF_CONTACT_LAST_NAME"), ("phone", "TF_CONTACT_PHONE"), ("email", "TF_CONTACT_EMAIL")]}
@@ -119,14 +71,14 @@ app = call("GET", f"/apps?filter[bundleId]={env['BUNDLE_ID']}")["data"][0]
 app_id, primary = app["id"], app["attributes"].get("primaryLocale") or "en-US"
 print("Застосунок знайдено")
 
-# 1. Інформація для тестування (основна мова й англійська)
+# 1. Інформація для тестування (усі мови)
 locs = {l["attributes"]["locale"]: l["id"] for l in call("GET", f"/apps/{app_id}/betaAppLocalizations")["data"]}
 for loc in dict.fromkeys([primary] + LOCALES):
     attrs = {"description": TEXT.get(loc, (DESCRIPTION,))[0], "feedbackEmail": contact["email"], "privacyPolicyUrl": PRIVACY}
     if loc in locs:
-        call("PATCH", f"/betaAppLocalizations/{locs[loc]}", json={"data": {"type": "betaAppLocalizations", "id": locs[loc], "attributes": attrs}})
+        localized(loc, "PATCH", f"/betaAppLocalizations/{locs[loc]}", json={"data": {"type": "betaAppLocalizations", "id": locs[loc], "attributes": attrs}})
     else:
-        call("POST", "/betaAppLocalizations", json={"data": {"type": "betaAppLocalizations", "attributes": {**attrs, "locale": loc},
+        localized(loc, "POST", "/betaAppLocalizations", json={"data": {"type": "betaAppLocalizations", "attributes": {**attrs, "locale": loc},
              "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})
 print("Інформацію для тестування заповнено")
 
@@ -177,9 +129,9 @@ have = {l["attributes"]["locale"]: l["id"] for l in call("GET", f"/builds/{bid}/
 for loc in dict.fromkeys([primary] + LOCALES):
     text = TEXT.get(loc, (None, WHAT_TO_TEST))[1]
     if loc in have:
-        call("PATCH", f"/betaBuildLocalizations/{have[loc]}", json={"data": {"type": "betaBuildLocalizations", "id": have[loc], "attributes": {"whatsNew": text}}})
+        localized(loc, "PATCH", f"/betaBuildLocalizations/{have[loc]}", json={"data": {"type": "betaBuildLocalizations", "id": have[loc], "attributes": {"whatsNew": text}}})
     else:
-        call("POST", "/betaBuildLocalizations", ok=(409,), json={"data": {"type": "betaBuildLocalizations",
+        localized(loc, "POST", "/betaBuildLocalizations", ok=(409,), json={"data": {"type": "betaBuildLocalizations",
              "attributes": {"locale": loc, "whatsNew": text}, "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}})
 
 call("POST", f"/betaGroups/{gid}/relationships/builds", json={"data": [{"type": "builds", "id": bid}]})

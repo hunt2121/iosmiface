@@ -1,0 +1,21 @@
+BandFace: esferas para Xiaomi Smart Band 10 y 11. Una tienda de esferas listas para usar, un editor para crear las tuyas e instalación en la pulsera por Bluetooth.
+
+Novedades de las dos últimas semanas
+
+• Vista previa en la pulsera: mira una esfera en la pantalla de la pulsera antes de instalarla. Activa «Show previews» en el menú de Inicio. Se añadirá una pequeña app BandFace a la pulsera.
+• Apps: instala apps .rpk en la pulsera, consulta las instaladas y elimina las que no necesites.
+• Más rapidez con la pulsera: instala, selecciona y elimina esferas sin volver a conectar cada vez.
+• Compatibilidad con Smart Band 11: la tienda muestra esferas para tu modelo y el editor guarda archivos para Band 10 y Band 11.
+• «Changes by itself» (BETA): los elementos cambian según la hora, el tiempo o tus propias reglas. El elemento «Sunrise and sunset» (amanecer y atardecer) ya está listo para usar. Activa «Test features (BETA)» en los ajustes.
+• Colores: cada estilo tiene su propia lista de colores.
+• Tiempo: elige los estados del tiempo de una lista, con iconos nuevos y tus propias imágenes.
+• Editor: cambia elementos dentro de los widgets y gira números.
+
+Qué probar
+
+1. Activa la vista previa y recorre esferas en la tienda, en Inicio y en la vista previa del editor.
+2. Instala una esfera, selecciona otra y elimina una que no necesites.
+3. Instala una app .rpk y elimínala.
+4. Abre tu propia esfera en el editor, cambia los colores y el tiempo e instálala en la pulsera.
+
+Si algo falla, indica el modelo de tu pulsera y adjunta una captura de pantalla.
