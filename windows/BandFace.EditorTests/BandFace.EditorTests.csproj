@@ -11,6 +11,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\BandFace\Editor\**\*.cs" Exclude="..\BandFace\Editor\Views\**" Link="Editor\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\BandFace\LangPack.cs" Link="LangPack.cs" />
+    <EmbeddedResource Include="..\BandFace\Lang\*.txt" LogicalName="lang-%(Filename)" WithCulture="false" />
     <Compile Include="..\FaceKit\*.cs" Link="FaceKit\%(Filename)%(Extension)" />
     <None Include="..\FaceKit.Tests\Faces\*.bin" Link="Faces\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
