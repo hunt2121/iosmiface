@@ -21,23 +21,29 @@ namespace BandFace
             new[] { "ar", "العربية" },
         };
 
-        static readonly string Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        static readonly Dictionary<string, string> Texts = Load(Lang);
+        // читаються при першому зверненні до текстів, а не разом зі списком мов:
+        // App спершу питає Known() і лише потім ставить вибрану мову
+        static class Current
+        {
+            internal static readonly string Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            internal static readonly Dictionary<string, string> Texts = Load(Lang);
+            static Current() { }
+        }
 
         /// <summary>Мова інтерфейсу — з файла Lang</summary>
-        public static bool Active => Texts.Count > 0;
+        public static bool Active => Current.Texts.Count > 0;
 
         public static bool Known(string code) => Array.Exists(All, l => l[0] == code);
 
         /// <summary>Текст із файла мови; null — немає</summary>
-        public static string Get(string table, string key) => Texts.TryGetValue(table + "." + key, out var s) ? s : null;
+        public static string Get(string table, string key) => Current.Texts.TryGetValue(table + "." + key, out var s) ? s : null;
 
         /// <summary>Кінцівка ключа для кількості: «1» — «1 стиль», «2» — «3 стилі», «5» — «5 стилів» (за правилами мови інтерфейсу)</summary>
         public static string Form(long n)
         {
             long a = n % 10, b = n % 100;
             bool few = a >= 2 && a <= 4 && (b < 12 || b > 14);
-            switch (Lang)
+            switch (Current.Lang)
             {
                 case "uk": case "ru": return a == 1 && b != 11 ? "1" : few ? "2" : "5";
                 case "pl": return n == 1 ? "1" : few ? "2" : "5";
