@@ -10,16 +10,18 @@ enum FaceFrame {
     static let border: CGFloat = 3
     static let color = Color.gray.opacity(0.45)
     /// Рамка циферблата, який зараз на екрані браслета (той самий зелений #22A846, що й у магазині)
+    /// Рамка циферблата, превʼю якого зараз видно на браслеті
+    static let previewColor = Color.accentColor
     static let activeColor = Color(red: 34 / 255, green: 168 / 255, blue: 70 / 255)
 }
 
 extension View {
     /// Обрізає вміст капсулою і додає рамку корпусу назовні (розмір зростає на 2 × border).
-    func faceCapsule(active: Bool = false) -> some View {
+    func faceCapsule(active: Bool = false, onBand: Bool = false) -> some View {
         self
             .clipShape(Capsule(style: .continuous))
             .padding(FaceFrame.border)
-            .background(Capsule(style: .continuous).fill(active ? FaceFrame.activeColor : FaceFrame.color))
+            .background(Capsule(style: .continuous).fill(onBand ? FaceFrame.previewColor : active ? FaceFrame.activeColor : FaceFrame.color))
     }
 }
 

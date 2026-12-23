@@ -105,6 +105,8 @@ struct FaceCapsule: View {
     let image: UIImage?
     /// Циферблат зараз на екрані браслета — рамка зелена
     var active = false
+    /// Превʼю цього циферблата зараз видно на браслеті — рамка синя
+    var onBand = false
     /// Анімоване превʼю (GIF) — програється замість картинки
     var animation: Data? = nil
 
@@ -125,7 +127,7 @@ struct FaceCapsule: View {
         .frame(width: 96, height: 236)
         .clipShape(Capsule(style: .continuous))
         .padding(3)
-        .background(Capsule(style: .continuous).fill(active ? Color.okGreen : Color.gray.opacity(0.45)))
+        .background(Capsule(style: .continuous).fill(onBand ? FaceFrame.previewColor : active ? Color.okGreen : Color.gray.opacity(0.45)))
     }
 }
 
@@ -420,6 +422,9 @@ struct StoreDetailView: View {
     @State private var loadedLook = 0
     @State private var askDelete = false
     @State private var error: String?
+    /// Показ на браслеті; `bandLookID` — що ця сторінка попросила показати останнім
+    @EnvironmentObject private var band: BandPreview
+    @State private var bandLookID: String?
     /// Перегляди й завантаження запису (з сервера)
     @State private var stats: StoreServer.FaceStats?
 
@@ -606,6 +611,11 @@ struct StoreDetailView: View {
         .disabled(working != nil || busy)
     }
 
+    /// Імʼя вибраного вигляду для показу на браслеті
+    private func lookID(_ main: String?) -> String {
+        "store/\(item.id)/\(item.version)/\(item.variantKey ?? "")/\(style)/\(color)/\(main ?? "")"
+    }
+
     private func run(_ work: Work) {
         guard working == nil else { return }
         working = work
@@ -633,7 +643,7 @@ struct StoreDetailView: View {
         return VStack(spacing: 18) {
             HStack(alignment: .top, spacing: 28) {
                 VStack(spacing: 10) {
-                    FaceCapsule(image: main, animation: gif)
+                    FaceCapsule(image: main, onBand: band.shown != nil && band.shown == lookID(look?.main), animation: gif)
                     Text("Звичайний").font(.footnote.weight(.medium)).foregroundStyle(.secondary)
                 }
                 if look?.aod != nil || (item.styles.isEmpty && item.previews.count > 1) {
@@ -674,6 +684,14 @@ struct StoreDetailView: View {
                 loadedLook += 1
             }
         }
+        // на браслет — той самий вигляд, що вибрано тут; повторний виклик для вже показаного нічого не робить
+        .task(id: "\(band.enabled)/\(loadedLook)/\(lookID(look?.main))") {
+            guard band.enabled, let image = look == nil ? item.preview : cache.image(look?.main) ?? (style == 0 && color == 0 ? item.preview : nil) else { return }
+            let id = lookID(look?.main)
+            bandLookID = id
+            band.show(id, image: image, keep: true)
+        }
+        .onDisappear { if let bandLookID { band.hide(bandLookID) } }
         // одразу після відкриття сторінки — усі стилі й кольори, щоб перемикання не чекало завантаження
         .task(id: item.variantKey ?? "") {
             var png: [String] = [], gif: [String] = []
@@ -857,12 +875,29 @@ struct InstalledMenu: View {
     let otherFaces: [BandFace]
     let deviceName: String
     let deviceInfo: BandInfo
+    /// Показ превʼю на браслеті: увімкнено, що зараз робиться, дія
+    let previewOn: Bool
+    let previewWork: BandPreview.Work?
+    let onPreview: (Bool) -> Void
+
+    private var previewTitle: String {
+        switch previewWork {
+        case .installing: return String(localized: "Встановлюється…")
+        case .removing: return String(localized: "Видаляється…")
+        case nil: return String(localized: "Показувати превʼю")
+        }
+    }
 
     var body: some View {
         Menu {
             // Швидка дія — один рядок угорі меню (значок праворуч малює система)
             Section {
                 Button { onRefresh() } label: { Label("Оновити", systemImage: "arrow.clockwise") }
+                Toggle(isOn: Binding(get: { previewOn }, set: { onPreview($0) })) {
+                    Text(previewTitle)
+                    Text("Видно на екрані пристрою")
+                }
+                .disabled(previewWork != nil)
             }
 
             // Циферблати з магазину

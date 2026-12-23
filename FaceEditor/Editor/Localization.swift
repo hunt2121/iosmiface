@@ -22,7 +22,28 @@ struct FaceInstallAction {
     var refresh: () async -> Void = {}
     /// модель підключеного браслета (10 або 11); nil — невідома. Циферблат, що збирається по-різному, встановлюється у версії для цього браслета
     var band: Int? = nil
+    /// показ циферблата на екрані браслета під час перегляду
+    var preview: BandPreviewState? = nil
     func callAsFunction(_ data: Data, _ name: String) { run(data, name) }
+}
+
+/// Превʼю циферблата на екрані браслета: стан для екранів. Сам показ робить BandFace (підклас `BandPreview`)
+@MainActor
+class BandPreviewState: ObservableObject {
+    /// Немає з чим працювати: редактор без BandFace
+    static let off = BandPreviewState()
+
+    /// Увімкнено в меню на Головній: наш застосунок стоїть на браслеті
+    @Published var enabled = false
+    /// Перемикач у перегляді редактора; діє лише разом з `enabled`
+    @Published var inEditor = true
+    /// Яке превʼю браслет зараз показує (nil — жодного)
+    @Published var shown: String?
+
+    /// `keep` — браслет і телефон зберігають картинку на наступні рази
+    func show(_ id: String, image: UIImage, keep: Bool) {}
+    func hide(_ id: String) {}
+    func setInEditor(_ on: Bool) { inEditor = on }
 }
 
 /// Що зараз встановлюється з редактора і які циферблати вже є на браслеті

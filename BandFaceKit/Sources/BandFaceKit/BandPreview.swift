@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: MIT
+//
+// Превʼю циферблата на екрані браслета через наш міні-застосунок (tools/preview_app, протокол — на початку index.js).
+// Показ іде у спільній сесії BandLink як фонова дія: будь-яка дія користувача (встановлення, перемикання) перериває
+// передачу картинки між повідомленнями, і тоді показ завершується помилкою `LinkError.superseded`.
+
+import Foundation
+
+public enum BandPreview {
+    public static let appID = "com.bandface.preview"
+
+    public enum Failure: Error, Sendable, Equatable {
+        /// Застосунку на браслеті немає
+        case notInstalled
+        /// Застосунок не відкрився або не підтвердив показ
+        case notShown
+    }
+
+    /// Найбільше перевірене повідомлення, байтів (Band 11, 23 грудня)
+    static let messageSize = 4096
+}
+
+/// Один показ у відкритій сесії.
+struct PreviewShow {
+    let session: BandSession
+    let app: RpkInfo
+    let number: Int
+    let isCurrent: @Sendable () async -> Bool
+    var pingWait: Duration = .milliseconds(1200)
+    var launchWait: Duration = .seconds(4)
+    var imageWait: Duration = .seconds(6)
+
+    /// `key` — ім'я, під яким картинка лишається на браслеті на наступні рази (nil — не зберігати)
+    func run(_ jpeg: Data, key: String?, open: Bool) async throws {
+        var alive = false
+        if open {
+            // ключ сам є перевіркою, що застосунок відкритий; без ключа — коротке запитання
+            try await say(key.map { "S\(number):\($0)" } ?? "P0:")
+            if let answer = await answer(timeout: pingWait) {
+                if answer.hasPrefix("c") { return }
+                alive = true
+            }
+        }
+        try await check()
+        if !alive {
+            try await launch()
+            try await check()
+            if let key {
+                try await say("S\(number):\(key)")
+                if let answer = await answer(timeout: pingWait), answer.hasPrefix("c") { return }
+            }
+        }
+        for attempt in 0..<2 {
+            let messages = Self.messages(jpeg, number: number, key: key).map { Command.messageToApp(app, $0) }
+            guard try await session.sendCommandsInWindow(messages, window: 3, ackTimeout: .milliseconds(1500), isCurrent: isCurrent) else {
+                throw BandLink.LinkError.superseded
+            }
+            let result = await answer(timeout: imageWait) { $0.hasPrefix("c") || $0.hasPrefix("e") }
+            if result?.hasPrefix("c") == true { return }
+            guard result != nil, attempt == 0 else { break }   // «e…» — картинка зіпсувалась у дорозі: ще раз
+            try await check()
+        }
+        throw BandPreview.Failure.notShown
+    }
+
+    private func check() async throws { if await !isCurrent() { throw BandLink.LinkError.superseded } }
+
+    private func say(_ text: String) async throws { try await session.sendCommandWithoutReply(Command.messageToApp(app, text)) }
+
+    /// Відкрити застосунок і дочекатися, поки він відповість
+    private func launch() async throws {
+        await session.clearAppEvents()
+        try await session.sendCommandWithoutReply(Command.phoneAppStatus(app, 1))
+        try await session.sendCommandWithoutReply(Command.launchApp(app, page: nil))
+        let end = ContinuousClock.now + launchWait
+        while ContinuousClock.now < end {
+            if await next(timeout: .milliseconds(500)) != nil { return }
+            try await session.sendCommandWithoutReply(Command.phoneAppStatus(app, 1))
+            try await say("P0:")
+        }
+        throw BandPreview.Failure.notShown
+    }
+
+    /// Відповідь саме про цю картинку: «c<n>», «m<n>», «e<n>:…», а на «P0:» — «p0:…»
+    private func answer(timeout: Duration, where matches: (String) -> Bool = { "cmep".contains($0.prefix(1)) }) async -> String? {
+        let end = ContinuousClock.now + timeout
+        while ContinuousClock.now < end {
+            guard let text = await next(timeout: end - .now) else { return nil }
+            let id = text.dropFirst().prefix { $0 != ":" }
+            if matches(text), id == "\(number)" || text.hasPrefix("p0:") { return text }
+        }
+        return nil
+    }
+
+    /// Наступний текст застосунку; на запитання браслета про стан телефона відповідаємо «на звʼязку»
+    private func next(timeout: Duration) async -> String? {
+        let end = ContinuousClock.now + timeout
+        while ContinuousClock.now < end {
+            guard let command = await session.nextAppEvent(timeout: end - .now) else { return nil }
+            if let text = command.textFromApp(app.id) { return text }
+            if command.matches(20, 6) { try? await session.sendCommandWithoutReply(Command.phoneAppStatus(app, 1)) }
+        }
+        return nil
+    }
+
+    static func messages(_ jpeg: Data, number: Int, key: String?) -> [String] {
+        let bytes = Array(jpeg), step = (BandPreview.messageSize - 16) / 4 * 3
+        var head = "I\(number):jpg:\(bytes.count)"
+        if let key { head += ":" + key }
+        var all = [head]
+        for start in stride(from: 0, to: bytes.count, by: step) {
+            let part = Data(bytes[start..<min(start + step, bytes.count)])
+            all.append("D\(start):" + part.base64EncodedString())
+        }
+        return all
+    }
+}
+
+extension BandLink {
+    /// Показує JPEG (розмір екрана браслета) на браслеті. Повертається, коли браслет підтвердив, що картинку видно.
+    public func showPreview(_ jpeg: Data, key: String?, authKey: [UInt8]) async throws {
+        try await perform(authKey: authKey, user: false) { session, _ in
+            try await self.show(jpeg, key: key, session: session)
+        }
+    }
+
+    private func show(_ jpeg: Data, key: String?, session: BandSession) async throws {
+        let turn = previewTurn
+        if previewApp == nil {
+            previewApp = try await RpkOperations(session: session).list().first { $0.id == BandPreview.appID }
+        }
+        guard let app = previewApp else { throw BandPreview.Failure.notInstalled }
+        previewNumber += 1
+        let show = PreviewShow(session: session, app: app, number: previewNumber,
+                               isCurrent: { [weak self] in await self?.previewTurn == turn })
+        let wasOpen = previewOpen
+        previewOpen = false
+        do {
+            try await show.run(jpeg, key: key, open: wasOpen)
+            previewOpen = true
+        } catch LinkError.superseded {
+            previewOpen = true   // застосунок відкрито, лише картинку не дослали
+            throw LinkError.superseded
+        }
+    }
+
+    /// Кинути картинку, що передається зараз (вибрали інший циферблат)
+    public func cancelPreview() { previewTurn += 1 }
+
+    /// Телефон ще показує циферблат. Нової сесії не відкриває: false — сесії вже немає, застосунок закриється сам.
+    public func keepPreview(authKey: [UInt8]) async -> Bool { await tell("K", authKey: authKey) }
+
+    /// Закрити застосунок на браслеті. Без сесії він закриється сам за пів хвилини тиші.
+    public func closePreview(authKey: [UInt8]) async {
+        previewTurn += 1
+        _ = await tell("X", authKey: authKey)
+        previewOpen = false
+    }
+
+    private func tell(_ text: String, authKey: [UInt8]) async -> Bool {
+        await acquire(user: false)
+        defer { release() }
+        guard previewOpen, let app = previewApp, let session = await ready(authKey: authKey) else { return false }
+        do { try await session.sendCommandWithoutReply(Command.messageToApp(app, text)); return true }
+        catch { return false }
+    }
+}

@@ -109,7 +109,9 @@ struct EditorView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showPreview) { PreviewView(project: project, theme: theme) }
+        .fullScreenCover(isPresented: $showPreview) { 
+            PreviewView(project: project, theme: theme, variant: variant, band: install?.preview ?? BandPreviewState.off)
+        }
         // стандартне вікно «Поділитися» (показ UIKit, як в інших застосунках), а не SwiftUI-аркуш
         .onChange(of: share?.id) { _ in
             guard let item = share else { return }

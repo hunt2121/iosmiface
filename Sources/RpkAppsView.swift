@@ -69,7 +69,12 @@ enum RpkListCache {
     static var deviceID: String?
     static var apps: [RpkInfo] = []
     static var loaded = false
-    static func store(_ id: String?, _ list: [RpkInfo]) { deviceID = id; apps = list; loaded = true }
+    /// Список щойно прочитано (показ превʼю на браслеті звіряє, чи його застосунок там є)
+    static var onStore: (@MainActor (String, [RpkInfo]) -> Void)?
+    static func store(_ id: String?, _ list: [RpkInfo]) {
+        deviceID = id; apps = list; loaded = true
+        if let id, let onStore { Task { @MainActor in onStore(id, list) } }
+    }
     static func clear() { deviceID = nil; apps = []; loaded = false }
 }
 

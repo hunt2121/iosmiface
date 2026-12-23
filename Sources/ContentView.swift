@@ -76,6 +76,12 @@ struct ContentView: View {
     @State private var lookColor = 0
     /// Превʼю вибраного стилю й кольору; nil — основний вигляд (картинка й анімація файла)
     @State private var lookImage: UIImage?
+    /// Показ на браслеті: вигляд, вибраний на картці, і основний вигляд файла
+    @StateObject private var bandPreview = BandPreview()
+    @State private var bandLook: BandLook?
+    @State private var bandMainLook: BandLook?
+    private struct BandLook { let id: String; let image: UIImage }
+    private var homeBandID: String? { tab == .faces && bandPreview.enabled ? bandLook?.id : nil }
     // Редактор циферблатів
     @StateObject private var editorStore = ProjectStore(deferLoad: true)
     /// Циферблат, відкритий у редакторі
@@ -150,10 +156,17 @@ struct ContentView: View {
         }
         // Редактор збирає .bin і передає сюди: встановлення йде звичним шляхом вкладки «Циферблати»
         .environment(\.faceInstall, FaceInstallAction(status: editorInstall, run: { data, name in installFromEditor(data, name: name) },
-                                                                refresh: { await syncDeviceFaces(force: true) }, band: connectedModel))
+                                                                refresh: { await syncDeviceFaces(force: true) }, band: connectedModel,
+                                                                preview: bandPreview))
+        .environmentObject(bandPreview)
         .preferredColorScheme(appTheme == "light" ? .light : (appTheme == "dark" ? .dark : nil))
         .onChange(of: tab) { newTab in
             if newTab != .settings { Task { await syncDeviceFaces() } }
+        }
+        // Головна: вибраний файл видно на браслеті, поки відкрито цю вкладку
+        .onChange(of: homeBandID) { [old = homeBandID] id in
+            if id != nil, let bandLook { bandPreview.show(bandLook.id, image: bandLook.image, keep: true) }
+            else if let old { bandPreview.hide(old) }
         }
         .onChange(of: activeFaceID) { editorInstall.activeID = $0 }
         // магазин: інший браслет — інші варіанти; куплене — без ціни на кнопці
@@ -167,27 +180,29 @@ struct ContentView: View {
             applyCatalog(); Task { await loadStorePreviews() }; selectKeyForConnected()
         }
         .onChange(of: purchases.owned) { _ in applyCatalog() }
-        .onChange(of: ble.connectedID) { if $0 == nil { editorInstall.activeID = nil; editorInstall.onBand = [] } }
+        .onChange(of: ble.connectedID) { if $0 == nil { bandPreview.disconnected(); editorInstall.activeID = nil; editorInstall.onBand = [] } }
         .onChange(of: ble.servicesReady) { ready in
             // Щоразу після підключення: список циферблатів, активний циферблат, батарея; для неспареного браслета ця ж автентифікація викликає спарювання.
             // Заодно відкривається спільна сесія, тож перша дія користувача вже не чекає
-            if ready { Task { await syncDeviceFaces(force: true, retryOnce: !launchSynced) } }
+            if ready { Task { await syncDeviceFaces(force: true, retryOnce: !launchSynced) }; bandPreview.connected() }
         }
         .onChange(of: scenePhase) { phase in
             // Відпускаємо браслет, щоб він вільно працював з Mi Fitness
-            if phase == .background && !busy && (ble.connectedID != nil || ble.isConnecting) {
+            if phase == .background && !busy && bandPreview.working == nil && (ble.connectedID != nil || ble.isConnecting) {
+                bandPreview.disconnected()
                 ble.disconnect(byUser: false)
             }
             // Повернулися в застосунок — знову підключаємося до запам'ятованого браслета
             if phase == .active { ble.reconnectLast() }
             // З'єднання лишилося (коротке згортання) — активний циферблат могли змінити на браслеті
-            if phase == .active && ble.isLinked { Task { await syncDeviceFaces() } }
+            if phase == .active && ble.isLinked { Task { await syncDeviceFaces() }; bandPreview.connected() }
             // Ключ міг змінитися в Mi Fitness (наприклад, після нового спарювання)
             if phase == .active { autoFindKey() }
             // мініатюри циферблатів для меню — з диска, не чекаючи списку з браслета
             if phase == .active { Task { @MainActor in await FaceThumbCache.preloadStored(); otherFaces = otherFaces } }
         }
         .onAppear {
+            bandPreview.attach(ble)
             autoFindKey()
             Task { @MainActor in await FaceThumbCache.preloadStored(); otherFaces = otherFaces }
         }
@@ -317,7 +332,15 @@ struct ContentView: View {
                       onDeleteRequest: { menuDelete = $0 },
                       otherFaces: otherFaces,
                       deviceName: ble.connectedName.map { Self.shortBandModel($0) } ?? String(localized: "Пристрій не підключено"),
-                      deviceInfo: ble.connectedName == nil ? BandInfo() : bandInfo)
+                      deviceInfo: ble.connectedName == nil ? BandInfo() : bandInfo,
+                      previewOn: bandPreview.enabled,
+                      previewWork: bandPreview.working,
+                      onPreview: { on in
+                          menuAction {
+                              guard !busy else { return String(localized: "Зачекайте, поки завершиться встановлення") }
+                              return await bandPreview.setEnabled(on)
+                          }
+                      })
     }
 
     /// Дія з меню (вибрати, видалити); помилку показуємо окремим вікном
@@ -645,6 +668,7 @@ struct ContentView: View {
                           : String(localized: "Увімкнення циферблата \(name)…"))
         do {
             let installer = FaceInstaller(ble: ble)
+            if !delete { await bandPreview.pause() }
             if delete {
                 let list = try await installer.deleteFace(id: id, authKey: key)
                 applyDeviceList(list)
@@ -789,7 +813,8 @@ struct ContentView: View {
             VStack(spacing: 16) {
             HStack(alignment: .center, spacing: 18) {
                 // вибрано не основний стиль чи колір — його превʼю (без анімації)
-                FaceCapsule(image: lookImage ?? filePreview, animation: lookImage == nil ? fileAnimation : nil)
+                FaceCapsule(image: lookImage ?? filePreview, onBand: bandPreview.shown != nil && bandPreview.shown == bandLook?.id,
+                            animation: lookImage == nil ? fileAnimation : nil)
                 // Права колонка має фіксовані «слоти»: інформація, кнопки, прогрес.
                 // Їхня висота не змінюється, тож нічого не стрибає.
                 VStack(alignment: .leading, spacing: 8) {
@@ -859,9 +884,9 @@ struct ContentView: View {
 
     /// Превʼю вибраного стилю й кольору; основний (перший стиль, перший колір) — картинка й анімація файла
     private func renderLook() {
-        guard let looks = fileLooks, let file = face else { lookImage = nil; return }
+        guard let looks = fileLooks, let file = face else { lookImage = nil; bandLook = bandMainLook; return }
         let style = min(lookStyle, looks.styles.count - 1), color = lookColor
-        guard style > 0 || color > 0 else { lookImage = nil; return }
+        guard style > 0 || color > 0 else { lookImage = nil; bandLook = bandMainLook; return }
         // рендер знає колір за номером у спільній таблиці, перемикач — за номером у списку стилю
         let own = styleColors(looks)
         let global = own.indices.contains(color) ? (looks.colors.firstIndex(of: own[color]) ?? color) : color
@@ -871,6 +896,7 @@ struct ContentView: View {
             // за цей час могли вибрати інший файл чи інший вигляд
             guard face?.data == file.data, lookStyle == style, lookColor == color else { return }
             lookImage = img
+            if let img, let main = bandMainLook { bandLook = BandLook(id: "\(main.id)/\(theme)/\(global)", image: img) }
         }
     }
 
@@ -1208,6 +1234,7 @@ struct ContentView: View {
                 // Оновлюємо екран лише при зміні на 1% або зміні етапу:
                 // частин сотні-тисячі, і кожне оновлення перемальовує вкладки
                 let throttle = ProgressThrottle()
+                await bandPreview.pause()
                 let text = try await FaceInstaller(ble: ble).install(face, authKey: key, replace: fromEditor) { value, text in
                     guard throttle.shouldUpdate(value: value, text: text) else { return }
                     progress = value
@@ -1304,6 +1331,8 @@ struct ContentView: View {
         lookStyle = 0
         lookColor = 0
         lookImage = nil
+        bandLook = nil
+        bandMainLook = nil
         Task { @MainActor in
             let looks = await Task.detached(priority: .userInitiated) { FacePreviews.looks(for: data) }.value
             guard face?.data == file.data else { return }
@@ -1311,9 +1340,14 @@ struct ContentView: View {
         }
         Task { @MainActor in
             // один виклик: картинка й анімація з того самого кешу, що й у магазині
-            let shots = await Task.detached(priority: .userInitiated) { FacePreviews.get(for: data) }.value
+            let (shots, id) = await Task.detached(priority: .userInitiated) { (FacePreviews.get(for: data), PreviewFiles.name(data)) }.value
             // за цей час могли вибрати інший файл
-            guard let shots, face?.data == file.data else { return }
+            guard face?.data == file.data else { return }
+            if let image = shots?.main ?? filePreview {
+                bandMainLook = BandLook(id: "file/" + id, image: image)
+                if lookStyle == 0 && lookColor == 0 { bandLook = bandMainLook } else { renderLook() }
+            }
+            guard let shots else { return }
             filePreview = shots.main
             fileAnimation = shots.gif
         }

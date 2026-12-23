@@ -45,7 +45,7 @@ public struct BandPreviewImage: Sendable {
 }
 
 struct PreviewTest {
-    static let appID = "com.bandface.preview"
+    static let appID = BandPreview.appID
     let session: BandSession
     let report: @Sendable (String) -> Void
     var wait: Duration = .seconds(3)

@@ -152,19 +152,35 @@ final class MockBand: BandTransport, @unchecked Sendable {
                 l.message(1) { $0.string(1, "com.test"); $0.bytes(2, [1]); $0.string(5, "Test") }
                 if self.previewLimit != nil { l.message(1) { $0.string(1, PreviewTest.appID); $0.bytes(2, [2]) } }
             } } }]
+        case (20, 4):
+            previewRunning = true
+            return []
         case (20, 8):
+            if let data = command.root.bytes(at: [22, 9, 2]), let text = String(bytes: data, encoding: .utf8), text == "K" || text == "X" {
+                previewWords.append(text)
+                if text == "X" { previewRunning = false }
+                return []
+            }
             guard let limit = previewLimit, let data = command.root.bytes(at: [22, 9, 2]), data.count <= limit,
                   let text = String(bytes: data, encoding: .utf8), let colon = text.firstIndex(of: ":") else { return [] }
+            guard previewRunning || !previewNeedsLaunch else { return [] }
             let head = text[text.index(after: text.startIndex)..<colon], tail = text[text.index(after: colon)...]
             switch text.first {
             case "P": return [appReply("p\(head):\(data.count)")]
-            case "I": previewSize = Int(tail.split(separator: ":")[1])!; previewData = Data(); return []
+            case "I":
+                let parts = tail.split(separator: ":")
+                previewSize = Int(parts[1])!; previewData = Data(); previewID = String(head); previewKey = parts.count > 2 ? String(parts[2]) : nil
+                return []
+            case "S":
+                previewAsked.append(String(tail))
+                return [appReply((previewSaved.contains(String(tail)) ? "c" : "m") + head)]
             default:
                 guard Int(head) == previewData.count, let part = Data(base64Encoded: String(tail)) else { return [appReply("e0:order")] }
                 previewData += part
                 guard previewData.count == previewSize else { return [] }
                 previews.append(previewData)
-                return [appReply("d\(previews.count):\(previewSize):1:1"), appReply("c\(previews.count)")]
+                if let previewKey { previewSaved.insert(previewKey) }
+                return [appReply("d\(previews.count):\(previewSize):1:1"), appReply("c\(previewID)")]
             }
         case (2, 92):
             return [Command.build(2, 92)]
@@ -185,7 +201,13 @@ final class MockBand: BandTransport, @unchecked Sendable {
     /// Міні-застосунок «превʼю»: nil — не встановлений, 0 — мовчить, інакше найбільше повідомлення, яке він отримає
     var previewLimit: Int?
     private(set) var previews: [Data] = []
-    private var previewData = Data(), previewSize = 0
+    private var previewData = Data(), previewSize = 0, previewKey: String?, previewID = ""
+    /// true — застосунок відповідає лише після запуску (20/4)
+    var previewNeedsLaunch = false
+    var previewRunning = false
+    var previewSaved: Set<String> = []
+    private(set) var previewAsked: [String] = []
+    private(set) var previewWords: [String] = []
     private func appReply(_ text: String) -> [UInt8] {
         Command.build(20, 9) { w in w.message(22) { r in r.message(10) { m in
             m.message(1) { $0.string(1, PreviewTest.appID); $0.bytes(2, [2]) }

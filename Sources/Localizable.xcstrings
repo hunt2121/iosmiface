@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "uk",
   "strings": {
+    "Показувати превʼю": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Показувати превʼю" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Show previews" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Показывать превью" } }
+      }
+    },
+    "Видно на екрані пристрою": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Видно на екрані пристрою" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Shown on the device screen" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Видно на экране устройства" } }
+      }
+    },
+    "Встановлюється…": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Встановлюється…" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Installing…" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Устанавливается…" } }
+      }
+    },
+    "Видаляється…": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Видаляється…" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Removing…" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Удаляется…" } }
+      }
+    },
+    "Показувати на пристрої": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Показувати на пристрої" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Show on device" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Показывать на устройстве" } }
+      }
+    },
+    "Спершу ввімкніть «Показувати превʼю» в меню на Головній": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": { "stringUnit": { "state": "translated", "value": "Спершу ввімкніть «Показувати превʼю» в меню на Головній" } },
+        "en": { "stringUnit": { "state": "translated", "value": "First turn on “Show previews” in the Home menu" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Сначала включите «Показывать превью» в меню на Главной" } }
+      }
+    },
     " (копія)": {
       "extractionState": "manual",
       "localizations": {

@@ -38,6 +38,12 @@ public actor BandLink {
     private var yielding = false
     private var idleTask: Task<Void, Never>?
     private var activation = 0
+    /// Превʼю на браслеті (BandPreview.swift): наш застосунок на цьому браслеті, чи відкрито його, номер картинки.
+    /// `previewTurn` зростає, коли картинку, що передається, треба кинути: користувач щось натиснув або вибрав інший циферблат
+    var previewApp: RpkInfo?
+    var previewOpen = false
+    var previewNumber = 0
+    var previewTurn = 0
 
     /// `makeSession` створює сесію й підписує її на дані браслета (кожен виклик — нова сесія).
     /// `onSessionEnd` — відписати: закрита сесія не повинна підтверджувати кадри, призначені Mi Fitness.
@@ -55,7 +61,8 @@ public actor BandLink {
     private var backgroundQueue: [CheckedContinuation<Void, Never>] = []
 
     /// Дії виконуються по одній; дія користувача йде перед фоновим читанням, що ще не почалося.
-    private func acquire(user: Bool) async {
+    func acquire(user: Bool) async {
+        if user { previewTurn += 1 }
         idleTask?.cancel()
         idleTask = nil
         guard running else { running = true; return }
@@ -64,7 +71,7 @@ public actor BandLink {
         }
     }
 
-    private func release() {
+    func release() {
         if !userQueue.isEmpty { userQueue.removeFirst().resume(); return }
         if !backgroundQueue.isEmpty { backgroundQueue.removeFirst().resume(); return }
         running = false
@@ -104,11 +111,17 @@ public actor BandLink {
     private func drop(silently: Bool = false) async {
         guard let old = session else { return }
         session = nil
+        // превʼю на браслеті закриваємо разом із сесією: інакше воно висіло б там ще пів хвилини
+        if previewOpen, !silently, let previewApp {
+            try? await old.sendCommandWithoutReply(Command.messageToApp(previewApp, "X"))
+        }
+        previewApp = nil
+        previewOpen = false
         if silently { await old.connectionLost() } else { await old.close() }
         await onSessionEnd()
     }
 
-    private func ready(authKey: [UInt8]) async -> BandSession? {
+    func ready(authKey: [UInt8]) async -> BandSession? {
         guard let session, !yielding, sessionKey == authKey else { return nil }
         guard await session.state == .authenticated, await !session.closedByBand else { return nil }
         return session
@@ -165,7 +178,7 @@ public actor BandLink {
 
     /// Після невдалої дії невідомо, у якому стані браслет: наступна почне з чистої сесії.
     private func fail<T>(_ error: Error) async throws -> T {
-        if error as? LinkError != .superseded { await drop() }
+        if error as? LinkError != .superseded, !(error is BandPreview.Failure) { await drop() }
         throw error
     }
 
@@ -261,6 +274,7 @@ public actor BandLink {
     public func installRpk(_ file: RpkFile, update: Bool = false, authKey: [UInt8],
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> [RpkInfo] {
         let sending = LockedFlag()
+        previewApp = nil
         return try await perform(authKey: authKey, user: true, retry: { !sending.value }) { session, reused in
                 try await self.probe(session, reused)
             return try await RpkOperations(session: session).install(file, update: update) { sent, total in
@@ -271,7 +285,9 @@ public actor BandLink {
     }
 
     public func deleteRpk(_ app: RpkInfo, authKey: [UInt8]) async throws -> [RpkInfo] {
-        try await perform(authKey: authKey, user: true) { session, _ in try await RpkOperations(session: session).delete(app) }
+        previewApp = nil
+        previewOpen = false
+        return try await perform(authKey: authKey, user: true) { session, _ in try await RpkOperations(session: session).delete(app) }
     }
 }
 

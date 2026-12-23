@@ -184,6 +184,84 @@ final class BandLinkTests: XCTestCase {
         band.activeFace = file.id   // браслет прийняв файл, а підтвердження загубилося
         try await link.install(file, authKey: authKey)
     }
+
+    // MARK: Превʼю на браслеті
+
+    private func makePreviewBand() -> MockBand {
+        let band = makeBand()
+        band.previewLimit = BandPreview.messageSize
+        band.previewNeedsLaunch = true
+        return band
+    }
+
+    func testPreviewIsSentOnceAndThenShownFromBand() async throws {
+        let band = makePreviewBand(), link = makeLink(band)
+        let a = Data((0..<14_000).map { UInt8($0 % 251) }), b = Data((0..<9000).map { UInt8($0 % 13) })
+        try await link.showPreview(a, key: "aa", authKey: authKey)
+        try await link.showPreview(b, key: "bb", authKey: authKey)
+        try await link.showPreview(a, key: "aa", authKey: authKey)
+        XCTAssertEqual(band.previews, [a, b])
+        XCTAssertEqual(band.commandsReceived.filter { $0 == "20/4" }.count, 1)
+        XCTAssertEqual(band.commandsReceived.filter { $0 == "20/0" }.count, 1)
+        try await link.showPreview(b, key: nil, authKey: authKey)   // редактор: без ключа — завжди передається
+        XCTAssertEqual(band.previews.count, 3)
+    }
+
+    func testPreviewReopensAppClosedOnBand() async throws {
+        let band = makePreviewBand(), link = makeLink(band)
+        try await link.showPreview(Data(count: 100), key: "aa", authKey: authKey)
+        band.previewRunning = false
+        try await link.showPreview(Data(count: 200), key: "bb", authKey: authKey)
+        XCTAssertEqual(band.previews.count, 2)
+        XCTAssertEqual(band.commandsReceived.filter { $0 == "20/4" }.count, 2)
+    }
+
+    func testPreviewKeepAndClose() async throws {
+        let band = makePreviewBand(), link = makeLink(band)
+        let before = await link.keepPreview(authKey: authKey)
+        XCTAssertFalse(before)
+        XCTAssertTrue(band.commandsReceived.isEmpty)   // заради «ще тут» нову сесію не відкриваємо
+        try await link.showPreview(Data(count: 100), key: nil, authKey: authKey)
+        let kept = await link.keepPreview(authKey: authKey)
+        XCTAssertTrue(kept)
+        await link.closePreview(authKey: authKey)
+        let after = await link.keepPreview(authKey: authKey)
+        XCTAssertFalse(after)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(band.previewWords, ["K", "X"])
+    }
+
+    func testPreviewWithoutAppKeepsSession() async throws {
+        let band = makeBand(), link = makeLink(band)
+        do { try await link.showPreview(Data(count: 100), key: nil, authKey: authKey); XCTFail("no error") }
+        catch { XCTAssertEqual(error as? BandPreview.Failure, .notInstalled) }
+        let keys = band.commandsReceived.filter { $0 == "1/26" }.count
+        _ = try await link.faces(authKey: authKey)
+        XCTAssertEqual(band.commandsReceived.filter { $0 == "1/26" }.count, keys)
+    }
+
+    func testPreviewStopsWhenAnotherIsChosen() async throws {
+        let band = makePreviewBand()
+        let session = BandSession(transport: band)
+        band.keep(session)
+        try await session.open()
+        try await session.authenticate(authKey: authKey)
+        let app = try await RpkOperations(session: session).list().first { $0.id == BandPreview.appID }!
+        let counter = Counter()
+        let show = PreviewShow(session: session, app: app, number: 1, isCurrent: { await counter.next() < 6 })
+        do { try await show.run(Data(count: 60_000), key: nil, open: false); XCTFail("no error") }
+        catch { XCTAssertEqual(error as? BandLink.LinkError, .superseded) }
+        XCTAssertTrue(band.previews.isEmpty)
+        // наступна картинка після кинутої доходить цілою
+        try await PreviewShow(session: session, app: app, number: 2, isCurrent: { true }).run(Data(count: 7000), key: nil, open: true)
+        XCTAssertEqual(band.previews, [Data(count: 7000)])
+        await session.close()
+    }
+}
+
+private actor Counter {
+    private var n = 0
+    func next() -> Int { n += 1; return n }
 }
 
 extension MockBand {

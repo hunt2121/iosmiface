@@ -745,12 +745,22 @@
 [var body] .font(.footnote).foregroundStyle(.secondary)
 [var body] .padding(.vertical, 4)
 [var body] .navigationBarTitleDisplayMode(.inline)
+[var body] let below: CGFloat = hasBand ? 82 + (hint ? max(0, 60 - 2 * geo.safeAreaInsets.bottom) : 0) : 0
 [var body] Color.black.ignoresSafeArea()
-[var body] ZStack(alignment: .topLeading) {
-[var body] .frame(width: (s.frames.first?.size.width ?? 0) * fit, height: (s.frames.first?.size.height ?? 0) * fit)
-[var body] .offset(x: s.x * fit, y: s.y * fit)
+[var body] VStack(spacing: 30) {
 [var body] .frame(width: CGFloat(dev.width) * fit, height: CGFloat(dev.height) * fit)
 [var body] .background(Color.black.ignoresSafeArea())
+[func face] return ZStack(alignment: .topLeading) {
+[func face] .frame(width: (s.frames.first?.size.width ?? 0) * fit, height: (s.frames.first?.size.height ?? 0) * fit)
+[func face] .offset(x: s.x * fit, y: s.y * fit)
+[func bandToggle] .padding(.leading, 20)
+[func bandToggle] .padding(.trailing, 14)
+[func bandToggle] .frame(height: 52)
+[func bandToggle] .overlay(alignment: .top) {
+[func bandToggle] .font(.footnote)
+[func bandToggle] .multilineTextAlignment(.center)
+[func bandToggle] .offset(y: 65)
+[func bandToggle] .padding(.horizontal, 36)
 ```
 
 ## Файл: FaceEditor/Editor/Views/ShotSetSheet.swift — FaceEditor/Editor/Views/ShotSetSheet.swift

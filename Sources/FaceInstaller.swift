@@ -1,4 +1,5 @@
 import UIKit
+import CryptoKit
 import BandFaceKit
 
 /// Встановлення циферблата через BandFaceKit поверх уже підключеного браслета.
@@ -135,6 +136,11 @@ final class FaceInstaller {
     func sendPreviews(_ images: [BandPreviewImage], authKey: [UInt8],
                       log: @escaping @Sendable (String) -> Void) async throws -> Bool {
         try await run(authKey: authKey) { try await $0.previewTest(images, authKey: authKey, report: log) }
+    }
+
+    /// Превʼю на браслеті (BandPreview внизу файла)
+    func showPreview(_ jpeg: Data, key: String?, authKey: [UInt8]) async throws {
+        try await run(authKey: authKey) { try await $0.showPreview(jpeg, key: key, authKey: authKey) }
     }
 
     /// Перша команда Mi Fitness після автентифікації (2/92: 4.59.1 = 2)
@@ -364,7 +370,7 @@ extension FaceInstaller {
     }
 
     /// Розмір екрана браслета, чорне тло: менше даних, ніж у превʼю магазину
-    private static func bandSized(_ image: UIImage) -> UIImage {
+    nonisolated static func bandSized(_ image: UIImage) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -373,6 +379,303 @@ extension FaceInstaller {
             UIColor.black.setFill()
             context.fill(CGRect(origin: .zero, size: size))
             image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
+
+// MARK: - Превʼю на екрані браслета
+
+/// Показує на браслеті циферблат, відкритий на Головній, у магазині чи в перегляді редактора.
+/// Увімкнули в меню на Головній — на браслет ставиться наш міні-застосунок (Assets: BandPreviewApp), вимкнули — видаляється.
+/// На браслеті завжди лише останній вибраний циферблат: новий вибір перериває передачу попереднього.
+@MainActor
+final class BandPreview: BandPreviewState {
+    enum Work { case installing, removing }
+    @Published private(set) var working: Work?
+
+    private struct Target { let id: String; let image: UIImage; let keep: Bool }
+    private var target: Target?
+    /// Циферблат, який треба показати, але не зараз: щойно встановили або перемкнули інший — його й видно на браслеті
+    private var held = false
+    private var sentID: String?
+    private var loop: Task<Void, Never>?
+    private var hiding: Task<Void, Never>?
+    private var keeping: Task<Void, Never>?
+    private weak var ble: BLEManager?
+
+    /// Браслети, на яких показ увімкнено, і ті, з яких застосунок треба прибрати при наступному підключенні
+    private var devices: Set<String> { didSet { UserDefaults.standard.set(devices.sorted(), forKey: "bandPreviewDevices") } }
+    private var leftovers: Set<String> { didSet { UserDefaults.standard.set(leftovers.sorted(), forKey: "bandPreviewLeftovers") } }
+    private var device: String? { didSet { UserDefaults.standard.set(device, forKey: "bandPreviewDevice") } }
+
+    override init() {
+        let store = UserDefaults.standard
+        devices = Set(store.stringArray(forKey: "bandPreviewDevices") ?? [])
+        leftovers = Set(store.stringArray(forKey: "bandPreviewLeftovers") ?? [])
+        device = store.string(forKey: "bandPreviewDevice")
+        super.init()
+        inEditor = store.object(forKey: "bandPreviewInEditor") as? Bool ?? true
+        refresh()
+    }
+
+    func attach(_ ble: BLEManager) {
+        self.ble = ble
+        RpkListCache.onStore = { [weak self] in self?.listRead($0, $1) }
+    }
+
+    private var key: [UInt8]? {
+        guard let key = Hex.decode(KeychainStore.load(account: "authKey") ?? ""), key.count == 16 else { return nil }
+        return key
+    }
+    private var ready: Bool { ble?.connectedID != nil && ble?.servicesReady == true }
+
+    private func refresh() {
+        let on = device.map { devices.contains($0) } ?? false
+        if on != enabled { enabled = on }
+    }
+
+    // MARK: Увімкнення
+
+    override func setInEditor(_ on: Bool) {
+        inEditor = on
+        UserDefaults.standard.set(on, forKey: "bandPreviewInEditor")
+    }
+
+    /// Пункт меню на Головній. Повертає текст помилки; тоді все лишається як було.
+    func setEnabled(_ on: Bool) async -> String? {
+        guard working == nil, on != enabled else { return nil }
+        if !on, !ready, let device {
+            // браслета поруч немає: застосунок приберемо, коли підключиться
+            turn(false, device)
+            leftovers.insert(device)
+            return nil
+        }
+        guard let ble, ready, let id = ble.connectedID.map({ String(describing: $0) }) else { return BandError.notConnected.localizedDescription }
+        guard let key else { return String(localized: "Спершу додайте ключ пристрою") }
+        working = on ? .installing : .removing
+        defer { working = nil }
+        do {
+            if on { try await install(ble, key) } else { try await remove(ble, key) }
+            turn(on, id)
+            leftovers.remove(id)
+            return nil
+        } catch {
+            ble.addLog(error.localizedDescription)
+            return error.localizedDescription
+        }
+    }
+
+    private func turn(_ on: Bool, _ id: String) {
+        if on { devices.insert(id) } else { devices.remove(id) }
+        setInEditor(on)
+        refresh()
+        if !enabled { forget() }
+    }
+
+    private func install(_ ble: BLEManager, _ key: [UInt8]) async throws {
+        guard let data = NSDataAsset(name: "BandPreviewApp")?.data else { throw RpkError.invalidFile("no BandPreviewApp") }
+        let file = try RpkFile(data: data), installer = FaceInstaller(ble: ble)
+        var list = try await installer.rpkList(authKey: key)
+        if let old = list.first(where: { $0.id == file.id }) {
+            if let version = old.versionCode, version >= file.versionCode { return save(list, ble) }
+            // стара версія: спершу прибираємо — так не важливо, чи прийме браслет оновлення поверх неї
+            list = try await installer.deleteRpk(old, authKey: key)
+        }
+        do {
+            list = try await installer.installRpk(file, authKey: key)
+        } catch where !(error is RpkError) {
+            // зв'язок міг обірватися, поки браслет реєстрував застосунок: дивимось, чи він там є
+            guard let found = await confirm(file.id, ble, installer, key) else { throw error }
+            list = found
+        }
+        RpkIconCache.store(id: file.id, png: file.icon)
+        save(list, ble)
+    }
+
+    private func confirm(_ id: String, _ ble: BLEManager, _ installer: FaceInstaller, _ key: [UInt8]) async -> [RpkInfo]? {
+        for _ in 0..<4 {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if ble.connectedID == nil { ble.reconnectLast() }
+            guard ready, let list = try? await installer.rpkList(authKey: key) else { continue }
+            if list.contains(where: { $0.id == id }) { return list }
+        }
+        return nil
+    }
+
+    private func remove(_ ble: BLEManager, _ key: [UInt8]) async throws {
+        await close()
+        let installer = FaceInstaller(ble: ble)
+        var list = try await installer.rpkList(authKey: key)
+        if let app = list.first(where: { $0.id == BandFaceKit.BandPreview.appID }) {
+            list = try await installer.deleteRpk(app, authKey: key)
+        }
+        save(list, ble)
+    }
+
+    private func save(_ list: [RpkInfo], _ ble: BLEManager) {
+        RpkListCache.store(ble.connectedID.map { String(describing: $0) }, list)
+    }
+
+    /// Прочитано список застосунків браслета: пункт меню має відповідати тому, що там насправді
+    private func listRead(_ id: String, _ list: [RpkInfo]) {
+        guard working == nil else { return }
+        let present = list.contains { $0.id == BandFaceKit.BandPreview.appID }
+        if devices.contains(id), !present { turn(false, id) }   // видалили в «Застосунках» чи на браслеті
+        guard leftovers.contains(id) else { return }
+        guard present, let ble, let key else { leftovers.remove(id); return }
+        working = .removing
+        Task {
+            defer { working = nil }
+            do { try await remove(ble, key); leftovers.remove(id) } catch { ble.addLog(error.localizedDescription) }
+        }
+    }
+
+    // MARK: Показ
+
+    override func show(_ id: String, image: UIImage, keep: Bool) {
+        guard enabled else { return }
+        hiding?.cancel()
+        held = false
+        guard target?.id != id || sentID != id else { return }
+        let replacing = target?.id != id && loop != nil
+        target = Target(id: id, image: image, keep: keep)
+        if shown != id { shown = nil }
+        if replacing, let link = ble?.link { Task { await link.cancelPreview() } }
+        start()
+    }
+
+    /// Екран із циферблатом закрито. Наступний зазвичай відкривають одразу, тож застосунок на браслеті ще мить чекає
+    override func hide(_ id: String) {
+        guard target?.id == id else { return }
+        target = nil
+        hiding?.cancel()
+        hiding = Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled, target == nil else { return }
+            await close()
+        }
+    }
+
+    /// Перед встановленням чи перемиканням циферблата: на браслеті має бути видно його, а не превʼю
+    func pause() async {
+        held = true
+        await close()
+    }
+
+    /// Браслет підключився: показати те, що відкрито на екрані
+    func connected() {
+        guard let id = ble?.connectedID else { return }
+        device = String(describing: id)
+        refresh()
+        start()
+    }
+
+    func disconnected() {
+        sentID = nil
+        shown = nil
+        keeping?.cancel()
+    }
+
+    private func forget() {
+        target = nil
+        hiding?.cancel()
+        Task { await close() }
+    }
+
+    private func close() async {
+        keeping?.cancel()
+        sentID = nil
+        shown = nil
+        guard let link = ble?.link, let key else { return }
+        await link.closePreview(authKey: key)
+    }
+
+    private func start() {
+        guard loop == nil else { return }
+        loop = Task { await run() }
+    }
+
+    private func run() async {
+        defer { loop = nil }
+        while let t = target, t.id != sentID, !held, enabled, ready, let ble, let key {
+            guard let picture = await PreviewFiles.jpeg(t.image, id: t.id, keep: t.keep) else { return }
+            guard target?.id == t.id, !held else { continue }
+            do {
+                try await FaceInstaller(ble: ble).showPreview(picture.data, key: picture.key, authKey: key)
+                guard target?.id == t.id, !held else { continue }
+                sentID = t.id
+                shown = t.id
+                keepAlive()
+            } catch BandLink.LinkError.superseded {
+                // перервала дія користувача: вона йде першою
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            } catch BandFaceKit.BandPreview.Failure.notInstalled {
+                if working == nil, let device { turn(false, device) }
+                return
+            } catch {
+                ble.debug("preview: \(error)")
+                // не вийшло — чекаємо наступного циферблата; якщо його вже вибрали, показуємо його
+                if target?.id == t.id { return }
+            }
+        }
+    }
+
+    /// Застосунок на браслеті закривається після 30 с тиші: поки циферблат відкрито на телефоні, нагадуємо про себе
+    private func keepAlive() {
+        keeping?.cancel()
+        keeping = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                guard !Task.isCancelled, let link = ble?.link, let key else { return }
+                guard await link.keepPreview(authKey: key) else {
+                    if !Task.isCancelled { shown = nil; sentID = nil }
+                    return
+                }
+            }
+        }
+    }
+}
+
+/// Готові до передачі превʼю: JPEG розміру екрана браслета. Останні 40 лежать на диску — як і на браслеті.
+enum PreviewFiles {
+    static let limit = 40
+    private static let folder: URL? = {
+        guard let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("BandPreviews", isDirectory: true) else { return nil }
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
+
+    /// `key` — ім'я картинки на браслеті: з її вмісту, тож оновлений циферблат завжди передається заново
+    static func jpeg(_ image: UIImage, id: String, keep: Bool) async -> (data: Data, key: String?)? {
+        await Task.detached(priority: .userInitiated) { () -> (data: Data, key: String?)? in
+            guard keep else { return render(image).map { ($0, nil) } }
+            let file = folder?.appendingPathComponent(name(Data(id.utf8)) + ".jpg")
+            if let file, let data = try? Data(contentsOf: file) {
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+                return (data, name(data))
+            }
+            guard let data = render(image) else { return nil }
+            if let file { try? data.write(to: file, options: .atomic); prune() }
+            return (data, name(data))
+        }.value
+    }
+
+    private static func render(_ image: UIImage) -> Data? {
+        FaceInstaller.bandSized(image).jpegData(compressionQuality: 0.45)
+    }
+
+    static func name(_ data: Data) -> String {
+        Insecure.MD5.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Зайві — ті, які найдовше не показували
+    private static func prune() {
+        guard let folder, let files = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.contentModificationDateKey]), files.count > limit else { return }
+        func date(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
+        for url in files.map({ ($0, date($0)) }).sorted(by: { $0.1 > $1.1 }).dropFirst(limit).map(\.0) {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 }

@@ -362,14 +362,14 @@ public actor BandSession {
 
     /// Чекає, поки непідтверджених частин стане менше `limit`.
     /// Якщо підтверджень немає `fileAckTimeout`, надсилає непідтверджені частини повторно.
-    private func waitForFileAcks(below limit: Int) async throws {
+    private func waitForFileAcks(below limit: Int, timeout: Duration? = nil) async throws {
         var resends = 0
         while unackedFileFrames.count >= limit {
             // Браслет сам повідомив, що прийом перервано, — далі надсилати немає сенсу
             if let status = installStatus, status != Self.installedStatus {
                 throw BandError.installAborted(status: status)
             }
-            if await waitForBandAck(timeout: configuration.fileAckTimeout) {
+            if await waitForBandAck(timeout: timeout ?? configuration.fileAckTimeout) {
                 resends = 0
                 continue
             }
@@ -506,7 +506,7 @@ public actor BandSession {
         }
     }
 
-    // MARK: - Повідомлення застосунків .rpk (тест превʼю, див. PreviewTest.swift)
+    // MARK: - Повідомлення застосунків .rpk (див. BandPreview.swift, PreviewTest.swift)
 
     private var appEvents: [Command] = []
     private var appEventWaiter: (id: UUID, continuation: CheckedContinuation<Command?, Never>)?
@@ -531,16 +531,21 @@ public actor BandSession {
     }
 
     /// Багато команд поспіль без відповіді: не більше вікна в дорозі, непідтверджені повторюються (як частини файлу).
-    func sendCommandsInWindow(_ bodies: [[UInt8]]) async throws {
+    /// `isCurrent` повертає false — решту не надсилаємо (результат — false).
+    @discardableResult
+    func sendCommandsInWindow(_ bodies: [[UInt8]], window: Int? = nil, ackTimeout: Duration? = nil,
+                              isCurrent: @Sendable () async -> Bool = { true }) async throws -> Bool {
         guard state == .authenticated, let keys else { throw BandError.notAuthenticated }
         unackedFileFrames.removeAll()
         installStatus = nil
         for body in bodies {
             try Task.checkCancellation()
-            try await waitForFileAcks(below: max(configuration.fileWindow / 2, 1))
+            try await waitForFileAcks(below: max(window ?? configuration.fileWindow / 2, 1), timeout: ackTimeout)
+            guard await isCurrent() else { return false }
             try await writeData(DataPacket(channel: .protobuf, opcode: .encrypted, body: keys.encryptCommand(body)), trackAck: true)
         }
-        try await waitForFileAcks(below: 1)
+        try await waitForFileAcks(below: 1, timeout: ackTimeout)
+        return true
     }
 
     /// Чекає, поки браслет сам надішле команду «тип/підтип» (або вже надіслав після початку

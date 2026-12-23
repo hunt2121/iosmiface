@@ -34,7 +34,7 @@ final class FaceRenderer {
     init(_ p: FaceProject) { self.p = p }
 
     /// Ресурс за посиланням; для картинок — версія вибраного кольорового варіанта, якщо вона є
-    private func pick(_ ref: String?) -> XNode? {
+    func pick(_ ref: String?) -> XNode? {
         guard let base = p.resource(ref: ref) else { return nil }
         guard colorVariant > 0, base.tag == "Image" || base.tag == "ImageArray" else { return base }
         return ColorVariants.variant(p, of: base, index: colorVariant) ?? base

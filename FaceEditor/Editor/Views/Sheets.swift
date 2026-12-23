@@ -754,12 +754,17 @@ struct BackgroundSheet: View {
 struct PreviewView: View {
     @ObservedObject var project: FaceProject
     let theme: Int
+    /// Кольоровий варіант, вибраний на полотні
+    let variant: Int
+    /// Показ на браслеті; `off` — редактор без BandFace, перемикача немає
+    @ObservedObject var band: BandPreviewState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
     @State private var renderer: FaceRenderer?
-    @State private var sprite: SpriteLayer?
+    @State private var sprites: [SpriteLayer] = []
+    @State private var bandID = "editor-" + UUID().uuidString
 
-    /// Анімація на темі: шари під нею й над нею малюються раз на секунду (живий час), а сама анімація —
+    /// Анімація на темі: шари між анімаціями малюються раз на секунду (живий час), а сама анімація —
     /// кадрами з циферблата в UIImageView (без перемальовування всього екрана 16 разів на секунду)
     struct SpriteLayer {
         let index: Int
@@ -769,56 +774,112 @@ struct PreviewView: View {
         let repeats: Int
     }
 
+    private var hasBand: Bool { band !== BandPreviewState.off }
+    private var showsOnBand: Bool { hasBand && band.enabled && band.inEditor }
+
     var body: some View {
         GeometryReader { geo in
             let dev = project.meta.device
+            // місце під перемикач (52) і відступ до нього (30); підказка під ним заходить у нижню системну смугу
+            let hint = hasBand && !band.enabled
+            let below: CGFloat = hasBand ? 82 + (hint ? max(0, 60 - 2 * geo.safeAreaInsets.bottom) : 0) : 0
             // рівно під фізичні пікселі капсули на весь екран
-            let fit = min((geo.size.width - 80) / CGFloat(dev.width), (geo.size.height - 80) / CGFloat(dev.height))
+            let fit = min((geo.size.width - 80) / CGFloat(dev.width), (geo.size.height - (hasBand ? 41 : 80) - below) / CGFloat(dev.height))
             ZStack {
                 Color.black.ignoresSafeArea()
-                TimelineView(.periodic(from: Date(), by: 1)) { _ in
-                    let r = renderer ?? FaceRenderer(project)
-                    let s = sprite
-                    let below = { () -> UIImage in
-                        r.live = true
-                        let filter: ((Int) -> Bool)? = s.map { sp -> (Int) -> Bool in { $0 < sp.index } }
-                        return r.render(theme: theme, scale: max(1, fit * displayScale), layers: filter).0
-                    }()
-                    let above: UIImage? = s.map { sp -> UIImage in
-                        r.render(theme: theme, scale: max(1, fit * displayScale), layers: { $0 > sp.index }, opaque: false).0
+                VStack(spacing: 30) {
+                    TimelineView(.periodic(from: Date(), by: 1)) { _ in
+                        face(fit)
+                            .frame(width: CGFloat(dev.width) * fit, height: CGFloat(dev.height) * fit)
+                            .clipped()
+                            .faceCapsule(onBand: band.shown == bandID)
                     }
-                    ZStack(alignment: .topLeading) {
-                        Image(uiImage: below).resizable()
-                        if let s {
-                            SpriteFramesView(frames: s.frames, duration: s.duration, repeats: s.repeats)
-                                .frame(width: (s.frames.first?.size.width ?? 0) * fit, height: (s.frames.first?.size.height ?? 0) * fit)
-                                .offset(x: s.x * fit, y: s.y * fit)
-                        }
-                        if let above { Image(uiImage: above).resizable() }
-                    }
-                    .frame(width: CGFloat(dev.width) * fit, height: CGFloat(dev.height) * fit)
-                    .clipped()
-                    .faceCapsule()
+                    if hasBand { bandToggle(hint: hint) }
                 }
             }
         }
         .background(Color.black.ignoresSafeArea())
         .onAppear {
             let r = FaceRenderer(project)
+            r.colorVariant = variant
+            r.live = true
             renderer = r
-            let ls = project.layouts(theme)
-            if let i = ls.firstIndex(where: { project.resource(ref: $0.string("ref"))?.tag == "Sprite" }),
-               let res = project.resource(ref: ls[i].string("ref")) {
-                let frames = r.frames(project.resource(ref: res.string("ref"))).map { UIImage(cgImage: $0) }
-                if frames.count > 1 {
-                    let ms = Double(max(16, Int(res.int("interval", 100))))
-                    sprite = SpriteLayer(index: i, x: CGFloat(ls[i].int("x")), y: CGFloat(ls[i].int("y")), frames: frames,
-                                         duration: ms * Double(frames.count) / 1000, repeats: Int(res.int("repeatCount")))
+            sprites = project.layouts(theme).enumerated().compactMap { i, l in
+                guard let res = project.resource(ref: l.string("ref")), res.tag == "Sprite" else { return nil }
+                let frames = r.frames(r.pick(res.string("ref"))).map { UIImage(cgImage: $0) }
+                guard frames.count > 1 else { return nil }
+                let ms = Double(max(16, Int(res.int("interval", 100))))
+                return SpriteLayer(index: i, x: CGFloat(l.int("x")), y: CGFloat(l.int("y")), frames: frames,
+                                   duration: ms * Double(frames.count) / 1000, repeats: Int(res.int("repeatCount")))
+            }
+        }
+        // на браслет іде одна картинка — така, якою циферблат є зараз; малюється лише тут, коли показ увімкнено
+        .task(id: showsOnBand) {
+            guard showsOnBand else { band.hide(bandID); return }
+            let r = FaceRenderer(project)
+            r.colorVariant = variant
+            r.live = true
+            band.show(bandID, image: r.render(theme: theme).0, keep: false)
+        }
+        .onDisappear { band.hide(bandID) }
+        .onTapGesture { dismiss() }
+        .accessibilityLabel("Попередній перегляд. Торкніться, щоб закрити.")
+    }
+
+    /// Циферблат шарами: статичні частини між анімаціями й самі анімації
+    private func face(_ fit: CGFloat) -> some View {
+        let r = renderer ?? {
+            let r = FaceRenderer(project)
+            r.colorVariant = variant
+            r.live = true
+            return r
+        }()
+        let scale = max(1, fit * displayScale), count = project.layouts(theme).count
+        let still = (0...sprites.count).map { n -> UIImage? in
+            let from = n == 0 ? 0 : sprites[n - 1].index + 1
+            let to = n == sprites.count ? count : sprites[n].index
+            // найнижча частина — завжди: у ній тло циферблата
+            guard n == 0 || from < to else { return nil }
+            return r.render(theme: theme, scale: scale, layers: { $0 >= from && $0 < to }, opaque: n == 0).0
+        }
+        return ZStack(alignment: .topLeading) {
+            ForEach(still.indices, id: \.self) { n in
+                if let image = still[n] { Image(uiImage: image).resizable() }
+                if n < sprites.count {
+                    let s = sprites[n]
+                    SpriteFramesView(frames: s.frames, duration: s.duration, repeats: s.repeats)
+                        .frame(width: (s.frames.first?.size.width ?? 0) * fit, height: (s.frames.first?.size.height ?? 0) * fit)
+                        .offset(x: s.x * fit, y: s.y * fit)
                 }
             }
         }
-        .onTapGesture { dismiss() }
-        .accessibilityLabel("Попередній перегляд. Торкніться, щоб закрити.")
+    }
+
+    /// Показ на браслеті; поки вимкнено на Головній — неактивний, з підказкою
+    private func bandToggle(hint: Bool) -> some View {
+        Toggle(isOn: Binding(get: { band.enabled && band.inEditor }, set: { band.setInEditor($0) })) {
+            Text(loc("Показувати на пристрої")).foregroundStyle(.white)
+        }
+        .disabled(!band.enabled)
+        .opacity(band.enabled ? 1 : 0.45)
+        .padding(.leading, 20)
+        .padding(.trailing, 14)
+        .frame(height: 52)
+        .background(Capsule().fill(Color(white: 0.11)))
+        // дотик до самого рядка перегляд не закриває
+        .contentShape(Capsule())
+        .onTapGesture {}
+        .overlay(alignment: .top) {
+            if hint {
+                Text(loc("Спершу ввімкніть «Показувати превʼю» в меню на Головній"))
+                    .font(.footnote)
+                    .foregroundStyle(Color(white: 0.6))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .offset(y: 65)
+            }
+        }
+        .padding(.horizontal, 36)
     }
 }
 
