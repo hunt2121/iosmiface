@@ -9272,6 +9272,29 @@
         }
       }
     },
+    "Оновити (меню)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оновити"
+          }
+        }
+      }
+    },
     "Оновлено": {
       "extractionState": "manual",
       "localizations": {
@@ -21790,7 +21813,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Installed on band"
+            "value": "Installed on device"
           }
         },
         "ru": {

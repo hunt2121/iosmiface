@@ -898,7 +898,8 @@ struct InstalledMenu: View {
         Menu {
             // Швидка дія — один рядок угорі меню (значок праворуч малює система)
             Section {
-                Button { onRefresh() } label: { Label("Оновити", systemImage: "arrow.clockwise") }
+                // окремий рядок: англійською тут «Refresh», а на кнопках оновлення версії «Update»
+                Button { onRefresh() } label: { Label("Оновити (меню)", systemImage: "arrow.clockwise") }
                 Toggle(isOn: Binding(get: { previewOn }, set: { onPreview($0) })) {
                     Text(previewTitle)
                     Text("Видно на екрані пристрою")
