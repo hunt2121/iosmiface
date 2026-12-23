@@ -4,6 +4,7 @@ New in the last two weeks
 
 • Previews on the band: see a watch face on the band screen before you install it. Turn on “Show previews” in the Home menu. A small BandFace app will be added to the band.
 • Apps: install .rpk apps on the band, see what is installed and delete what you don't need.
+• New app languages: Japanese, French, German, Polish, Chinese, Spanish, Portuguese (Brazil), Italian, Turkish, Korean, Vietnamese, Indonesian, Czech and Arabic. The app follows your iPhone language. If a translation looks wrong, tell us.
 • Faster work with the band: install, select and delete watch faces without reconnecting every time.
 • Smart Band 11 support: the store shows watch faces for your model, and the editor saves files for Band 10 and Band 11.
 • “Changes by itself” (BETA): elements change with the time, the weather or your own rules. “Sunrise and sunset” is ready to use. Turn on “Test features (BETA)” in settings.

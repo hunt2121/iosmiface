@@ -864,11 +864,12 @@ struct InstalledMenu: View {
                                                    to: Calendar.current.startOfDay(for: Date())).day ?? 0
         if days <= 0 { return String(localized: "Останній раз був заряджений сьогодні") }
         if days == 1 { return String(localized: "Останній раз був заряджений учора") }
-        let n10 = days % 10, n100 = days % 100
         let word: String
-        if n10 == 1 && n100 != 11 { word = String(localized: "день") }
-        else if (2...4).contains(n10) && !(12...14).contains(n100) { word = String(localized: "дні") }
-        else { word = String(localized: "днів") }
+        switch CountWords.form(days) {
+        case 0: word = String(localized: "день")
+        case 1: word = String(localized: "дні")
+        default: word = String(localized: "днів")
+        }
         return String(localized: "Останній раз був заряджений \(days) \(word) тому")
     }
 

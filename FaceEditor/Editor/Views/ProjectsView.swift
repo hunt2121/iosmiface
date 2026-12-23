@@ -280,15 +280,7 @@ struct ProjectsView: View {
     static func styleCount(_ p: FaceProject) -> Int { max(p.styleThemes.count, 1) }
 
     /// «2 стилі», «5 стилів» мовою інтерфейсу
-    static func styles(_ n: Int) -> String {
-        let a = n % 10, b = n % 100
-        let few = (2...4).contains(a) && !(12...14).contains(b), one = a == 1 && b != 11
-        switch Bundle.main.preferredLocalizations.first ?? "en" {
-        case "uk": return "\(n) " + (one ? "стиль" : few ? "стилі" : "стилів")
-        case "ru": return "\(n) " + (one ? "стиль" : few ? "стиля" : "стилей")
-        default: return n == 1 ? "1 style" : "\(n) styles"
-        }
-    }
+    static func styles(_ n: Int) -> String { CountWords.text(.style, n) }
 
     private func exportBands(_ p: FaceProject, b10: Bool, b11: Bool) {
         guard !compiling else { return }

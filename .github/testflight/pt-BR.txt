@@ -2,11 +2,12 @@ BandFace: mostradores para Xiaomi Smart Band 10 e 11. Uma loja de mostradores pr
 
 Novidades das últimas duas semanas
 
-• Prévia na pulseira: veja um mostrador na tela da pulseira antes de instalar. Ative “Show previews” no menu da tela inicial do app. Um pequeno app BandFace será adicionado à pulseira.
+• Prévia na pulseira: veja um mostrador na tela da pulseira antes de instalar. Ative “Mostrar prévias” no menu da tela inicial do app. Um pequeno app BandFace será adicionado à pulseira.
 • Apps: instale apps .rpk na pulseira, veja os instalados e apague os que não precisa.
+• Novos idiomas do app: japonês, francês, alemão, polonês, chinês, espanhol, português (Brasil), italiano, turco, coreano, vietnamita, indonésio, tcheco e árabe. O app segue o idioma do iPhone. Se notar uma tradução errada, avise.
 • Mais rapidez com a pulseira: instale, selecione e apague mostradores sem reconectar a cada vez.
 • Compatível com Smart Band 11: a loja mostra mostradores para o seu modelo, e o editor salva arquivos para Band 10 e Band 11.
-• “Changes by itself” (BETA): os elementos mudam conforme a hora, o clima ou suas próprias regras. O elemento “Sunrise and sunset” (nascer e pôr do sol) já está pronto para uso. Ative “Test features (BETA)” nos ajustes.
+• “Muda sozinho” (BETA): os elementos mudam conforme a hora, o clima ou suas próprias regras. O elemento “Nascer e pôr do sol” já está pronto para uso. Ative “Funções de teste (BETA)” nos ajustes.
 • Cores: cada estilo tem sua própria lista de cores.
 • Clima: escolha as condições em uma lista, com novos ícones e suas próprias imagens.
 • Editor: altere elementos dentro dos widgets e gire números.

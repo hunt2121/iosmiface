@@ -2,11 +2,12 @@ BandFace: Xiaomi Smart Band 10 ve 11 için saat yüzleri. Hazır saat yüzleri m
 
 Son iki haftanın yenilikleri
 
-• Bileklikte önizleme: Bir saat yüzünü yüklemeden önce bileklik ekranında görün. Ana sayfadaki menüden “Show previews” seçeneğini açın. Bilekliğe küçük bir BandFace uygulaması eklenir.
+• Bileklikte önizleme: Bir saat yüzünü yüklemeden önce bileklik ekranında görün. Ana sayfadaki menüden “Önizlemeyi göster” seçeneğini açın. Bilekliğe küçük bir BandFace uygulaması eklenir.
 • Uygulamalar: Bilekliğe .rpk uygulamaları yükleyin, yüklü olanları görün ve gereksizleri silin.
+• Uygulamanın yeni dilleri: Japonca, Fransızca, Almanca, Lehçe, Çince, İspanyolca, Portekizce (Brezilya), İtalyanca, Türkçe, Korece, Vietnamca, Endonezce, Çekçe ve Arapça. Uygulama iPhone dilini kullanır. Hatalı bir çeviri görürseniz bize yazın.
 • Bileklikle daha hızlı çalışma: Her seferinde yeniden bağlanmadan saat yüzlerini yükleyin, seçin ve silin.
 • Smart Band 11 desteği: Mağaza modelinize uygun saat yüzlerini gösterir, düzenleyici Band 10 ve Band 11 için dosya kaydeder.
-• “Changes by itself” (BETA): Öğeler saate, hava durumuna veya kendi kurallarınıza göre değişir. “Sunrise and sunset” (gün doğumu ve gün batımı) öğesi kullanıma hazırdır. Ayarlardan “Test features (BETA)” seçeneğini açın.
+• “Kendi değişir” (BETA): Öğeler saate, hava durumuna veya kendi kurallarınıza göre değişir. “Gün doğumu ve batımı” öğesi kullanıma hazırdır. Ayarlardan “Test işlevleri (BETA)” seçeneğini açın.
 • Renkler: Her stilin kendi renk listesi var.
 • Hava durumu: Durumları listeden seçme, yeni simgeler ve kendi görselleriniz.
 • Düzenleyici: Araç takımlarının içindeki öğeleri değiştirme, sayıları döndürme.

@@ -106,58 +106,22 @@ extension Color {
     }
 }
 
-/// Кількості з правильними формами слів мовою інтерфейсу: «3 стилі», «5 кольорів»
+/// Кількості з правильними формами слів мовою інтерфейсу (слова — `CountWords`): «3 стилі», «5 кольорів»
 enum StoreText {
-    private static var lang: String { Bundle.main.preferredLocalizations.first ?? "en" }
-
-    private static func plural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
-        let a = n % 10, b = n % 100
-        if a == 1 && b != 11 { return "\(n) \(one)" }
-        if (2...4).contains(a) && !(12...14).contains(b) { return "\(n) \(few)" }
-        return "\(n) \(many)"
-    }
-
-    static func styles(_ n: Int) -> String {
-        switch lang {
-        case "uk": return plural(n, "стиль", "стилі", "стилів")
-        case "ru": return plural(n, "стиль", "стиля", "стилей")
-        default: return n == 1 ? "1 style" : "\(n) styles"
-        }
-    }
-
-    static func colors(_ n: Int) -> String {
-        switch lang {
-        case "uk": return plural(n, "колір", "кольори", "кольорів")
-        case "ru": return plural(n, "цвет", "цвета", "цветов")
-        default: return n == 1 ? "1 color" : "\(n) colors"
-        }
-    }
+    static func styles(_ n: Int) -> String { CountWords.text(.style, n) }
+    static func colors(_ n: Int) -> String { CountWords.text(.color, n) }
 
     /// Число з розділювачем розрядів мови інтерфейсу: «1 240»
     private static func grouped(_ n: Int) -> String {
         let f = NumberFormatter()
         f.numberStyle = .decimal
-        f.locale = Locale(identifier: lang)
+        f.locale = Locale(identifier: CountWords.lang)
         return f.string(from: NSNumber(value: n)) ?? "\(n)"
     }
 
-    /// Слово до короткого числа в капсулі сторінки — узгоджене з числом: «1 перегляд», «42 перегляди», «1.2k переглядів»
-    static func downloadsWord(_ n: Int) -> String {
-        let m = n >= 1000 ? 5 : n
-        switch lang {
-        case "uk": return pluralWord(m, "завантаження", "завантаження", "завантажень")
-        case "ru": return pluralWord(m, "загрузка", "загрузки", "загрузок")
-        default: return n == 1 ? "download" : "downloads"
-        }
-    }
-    static func viewsWord(_ n: Int) -> String {
-        let m = n >= 1000 ? 5 : n
-        switch lang {
-        case "uk": return pluralWord(m, "перегляд", "перегляди", "переглядів")
-        case "ru": return pluralWord(m, "просмотр", "просмотра", "просмотров")
-        default: return n == 1 ? "view" : "views"
-        }
-    }
+    /// Коротке число зі словом у капсулі сторінки — узгоджено з числом: «1 перегляд», «42 перегляди», «1.2k переглядів»
+    static func shortDownloads(_ n: Int) -> String { CountWords.text(.download, n >= 1000 ? 1000 : n, number: short(n)) }
+    static func shortViews(_ n: Int) -> String { CountWords.text(.view, n >= 1000 ? 1000 : n, number: short(n)) }
 
     /// Коротко для картки: до 999 — повністю; далі 1.1k, 15.5k, 120k, 1.2M (один знак до 100, округлення вниз)
     static func short(_ n: Int) -> String {
@@ -171,30 +135,11 @@ enum StoreText {
         return cut(Double(n) / 1_000_000, "M")
     }
 
-    private static func pluralWord(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
-        let a = n % 10, b = n % 100
-        if a == 1 && b != 11 { return one }
-        if (2...4).contains(a) && !(12...14).contains(b) { return few }
-        return many
-    }
-
     /// «1 240 завантажень»
-    static func downloads(_ n: Int) -> String {
-        switch lang {
-        case "uk": return grouped(n) + " " + pluralWord(n, "завантаження", "завантаження", "завантажень")
-        case "ru": return grouped(n) + " " + pluralWord(n, "загрузка", "загрузки", "загрузок")
-        default: return grouped(n) + (n == 1 ? " download" : " downloads")
-        }
-    }
+    static func downloads(_ n: Int) -> String { CountWords.text(.download, n, number: grouped(n)) }
 
     /// «3 400 переглядів»
-    static func views(_ n: Int) -> String {
-        switch lang {
-        case "uk": return grouped(n) + " " + pluralWord(n, "перегляд", "перегляди", "переглядів")
-        case "ru": return grouped(n) + " " + pluralWord(n, "просмотр", "просмотра", "просмотров")
-        default: return grouped(n) + (n == 1 ? " view" : " views")
-        }
-    }
+    static func views(_ n: Int) -> String { CountWords.text(.view, n, number: grouped(n)) }
 
     /// «2 стилі · 4 кольори»
     static func looks(styles s: Int, colors c: Int) -> String {
@@ -476,7 +421,7 @@ struct StoreStatsLine: View {
 
     var body: some View {
         let d = StoreText.short(stats.downloads), v = StoreText.short(stats.views)
-        StoreStatsRow(downloads: d + " " + StoreText.downloadsWord(stats.downloads), views: v + " " + StoreText.viewsWord(stats.views),
+        StoreStatsRow(downloads: StoreText.shortDownloads(stats.downloads), views: StoreText.shortViews(stats.views),
                       font: StoreStatsRow.textFont(.footnote), roomy: true, gapBasis: (d, v), minGap: 27, maxGap: 44)
             .frame(minHeight: 18)
             .accessibilityElement(children: .ignore)

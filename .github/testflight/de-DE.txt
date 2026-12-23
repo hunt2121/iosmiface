@@ -2,11 +2,12 @@ BandFace – Zifferblätter für Xiaomi Smart Band 10 und 11: ein Store mit fert
 
 Neu in den letzten zwei Wochen
 
-• Vorschau auf dem Band: Sieh dir ein Zifferblatt vor der Installation auf dem Display des Bands an. Aktiviere „Show previews“ im Menü der Startseite. Auf dem Band wird eine kleine BandFace-App installiert.
+• Vorschau auf dem Band: Sieh dir ein Zifferblatt vor der Installation auf dem Display des Bands an. Aktiviere „Vorschauen anzeigen“ im Menü der Startseite. Auf dem Band wird eine kleine BandFace-App installiert.
 • Apps: Installiere .rpk-Apps auf dem Band, sieh dir die installierten an und lösche, was du nicht brauchst.
+• Neue App-Sprachen: Japanisch, Französisch, Deutsch, Polnisch, Chinesisch, Spanisch, Portugiesisch (Brasilien), Italienisch, Türkisch, Koreanisch, Vietnamesisch, Indonesisch, Tschechisch und Arabisch. Die App folgt der Sprache deines iPhones. Wenn eine Übersetzung nicht stimmt, schreib uns.
 • Schneller mit dem Band: Zifferblätter installieren, auswählen und löschen, ohne jedes Mal neu zu verbinden.
 • Unterstützung für Smart Band 11: Der Store zeigt Zifferblätter für dein Modell und der Editor speichert Dateien für Band 10 und Band 11.
-• „Changes by itself“ (BETA): Elemente ändern sich nach Uhrzeit, Wetter oder deinen eigenen Regeln. Das Element „Sunrise and sunset“ (Sonnenaufgang und Sonnenuntergang) ist sofort einsatzbereit. Aktiviere „Test features (BETA)“ in den Einstellungen.
+• „Wechselt von selbst“ (BETA): Elemente ändern sich nach Uhrzeit, Wetter oder deinen eigenen Regeln. Das Element „Sonnenauf- und -untergang“ ist sofort einsatzbereit. Aktiviere „Testfunktionen (BETA)“ in den Einstellungen.
 • Farben: Jeder Stil hat eine eigene Farbliste.
 • Wetter: Auswahl der Wetterlagen aus einer Liste, neue Symbole und eigene Bilder.
 • Editor: Elemente innerhalb von Widgets ändern, Zahlen drehen.

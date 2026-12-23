@@ -2,11 +2,12 @@ BandFace – ciferníky pro Xiaomi Smart Band 10 a 11: obchod s hotovými cifern
 
 Novinky za poslední dva týdny
 
-• Náhled na náramku: prohlédněte si ciferník na displeji náramku ještě před instalací. Zapněte „Show previews“ v nabídce na domovské stránce. Do náramku se přidá malá aplikace BandFace.
+• Náhled na náramku: prohlédněte si ciferník na displeji náramku ještě před instalací. Zapněte „Zobrazit náhled“ v nabídce na domovské stránce. Do náramku se přidá malá aplikace BandFace.
 • Aplikace: instalujte do náramku aplikace .rpk, prohlížejte nainstalované a mažte nepotřebné.
+• Nové jazyky aplikace: japonština, francouzština, němčina, polština, čínština, španělština, portugalština (Brazílie), italština, turečtina, korejština, vietnamština, indonéština, čeština a arabština. Aplikace používá jazyk iPhonu. Pokud je překlad nepřesný, napište nám.
 • Rychlejší práce s náramkem: instalace, výběr a mazání ciferníků bez opětovného připojování.
 • Podpora Smart Band 11: obchod zobrazuje ciferníky pro váš model a editor ukládá soubory pro Band 10 i Band 11.
-• „Changes by itself“ (BETA): prvky se mění podle času, počasí nebo vašich pravidel. Připraven je prvek „Sunrise and sunset“ (východ a západ slunce). Zapněte „Test features (BETA)“ v nastavení.
+• „Mění se sám“ (BETA): prvky se mění podle času, počasí nebo vašich pravidel. Připraven je prvek „Východ a západ slunce“. Zapněte „Testovací funkce (BETA)“ v nastavení.
 • Barvy: každý styl má vlastní seznam barev.
 • Počasí: výběr stavů ze seznamu, nové ikony a vlastní obrázky.
 • Editor: úpravy prvků uvnitř widgetů, otáčení čísel.

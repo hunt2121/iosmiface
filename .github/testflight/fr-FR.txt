@@ -2,11 +2,12 @@ BandFace : des cadrans pour Xiaomi Smart Band 10 et 11. Une boutique de cadrans 
 
 Nouveautés des deux dernières semaines
 
-• Aperçu sur le bracelet : voyez un cadran sur l’écran du bracelet avant de l’installer. Activez « Show previews » dans le menu de l’accueil. Une petite app BandFace sera ajoutée au bracelet.
+• Aperçu sur le bracelet : voyez un cadran sur l’écran du bracelet avant de l’installer. Activez « Afficher les aperçus » dans le menu de l’accueil. Une petite app BandFace sera ajoutée au bracelet.
 • Apps : installez des apps .rpk sur le bracelet, consultez celles qui sont installées et supprimez celles dont vous n’avez pas besoin.
+• Nouvelles langues de l’app : japonais, français, allemand, polonais, chinois, espagnol, portugais (Brésil), italien, turc, coréen, vietnamien, indonésien, tchèque et arabe. L’app suit la langue de l’iPhone. Une traduction vous semble incorrecte ? Dites-le-nous.
 • Bracelet plus rapide : installez, sélectionnez et supprimez des cadrans sans vous reconnecter à chaque fois.
 • Compatibilité avec Smart Band 11 : la boutique affiche les cadrans de votre modèle et l’éditeur enregistre des fichiers pour Band 10 et Band 11.
-• « Changes by itself » (BETA) : les éléments changent selon l’heure, la météo ou vos propres règles. L’élément « Sunrise and sunset » (lever et coucher du soleil) est prêt à l’emploi. Activez « Test features (BETA) » dans les réglages.
+• « Change tout seul » (BETA) : les éléments changent selon l’heure, la météo ou vos propres règles. L’élément « Lever et coucher du soleil » est prêt à l’emploi. Activez « Fonctions test (BETA) » dans les réglages.
 • Couleurs : chaque style a sa propre liste de couleurs.
 • Météo : choix des conditions dans une liste, nouvelles icônes et vos propres images.
 • Éditeur : modification des éléments dans les widgets, rotation des nombres.

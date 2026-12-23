@@ -39,7 +39,7 @@ final class LocalizationTests: XCTestCase {
         XCTAssertGreaterThan(all.count, 500)
         for (key, entry) in all.sorted(by: { $0.key < $1.key }) {
             let keyPlaceholders = placeholders(key)
-            for lang in ["uk", "en", "ru", "ja"] {
+            for lang in ["uk", "en", "ru", "ja", "fr", "de", "pl", "zh-Hans", "es", "pt-BR", "it", "tr", "ko", "vi", "id", "cs", "ar"] {
                 let vs = values(entry, lang)
                 XCTAssertFalse(vs.isEmpty, "нема перекладу \(lang): \(key)")
                 for v in vs {
@@ -78,5 +78,19 @@ final class LocalizationTests: XCTestCase {
         let report = "Ключі перекладу, яких нема в коді (\(unused.count)):\n" + unused.joined(separator: "\n")
         print(report)
         let att = XCTAttachment(string: report); att.lifetime = .keepAlways; add(att)
+    }
+
+    /// Кількості словами: форми для мов із різними правилами
+    func testCountWords() {
+        XCTAssertEqual(CountWords.text(.style, 1, "uk"), "1 стиль")
+        XCTAssertEqual(CountWords.text(.style, 3, "uk"), "3 стилі")
+        XCTAssertEqual(CountWords.text(.style, 12, "uk"), "12 стилів")
+        XCTAssertEqual(CountWords.text(.style, 21, "en"), "21 styles")
+        XCTAssertEqual(CountWords.text(.color, 22, "pl"), "22 kolory")
+        XCTAssertEqual(CountWords.text(.color, 21, "pl"), "21 kolorów")
+        XCTAssertEqual(CountWords.text(.color, 5, "cs"), "5 barev")
+        XCTAssertEqual(CountWords.text(.color, 3, "ja"), "3色")
+        XCTAssertEqual(CountWords.text(.style, 2, "zh-Hans"), "2种样式")
+        XCTAssertEqual(CountWords.text(.view, 1000, number: "1.2k", "pt-BR"), "1.2k visitas")
     }
 }

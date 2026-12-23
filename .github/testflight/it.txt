@@ -2,11 +2,12 @@ BandFace: quadranti per Xiaomi Smart Band 10 e 11. Uno store di quadranti pronti
 
 Novità delle ultime due settimane
 
-• Anteprima sul bracciale: guarda un quadrante sullo schermo del bracciale prima di installarlo. Attiva “Show previews” nel menu della schermata principale. Sul bracciale verrà aggiunta una piccola app BandFace.
+• Anteprima sul bracciale: guarda un quadrante sullo schermo del bracciale prima di installarlo. Attiva “Mostra anteprime” nel menu della schermata principale. Sul bracciale verrà aggiunta una piccola app BandFace.
 • App: installa app .rpk sul bracciale, controlla quelle installate ed elimina quelle che non ti servono.
+• Nuove lingue dell’app: giapponese, francese, tedesco, polacco, cinese, spagnolo, portoghese (Brasile), italiano, turco, coreano, vietnamita, indonesiano, ceco e arabo. L’app segue la lingua dell’iPhone. Se una traduzione non è corretta, scrivici.
 • Bracciale più veloce: installa, seleziona ed elimina i quadranti senza ricollegarti ogni volta.
 • Supporto per Smart Band 11: lo store mostra i quadranti per il tuo modello e l’editor salva file per Band 10 e Band 11.
-• “Changes by itself” (BETA): gli elementi cambiano in base all’ora, al meteo o alle tue regole. L’elemento “Sunrise and sunset” (alba e tramonto) è già pronto. Attiva “Test features (BETA)” nelle impostazioni.
+• “Cambia da solo” (BETA): gli elementi cambiano in base all’ora, al meteo o alle tue regole. L’elemento “Alba e tramonto” è già pronto. Attiva “Funzioni di prova (BETA)” nelle impostazioni.
 • Colori: ogni stile ha il proprio elenco di colori.
 • Meteo: scelta delle condizioni da un elenco, nuove icone e immagini personali.
 • Editor: modifica degli elementi dentro i widget, rotazione dei numeri.

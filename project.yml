@@ -26,7 +26,7 @@ targets:
         CFBundleDisplayName: BandFace
         # Якщо мови iPhone немає в переліку — показуємо англійську
         CFBundleDevelopmentRegion: en
-        CFBundleLocalizations: [uk, en, ru, ja]
+        CFBundleLocalizations: [uk, en, ru, ja, fr, de, pl, zh-Hans, es, pt-BR, it, tr, ko, vi, id, cs, ar]
         CFBundleShortVersionString: "1.1"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         # Адреса сервера магазину (Cloudflare Worker, наприклад https://bandface-store.<піддомен>.workers.dev).

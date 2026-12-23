@@ -2,11 +2,12 @@ BandFace: mặt đồng hồ cho Xiaomi Smart Band 10 và 11. Có cửa hàng m�
 
 Tính năng mới trong hai tuần qua
 
-• Xem trước trên vòng đeo tay: xem mặt đồng hồ trên màn hình vòng trước khi cài đặt. Bật “Show previews” trong menu ở Trang chủ. Một ứng dụng BandFace nhỏ sẽ được thêm vào vòng.
+• Xem trước trên vòng đeo tay: xem mặt đồng hồ trên màn hình vòng trước khi cài đặt. Bật “Hiện xem trước” trong menu ở Trang chủ. Một ứng dụng BandFace nhỏ sẽ được thêm vào vòng.
 • Ứng dụng: cài ứng dụng .rpk lên vòng, xem các ứng dụng đã cài và xóa ứng dụng không cần.
+• Ngôn ngữ mới của ứng dụng: tiếng Nhật, Pháp, Đức, Ba Lan, Trung, Tây Ban Nha, Bồ Đào Nha (Brazil), Ý, Thổ Nhĩ Kỳ, Hàn, Việt, Indonesia, Séc và Ả Rập. Ứng dụng dùng ngôn ngữ của iPhone. Nếu thấy bản dịch chưa đúng, hãy cho chúng tôi biết.
 • Thao tác với vòng nhanh hơn: cài đặt, chọn và xóa mặt đồng hồ mà không phải kết nối lại mỗi lần.
 • Hỗ trợ Smart Band 11: cửa hàng hiển thị mặt đồng hồ cho kiểu vòng của bạn, trình chỉnh sửa lưu tệp cho Band 10 và Band 11.
-• “Changes by itself” (BETA): các thành phần thay đổi theo giờ, thời tiết hoặc quy tắc của bạn. Thành phần “Sunrise and sunset” (bình minh và hoàng hôn) đã sẵn sàng để dùng. Bật “Test features (BETA)” trong phần cài đặt.
+• “Tự thay đổi” (BETA): các thành phần thay đổi theo giờ, thời tiết hoặc quy tắc của bạn. Thành phần “Mặt trời mọc và lặn” đã sẵn sàng để dùng. Bật “Tính năng thử (BETA)” trong phần cài đặt.
 • Màu sắc: mỗi kiểu có danh sách màu riêng.
 • Thời tiết: chọn trạng thái từ danh sách, biểu tượng mới và hình ảnh của riêng bạn.
 • Trình chỉnh sửa: thay đổi thành phần bên trong tiện ích, xoay số.

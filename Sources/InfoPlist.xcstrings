@@ -4,6 +4,84 @@
     "NSBluetoothAlwaysUsageDescription": {
       "extractionState": "manual",
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يلزم Bluetooth للعثور على أجهزة Xiaomi وتثبيت واجهات الساعة."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth je potřeba k nalezení zařízení Xiaomi a instalaci ciferníků."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth diperlukan untuk menemukan perangkat Xiaomi dan memasang tampilan jam."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cần Bluetooth để tìm thiết bị Xiaomi và cài mặt đồng hồ."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xiaomi 기기를 찾고 워치 페이스를 설치하려면 Bluetooth가 필요합니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth, Xiaomi cihazınızı bulmak ve saat yüzlerini yüklemek için gereklidir."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il Bluetooth serve per trovare il dispositivo Xiaomi e installare i quadranti."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Bluetooth é usado para encontrar seu dispositivo Xiaomi e instalar mostradores."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Bluetooth se usa para encontrar tu dispositivo Xiaomi e instalar esferas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要使用蓝牙来查找小米设备并安装表盘。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth służy do znalezienia urządzenia Xiaomi i instalowania tarcz."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth wird benötigt, um dein Xiaomi-Gerät zu finden und Zifferblätter zu installieren."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le Bluetooth sert à trouver votre appareil Xiaomi et à installer les cadrans."
+          }
+        },
         "ja": {
           "stringUnit": {
             "state": "translated",
@@ -33,6 +111,84 @@
     "NSPhotoLibraryAddUsageDescription": {
       "extractionState": "manual",
       "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لحفظ صور واجهة الساعة في الصور."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "K uložení obrázků ciferníku do Fotek."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untuk menyimpan gambar tampilan jam ke Foto."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Để lưu ảnh mặt đồng hồ vào Ảnh."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워치 페이스 이미지를 사진에 저장하기 위해 필요합니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saat yüzü görselini Fotoğraflar'a kaydetmek için."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per salvare un'immagine del quadrante in Foto."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para salvar uma imagem do mostrador no Fotos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para guardar una imagen de la esfera en Fotos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于将表盘截图保存到照片。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aby zapisać obraz tarczy w Zdjęciach."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um ein Bild des Zifferblatts in Fotos zu sichern."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour enregistrer la capture d'un cadran dans Photos."
+          }
+        },
         "ja": {
           "stringUnit": {
             "state": "translated",

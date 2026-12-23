@@ -67,15 +67,9 @@ enum ShotComposer {
     static func autoBelow(_ p: FaceProject) -> String {
         let n = p.styleThemes.count, c = ColorVariants.isEnabled(p) ? ColorVariants.colors(p).count : 0
         var parts: [String] = []
-        if n > 1 { parts.append(plural(n, loc("%d стиль"), loc("%d стилі"), loc("%d стилів"))) }
-        if c > 1 { parts.append(plural(c, loc("%d колір"), loc("%d кольори"), loc("%d кольорів"))) }
+        if n > 1 { parts.append(CountWords.text(.style, n)) }
+        if c > 1 { parts.append(CountWords.text(.color, c)) }
         return parts.joined(separator: " · ")
-    }
-
-    private static func plural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
-        let a = n % 10, b = n % 100
-        let f = a == 1 && b != 11 ? one : (2...4).contains(a) && !(12...14).contains(b) ? few : many
-        return String(format: f, n)
     }
 
     // MARK: Тло
