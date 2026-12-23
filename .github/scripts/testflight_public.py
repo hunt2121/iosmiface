@@ -11,20 +11,71 @@ GROUP = "Public"
 DESCRIPTION = (
     "BandFace — watch faces for Xiaomi Smart Band 10 and 11: a store of ready-made faces, "
     "an editor to create your own, and installation on the band over Bluetooth.")
-WHAT_TO_TEST = (
-    "Store, watch-face previews, the editor (styles, colors, widgets), screenshots and installing faces on the band.")
+WHAT_TO_TEST = """New in the last two weeks
+
+• Previews on the band: see a watch face on the band screen before you install it. Turn on “Show previews” in the Home menu. A small BandFace app will be added to the band.
+• Apps: install .rpk apps on the band, see what is installed and delete what you don't need.
+• Faster work with the band: install, select and delete watch faces without reconnecting every time.
+• Smart Band 11 support: the store shows watch faces for your model, and the editor saves files for Band 10 and Band 11.
+• “Changes by itself” (BETA): elements change with the time, the weather or your own rules. “Sunrise and sunset” is ready to use. Turn on “Test features (BETA)” in settings.
+• Colors: each style has its own list of colors.
+• Weather: pick conditions from a list, new icons and your own images.
+• Editor: change elements inside widgets, rotate numbers.
+
+What to check
+
+1. Turn on previews and browse watch faces in the store, on Home and in the editor preview.
+2. Install a watch face, select another one, delete one you don't need.
+3. Install an .rpk app and delete it.
+4. Open your own watch face in the editor, change colors and weather, and install it on the band.
+
+If something is wrong, tell us your band model and attach a screenshot."""
 # українською — для української мови в TestFlight
 DESCRIPTION_UK = (
     "BandFace — циферблати для Xiaomi Smart Band 10 і 11: магазин готових циферблатів, "
     "редактор для створення власних і встановлення на браслет через Bluetooth.")
-WHAT_TO_TEST_UK = (
-    "Магазин, перегляд циферблатів, редактор (стилі, кольори, віджети), знімки й встановлення циферблатів на браслет.")
+WHAT_TO_TEST_UK = """Нове за останні два тижні
+
+• Превʼю на браслеті: перегляньте циферблат на екрані браслета до встановлення. Вмикається в меню на Головній: «Показувати превʼю». На браслет додасться маленький застосунок BandFace.
+• Застосунки: встановлюйте на браслет застосунки .rpk, переглядайте встановлені й видаляйте зайві.
+• Швидша робота з браслетом: встановлення, вибір і видалення циферблатів без повторного підключення щоразу.
+• Підтримка Smart Band 11: магазин показує циферблати для вашої моделі, а редактор зберігає файли для Band 10 і Band 11.
+• «Змінюється сам» (BETA): елементи змінюються за часом, погодою чи вашими правилами. Є готовий «Схід і захід». Увімкніть «Тестові функції (BETA)» в налаштуваннях.
+• Кольори: у кожного стилю свій список кольорів.
+• Погода: вибір станів зі списку, нові значки й свої картинки.
+• Редактор: зміна елементів усередині віджетів, поворот чисел.
+
+Що перевірити
+
+1. Увімкніть превʼю й погортайте циферблати в магазині, на Головній і в перегляді редактора.
+2. Встановіть циферблат, виберіть інший, видаліть зайвий.
+3. Встановіть застосунок .rpk і видаліть його.
+4. Відкрийте свій циферблат у редакторі, змініть кольори й погоду та встановіть на браслет.
+
+Якщо щось не так, напишіть модель браслета й додайте знімок екрана."""
 # російською — для російської мови
 DESCRIPTION_RU = (
     "BandFace — циферблаты для Xiaomi Smart Band 10 и 11: магазин готовых циферблатов, "
     "редактор для создания своих и установка на браслет по Bluetooth.")
-WHAT_TO_TEST_RU = (
-    "Магазин, просмотр циферблатов, редактор (стили, цвета, виджеты), снимки и установка циферблатов на браслет.")
+WHAT_TO_TEST_RU = """Новое за последние две недели
+
+• Превью на браслете: посмотрите циферблат на экране браслета до установки. Включается в меню на Главной: «Показывать превью». На браслет добавится маленькое приложение BandFace.
+• Приложения: устанавливайте на браслет приложения .rpk, просматривайте установленные и удаляйте лишние.
+• Быстрая работа с браслетом: установка, выбор и удаление циферблатов без повторного подключения каждый раз.
+• Поддержка Smart Band 11: магазин показывает циферблаты для вашей модели, а редактор сохраняет файлы для Band 10 и Band 11.
+• «Меняется сам» (BETA): элементы меняются по времени, погоде или вашим правилам. Есть готовый «Восход и закат». Включите «Тестовые функции (BETA)» в настройках.
+• Цвета: у каждого стиля свой список цветов.
+• Погода: выбор состояний из списка, новые значки и свои картинки.
+• Редактор: изменение элементов внутри виджетов, поворот чисел.
+
+Что проверить
+
+1. Включите превью и полистайте циферблаты в магазине, на Главной и в просмотре редактора.
+2. Установите циферблат, выберите другой, удалите лишний.
+3. Установите приложение .rpk и удалите его.
+4. Откройте свой циферблат в редакторе, измените цвета и погоду и установите на браслет.
+
+Если что-то не так, напишите модель браслета и приложите снимок экрана."""
 LOCALES = ["en-US", "uk", "ru"]   # англійська — основна, українська й російська — окремо
 TEXT = {"uk": (DESCRIPTION_UK, WHAT_TO_TEST_UK), "ru": (DESCRIPTION_RU, WHAT_TO_TEST_RU)}
 
