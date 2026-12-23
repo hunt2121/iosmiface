@@ -25,7 +25,33 @@ public sealed class FakeBand : IBandTransport
     public int? StallAfterParts;
     public HashSet<string> Mute = new HashSet<string>();
 
+    // застосунки .rpk і превʼю
+    public readonly Dictionary<string, uint> Rpk = new Dictionary<string, uint>();
+    public int RpkResult, AckDelayMs;
+    public bool AppRunning;
+    public readonly List<byte[]> Previews = new List<byte[]>();
+    readonly Dictionary<string, byte[]> _cache = new Dictionary<string, byte[]>();
+    string _installing, _picKey, _picNo; uint _installingVersion; byte[] _pic; int _got;
+
     public FakeBand(byte[] key) { _key = key; }
+
+    static ProtoWriter Id(ProtoWriter m, string id) => m.WriteMessage(1, a => a.WriteString(1, id).WriteBytes(2, new byte[] { 1, 2 }));
+    void Say(string text) => SendCommand(Build(20, 9, w => w.WriteMessage(22, r => r.WriteMessage(9, m => Id(m, BandLink.PreviewAppId).WriteString(2, "{\"t\":\"" + text + "\"}")))), true);
+
+    /// <summary>Те, що робить міні-застосунок на браслеті</summary>
+    void AppMessage(string t)
+    {
+        if (!AppRunning) return;
+        if (t == "X") { AppRunning = false; return; }
+        if (t == "P0:") { Say("p0:"); return; }
+        if (t[0] == 'S') { var p = t.Substring(1).Split(':'); Say((_cache.ContainsKey(p[1]) ? "c" : "m") + p[0]); return; }
+        if (t[0] == 'I') { var p = t.Substring(1).Split(':'); _picNo = p[0]; _pic = new byte[int.Parse(p[2])]; _picKey = p.Length > 3 ? p[3] : null; _got = 0; return; }
+        if (t[0] != 'D') return;
+        int c = t.IndexOf(':'), at = int.Parse(t.Substring(1, c - 1));
+        var d = Convert.FromBase64String(t.Substring(c + 1));
+        d.CopyTo(_pic, at); _got += d.Length;
+        if (_got == _pic.Length) { Previews.Add(_pic); if (_picKey != null) _cache[_picKey] = _pic; Say("c" + _picNo); }
+    }
 
     static byte[] Build(long t, long s, Action<ProtoWriter> fill = null)
     {
@@ -56,10 +82,22 @@ public sealed class FakeBand : IBandTransport
             if (StallAfterParts.HasValue && FileParts >= StallAfterParts) return;
             FileParts++;
             Send(Frame.Ack(f.Sequence));
+            if (_installing != null && BitConverter.ToUInt16(p.Body, 0) == BitConverter.ToUInt16(p.Body, 2))
+            {
+                if (RpkResult == 0) Rpk[_installing] = _installingVersion;
+                _installing = null;
+                SendCommand(Build(20, 2, w => w.WriteMessage(22, r => r.WriteMessage(4, m => m.WriteVarint(1, RpkResult)))), true);
+            }
             return;
         }
         var c = new Command(p.Opcode == DataOpcode.Encrypted ? BandCrypto.AesCtr(_keys.EncryptionKey, _keys.EncryptionKey, p.Body) : p.Body);
         Commands.Add(c.Name);
+        if (c.Name == "20/8")
+        {
+            if (AckDelayMs > 0) { var seq = f.Sequence; Task.Delay(AckDelayMs).ContinueWith(_ => { lock (_parser) Send(Frame.Ack(seq)); }); } else Send(Frame.Ack(f.Sequence));
+            AppMessage(c.Root.MessageAt(22, 9).String(2));
+            return;
+        }
         if (!Mute.Contains(c.Name)) { var r = Reply(c); if (r != null) SendCommand(r, c.Type != 1); }
     }
 
@@ -90,6 +128,17 @@ public sealed class FakeBand : IBandTransport
                 return Build(4, 1, w => w.WriteMessage(6, m => m.WriteVarint(4, known ? 1 : 0)));
             case "4/4": return Build(4, 4, w => w.WriteMessage(6, m => m.WriteVarint(5, 0)));
             case "22/0": return Build(22, 0, w => w.WriteMessage(24, d => d.WriteMessage(2, m => m.WriteVarint(2, 0).WriteVarint(4, 0).WriteVarint(5, 4096))));
+            case "20/0":
+                return Build(20, 0, w => w.WriteMessage(22, r => r.WriteMessage(1, l =>
+                {
+                    foreach (var a in Rpk) l.WriteMessage(1, m => m.WriteString(1, a.Key).WriteBytes(2, new byte[] { 1, 2 }).WriteVarint(3, a.Value).WriteString(5, a.Key));
+                })));
+            case "20/1":
+                _installing = c.Root.MessageAt(22, 2).String(1); _installingVersion = (uint)c.Root.VarintAt(22, 2, 2);
+                return Build(20, 1, w => w.WriteMessage(22, r => r.WriteMessage(3, m => m.WriteVarint(1, 0))));
+            case "20/3": Rpk.Remove(c.Root.MessageAt(22, 5).String(1)); return null;
+            case "20/4": AppRunning = true; Say("p0:"); return null;
+            case "20/7": return null;
             default: return Build(c.Type, c.Subtype);
         }
     }

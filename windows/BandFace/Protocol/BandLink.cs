@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace BandFace.Protocol
 {
-    public sealed class BandLink
+    public sealed partial class BandLink
     {
         /// <summary>Стільки часу без дій — і сесія закривається</summary>
         public int IdleMs = 30000;
@@ -43,8 +43,10 @@ namespace BandFace.Protocol
 
         /// <summary>Дія в сесії; другий аргумент body — чи сесія вже була відкрита. Дії виконуються по одній.
         /// Невдале відкриття сесії не повторюємо: перше спарювання чекає людину.</summary>
-        public async Task<T> RunAsync<T>(byte[] key, Func<BandSession, bool, Task<T>> body, Func<bool> canRetry = null)
+        /// <param name="background">дія не від людини: превʼю, що саме передається, не перериває</param>
+        public async Task<T> RunAsync<T>(byte[] key, Func<BandSession, bool, Task<T>> body, Func<bool> canRetry = null, bool background = false)
         {
+            if (!background) CancelPreview();
             // без ConfigureAwait(false): body торкається вікна
             await _gate.WaitAsync();
             Interlocked.Increment(ref _use);
@@ -64,6 +66,7 @@ namespace BandFace.Protocol
                 await OpenAsync(key, true);
                 return await body(_session, false);
             }
+            catch (PreviewException) { throw; }   // сесія справна: завадив лише застосунок або інша дія
             catch (Exception)
             {
                 // невідомо, у якому стані браслет: наступна дія почне з чистої сесії
@@ -113,6 +116,7 @@ namespace BandFace.Protocol
         {
             var s = _session;
             if (s == null) return;
+            await EndPreviewAsync(s).ConfigureAwait(false);
             try { await s.CloseAsync().ConfigureAwait(false); } catch (Exception) { }
             Drop();
         }
@@ -121,6 +125,7 @@ namespace BandFace.Protocol
         {
             var s = _session;
             _session = null;
+            _previewApp = null; _previewOpen = false;
             _current(null);
             try { s?.Dispose(); } catch (Exception) { }
         }

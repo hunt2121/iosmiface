@@ -53,6 +53,8 @@ namespace BandFace.Protocol
         public SessionState State { get; private set; } = SessionState.Idle;
         public long? InstallStatus { get; private set; }
         public const long InstalledStatus = 3;
+        /// <summary>Результат встановлення .rpk, який браслет надіслав сам (20/2): 0 — успіх; null — ще не надсилав</summary>
+        public int? RpkResult { get; private set; }
 
         public BandSession(IBandTransport transport, SessionConfig cfg = null)
         {
@@ -274,7 +276,7 @@ namespace BandFace.Protocol
         {
             if (State != SessionState.Authenticated) throw new BandException(ErrorKind.NotAuthenticated);
             Log("file: sending " + parts.Count + " parts");
-            lock (_gate) { _unacked.Clear(); _unsolicited.Clear(); InstallStatus = null; }
+            lock (_gate) { _unacked.Clear(); _unsolicited.Clear(); InstallStatus = null; RpkResult = null; }
             while (_ackSignal.CurrentCount > 0) _ackSignal.Wait(0);
             for (int i = 0; i < parts.Count; i++)
             {
@@ -288,7 +290,25 @@ namespace BandFace.Protocol
             Log("file: all parts confirmed");
         }
 
-        async Task WaitAcks(int limit)
+        /// <summary>Багато команд поспіль без відповіді: не більше вікна в дорозі, непідтверджені повторюються (як частини файлу).
+        /// isCurrent повертає false — решту не надсилаємо (результат — false).</summary>
+        public async Task<bool> SendWindowAsync(List<byte[]> bodies, int window, int ackTimeoutMs, Func<bool> isCurrent)
+        {
+            SessionKeys keys;
+            lock (_gate) { keys = _keys; _unacked.Clear(); InstallStatus = null; }
+            if (keys == null || State != SessionState.Authenticated) throw new BandException(ErrorKind.NotAuthenticated);
+            while (_ackSignal.CurrentCount > 0) _ackSignal.Wait(0);
+            foreach (var body in bodies)
+            {
+                await WaitAcks(Math.Max(window, 1), ackTimeoutMs).ConfigureAwait(false);
+                if (!isCurrent()) return false;
+                await WriteData(new DataPacket(DataChannel.Protobuf, DataOpcode.Encrypted, keys.EncryptCommand(body)), true).ConfigureAwait(false);
+            }
+            await WaitAcks(1, ackTimeoutMs).ConfigureAwait(false);
+            return true;
+        }
+
+        async Task WaitAcks(int limit, int? timeoutMs = null)
         {
             int resends = 0;
             while (true)
@@ -300,7 +320,7 @@ namespace BandFace.Protocol
                 // браслет уже повідомив «встановлено» (4/5 зі статусом 3) — решта підтверджень не потрібна
                 if (status == InstalledStatus) { Log("file: band reports installed, " + count + " acks not needed"); return; }
                 if (State == SessionState.Closed) throw new BandException(ErrorKind.Disconnected);
-                if (await _ackSignal.WaitAsync(_cfg.FileAckTimeoutMs).ConfigureAwait(false)) { resends = 0; continue; }
+                if (await _ackSignal.WaitAsync(timeoutMs ?? _cfg.FileAckTimeoutMs).ConfigureAwait(false)) { resends = 0; continue; }
                 resends++;
                 if (resends > _cfg.FileResendAttempts || first == null) throw new BandException(ErrorKind.Timeout);
                 List<Sent> copy; lock (_gate) copy = _unacked.ToList();
@@ -397,11 +417,34 @@ namespace BandFace.Protocol
                     Log("install status " + (InstallStatus.HasValue ? InstallStatus.Value.ToString() : "?"));
                     _ackSignal.Release();
                 }
+                if (cmd.Matches(20, 2) && cmd.Root.VarintAt(22, 4, 1) is long result)
+                {
+                    RpkResult = unchecked((int)result);
+                    Log("rpk install result " + RpkResult);
+                }
+                if (cmd.Type == 20 && cmd.Subtype != 2 && _appEvents.Count < 64) { _appEvents.Enqueue(cmd); _appSignal.Release(); }
                 hit = _events.Where(e => e.Key == cmd.Name).ToList();
                 _events.RemoveAll(e => e.Key == cmd.Name);
             }
             foreach (var e in hit) e.Value.TrySetResult(true);
             try { Incoming?.Invoke(cmd); } catch (Exception ex) { Log("incoming handler: " + ex.Message); }
+        }
+
+        // ---- Повідомлення застосунків .rpk (див. BandPreview.cs)
+
+        readonly Queue<Command> _appEvents = new Queue<Command>();
+        readonly SemaphoreSlim _appSignal = new SemaphoreSlim(0);
+
+        public void ClearAppEvents()
+        {
+            lock (_gate) { _appEvents.Clear(); while (_appSignal.CurrentCount > 0) _appSignal.Wait(0); }
+        }
+
+        /// <summary>Наступна команда 20/x, яку браслет надіслав сам; null — за timeoutMs нічого. Чекає лише один споживач.</summary>
+        public async Task<Command> NextAppEventAsync(int timeoutMs)
+        {
+            if (State != SessionState.Authenticated || !await _appSignal.WaitAsync(Math.Max(0, timeoutMs)).ConfigureAwait(false)) return null;
+            lock (_gate) return _appEvents.Count > 0 ? _appEvents.Dequeue() : null;
         }
 
         /// <summary>Команда від пристрою, на яку ніхто не чекав (запити значків сповіщень тощо). Викликається з потоку прийому — не блокувати.</summary>
