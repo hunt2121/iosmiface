@@ -132,4 +132,5 @@ openssl req -newkey rsa:2048 -nodes -keyout key.pem -x509 -days 3650 -out cert.p
 - Телефон: `BandFaceKit/.../PreviewTest.swift`. Запуск 20/4, стан телефона 20/7, повідомлення на браслет 20/8, від браслета 20/9.
 - **На браслеті ще не перевірено нічого з цього:** чи приймає він 20/4, 20/7, 20/8 від нас, яке значення стану означає «на звʼязку» (пробуємо 1, потім 2), найбільший розмір повідомлення (пробуємо до 4096), чи показує картинку з `internal://files`, швидкість.
 - Номер вкладеного поля в 20/9 невідомий: шукаємо запис із нашим id.
-- Прибрати: видалити `PreviewTest.swift`, `PreviewTestTests.swift`, розділ «Повідомлення застосунків» у `BandSession.swift` і `tools/preview_app`.
+- Кнопка: «Журнал» → «Тест превʼю на браслеті» (лише в «Режимі розробника»): `runPreviewTest` у `ContentView.swift`, `previewTest` і `sendPreviews` у `FaceInstaller.swift`. Надсилає три превʼю магазину як JPG 212×520 і перше ще раз як PNG.
+- Прибрати: кнопку й ці функції, шість рядків «Тест превʼю…» у `Localizable.xcstrings`, видалити `PreviewTest.swift`, `PreviewTestTests.swift`, розділ «Повідомлення застосунків» у `BandSession.swift` і `tools/preview_app`.

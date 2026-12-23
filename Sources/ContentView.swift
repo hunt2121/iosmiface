@@ -985,20 +985,27 @@ struct ContentView: View {
     private var logSection: some View {
         Section {
             Toggle("Режим розробника", isOn: $verboseLog)
-            HStack(spacing: 12) {
-                Button {
-                    UIPasteboard.general.string = ble.logStore.lines.joined(separator: "\n")
-                } label: {
-                    Text("Копіювати").buttonText()
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    Button {
+                        UIPasteboard.general.string = ble.logStore.lines.joined(separator: "\n")
+                    } label: {
+                        Text("Копіювати").buttonText()
+                    }
+                    .glassSecondaryStyle()
+                    Button(role: .destructive) {
+                        ble.logStore.clear()
+                    } label: {
+                        Text("Очистити").buttonText()
+                    }
+                    .glassSecondaryStyle()
+                    .tint(Color.errorRed)
                 }
-                .glassSecondaryStyle()
-                Button(role: .destructive) {
-                    ble.logStore.clear()
-                } label: {
-                    Text("Очистити").buttonText()
+                if verboseLog {
+                    Button { runPreviewTest() } label: { Text("Тест превʼю на браслеті").buttonText() }
+                        .glassSecondaryStyle()
+                        .disabled(busy || !keyValid || ble.connectedID == nil)
                 }
-                .glassSecondaryStyle()
-                .tint(Color.errorRed)
             }
             .buttonBorderShape(.capsule)
             .padding(.top, 4)
@@ -1012,6 +1019,22 @@ struct ContentView: View {
     }
 
     // MARK: - Дії
+
+    /// Тест превʼю на браслеті: три циферблати магазину по черзі, результат — у журналі
+    private func runPreviewTest() {
+        guard let key = Hex.decode(authKey), key.count == 16 else { return }
+        let ble = ble
+        let write: @Sendable (String) -> Void = { text in DispatchQueue.main.async { ble.debug(text) } }
+        busy = true
+        Task {
+            defer { busy = false }
+            _ = await StorePreviewCache.shared.loadGrid(storeFaces)
+            let images = storeFaces.compactMap { face in
+                StorePreviewCache.shared.image(face.look(style: 0, color: 0)?.main).map { (name: face.name, image: $0) }
+            }.prefix(3)
+            write(await FaceInstaller(ble: ble).previewTest(Array(images), authKey: key, log: write))
+        }
+    }
 
     /// Відкриває файл циферблата для встановлення (превʼю, назва)
     private func openFace(_ data: Data, fileName name: String) throws {

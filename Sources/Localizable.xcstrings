@@ -11685,6 +11685,144 @@
         }
       }
     },
+    "Тест превʼю на браслеті": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview test on band"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превью на браслете"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превʼю на браслеті"
+          }
+        }
+      }
+    },
+    "Тест превʼю: картинки магазину ще не завантажені": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview test: store pictures are not loaded yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превью: картинки магазина ещё не загружены"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превʼю: картинки магазину ще не завантажені"
+          }
+        }
+      }
+    },
+    "Тест превʼю: спершу встановіть міні-застосунок у «Застосунках»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview test: install the mini app in “Apps” first"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превью: сначала установите мини-приложение в «Приложениях»"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превʼю: спершу встановіть міні-застосунок у «Застосунках»"
+          }
+        }
+      }
+    },
+    "Тест превʼю: пристрій показав картинку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview test: the device showed the picture"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превью: устройство показало картинку"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превʼю: пристрій показав картинку"
+          }
+        }
+      }
+    },
+    "Тест превʼю: пристрій не підтвердив показ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview test: the device did not confirm showing it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превью: устройство не подтвердило показ"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превʼю: пристрій не підтвердив показ"
+          }
+        }
+      }
+    },
+    "Тест превʼю не вдався: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview test failed: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превью не удался: %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест превʼю не вдався: %@"
+          }
+        }
+      }
+    },
     "Режим розробника": {
       "extractionState": "manual",
       "localizations": {
