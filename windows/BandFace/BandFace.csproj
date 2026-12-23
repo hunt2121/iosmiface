@@ -23,6 +23,9 @@
     <!-- редактор XML у редакторі циферблатів: підсвітка, номери рядків (MIT) -->
     <PackageReference Include="AvalonEdit" Version="6.3.0.90" />
     <Resource Include="Assets\app.ico" />
+    <!-- міні-застосунок показу превʼю на браслеті й мініатюра вбудованого циферблата -->
+    <Resource Include="Assets\preview.rpk" />
+    <Resource Include="Assets\StandardFace.png" />
     <Resource Include="Assets\ShotBandLight.png" />
     <Resource Include="Assets\ShotBandDark.png" />
     <!-- типові значки погоди -->

@@ -231,7 +231,7 @@ namespace BandFace.Creator
             renderer = new FaceRenderer(p) { Live = true, ColorVariant = variant };
             Title = S.Get("preview") + " — " + p.DisplayName;
             Background = Brushes.Black;
-            Width = 420; Height = 860;
+            Width = 420; Height = Math.Min(860, SystemParameters.WorkArea.Height);
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             var dev = p.Meta.Device;
             var face = new Grid { Width = dev.Width * 1.5, Height = dev.Height * 1.5 };
@@ -242,7 +242,12 @@ namespace BandFace.Creator
                 BorderThickness = new Thickness(3), BorderBrush = new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x8A)),
                 CornerRadius = new CornerRadius(dev.Corner * 1.5 + 3), Child = face, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             };
-            Content = new Viewbox { Child = ring, Margin = new Thickness(24), Stretch = Stretch.Uniform };
+            var bar = LiveBar(ring);
+            DockPanel.SetDock(bar, Dock.Bottom);
+            var root = new DockPanel();
+            root.Children.Add(bar);
+            root.Children.Add(new Viewbox { Child = ring, Margin = new Thickness(24), Stretch = Stretch.Uniform });
+            Content = root;
             // крок: найшвидша анімація на екрані, але не рідше ніж раз на секунду (живий час)
             int ms = 1000;
             foreach (var l in p.Layouts(theme))
@@ -256,6 +261,54 @@ namespace BandFace.Creator
             Closed += (s, e) => timer.Stop();
             MouseLeftButtonUp += (s, e) => Close();
             KeyDown += (s, e) => { if (e.Key == Key.Escape) Close(); };
+        }
+
+        // MARK: Показ на браслеті
+
+        static readonly System.Windows.Media.Color Idle = Color.FromRgb(0x8A, 0x8A, 0x8A);
+
+        /// <summary>Нижня смуга «Показувати на пристрої». Вікно завжди чорне, тож і кольори смуги завжди темні</summary>
+        Border LiveBar(Border ring)
+        {
+            var live = LivePreview.Shared;
+            // у кожного вікна перегляду свій номер: картинка щоразу інша, на браслеті її не зберігаємо
+            var id = "editor/" + Guid.NewGuid().ToString("N");
+            var target = new LiveTarget { Id = id, Image = () => System.Threading.Tasks.Task.FromResult(renderer.Render(theme, 520.0 / project.Meta.Device.Height).Image as System.Windows.Media.Imaging.BitmapSource) };
+            var sw = new CheckBox { Style = (Style)Application.Current.FindResource("Switch"), VerticalAlignment = VerticalAlignment.Center };
+            var icon = MainWindow.PreviewIcon(20);
+            var title = new TextBlock { Text = BandFace.S.Get("liveOnBand"), FontSize = 14 };
+            var hint = new TextBlock { Text = BandFace.S.Get("liveFirst"), FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            hint.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 14, 0) };
+            text.Children.Add(title); text.Children.Add(hint);
+            var row = new DockPanel();
+            DockPanel.SetDock(sw, Dock.Right);
+            row.Children.Add(sw);
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(icon); row.Children.Add(text);
+            var bar = new Border { MinHeight = 66, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(24, 0, 24, 24), Child = row };
+            foreach (var c in new[] { "Card #2B2B2B", "CardBorder #3A3A3A", "Text #F2F2F2", "Sub #A8A8A8", "Accent #7AA2F0", "AccentText #F2F2F2" })
+                bar.Resources[c.Split(' ')[0]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c.Split(' ')[1]));
+            bar.SetResourceReference(Border.BackgroundProperty, "Card");
+            bar.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
+            // клік по вікну закриває його, по смузі — ні
+            bar.MouseLeftButtonUp += (s, e) => e.Handled = true;
+
+            Action refresh = () =>
+            {
+                bool on = live != null && live.Enabled;
+                sw.IsEnabled = on; sw.IsChecked = on && live.InEditor;
+                icon.Opacity = on ? 1 : 0.5;
+                hint.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+                ring.BorderBrush = live?.Shown == id ? PreviewCapsule.Live : new SolidColorBrush(Idle);
+            };
+            refresh();
+            if (live == null) return bar;
+            sw.Click += (s, e) => live.SetInEditor(sw.IsChecked == true);
+            live.Changed += refresh;
+            Loaded += (s, e) => live.SetEditor(this, target);
+            Closed += (s, e) => { live.Changed -= refresh; live.SetEditor(this, null); };
+            return bar;
         }
 
         void Draw()

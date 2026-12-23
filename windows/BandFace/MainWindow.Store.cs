@@ -81,8 +81,10 @@ namespace BandFace
             _bandActions++;
             var before = _activeId;
             if (!delete) SetActiveId(id); else StoreTab?.BandChanged();
+            bool ok = false;
             try
             {
+                if (!delete) await _live.PauseAsync();
                 var list = await _link.RunAsync(key, async (session, reused) =>
                 {
                     int wait = _link.Timeout(reused);
@@ -99,6 +101,7 @@ namespace BandFace
                 });
                 if (list != null) ApplyFaces(list);
                 else { _lastFaceSync = DateTime.Now; EditorTab.SetActiveFace(id); }
+                ok = true;
                 return null;
             }
             catch (Exception ex)
@@ -111,7 +114,7 @@ namespace BandFace
             {
                 _busy = false;
                 RefreshBand();
-                StoreTab?.BandChanged();
+                if (!delete && !ok) _live.Resume();
             }
         }
     }

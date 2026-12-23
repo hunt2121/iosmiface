@@ -123,12 +123,14 @@ jobs:
           $bin = "$PWD\windows\FaceKit.Tests\Faces\BigWatch_UA.bin"
           Shot "f4-light-face" "--face=$bin";
           Shot "1-light-faces" "--page=faces"; Shot "2-light-editor-list" "--page=editor"; Shot "3-light-editor" "--demo"
+          Shot "p1-light-apps" "--page=apps --demo-app"
           Shot "s4-light-store" "--page=store"; Shot "s5-light-store-face" "--store-face=visual"
           Shot "4-light-settings" "--page=settings"; Shot "5-light-key" "--page=key"; Shot "6-light-fonts" "--page=fonts"
           Shot "a1-light-arc" "--demo=arc"; Shot "a2-light-line" "--demo=line"; Shot "a3-light-digits" "--demo=digits"
           Shot "a4-light-xml" "--demo=xml"; Shot "a5-light-images" "--demo=images"; Shot "a6-light-gallery" "--demo=gallery"; Shot "a7-light-gallery2" "--demo=gallery2"
           Set-ItemProperty $k AppsUseLightTheme 0 -Type DWord
           Shot "7-dark-faces" "--page=faces"; Shot "8-dark-editor" "--demo"; Shot "9-dark-settings" "--page=settings"
+          Shot "p2-dark-apps" "--page=apps"; Shot "p3-dark-apps-file" "--page=apps --demo-app"
           Shot "s1-dark-store" "--page=store"; Shot "s2-dark-store-face" "--store-face=visual"; Shot "s3-dark-editor-list" "--page=editor"
           $bin = "$PWD\windows\FaceKit.Tests\Faces\BigWatch_UA.bin"
           Shot "f1-dark-face" "--face=$bin"; Shot "f2-dark-done" "--face=$bin --demo-done"; Shot "f3-dark-progress" "--face=$bin --demo-progress"

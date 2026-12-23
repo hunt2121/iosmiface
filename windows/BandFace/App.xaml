@@ -29,6 +29,18 @@
       <RectangleGeometry Rect="2.5,13.5,25,3" RadiusX="1.5" RadiusY="1.5"/>
       <RectangleGeometry Rect="2.5,22.2,25,3" RadiusX="1.5" RadiusY="1.5"/>
     </GeometryGroup>
+    <!-- «Застосунки»: чотири квадратики, полотно 26×26 -->
+    <GeometryGroup x:Key="AppsGeometry">
+      <RectangleGeometry Rect="2.5,2.5,9,9" RadiusX="2.6" RadiusY="2.6"/>
+      <RectangleGeometry Rect="14.5,2.5,9,9" RadiusX="2.6" RadiusY="2.6"/>
+      <RectangleGeometry Rect="2.5,14.5,9,9" RadiusX="2.6" RadiusY="2.6"/>
+      <RectangleGeometry Rect="14.5,14.5,9,9" RadiusX="2.6" RadiusY="2.6"/>
+    </GeometryGroup>
+    <!-- «Встановлені» (меню браслета), полотно 24×24, зсув угору 1.25 -->
+    <Geometry x:Key="InstalledGeometry">F1 M2.5 13.5 V18 A4 4 0 0 0 6.5 22 H17.5 A4 4 0 0 0 21.5 18 V13.5 A1 1 0 0 0 19.5 13.5 V18 A2 2 0 0 1 17.5 20 H6.5 A2 2 0 0 1 4.5 18 V13.5 A1 1 0 0 0 2.5 13.5 Z M8.207 8.293 L10.944 11.029 L16.241 4.849 A1 1 0 0 1 17.759 6.151 L11.759 13.151 A1 1 0 0 1 10.293 13.207 L6.793 9.707 A1 1 0 0 1 8.207 8.293 Z</Geometry>
+    <!-- «Показувати превʼю»: контур браслета, око й зіниця, полотно 26×26 -->
+    <Geometry x:Key="PreviewBandGeometry">M15.75 10.930 V7.75 A5.75 5.75 0 0 0 4.25 7.75 V18.25 A5.75 5.75 0 0 0 12.159 23.579</Geometry>
+    <Geometry x:Key="PreviewEyeGeometry">F0 M8.806 17.600 C10.170 14.872 12.774 13.136 15.750 13.136 C18.726 13.136 21.330 14.872 22.694 17.600 C21.330 20.328 18.726 22.064 15.750 22.064 C12.774 22.064 10.170 20.328 8.806 17.600 Z M12.712 17.6 A3.038 3.038 0 1 0 18.788 17.6 A3.038 3.038 0 1 0 12.712 17.6 Z M14.076 17.6 A1.674 1.674 0 1 0 17.424 17.6 A1.674 1.674 0 1 0 14.076 17.6 Z</Geometry>
     <!-- «Від'єднати» — розірвана ланка (як в iOS-версії), полотно 30×30 -->
     <Geometry x:Key="DisconnectGeometry">F0 M 5.101,19.525 L 8.495,16.131 A 3.8,3.8 0 0 1 13.869,16.131 A 3.8,3.8 0 0 1 13.869,21.505 L 10.475,24.899 A 3.8,3.8 0 0 1 5.101,24.899 A 3.8,3.8 0 0 1 5.101,19.525 Z M 6.656,21.081 L 10.05,17.687 A 1.6,1.6 0 0 1 12.313,17.687 A 1.6,1.6 0 0 1 12.313,19.95 L 8.919,23.344 A 1.6,1.6 0 0 1 6.656,23.344 A 1.6,1.6 0 0 1 6.656,21.081 Z M 16.131,8.495 L 19.525,5.101 A 3.8,3.8 0 0 1 24.899,5.101 A 3.8,3.8 0 0 1 24.899,10.475 L 21.505,13.869 A 3.8,3.8 0 0 1 16.131,13.869 A 3.8,3.8 0 0 1 16.131,8.495 Z M 17.687,10.05 L 21.081,6.656 A 1.6,1.6 0 0 1 23.344,6.656 A 1.6,1.6 0 0 1 23.344,8.919 L 19.95,12.313 A 1.6,1.6 0 0 1 17.687,12.313 A 1.6,1.6 0 0 1 17.687,10.05 Z M 7.929,8.636 L 8.636,7.929 L 10.757,10.05 L 10.05,10.757 Z M 19.243,19.95 L 19.95,19.243 L 22.071,21.364 L 21.364,22.071 Z</Geometry>
     <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Style>
@@ -167,6 +179,15 @@
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="16"/>
       <Setter Property="Margin" Value="0,0,0,12"/>
+    </Style>
+
+    <!-- Позначка «NEW» -->
+    <Style x:Key="NewChip" TargetType="Border">
+      <Setter Property="BorderBrush" Value="{DynamicResource Ok}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="Padding" Value="7,0,7,1"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
     <Style x:Key="Nav" TargetType="RadioButton">
@@ -434,6 +455,35 @@
                 <Setter TargetName="ico" Property="TextElement.Foreground" Value="{DynamicResource Err}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Рядок меню браслета: вищий, з мініатюрою, підписом і підменю -->
+    <Style x:Key="BandMenuItem" TargetType="MenuItem">
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="MenuItem">
+            <Border x:Name="b" CornerRadius="5" Background="Transparent" MinHeight="36" Padding="10,4" Width="300">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <ContentPresenter ContentSource="Icon" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                <ContentPresenter Grid.Column="1" Margin="12,0,0,0" ContentSource="Header" VerticalAlignment="Center"/>
+                <TextBlock x:Name="more" Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="10,0,0,0" Foreground="{DynamicResource Sub}" VerticalAlignment="Center" Visibility="Collapsed"/>
+                <Popup x:Name="PART_Popup" Placement="Left" HorizontalOffset="-10" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                       IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                  <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="4">
+                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                  </Border>
+                </Popup>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="HasItems" Value="True"><Setter TargetName="more" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource NavSel}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

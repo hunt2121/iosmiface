@@ -64,7 +64,7 @@ namespace BandFace.Store
         string _actionError;
 
         readonly Grid _root = new Grid();
-        readonly ScrollViewer _listScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 36, 0) };
+        readonly ScrollViewer _listScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 26, 0) };
         readonly ScrollViewer _pageScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 36, 0), Visibility = Visibility.Collapsed };
 
         public StoreView()
@@ -73,6 +73,50 @@ namespace BandFace.Store
             _root.Children.Add(_pageScroll);
             Content = _root;
             SizeChanged += (s, e) => { if (e.WidthChanged && _open == null) RenderList(); };
+        }
+
+        // MARK: Показ превʼю на браслеті й меню браслета
+
+        /// <summary>Відкрили інший циферблат, стиль чи колір або вийшли зі сторінки</summary>
+        public event Action LookChanged;
+        Border _mainCapsule;
+
+        /// <summary>Що показати на браслеті: відкрита сторінка циферблата, якого на ньому ще немає (null — нічого)</summary>
+        public LiveTarget LiveLook
+        {
+            get
+            {
+                if (_open == null || OnBand(_open)) return null;
+                var path = StoreVariants.Look(Variant(_open), _style, _color)?.Main;
+                return string.IsNullOrEmpty(path) ? null : new LiveTarget { Id = path, Keep = true, Image = () => PictureAsync(path) };
+            }
+        }
+
+        /// <summary>Синє обведення — цей циферблат зараз видно на браслеті</summary>
+        public void RefreshLive()
+        {
+            var shown = LivePreview.Shared?.Shown;
+            if (_mainCapsule != null) _mainCapsule.Background = shown != null && shown == LiveLook?.Id ? PreviewCapsule.Live : PreviewCapsule.Ring(false);
+        }
+
+        /// <summary>Циферблати магазину, які зараз на браслеті</summary>
+        public List<StoreEntry> InstalledEntries()
+        {
+            if (_catalog == null) { _catalogBand = Host?.BandModel; _catalog = StoreClient.Cached(_catalogBand); }
+            return _catalog == null ? new List<StoreEntry>() : _catalog.Faces.Where(OnBand).ToList();
+        }
+
+        public string NameOf(StoreEntry e) => StoreVariants.Text(e.Name, Variant(e));
+        public string InstalledId(StoreEntry e) => e.Variants.Values.First(v => Host.InstalledIds.Contains(v.FaceId)).FaceId;
+        public string InstalledVersion(StoreEntry e) => StoreClient.Installed().TryGetValue(InstalledId(e), out var v) ? v : e.Version;
+        public void OpenEntry(StoreEntry e) => Open(e);
+
+        /// <summary>Мініатюра для меню браслета</summary>
+        public FrameworkElement MenuThumb(StoreEntry e, bool active)
+        {
+            var c = PreviewCapsule.Make(20, 49, active, out var img, 2);
+            _ = LoadImage(img, StoreVariants.Look(Variant(e), 0, 0)?.Main);
+            return c;
         }
 
         // MARK: Дані
@@ -276,15 +320,16 @@ namespace BandFace.Store
             }
             else
             {
-                double w = Math.Max(400, ActualWidth - 36);
+                double w = Math.Max(400, ActualWidth - 26);
                 // картка не вужча за 218 px: капсула 150 px і поля; у звичайному вікні — 4 в ряд
-                int cols = Math.Max(2, Math.Min(6, (int)((w + 12) / 230)));
+                int cols = Math.Max(2, (int)((w + 12) / 230));
                 // у карток відступ праворуч 12 — сітка ширша на нього, щоб правий край збігався з кнопкою сортування
                 var grid = new UniformGrid { Columns = cols, Margin = new Thickness(0, 0, -12, 0) };
                 foreach (var f in list) grid.Children.Add(Card(f));
                 sp.Children.Add(grid);
             }
             _listScroll.Content = sp;
+            LookChanged?.Invoke();
             _listSig = HostSignature();
             StartDeferredLoads();
         }
@@ -525,6 +570,7 @@ namespace BandFace.Store
             cols.Children.Add(right);
             sp.Children.Add(cols);
             _pageScroll.Content = sp;
+            LookChanged?.Invoke();
         }
 
         FrameworkElement PreviewCard(StoreEntry e, StoreVariant v)
@@ -533,6 +579,8 @@ namespace BandFace.Store
             var sp = new StackPanel();
             var shots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
             shots.Children.Add(Shot(look?.Main, S.Get("storeNormal")));
+            _mainCapsule = (Border)((StackPanel)shots.Children[0]).Children[0];
+            RefreshLive();
             if (look?.Aod != null) { var a = Shot(look.Aod, S.Get("storeAod")); a.Margin = new Thickness(22, 0, 0, 0); shots.Children.Add(a); }
             sp.Children.Add(shots);
 
@@ -923,10 +971,16 @@ namespace BandFace.Store
 
         static async Task LoadImage(Image img, string path)
         {
-            if (string.IsNullOrEmpty(path)) return;
-            if (Images.TryGetValue(path, out var cached)) { Sharp.Show(img, cached); return; }
+            var b = await PictureAsync(path);
+            if (b != null) Sharp.Show(img, b);
+        }
+
+        static async Task<BitmapSource> PictureAsync(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (Images.TryGetValue(path, out var cached)) return cached;
             var data = await StoreClient.FileAsync(path);
-            if (data == null) return;
+            if (data == null) return null;
             try
             {
                 var bmp = new BitmapImage();
@@ -935,10 +989,9 @@ namespace BandFace.Store
                 bmp.StreamSource = new MemoryStream(data);
                 bmp.EndInit();
                 bmp.Freeze();
-                Images[path] = bmp;
-                Sharp.Show(img, bmp);
+                return Images[path] = bmp;
             }
-            catch (Exception) { }
+            catch (Exception) { return null; }
         }
 
         /// <summary>Кружечки кольорів внахлест (до 4, далі «+N»), як у магазині iOS</summary>

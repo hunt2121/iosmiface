@@ -131,9 +131,12 @@ namespace BandFace
     static class PreviewCapsule
     {
         static readonly Brush Active = Frozen(Color.FromRgb(0x22, 0xA8, 0x46)), Idle = Frozen(Color.FromRgb(0x7A, 0x7A, 0x7A));
+        /// <summary>Циферблат, який зараз показує превʼю на браслеті</summary>
+        public static readonly Brush Live = Frozen(Color.FromRgb(0x4C, 0x8D, 0xFF));
+        public static Brush Ring(bool active) => active ? Active : Idle;
         static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
-        public static Border Make(double w, double h, bool active, out Image img)
+        public static Border Make(double w, double h, bool active, out Image img, double rim = 3)
         {
             img = new Image { Stretch = Stretch.UniformToFill };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
@@ -141,7 +144,7 @@ namespace BandFace
             inner.Children.Add(img);
             return new Border
             {
-                Width = w + 6, Height = h + 6, CornerRadius = new CornerRadius((w + 6) / 2), Padding = new Thickness(3), Child = inner,
+                Width = w + 2 * rim, Height = h + 2 * rim, CornerRadius = new CornerRadius((w + 2 * rim) / 2), Padding = new Thickness(rim), Child = inner,
                 HorizontalAlignment = HorizontalAlignment.Center, Background = active ? Active : Idle,
             };
         }

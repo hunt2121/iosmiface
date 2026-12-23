@@ -53,6 +53,7 @@ namespace BandFace
             VersionValue.Text = "BandFace " + _version;
             ApplyTexts();
             InitStore();
+            InitApps();
             InitLooks();
             UpdateSidebar();
             FillSettings();
@@ -64,7 +65,7 @@ namespace BandFace
             InitLink();
             _ble.Data += b => _session?.Receive(b);
             _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _link.ConnectionLost(); AddLog("disconnected"); RefreshBand(); }));
-            _ble.Restored += () => Dispatcher.BeginInvoke(new Action(() => { AddLog("connected again"); RefreshBand(); }));
+            _ble.Restored += () => Dispatcher.BeginInvoke(new Action(() => { AddLog("connected again"); RefreshBand(); _live.Connected(); _ = RefreshActiveFaceAsync(true); }));
             WinNotifications.Arrived += OnWindowsNotification;
             WinNotifications.Log = AddLogSafe;
             if (Storage.LoadText("notifyForward") == "1") Loaded += async (s, e) => await StartForwardAsync();
@@ -91,6 +92,8 @@ namespace BandFace
                 else if (a == "--page=key") { NavSettings.IsChecked = true; ShowSettingsPage(PageKey); }
                 else if (a == "--page=log") { NavSettings.IsChecked = true; ShowSettingsPage(PageLog); }
                 else if (a == "--page=editor") NavEditor.IsChecked = true;
+                else if (a == "--page=apps") NavApps.IsChecked = true;
+                else if (a == "--demo-app") AppsTab.Load(new RpkFile(LivePreview.Package()));
                 else if (a == "--page=store") NavStore.IsChecked = true;
                 else if (a.StartsWith("--store-face=")) { var id = a.Substring(13); NavStore.IsChecked = true; ContentRendered += async (s, e) => { await Task.Delay(1500); StoreTab.OpenById(id); }; }
                 else if (a == "--page=fonts") { NavEditor.IsChecked = true; EditorTab.ShowFonts(); }
@@ -126,7 +129,7 @@ namespace BandFace
                     if (openFile != null) AskAboutFile(openFile);
                     await AutoConnectAsync();
                 };
-            SourceInitialized += (s, e) => { Theme.Apply(this); RestorePlacement(); };
+            SourceInitialized += (s, e) => { Theme.Apply(this); FitScreen(); RestorePlacement(); };
             Closing += Window_Closing;
             SmoothScroll.Attach(this);
             SystemEvents.UserPreferenceChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply(this)));
@@ -136,6 +139,17 @@ namespace BandFace
         }
 
         // ---------- Вікно: розмір і положення, закриття під час встановлення ----------
+
+        /// <summary>Малий екран чи великий масштаб Windows (1920×1080 при 150 % — це 1280×720 без панелі завдань):
+        /// вікно не більше за робочу область, щоб низ не ховався під панель завдань</summary>
+        void FitScreen()
+        {
+            var a = SystemParameters.WorkArea;
+            MinWidth = Math.Min(MinWidth, a.Width); MinHeight = Math.Min(MinHeight, a.Height);
+            Width = Math.Min(Width, a.Width); Height = Math.Min(Height, a.Height);
+            if (Left + Width > a.Right) Left = a.Right - Width;
+            if (Top + Height > a.Bottom) Top = a.Bottom - Height;
+        }
 
         void RestorePlacement()
         {
@@ -150,13 +164,15 @@ namespace BandFace
             if (!screen.IntersectsWith(new Rect(l + 40, t + 10, Math.Max(100, w - 80), 40))) return;
             WindowStartupLocation = WindowStartupLocation.Manual;
             Left = l; Top = t; Width = Math.Max(MinWidth, w); Height = Math.Max(MinHeight, h);
+            // на головному екрані — ще й не нижче панелі завдань
+            if (new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight).Contains(new Point(l + Width / 2, t + Math.Min(Height, h) / 2))) FitScreen();
             if (v[4] == "1") WindowState = WindowState.Maximized;
         }
 
         void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             // посеред встановлення — спершу спитати
-            if (_busy && MessageBox.Show(this, S.Get("closeBusyAsk"), "BandFace", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (_busy && MessageBox.Show(this, S.Get(_appBusy ? "closeAppAsk" : "closeBusyAsk"), "BandFace", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             {
                 e.Cancel = true;
                 return;
@@ -251,6 +267,8 @@ namespace BandFace
                 }
                 AddLog("connect activate: ok");
                 SetStatus("", false);
+                _live.Connected();
+                await ReadBandInfoAsync();
             }
             catch (Exception ex) { AddLog("connect activate: " + ex.Message); SetStatus(Describe(ex), true); }
         }
@@ -282,6 +300,8 @@ namespace BandFace
         {
             NavFacesText.Text = TitleFaces.Text = S.Get("home");
             NavStoreText.Text = S.Get("store");
+            NavAppsText.Text = S.Get("apps");
+            BandMenuBtn.ToolTip = S.Get("menuInstalled");
             NavEditorText.Text = S.Get("editor");
             NavSettingsText.Text = S.Get("more"); TitleSettings.Text = S.Get("settings");
             MenuBtn.ToolTip = S.Get("menu");
@@ -352,7 +372,9 @@ namespace BandFace
                 // які циферблати на браслеті й котрий на екрані — для «Встановлено», «Оновити», «На екрані»
                 _ = RefreshActiveFaceAsync(false);
             }
+            if (NavApps.IsChecked == true) { ShowPage(AppsTab); AppsTab.Opened(); }
             if (NavSettings.IsChecked == true) ShowPage(PageSettings);
+            UpdateLive();
             CloseFlyout();
             UpdateSidebar();
             NavInstall(null);
@@ -360,7 +382,7 @@ namespace BandFace
 
         void ShowPage(FrameworkElement page)
         {
-            foreach (var p in new FrameworkElement[] { PageFaces, PageSettings, PageKey, PageLog, StoreTab })
+            foreach (var p in new FrameworkElement[] { PageFaces, PageSettings, PageKey, PageLog, StoreTab, AppsTab })
                 if (p != null) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -392,10 +414,10 @@ namespace BandFace
             ContentHost.Margin = new Thickness(_compact ? SideNarrow - 14 : SideWide, 0, 0, 0);
             SidebarPanel.Margin = new Thickness(10, 8, wide ? 10 : 8, 8);
             var textVis = wide ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var t in new FrameworkElement[] { NavFacesText, NavStoreText, NavEditorText, NavSettingsText })
+            foreach (var t in new FrameworkElement[] { NavFacesText, NavAppsText, AppsChip, NavStoreText, NavEditorText, NavSettingsText })
                 t.Visibility = textVis;
             // однакові відступи на всіх вкладках: значки й ☰ в одній вертикалі, не стрибають при переході в редактор
-            foreach (var n in new Control[] { NavFaces, NavStore, NavEditor, NavSettings })
+            foreach (var n in new Control[] { NavFaces, NavApps, NavStore, NavEditor, NavSettings })
             {
                 n.Padding = new Thickness(12, 0, 12, 0);
                 n.HorizontalContentAlignment = HorizontalAlignment.Left;
@@ -413,6 +435,7 @@ namespace BandFace
             Sidebar.Effect = _flyout ? new DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Direction = 0, Opacity = 0.25 } : null;
             // у вузькій смузі назва вкладки — підказкою
             NavFaces.ToolTip = wide ? null : S.Get("home");
+            NavApps.ToolTip = wide ? null : S.Get("apps");
             NavEditor.ToolTip = wide ? null : S.Get("editor");
             NavSettings.ToolTip = wide ? null : S.Get("more");
         }
@@ -495,7 +518,7 @@ namespace BandFace
             BandConnected.Visibility = c ? Visibility.Visible : Visibility.Collapsed;
             BandConnecting.Visibility = _connecting ? Visibility.Visible : Visibility.Collapsed;
             BandIdle.Visibility = !c && !_connecting ? Visibility.Visible : Visibility.Collapsed;
-            if (!c && !_connecting) { EditorTab?.SetActiveFace(null); SetActiveId(null); _installedIds.Clear(); EditorTab?.SetInstalledFaces(null); }
+            if (!c && !_connecting) { EditorTab?.SetActiveFace(null); SetActiveId(null); _installedIds.Clear(); _bandFaces.Clear(); _facesRead = false; _battery = null; EditorTab?.SetInstalledFaces(null); _live?.Disconnected(); }
             BandName.Text = BandModel(_ble.ConnectedName);
             ConnectingText.Text = S.Get("autoConnecting", BandModel(_connectingName));
             BandNone.Text = S.Get("notConnected");
@@ -503,6 +526,9 @@ namespace BandFace
             Spin(_connecting);
             RefreshButtons();
             StoreTab?.BandChanged();
+            AppsTab?.BandChanged();
+            UpdateLive();
+            RefreshBandMenu();
         }
 
         /// <summary>Індикатор підключення: дуга, що обертається.</summary>
@@ -669,9 +695,11 @@ namespace BandFace
                 _face = new FaceFile(data);
                 _faceData = data;
                 _faceFile = fileName;
+                _faceHash = PreviewFiles.Name(data);
+                _still = null;
                 SetStatus("", false);
             }
-            catch (Exception) { _face = null; _faceData = null; SetStatus(S.Get("errFace"), true); }
+            catch (Exception) { _face = null; _faceData = null; _faceHash = null; SetStatus(S.Get("errFace"), true); }
             RefreshFace();
             return _face != null;
         }
@@ -702,6 +730,7 @@ namespace BandFace
             }
             PreviewPlaceholder.Visibility = _face == null ? Visibility.Visible : Visibility.Collapsed;
             RefreshButtons();
+            UpdateLive();
             RefreshCapsuleBorder();
         }
 
@@ -715,7 +744,7 @@ namespace BandFace
             var shots = FacePreview.Render(data, Math.Max(328, CapsuleInner.Height * dpi * 1.5));
             if (shots != null && shots.Frames.Count > 0)
             {
-                Sharp.Show(PreviewImage, shots.Frames[0]);
+                Sharp.Show(PreviewImage, _still = shots.Frames[0]);
                 if (shots.Frames.Count > 1)
                 {
                     // кадр за годинником, а не «по тіку»: справжній крок Sprite (17 мс тощо) менший за роздільність таймера,
@@ -739,7 +768,7 @@ namespace BandFace
                 if (p == null) return;
                 var bmp = BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Bgra32, null, p.Bgra, p.Width * 4);
                 bmp.Freeze();
-                Sharp.Show(PreviewImage, bmp);
+                Sharp.Show(PreviewImage, _still = bmp);
             }
             catch (Exception) { }
         }
@@ -811,8 +840,10 @@ namespace BandFace
             // етапи й тексти — точно як в iOS
             Action<string> stage = t => { ProgressText.Text = t; send(Creator.InstallUpdate.Kind.Connecting, t, null); };
             Bar.Value = 0; ProgressPercent.Text = ""; stage(S.Get("phStart"));
+            bool installed = false;
             try
             {
+                await _live.PauseAsync();   // на екрані браслета має лишитися новий циферблат, а не превʼю
                 bool already;
                 try { already = await InstallOnceAsync(key, stage, (f, t) => { frac = f; send(Creator.InstallUpdate.Kind.Uploading, t, null); }); }
                 catch (BandException ex) when (ex.Kind == ErrorKind.SessionOpenFailed)
@@ -825,6 +856,7 @@ namespace BandFace
                     await _ble.ConnectAsync(address, true);
                     already = await InstallOnceAsync(key, stage, (f, t) => { frac = f; send(Creator.InstallUpdate.Kind.Uploading, t, null); });
                 }
+                installed = true;
                 SetStatus(S.Get(already ? "doneOld" : "doneNew"), false, true);
                 frac = 1;
                 send(Creator.InstallUpdate.Kind.Done, S.Get(already ? "doneOld" : "doneNew"), null);
@@ -839,6 +871,7 @@ namespace BandFace
                 ProgressPanel.Visibility = Visibility.Collapsed;
                 UpdateZone();
                 _busy = false; RefreshBand();
+                if (!installed) _live.Resume();
             }
         }
 
@@ -918,6 +951,9 @@ namespace BandFace
             _lastFaceSync = DateTime.Now;
             EditorTab.SetActiveFace(face.Id);
             if (!_installedIds.Contains(face.Id)) { _installedIds.Add(face.Id); EditorTab.SetInstalledFaces(_installedIds); }
+            if (_bandFaces.All(f => f.Id != face.Id)) _bandFaces.Add(new WatchfaceEntry { Id = face.Id, CanDelete = true });
+            SetOwnFace(face.Id, true);
+            ThumbCache.Faces.Put(face.Id, _still);
             SetActiveId(face.Id);
             return already;
         }
@@ -926,6 +962,8 @@ namespace BandFace
 
         static string[] Dropped(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop) ? (string[])e.Data.GetData(DataFormats.FileDrop) : new string[0];
 
+        static bool IsApp(string f) => f.EndsWith(".rpk", StringComparison.OrdinalIgnoreCase);
+
         static bool IsFace(string f) => f.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".face", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>На вкладці «Циферблати» файл приймає лише поле перетягування в картці встановлення</summary>
@@ -933,8 +971,10 @@ namespace BandFace
 
         void Window_DragEnter(object sender, DragEventArgs e)
         {
-            if (OnFacesPage) { e.Effects = DragDropEffects.None; DropHint.Visibility = Visibility.Collapsed; e.Handled = true; return; }
-            bool ok = Dropped(e).Any(f => IsFace(f) || Directory.Exists(f));
+            var app = Dropped(e).Any(IsApp);
+            if (OnFacesPage && !app) { e.Effects = DragDropEffects.None; DropHint.Visibility = Visibility.Collapsed; e.Handled = true; return; }
+            bool ok = app || Dropped(e).Any(f => IsFace(f) || Directory.Exists(f));
+            DropText.Text = S.Get(app ? "dropApp" : "dropHint");
             e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
             DropHint.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
             e.Handled = true;
@@ -943,8 +983,10 @@ namespace BandFace
         void Window_Drop(object sender, DragEventArgs e)
         {
             DropHint.Visibility = Visibility.Collapsed;
-            if (OnFacesPage) return;
             var files = Dropped(e);
+            var app = files.FirstOrDefault(IsApp);
+            if (app != null) { OpenApp(app); return; }
+            if (OnFacesPage) return;
             // один .bin — спитати, що з ним робити; тека розпакованого циферблата або кілька файлів — одразу в редактор
             if (files.Length == 1 && IsFace(files[0])) { AskAboutFile(files[0]); return; }
             foreach (var f in files.Where(f => IsFace(f) || Directory.Exists(f)))
@@ -954,9 +996,12 @@ namespace BandFace
             }
         }
 
+        void OpenApp(string path) { NavApps.IsChecked = true; AppsTab.Load(path); }
+
         /// <summary>Як в iOS: «Встановити на пристрій» / «Відкрити в редакторі» / «Скасувати».</summary>
         void AskAboutFile(string path)
         {
+            if (IsApp(path)) { OpenApp(path); return; }
             switch (FileActionDialog.Ask(this, Path.GetFileName(path)))
             {
                 case 1:
@@ -973,6 +1018,7 @@ namespace BandFace
 
         string Describe(Exception ex)
         {
+            if (ex is RpkException rpk) return DescribeApp(rpk);
             var be = ex as BandException;
             if (be == null) return S.Get("errGeneric", ex.Message);
             switch (be.Kind)
@@ -1038,6 +1084,7 @@ namespace BandFace
 
         void Zone_DragEnter(object sender, DragEventArgs e)
         {
+            if (Dropped(e).Any(IsApp)) return;   // застосунок приймає все вікно
             bool ok = !_busy && Dropped(e).Any(IsFace);
             e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
             DropHint.Visibility = Visibility.Collapsed;
@@ -1060,6 +1107,7 @@ namespace BandFace
         void Zone_Drop(object sender, DragEventArgs e)
         {
             Zone_DragLeave(sender, e);
+            if (Dropped(e).Any(IsApp)) return;
             DropHint.Visibility = Visibility.Collapsed;
             e.Handled = true;
             var f = Dropped(e).FirstOrDefault(IsFace);
@@ -1070,12 +1118,13 @@ namespace BandFace
         void Message_Click(object sender, MouseButtonEventArgs e) => HideMessage();
 
         /// <summary>Як у редакторі: циферблат увімкнений на браслеті — зелене обведення капсули</summary>
-        void SetActiveId(string id) { _activeId = id; RefreshCapsuleBorder(); StoreTab?.BandChanged(); }
+        void SetActiveId(string id) { _activeId = id; RefreshCapsuleBorder(); StoreTab?.BandChanged(); UpdateLive(); RefreshBandMenu(); }
 
         void RefreshCapsuleBorder()
         {
             bool on = _face != null && _activeId != null && _face.Id == _activeId;
-            Capsule.Background = new SolidColorBrush(on ? Color.FromRgb(0x22, 0xA8, 0x46) : Color.FromRgb(0x7A, 0x7A, 0x7A));
+            // синє — циферблат зараз видно на браслеті як превʼю
+            Capsule.Background = _live?.Shown != null && _live.Shown == HomeLiveId ? PreviewCapsule.Live : PreviewCapsule.Ring(on);
         }
 
         // ---------- Ключ ----------

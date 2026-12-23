@@ -20,13 +20,15 @@ namespace BandFace
             (s, key) => s.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region())));
 
         Task<List<WatchfaceEntry>> FacesAsync(byte[] key) => _link.RunAsync(key, async (session, reused) =>
-            WatchfaceEntry.List(await session.CommandAsync(Command.WatchfaceListRequest(), _link.Timeout(reused))));
+            WatchfaceEntry.List(await session.CommandAsync(Command.WatchfaceListRequest(), _link.Timeout(reused))), null, true);   // сам список показу превʼю не перериває
 
         /// <summary>Що зараз на браслеті й котрий циферблат на екрані — для магазину, редактора й головної</summary>
         void ApplyFaces(List<WatchfaceEntry> list)
         {
             _lastFaceSync = DateTime.Now;
             var active = list.FirstOrDefault(x => x.IsActive)?.Id;
+            _facesRead = true;
+            _bandFaces = list;
             _installedIds = list.Select(x => x.Id).ToList();
             EditorTab.SetActiveFace(active);
             EditorTab.SetInstalledFaces(_installedIds);

@@ -170,11 +170,11 @@ namespace BandFace.Creator
             EmptyCard.Visibility = !listLoading && store.Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        /// <summary>Колонок карток — як у магазині (StoreView.RenderList): картка не вужча за 218 px, від 2 до 6 в ряд</summary>
+        /// <summary>Колонок карток — як у магазині (StoreView.RenderList): картка не вужча за 218 px, у ширшому вікні карток більше</summary>
         int GridColumns()
         {
-            double w = Math.Max(400, PageFaces.ActualWidth - 36);
-            return Math.Max(2, Math.Min(6, (int)((w + 12) / 230)));
+            double w = Math.Max(400, PageFaces.ActualWidth - 26);
+            return Math.Max(2, (int)((w + 12) / 230));
         }
 
         /// <summary>Вага готового .bin за ключем мініатюри (рахується у фоні разом з нею)</summary>

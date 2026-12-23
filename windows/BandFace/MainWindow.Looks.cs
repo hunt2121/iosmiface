@@ -167,13 +167,18 @@ namespace BandFace
         {
             if (_lookRenderer == null || _faceData == null) return;
             StopAnimation();
+            try { DrawLook(); } finally { UpdateLive(); }
+        }
+
+        void DrawLook()
+        {
             if (_lookStyle == 0 && _lookColor == 0) { ShowPreview(_faceData); return; }
             try
             {
                 double dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
                 _lookRenderer.ColorVariant = _lookColor;
                 var img = _lookRenderer.Render(_lookStyles[_lookStyle].Item2, Math.Max(328, CapsuleInner.Height * dpi * 1.5) / _lookProject.Meta.Device.Height).Image;
-                Sharp.Show(PreviewImage, img);
+                Sharp.Show(PreviewImage, _still = img);
             }
             catch (Exception ex) { AddLog("look: " + ex.Message); }
             finally { _lookRenderer.ColorVariant = 0; }

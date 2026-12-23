@@ -5,8 +5,8 @@
   <!-- Вкладка «Редактор» BandFace: список циферблатів (проєктів), редактор, бібліотека шрифтів -->
   <Grid>
     <!-- Циферблати (проєкти) -->
-    <!-- поля як у сторінок головного вікна (зліва 26, праворуч 36 усередині) — картки такі самі, як у магазині -->
-    <ScrollViewer x:Name="PageFaces" VerticalScrollBarVisibility="Auto" Margin="26,6,0,0" Padding="0,0,36,0">
+    <!-- поля як у сторінок головного вікна (зліва й праворуч 26) — картки такі самі, як у магазині -->
+    <ScrollViewer x:Name="PageFaces" VerticalScrollBarVisibility="Auto" Margin="26,6,0,0" Padding="0,0,26,0">
       <StackPanel Margin="0,0,0,24">
         <Grid Margin="0,0,0,18">
           <TextBlock x:Name="TitleFaces" FontSize="28" FontWeight="SemiBold"/>
@@ -34,7 +34,8 @@
 
     <!-- Шрифти -->
     <ScrollViewer x:Name="PageFonts" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Margin="26,6,26,0">
-      <StackPanel Margin="0,0,0,24" MaxWidth="900" HorizontalAlignment="Left">
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="1000"/></Grid.ColumnDefinitions>
+      <StackPanel Margin="0,0,0,24">
         <Grid Margin="0,0,0,18">
           <StackPanel Orientation="Horizontal">
             <Button x:Name="FontsBackBtn" Style="{StaticResource IconBtn}" Content="&#xE72B;" VerticalAlignment="Center" Click="FontsBack_Click"/>
@@ -57,6 +58,7 @@
           </StackPanel>
         </Border>
       </StackPanel>
+      </Grid>
     </ScrollViewer>
   </Grid>
 </UserControl>

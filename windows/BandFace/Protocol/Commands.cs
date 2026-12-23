@@ -117,11 +117,13 @@ namespace BandFace.Protocol
     public sealed class WatchfaceEntry
     {
         public string Id; public bool IsActive; public bool CanDelete;
+        /// <summary>Назва, як її показує браслет (може бути відсутня)</summary>
+        public string Name;
 
         static WatchfaceEntry From(ProtoMessage m)
         {
             var id = m.String(1);
-            return id == null ? null : new WatchfaceEntry { Id = id, IsActive = m.Bool(3) ?? false, CanDelete = m.Bool(4) ?? false };
+            return id == null ? null : new WatchfaceEntry { Id = id, Name = m.String(2), IsActive = m.Bool(3) ?? false, CanDelete = m.Bool(4) ?? false };
         }
 
         public static List<WatchfaceEntry> List(Command c)
