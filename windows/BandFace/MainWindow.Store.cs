@@ -61,8 +61,8 @@ namespace BandFace
             return last?.Error ?? S.Get("errConnect");
         }
 
-        Task<string> IStoreHost.ActivateAsync(string faceId) => BandCommandAsync(Command.ActivateWatchface(faceId));
-        Task<string> IStoreHost.DeleteAsync(string faceId) => BandCommandAsync(Command.DeleteWatchface(faceId));
+        Task<string> IStoreHost.ActivateAsync(string faceId) => BandFaceActionAsync(faceId, false);
+        Task<string> IStoreHost.DeleteAsync(string faceId) => BandFaceActionAsync(faceId, true);
 
         void IStoreHost.EditCopy(byte[] bin, string name)
         {
@@ -70,41 +70,46 @@ namespace BandFace
             EditorTab.OpenCopy(bin, name);
         }
 
-        /// <summary>Одна команда браслету (вибрати або видалити циферблат), потім — новий список циферблатів на ньому</summary>
-        async Task<string> BandCommandAsync(byte[] command)
+        /// <summary>Вибрати або видалити циферблат. Позначка «на екрані» переходить одразу; браслет не перемкнувся — повертаємо</summary>
+        async Task<string> BandFaceActionAsync(string id, bool delete)
         {
             var key = Bytes.ParseHex(KeyBox.Text);
             if (key == null || key.Length != 16) return S.Get("keyInvalid");
             if (!_ble.IsConnected || _connecting) return S.Get("errConnect");
             if (_busy) return S.Get("errConnect");
-            await _bandGate.WaitAsync();
             _busy = true;
-            StoreTab?.BandChanged();
-            var session = new BandSession(_ble, NewConfig());
-            _session = session;
+            _bandActions++;
+            var before = _activeId;
+            if (!delete) SetActiveId(id); else StoreTab?.BandChanged();
             try
             {
-                await session.OpenAsync();
-                await session.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
-                try { await session.CommandAsync(Command.AfterAuthMiFitness, 3000); } catch (BandException) { }
-                await session.CommandAsync(command);
-                var list = WatchfaceEntry.List(await session.CommandAsync(Command.WatchfaceListRequest()));
-                try { await session.CloseAsync(); } catch (Exception) { }
-                _lastFaceSync = DateTime.Now;
-                var active = list.FirstOrDefault(x => x.IsActive)?.Id;
-                _installedIds = list.Select(x => x.Id).ToList();
-                EditorTab.SetActiveFace(active);
-                EditorTab.SetInstalledFaces(_installedIds);
-                SetActiveId(active);
+                var list = await _link.RunAsync(key, async (session, reused) =>
+                {
+                    int wait = _link.Timeout(reused);
+                    if (delete)
+                    {
+                        try { await session.CommandAsync(Command.DeleteWatchface(id), wait); } catch (BandException) { }
+                    }
+                    else
+                    {
+                        var res = (await session.CommandAsync(Command.ActivateWatchface(id), wait)).Root.VarintAt(6, 4);
+                        if (!res.HasValue || res.Value == 1) return null;   // підтверджено — список не перечитуємо
+                    }
+                    return WatchfaceEntry.List(await session.CommandAsync(Command.WatchfaceListRequest(), wait));
+                });
+                if (list != null) ApplyFaces(list);
+                else { _lastFaceSync = DateTime.Now; EditorTab.SetActiveFace(id); }
                 return null;
             }
-            catch (Exception ex) { AddLog("store: " + ex.Message); return Describe(ex); }
+            catch (Exception ex)
+            {
+                AddLog("store: " + ex.Message);
+                if (!delete) SetActiveId(before);
+                return Describe(ex);
+            }
             finally
             {
-                try { session.Dispose(); } catch (Exception) { }
-                _session = null;
                 _busy = false;
-                _bandGate.Release();
                 RefreshBand();
                 StoreTab?.BandChanged();
             }

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+// Спільна довга сесія з браслетом: через неї працюють усі вкладки, встановлення й сповіщення (див. Protocol/BandLink.cs).
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using BandFace.Protocol;
+
+namespace BandFace
+{
+    public partial class MainWindow
+    {
+        BandLink _link;
+        /// <summary>Лічильник дій з браслетом: список, прочитаний до дії, після неї вже застарілий</summary>
+        int _bandActions;
+
+        void InitLink() => _link = new BandLink(
+            () => new BandSession(_ble, NewConfig()),
+            s => _session = s,
+            (s, key) => s.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region())));
+
+        Task<List<WatchfaceEntry>> FacesAsync(byte[] key) => _link.RunAsync(key, async (session, reused) =>
+            WatchfaceEntry.List(await session.CommandAsync(Command.WatchfaceListRequest(), _link.Timeout(reused))));
+
+        /// <summary>Що зараз на браслеті й котрий циферблат на екрані — для магазину, редактора й головної</summary>
+        void ApplyFaces(List<WatchfaceEntry> list)
+        {
+            _lastFaceSync = DateTime.Now;
+            var active = list.FirstOrDefault(x => x.IsActive)?.Id;
+            _installedIds = list.Select(x => x.Id).ToList();
+            EditorTab.SetActiveFace(active);
+            EditorTab.SetInstalledFaces(_installedIds);
+            SetActiveId(active);
+        }
+    }
+}

@@ -49,28 +49,37 @@ namespace BandFace.Protocol
                 try { await s.CommandAsync(Command.BatteryRequest()).ConfigureAwait(false); } catch (BandException) { }
                 await Task.Delay(PauseBeforeInstallMs, ct).ConfigureAwait(false);
 
-                var check = await RequestInstall(face, s, ph).ConfigureAwait(false);
-                if (check == Check.NeedsUpload)
-                {
-                    await Upload(face, s, on, ct).ConfigureAwait(false);
-                    await s.WaitForAsync(Command.Watchface, 5, WaitForInstallStatusMs).ConfigureAwait(false);
-                    var st = s.InstallStatus;
-                    if (st.HasValue && st.Value != BandSession.InstalledStatus) throw new BandException(ErrorKind.InstallAborted, "", st.Value);
-                }
-                else if (check == Check.AlreadyInstalled)
-                {
-                    ph(Phase.Activating);
-                    await Activate(face, s).ConfigureAwait(false);
-                }
+                bool already = await InstallOpenAsync(face, s, on, ct).ConfigureAwait(false);
                 ph(Phase.Closing);
                 await s.CloseAsync().ConfigureAwait(false);
-                on?.Invoke(new InstallProgress { Phase = Phase.Done, AlreadyInstalled = check != Check.NeedsUpload });
+                on?.Invoke(new InstallProgress { Phase = Phase.Done, AlreadyInstalled = already });
             }
             catch (Exception)
             {
                 await s.CloseAsync().ConfigureAwait(false);
                 throw;
             }
+        }
+
+        /// <summary>Саме встановлення у вже відкритій сесії (4/4 → 22/0 → файл → 4/5); сесію не закриває.
+        /// true — циферблат уже був на браслеті, файл не передавався.</summary>
+        public async Task<bool> InstallOpenAsync(FaceFile face, BandSession s, Action<InstallProgress> on, CancellationToken ct = default(CancellationToken))
+        {
+            Action<Phase> ph = p => on?.Invoke(new InstallProgress { Phase = p });
+            var check = await RequestInstall(face, s, ph).ConfigureAwait(false);
+            if (check == Check.NeedsUpload)
+            {
+                await Upload(face, s, on, ct).ConfigureAwait(false);
+                await s.WaitForAsync(Command.Watchface, 5, WaitForInstallStatusMs).ConfigureAwait(false);
+                var st = s.InstallStatus;
+                if (st.HasValue && st.Value != BandSession.InstalledStatus) throw new BandException(ErrorKind.InstallAborted, "", st.Value);
+            }
+            else if (check == Check.AlreadyInstalled)
+            {
+                ph(Phase.Activating);
+                await Activate(face, s).ConfigureAwait(false);
+            }
+            return check != Check.NeedsUpload;
         }
 
         async Task<Check> RequestInstall(FaceFile face, BandSession s, Action<Phase> ph)

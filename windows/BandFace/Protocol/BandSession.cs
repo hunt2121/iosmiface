@@ -62,7 +62,10 @@ namespace BandFace.Protocol
             t.Start();
         }
 
-        public void Dispose() => _input.CompleteAdding();
+        public bool Disposed { get; private set; }
+        public void Dispose() { Disposed = true; _input.CompleteAdding(); }
+        /// <summary>Браслет сам попросив закрити сесію: довгу сесію (BandLink) після цього не використовуємо</summary>
+        public bool ClosedByBand { get; private set; }
 
         /// <summary>Передайте сюди кожне сповіщення з характеристики 0x5E у порядку надходження.</summary>
         public void Receive(byte[] data)
@@ -336,6 +339,7 @@ namespace BandFace.Protocol
             var c = SessionControl.Parse(f.Payload);
             if (c == null) return;
             Log("← session code " + c.Code);
+            if (c.Code == SessionControl.CloseRequest) ClosedByBand = true;
             TaskCompletionSource<SessionControl> tcs = null;
             lock (_gate)
             {

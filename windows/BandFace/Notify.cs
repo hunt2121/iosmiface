@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Сповіщення на пристрій: вітання при підключенні та пересилання сповіщень Windows (WhatsApp, Telegram, інші).
-// Кожне пересилання — короткий сеанс: вхід, сповіщення, вихід (як «активація» після підключення).
-// Один сеанс за раз: _bandGate спільний зі встановленням циферблата.
+// Надсилаються у спільній сесії (BandLink), по черзі з рештою дій.
 
 using System;
 using System.Collections.Generic;
@@ -16,7 +15,6 @@ namespace BandFace
 {
     public partial class MainWindow
     {
-        readonly SemaphoreSlim _bandGate = new SemaphoreSlim(1, 1);
         readonly Queue<WinNotifications.Note> _notes = new Queue<WinNotifications.Note>();
         bool _sendingNotes;
         int _noteId = Environment.TickCount & 0xFFFF;
@@ -90,38 +88,33 @@ namespace BandFace
                 return;
             }
             _sendingNotes = true;
-            await _bandGate.WaitAsync();
-            var session = new BandSession(_ble, NewConfig());
-            _session = session;
             try
             {
-                await session.OpenAsync();
-                await session.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
-                try { await session.CommandAsync(Command.AfterAuthMiFitness, 3000); } catch (BandException) { }
-                var icons = new IconResponder(session, AddLogSafe);
-                while (true)
+                await _link.RunAsync(key, async (session, reused) =>
                 {
-                    WinNotifications.Note n;
-                    lock (_notes) { if (_notes.Count == 0) break; n = _notes.Dequeue(); }
-                    var kind = WinNotifications.Kind(n.App);
-                    var appName = kind == "wa" ? "WhatsApp" : kind == "tg" ? "Telegram" : (string.IsNullOrEmpty(n.App) ? "Windows" : n.App);
-                    await session.SendAsync(Command.Notification(NextNoteId(), n.Package ?? WinNotifications.PackageFor(kind, n.App), appName, Cut(BandText.Clean(n.Title), 64), Cut(BandText.Clean(n.Body), 400), n.Time));
-                    AddLog("notification sent: " + appName);
-                    await Task.Delay(250);
-                }
-                // не рвемо зв'язок одразу: пристрій має встигнути показати сповіщення й попросити значок
-                await icons.SettleAsync(2500, 20000);
-                icons.Detach();
-                await session.CloseAsync();
+                    await _link.ProbeAsync(session, reused);
+                    var icons = new IconResponder(session, AddLogSafe);
+                    try
+                    {
+                        while (true)
+                        {
+                            WinNotifications.Note n;
+                            lock (_notes) { if (_notes.Count == 0) break; n = _notes.Dequeue(); }
+                            var kind = WinNotifications.Kind(n.App);
+                            var appName = kind == "wa" ? "WhatsApp" : kind == "tg" ? "Telegram" : (string.IsNullOrEmpty(n.App) ? "Windows" : n.App);
+                            await session.SendAsync(Command.Notification(NextNoteId(), n.Package ?? WinNotifications.PackageFor(kind, n.App), appName, Cut(BandText.Clean(n.Title), 64), Cut(BandText.Clean(n.Body), 400), n.Time));
+                            AddLog("notification sent: " + appName);
+                            await Task.Delay(250);
+                        }
+                        // пристрій має встигнути показати сповіщення й попросити значок
+                        await icons.SettleAsync(2500, 20000);
+                    }
+                    finally { icons.Detach(); }
+                    return true;
+                });
             }
             catch (Exception ex) { AddLog("notification: " + ex.Message); if (test) SetStatus(Describe(ex), true); }
-            finally
-            {
-                try { session.Dispose(); } catch (Exception) { }
-                _session = null;
-                _bandGate.Release();
-                _sendingNotes = false;
-            }
+            finally { _sendingNotes = false; }
             // поки надсилали, могли прийти нові
             bool more; lock (_notes) more = _notes.Count > 0;
             if (more) _ = SendNotesAsync();

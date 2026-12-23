@@ -61,8 +61,9 @@ namespace BandFace
             RefreshKeyState();
             ApplyLayout();
             _ble.Info += m => Dispatcher.BeginInvoke(new Action(() => AddLog(m)));
+            InitLink();
             _ble.Data += b => _session?.Receive(b);
-            _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _session?.ConnectionLost(); AddLog("disconnected"); RefreshBand(); }));
+            _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _link.ConnectionLost(); AddLog("disconnected"); RefreshBand(); }));
             _ble.Restored += () => Dispatcher.BeginInvoke(new Action(() => { AddLog("connected again"); RefreshBand(); }));
             WinNotifications.Arrived += OnWindowsNotification;
             WinNotifications.Log = AddLogSafe;
@@ -129,7 +130,9 @@ namespace BandFace
             Closing += Window_Closing;
             SmoothScroll.Attach(this);
             SystemEvents.UserPreferenceChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply(this)));
-            Closed += (s, e) => { _ble.StopScan(); _ble.Disconnect(); };
+            Closed += (s, e) => { _ble.StopScan(); _link.ConnectionLost(); _ble.Disconnect(); };
+            // циферблат могли змінити на самому браслеті, поки вікно було неактивне
+            Activated += (s, e) => { if (_launchSynced) _ = RefreshActiveFaceAsync(false); };
         }
 
         // ---------- Вікно: розмір і положення, закриття під час встановлення ----------
@@ -223,47 +226,33 @@ namespace BandFace
             var key = Bytes.ParseHex(KeyBox.Text);
             if (key == null || key.Length != 16 || !_ble.IsConnected) return;
             SetStatus(S.Get("phPair"), false);
-            await _bandGate.WaitAsync();
-            var session = new BandSession(_ble, NewConfig());
-            _session = session;
             try
             {
-                await session.OpenAsync();
-                await session.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
-                try { await session.CommandAsync(Command.AfterAuthMiFitness, 3000); } catch (BandException) { }
-                // один раз на запуск, у цій же сесії: що на браслеті й котрий циферблат на екрані — одразу для редактора й магазину
-                // (після згортання й нового підключення заново не читаємо, далі вкладки оновлюють самі)
-                if (!_launchSynced)
-                {
-                    try
-                    {
-                        var list = WatchfaceEntry.List(await session.CommandAsync(Command.WatchfaceListRequest()));
-                        var active = list.FirstOrDefault(x => x.IsActive)?.Id;
-                        _lastFaceSync = DateTime.Now; _launchSynced = true;
-                        EditorTab.SetActiveFace(active);
-                        EditorTab.SetInstalledFaces(list.Select(x => x.Id));
-                        _installedIds = list.Select(x => x.Id).ToList();
-                        SetActiveId(active);
-                    }
-                    catch (BandException ex) { AddLog("faces sync: " + ex.Message); }
-                }
+                // що на браслеті й котрий циферблат на екрані — одразу для редактора й магазину; сесія лишається відкритою для перших дій
+                int before = _bandActions;
+                var list = await FacesAsync(key);
+                if (before == _bandActions) ApplyFaces(list);
+                _launchSynced = true;
                 if (Storage.LoadText("notifyWelcome") != "0")
                 {
                     // вітання на екрані пристрою: заодно видно, що зв'язок і вхід працюють
-                    await Task.Delay(200);
-                    var icons = new IconResponder(session, AddLogSafe);
-                    await session.SendAsync(Command.Notification(NextNoteId(), NotifyIcons.OwnPackage, "BandFace", S.Get("welcomeTitle"), WelcomeLine(), DateTime.Now));
-                    AddLog("welcome sent");
-                    await icons.SettleAsync(1500, 20000);
-                    icons.Detach();
+                    await _link.RunAsync(key, async (session, reused) =>
+                    {
+                        var icons = new IconResponder(session, AddLogSafe);
+                        try
+                        {
+                            await session.SendAsync(Command.Notification(NextNoteId(), NotifyIcons.OwnPackage, "BandFace", S.Get("welcomeTitle"), WelcomeLine(), DateTime.Now));
+                            AddLog("welcome sent");
+                            await icons.SettleAsync(1500, 20000);
+                        }
+                        finally { icons.Detach(); }
+                        return true;
+                    }, () => false);
                 }
-                await Task.Delay(300);
-                await session.CloseAsync();
                 AddLog("connect activate: ok");
                 SetStatus("", false);
             }
             catch (Exception ex) { AddLog("connect activate: " + ex.Message); SetStatus(Describe(ex), true); }
-            finally { try { session.Dispose(); } catch (Exception) { } _session = null; _bandGate.Release(); }
         }
 
         /// <summary>Окреме вікно для знімка (галерея «Додати елемент»)</summary>
@@ -355,7 +344,7 @@ namespace BandFace
             PagesHost.Visibility = editor ? Visibility.Collapsed : Visibility.Visible;
             EditorTab.Visibility = editor ? Visibility.Visible : Visibility.Collapsed;
             if (editor) _ = RefreshActiveFaceAsync(false);
-            if (NavFaces.IsChecked == true) ShowPage(PageFaces);
+            if (NavFaces.IsChecked == true) { ShowPage(PageFaces); _ = RefreshActiveFaceAsync(false); }
             if (NavStore.IsChecked == true)
             {
                 ShowPage(StoreTab);
@@ -573,6 +562,7 @@ namespace BandFace
             _cancelConnect = true;
             _connectGen++;
             _ble.CancelConnect();
+            _link.ConnectionLost();
             _ble.Disconnect();   // Dispose іде у фоні — UI не чекає на Windows
             _connecting = false;
             SetStatus("", false);
@@ -636,6 +626,7 @@ namespace BandFace
 
         void Disconnect_Click(object sender, RoutedEventArgs e)
         {
+            _link.ConnectionLost();
             _ble.Disconnect();
             // «Від'єднати» вимикає автопідключення до наступного ручного підключення
             Storage.SaveText("auto", "");
@@ -858,41 +849,27 @@ namespace BandFace
         {
             var key = Bytes.ParseHex(KeyBox.Text);
             if (key == null || key.Length != 16 || !_ble.IsConnected || _connecting || _busy) return;
-            if (!force && (DateTime.Now - _lastFaceSync).TotalSeconds < 20) return;
-            if (!await _bandGate.WaitAsync(0)) return;
-            var session = new BandSession(_ble, NewConfig());
-            _session = session;
+            if (!force && (DateTime.Now - _lastFaceSync).TotalSeconds < 3) return;
+            if (_link.Busy) return;
             try
             {
-                await session.OpenAsync();
-                await session.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
-                try { await session.CommandAsync(Command.AfterAuthMiFitness, 3000); } catch (BandException) { }
-                var list = WatchfaceEntry.List(await session.CommandAsync(Command.WatchfaceListRequest()));
-                var active = list.FirstOrDefault(x => x.IsActive)?.Id;
-                try { await session.CloseAsync(); } catch (Exception) { }
-                _lastFaceSync = DateTime.Now;
-                EditorTab.SetActiveFace(active);
-                EditorTab.SetInstalledFaces(list.Select(x => x.Id));
-                _installedIds = list.Select(x => x.Id).ToList();
-                SetActiveId(active);
+                int before = _bandActions;
+                var list = await FacesAsync(key);
+                if (before == _bandActions) ApplyFaces(list);   // інакше тим часом перемкнули циферблат, і список уже застарів
             }
             catch (Exception ex) { AddLog("faces sync: " + ex.Message); }
-            finally { try { session.Dispose(); } catch (Exception) { } _session = null; _bandGate.Release(); }
         }
 
         async Task<bool> InstallOnceAsync(byte[] key, Action<string> stage, Action<double, string> upload)
         {
-            await _bandGate.WaitAsync();
-            _session = new BandSession(_ble, NewConfig());
-            try
+            var face = _face;
+            var inst = new WatchfaceInstaller { ReplaceExisting = _replaceExisting };
+            bool sending = false, already;
+            Action<InstallProgress> on = p =>
             {
-                // параметри входу точно як у Mi Fitness / iOS-версії (з іншими Band 10 розриває з'єднання після входу)
-                var inst = new WatchfaceInstaller { PhoneInfo = Command.PhoneInfoMiFitness(Region()), ReplaceExisting = _replaceExisting };
-                inst.CommandsAfterAuth.Add(Command.AfterAuthMiFitness);
-                bool already = false;
-                await inst.InstallAsync(_face, key, _session, p => Dispatcher.BeginInvoke(new Action(() =>
+                if (p.Phase == Phase.Uploading) sending = true;
+                Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    if (p.AlreadyInstalled) already = true;
                     switch (p.Phase)
                     {
                         // як в iOS: видалення старої версії текст не змінює, активація — смужка повна
@@ -913,18 +890,36 @@ namespace BandFace
                             upload(f, ProgressText.Text);
                             break;
                     }
-                })));
-                // після установки браслет вмикає цей циферблат
-                Dispatcher.BeginInvoke(new Action(() => { _lastFaceSync = DateTime.Now; EditorTab.SetActiveFace(_face?.Id); SetActiveId(_face?.Id);
-                    if (_face != null && !_installedIds.Contains(_face.Id)) { _installedIds.Add(_face.Id); EditorTab.SetInstalledFaces(_installedIds); } }));
-                return already;
-            }
-            finally
+                }));
+            };
+            _bandActions++;
+            on(new InstallProgress { Phase = Phase.Connecting });
+            try
             {
-                try { _session.Dispose(); } catch (Exception) { }
-                _session = null;
-                _bandGate.Release();
+                already = await _link.RunAsync(key, async (session, reused) =>
+                {
+                    await _link.ProbeAsync(session, reused);
+                    // ті самі запити, що й у разовій сесії (2/2, 2/1), тільки без довгого очікування
+                    await session.SendAsync(Command.DeviceInfoRequest());
+                    if (!reused) { try { await session.CommandAsync(Command.BatteryRequest(), 1000); } catch (BandException) { } }
+                    return await inst.InstallOpenAsync(face, session, on);
+                }, () => !sending && !_cancelInstall);
             }
+            catch (Exception ex) when (sending && !_cancelInstall && BandLink.IsLinkProblem(ex))
+            {
+                // зв'язок обірвався після передачі: можливо, браслет циферблат уже прийняв
+                List<WatchfaceEntry> list = null;
+                try { list = await FacesAsync(key); } catch (Exception) { }
+                if (list == null || !list.Any(x => x.Id == face.Id && x.IsActive)) throw;
+                already = false;
+            }
+            // після установки браслет вмикає цей циферблат
+            _bandActions++;
+            _lastFaceSync = DateTime.Now;
+            EditorTab.SetActiveFace(face.Id);
+            if (!_installedIds.Contains(face.Id)) { _installedIds.Add(face.Id); EditorTab.SetInstalledFaces(_installedIds); }
+            SetActiveId(face.Id);
+            return already;
         }
 
         // ---------- Відкриття файлів: подвійний клік і перетягування ----------
@@ -1105,7 +1100,7 @@ namespace BandFace
             if (_keyAddr != 0) Storage.SaveKeyFor(_keyAddr, "");
             KeyBox.Text = "";
             Storage.SaveText("auto", "0");
-            try { if (_ble.IsConnected) _ble.Disconnect(); } catch (Exception) { }
+            try { _link.ConnectionLost(); if (_ble.IsConnected) _ble.Disconnect(); } catch (Exception) { }
             RefreshBand();
             NavSettings.IsChecked = true;
             ShowSettingsPage(PageKey);
