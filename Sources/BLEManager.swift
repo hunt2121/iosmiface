@@ -1,5 +1,6 @@
 import Foundation
 import CoreBluetooth
+import UIKit
 import BandFaceKit
 
 struct FoundBand: Identifiable, Hashable {
@@ -45,6 +46,11 @@ final class BLEManager: NSObject, ObservableObject {
     var onData: ((CBUUID, Data) -> Void)?
     /// Викликається при розриві з'єднання.
     var onDisconnect: (() -> Void)?
+
+    /// Довга сесія протоколу, спільна для всіх екранів (створює `FaceInstaller`)
+    var link: BandLink?
+    /// Відпускаємо браслет самі (згортання): повернулися в застосунок до розриву — підключаємося знову
+    private var releasing = false
 
     // MARK: - Черга запису
 
@@ -163,13 +169,41 @@ final class BLEManager: NSObject, ObservableObject {
             reconnectPending = true
         }
         guard let p = active else { return }
-        central.cancelPeripheralConnection(p)
-        if connectedID == nil {
+        guard connectedID != nil else {
             // Підключення ще не відбулося — просто скасовуємо очікування
+            central.cancelPeripheralConnection(p)
             active = nil
             isConnecting = false
             connectingName = nil
             linkName = nil
+            return
+        }
+        // Спершу закриваємо сесію, потім відпускаємо: інакше браслет лишився б у ній і Mi Fitness не підключився б
+        Task { @MainActor in
+            let background = UIApplication.shared.beginBackgroundTask()
+            if let link { await Self.close(link, within: byUser ? 1.5 : 5) }
+            // повернулися в застосунок, поки закривали, — лишаємося підключеними
+            if active === p, userDisconnected || reconnectPending {
+                releasing = !userDisconnected
+                central.cancelPeripheralConnection(p)
+            }
+            UIApplication.shared.endBackgroundTask(background)
+        }
+    }
+
+    /// Закриває сесію, але чекає не довше `seconds` (наприклад, посеред передачі файлу)
+    @MainActor
+    private static func close(_ link: BandLink, within seconds: Double) async {
+        final class Once { var done = false }
+        let once = Once()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let finish: @MainActor () -> Void = {
+                guard !once.done else { return }
+                once.done = true
+                continuation.resume()
+            }
+            Task { @MainActor in await link.close(); finish() }
+            Task { @MainActor in try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)); finish() }
         }
     }
 
@@ -286,6 +320,11 @@ extension BLEManager: CBCentralManagerDelegate {
         resetTransfer()
         if userDisconnected { listSystemConnected() }   // після «Відключити» одразу вікно з браслетом і підписом, як після пошуку
         onDisconnect?()
+        if releasing {
+            releasing = false
+            // `reconnect()` підключається сам
+            if !isReconnecting && !reconnectPending { reconnectLast() }
+        }
     }
 }
 

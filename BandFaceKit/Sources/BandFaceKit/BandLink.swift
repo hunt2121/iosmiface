@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: MIT
+//
+// Одна довга сесія на всі екрани й черга дій. Перевірка ключа, шифрування й команди — ті самі, що в разових
+// сесіях (`WatchfaceInstaller`, `RpkInstaller`): тут лише те, коли сесія відкривається й закривається.
+// Не вдалося у відкритій сесії — вона закривається, і дія повторюється в новій; востаннє — з паузами, як раніше.
+
+import Foundation
+
+public actor BandLink {
+    public struct Configuration: Sendable {
+        public var phoneInfo: [UInt8]?
+        /// Команди після автентифікації (як Mi Fitness)
+        public var commandsAfterAuth: [[UInt8]] = []
+        /// Стільки часу без дій — і сесія закривається, щоб не заважати Mi Fitness
+        public var idleTimeout: Duration = .seconds(30)
+        /// Відповідь на команду у вже відкритій сесії: довше мовчання означає, що сесії на браслеті вже немає
+        public var reusedTimeout: Duration = .seconds(1)
+        public var freshTimeout: Duration = .seconds(4)
+        /// Очікування відповіді на команди після автентифікації: звичайний і повільний (запасний) шлях
+        public var afterAuthTimeout: Duration = .milliseconds(700)
+        public var slowAfterAuthTimeout: Duration = .seconds(3)
+        public var slowPause: Duration = .milliseconds(500)
+        public init() {}
+    }
+
+    public enum LinkError: Error, Sendable, Equatable {
+        /// Перемикання скасовано новішим натисканням
+        case superseded
+    }
+
+    private let makeSession: @Sendable () async throws -> BandSession
+    private let onSessionEnd: @Sendable () async -> Void
+    private let configuration: Configuration
+
+    private var session: BandSession?
+    private var sessionKey: [UInt8] = []
+    /// На браслеті працює інший застосунок (Mi Fitness): після поточної дії сесію не використовуємо
+    private var yielding = false
+    private var idleTask: Task<Void, Never>?
+    private var activation = 0
+
+    /// `makeSession` створює сесію й підписує її на дані браслета (кожен виклик — нова сесія).
+    /// `onSessionEnd` — відписати: закрита сесія не повинна підтверджувати кадри, призначені Mi Fitness.
+    public init(configuration: Configuration = Configuration(), onSessionEnd: @escaping @Sendable () async -> Void = {},
+                makeSession: @escaping @Sendable () async throws -> BandSession) {
+        self.configuration = configuration
+        self.onSessionEnd = onSessionEnd
+        self.makeSession = makeSession
+    }
+
+    // MARK: - Черга
+
+    private var running = false
+    private var userQueue: [CheckedContinuation<Void, Never>] = []
+    private var backgroundQueue: [CheckedContinuation<Void, Never>] = []
+
+    /// Дії виконуються по одній; дія користувача йде перед фоновим читанням, що ще не почалося.
+    private func acquire(user: Bool) async {
+        idleTask?.cancel()
+        idleTask = nil
+        guard running else { running = true; return }
+        await withCheckedContinuation { c in
+            if user { userQueue.append(c) } else { backgroundQueue.append(c) }
+        }
+    }
+
+    private func release() {
+        if !userQueue.isEmpty { userQueue.removeFirst().resume(); return }
+        if !backgroundQueue.isEmpty { backgroundQueue.removeFirst().resume(); return }
+        running = false
+        guard session != nil else { return }
+        // Поруч працює Mi Fitness — не тримаємо браслет, закриваємо одразу після дії, як раніше
+        let timeout: Duration = yielding ? .zero : configuration.idleTimeout
+        idleTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            await self?.closeIfIdle()
+        }
+    }
+
+    private func closeIfIdle(silently: Bool = false) async {
+        guard !running, session != nil else { return }
+        await acquire(user: true)
+        await drop(silently: silently)
+        release()
+    }
+
+    // MARK: - Сесія
+
+    /// Mi Fitness почав працювати з браслетом. Без дій — відпускаємо сесію, не закриваючи: на браслеті вже його сесія,
+    /// і закриття розірвало б її. Посеред дії — закінчуємо й закриваємо, як у разових сесіях.
+    public func yieldToOtherApp() async {
+        yielding = true
+        await closeIfIdle(silently: true)
+    }
+
+    /// Закриває сесію після поточної дії (згортання застосунку, відключення).
+    public func close() async {
+        await acquire(user: true)
+        await drop()
+        release()
+    }
+
+    private func drop(silently: Bool = false) async {
+        guard let old = session else { return }
+        session = nil
+        if silently { await old.connectionLost() } else { await old.close() }
+        await onSessionEnd()
+    }
+
+    private func ready(authKey: [UInt8]) async -> BandSession? {
+        guard let session, !yielding, sessionKey == authKey else { return nil }
+        guard await session.state == .authenticated, await !session.closedByBand else { return nil }
+        return session
+    }
+
+    private func open(authKey: [UInt8], slow: Bool) async throws -> BandSession {
+        await drop()
+        yielding = false
+        let fresh = try await makeSession()
+        do {
+            try await fresh.open()
+            try await fresh.authenticate(authKey: authKey, phoneInfo: configuration.phoneInfo)
+        } catch {
+            await fresh.close()
+            await onSessionEnd()
+            throw error
+        }
+        for body in configuration.commandsAfterAuth {
+            _ = try? await fresh.command(body, timeout: slow ? configuration.slowAfterAuthTimeout : configuration.afterAuthTimeout)
+        }
+        if slow { try? await Task.sleep(for: configuration.slowPause) }
+        session = fresh
+        sessionKey = authKey
+        return fresh
+    }
+
+    /// Помилки зв'язку, після яких є сенс повторити дію в новій сесії. Відмову самого браслета не повторюємо.
+    private static func isLinkProblem(_ error: Error) -> Bool {
+        switch error as? BandError {
+        case .timeout, .sessionNotOpen, .notAuthenticated, .cancelled, .disconnected: return true
+        default: return false
+        }
+    }
+
+    /// Дія у відкритій сесії; сесії вже немає — у новій; не вийшло й там — у новій з паузами, як раніше.
+    /// `retry` — чи можна ще повторювати. Невдале відкриття сесії не повторюємо: перше спарювання чекає людину.
+    private func perform<T: Sendable>(
+        authKey: [UInt8], user: Bool, retry: @Sendable () -> Bool = { true },
+        _ body: @Sendable (_ session: BandSession, _ reused: Bool) async throws -> T
+    ) async throws -> T {
+        await acquire(user: user)
+        defer { release() }
+        if let session = await ready(authKey: authKey) {
+            do { return try await body(session, true) }
+            catch where Self.isLinkProblem(error) && retry() && !Task.isCancelled { await drop(silently: true) }
+            catch { return try await fail(error) }
+        }
+        do { return try await body(try await open(authKey: authKey, slow: false), false) }
+        catch where session != nil && Self.isLinkProblem(error) && retry() && !Task.isCancelled {}
+        catch { return try await fail(error) }
+        do { return try await body(try await open(authKey: authKey, slow: true), false) }
+        catch { return try await fail(error) }
+    }
+
+    /// Після невдалої дії невідомо, у якому стані браслет: наступна почне з чистої сесії.
+    private func fail<T>(_ error: Error) async throws -> T {
+        if error as? LinkError != .superseded { await drop() }
+        throw error
+    }
+
+    private func timeout(_ reused: Bool) -> Duration { reused ? configuration.reusedTimeout : configuration.freshTimeout }
+
+    /// Перед довгою дією у вже відкритій сесії: чи браслет ще відповідає (інакше чекали б по 10 с на команду).
+    private func probe(_ session: BandSession, _ reused: Bool) async throws {
+        if reused { _ = try await session.command(Command.batteryRequest(), timeout: configuration.reusedTimeout) }
+    }
+
+    // MARK: - Дії
+
+    /// Циферблати на браслеті.
+    public func faces(authKey: [UInt8]) async throws -> [WatchfaceInfo] {
+        try await perform(authKey: authKey, user: false) { session, reused in try await Self.faces(session, await self.timeout(reused)) }
+    }
+
+    /// Батарея й список застосунків: окремо від циферблатів, щоб дія користувача не чекала на них.
+    public func details(authKey: [UInt8]) async throws -> (info: BandInfo, apps: [RpkInfo]?) {
+        try await perform(authKey: authKey, user: false) { session, _ in
+            let info = await session.batteryInfo()
+            let apps = try? await RpkOperations(session: session).list()
+            return (info, apps)
+        }
+    }
+
+    private static func faces(_ session: BandSession, _ timeout: Duration) async throws -> [WatchfaceInfo] {
+        WatchfaceEntry.list(from: try await session.command(Command.watchfaceListRequest(), timeout: timeout)).map(WatchfaceInfo.init(entry:))
+    }
+
+    /// Перемикає циферблат. nil — браслет підтвердив, список не читали; інакше — прочитаний список.
+    /// Кілька натискань поспіль: браслет отримує лише останнє, решта — `LinkError.superseded`.
+    public func activate(id: String, authKey: [UInt8]) async throws -> [WatchfaceInfo]? {
+        activation += 1
+        let mine = activation
+        return try await perform(authKey: authKey, user: true) { session, reused in
+            let timeout = await self.timeout(reused)
+            guard await self.activation == mine else { throw LinkError.superseded }
+            do {
+                try await session.activateWatchface(id: id, timeout: timeout)
+                return nil
+            } catch BandError.activationFailed {
+                return try await Self.faces(session, timeout)
+            }
+        }
+    }
+
+    /// Видаляє циферблат і повертає новий список: за ним видно, чи браслет справді його видалив.
+    public func delete(id: String, authKey: [UInt8]) async throws -> [WatchfaceInfo] {
+        try await perform(authKey: authKey, user: true) { session, reused in
+            let timeout = await self.timeout(reused)
+            _ = try? await session.command(Command.deleteWatchface(id: id), timeout: timeout)
+            return try await Self.faces(session, timeout)
+        }
+    }
+
+    /// Встановлює циферблат. Збій до початку передачі — повтор у новій сесії; після — перевірка, чи браслет його вже прийняв.
+    public func install(_ face: FaceFile, authKey: [UInt8], replaceExisting: Bool = false,
+                        onPhase: (@Sendable (InstallPhase) -> Void)? = nil) async throws {
+        let sending = LockedFlag()
+        let id = face.id
+        var options = WatchfaceInstaller()
+        options.replaceExisting = replaceExisting
+        let installer = options
+        activation += 1   // перемикання, що ще чекає в черзі, вже неактуальне: новий циферблат увімкнеться сам
+        onPhase?(.connecting)
+        let already: Bool
+        do {
+            already = try await perform(authKey: authKey, user: true, retry: { !sending.value }) { session, reused in
+                try await self.probe(session, reused)
+                // Ті самі запити, що й у разовій сесії (2/2, 2/1), тільки без довгого очікування
+                try await session.sendCommandWithoutReply(Command.deviceInfoRequest())
+                if !reused { _ = try? await session.command(Command.batteryRequest(), timeout: .seconds(1)) }
+                return try await installer.installOpen(face, session: session) { phase in
+                    if case .uploading = phase { sending.set() }
+                    onPhase?(phase)
+                }
+            }
+        } catch where sending.value && Self.isLinkProblem(error) {
+            guard let list = try? await faces(authKey: authKey),
+                  list.contains(where: { $0.id == id && $0.isActive }) else { throw error }
+            already = false
+        }
+        onPhase?(.done(alreadyInstalled: already))
+    }
+
+    // MARK: - Застосунки .rpk
+
+    public func rpkList(authKey: [UInt8]) async throws -> [RpkInfo] {
+        try await perform(authKey: authKey, user: true) { session, _ in try await RpkOperations(session: session).list() }
+    }
+
+    public func installRpk(_ file: RpkFile, update: Bool = false, authKey: [UInt8],
+                           progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> [RpkInfo] {
+        let sending = LockedFlag()
+        return try await perform(authKey: authKey, user: true, retry: { !sending.value }) { session, reused in
+                try await self.probe(session, reused)
+            return try await RpkOperations(session: session).install(file, update: update) { sent, total in
+                sending.set()
+                progress?(sent, total)
+            }
+        }
+    }
+
+    public func deleteRpk(_ app: RpkInfo, authKey: [UInt8]) async throws -> [RpkInfo] {
+        try await perform(authKey: authKey, user: true) { session, _ in try await RpkOperations(session: session).delete(app) }
+    }
+}
+
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+    var value: Bool { lock.lock(); defer { lock.unlock() }; return flag }
+    func set() { lock.lock(); flag = true; lock.unlock() }
+}

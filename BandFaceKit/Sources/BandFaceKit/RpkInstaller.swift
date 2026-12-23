@@ -55,8 +55,16 @@ protocol RpkCommandSession: Sendable {
     func sendFileParts(_ parts: [[UInt8]], progress: (@Sendable (Int, Int) -> Void)?) async throws
     /// Результат встановлення, який браслет надіслав сам (nil — ще не надсилав)
     func rpkInstallResult() async -> Int?
+    /// Забути результат попереднього встановлення
+    func clearRpkInstallResult() async
+    /// Чекати 20/2 (або вже отриманий після початку передачі), але не довше `timeout`
+    func waitForRpkResult(_ timeout: Duration) async
 }
-extension RpkCommandSession { func rpkInstallResult() async -> Int? { nil } }
+extension RpkCommandSession {
+    func rpkInstallResult() async -> Int? { nil }
+    func clearRpkInstallResult() async {}
+    func waitForRpkResult(_ timeout: Duration) async {}
+}
 extension BandSession: RpkCommandSession {}
 
 /// Operations on an already authenticated session, isolated for protocol tests.
@@ -101,9 +109,10 @@ struct RpkOperations {
             throw RpkError.tooManyParts
         }
         let parts = FileTransfer.parts(file: file.data, md5: md5, resumePosition: Int(resume), chunkSize: Int(chunk), type: 0x40)
+        await session.clearRpkInstallResult()
         try await session.sendFileParts(parts, progress: progress)
-        // Браслет розпаковує й реєструє застосунок: даємо йому кілька секунд, не засипаємо запитами
-        try await Task.sleep(for: .seconds(3))
+        // Браслет розпаковує й реєструє застосунок і сам повідомляє про це (20/2); мовчить — чекаємо 3 с, як раніше
+        await session.waitForRpkResult(.seconds(3))
         // 20/2 notification alone is not proof. Query the device until the newly
         // installed package appears. This also tolerates a lost notification.
         // Для оновлення id уже в списку: дочікуємось саме нової версії

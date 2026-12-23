@@ -1,8 +1,9 @@
-import Foundation
+import UIKit
 import BandFaceKit
 
 /// Встановлення циферблата через BandFaceKit поверх уже підключеного браслета.
-/// Одна операція — одна сесія: бібліотека відкриває, автентифікує й завжди закриває її сама.
+/// Усі екрани працюють через одну довгу сесію (`BandLink`): вона відкривається при першій дії, а закривається
+/// без дій, при згортанні застосунку й коли з браслетом починає працювати Mi Fitness.
 @MainActor
 final class FaceInstaller {
     private let ble: BLEManager
@@ -31,10 +32,8 @@ final class FaceInstaller {
         progress(0, String(localized: "Відкриття сесії…"))
         let reporter = PhaseReporter(face: face, ble: ble, progress: progress)
         do {
-            try await run(authKey: authKey) { installer, session, key in
-                var installer = installer
-                installer.replaceExisting = replace
-                try await installer.install(face, authKey: key, session: session) { phase in
+            try await run(authKey: authKey) { link in
+                try await link.install(face, authKey: authKey, replaceExisting: replace) { phase in
                     reporter.record(phase)
                     DispatchQueue.main.async { reporter.show(phase) }
                 }
@@ -57,15 +56,19 @@ final class FaceInstaller {
             : String(localized: "Циферблат встановлено й активовано")
     }
 
-    /// Сесія з параметрами Mi Fitness; підписує обробники даних і розриву з'єднання.
-    private func makeSession() -> BandSession {
-        let ble = self.ble
+    /// Нова сесія з параметрами Mi Fitness; підписує обробники даних і розриву з'єднання.
+    private static func makeSession(_ ble: BLEManager) async throws -> BandSession {
+        guard ble.connectedID != nil else { throw BandError.notConnected }
+        guard ble.hasBandCharacteristics else { throw BandError.characteristicNotFound }
         var configuration = BandSession.Configuration()
         if UserDefaults.standard.bool(forKey: "verboseLog") {
             configuration.log = { text in DispatchQueue.main.async { ble.debug(text) } }
         }
         configuration.onOtherApp = { _ in
-            DispatchQueue.main.async { ble.addLog(String(localized: "Mi Fitness почав синхронізацію з пристроєм")) }
+            DispatchQueue.main.async {
+                ble.addLog(String(localized: "Mi Fitness почав синхронізацію з пристроєм"))
+                Task { await ble.link?.yieldToOtherApp() }
+            }
         }
         configuration.openParameters = [
             (key: 1, value: [0x01, 0x00, 0x00]),
@@ -81,59 +84,48 @@ final class FaceInstaller {
             if uuid == BandGATT.rx { session.receive(data) }
         }
         ble.onDisconnect = { Task { await session.connectionLost() } }
+        guard await ble.subscribeBand() else { throw BandError.characteristicNotFound }
         return session
     }
 
-    /// Циферблати, стан батареї й список застосунків .rpk за одну сесію (значки застосунків підвантажуються з диска одразу).
-    func bandState(authKey: [UInt8]) async throws -> (faces: [WatchfaceInfo], info: BandInfo, apps: [RpkInfo]?) {
-        let state = try await run(authKey: authKey) { installer, session, key in
-            try await installer.bandState(authKey: key, session: session)
-        }
-        if let apps = state.apps { await RpkIconCache.preload(apps.map(\.id)) }
-        return state
+    func faces(authKey: [UInt8]) async throws -> [WatchfaceInfo] {
+        try await run(authKey: authKey) { try await $0.faces(authKey: authKey) }
     }
 
-    /// Робить циферблат активним; повертає оновлений список.
-    func activateFace(id: String, authKey: [UInt8]) async throws -> [WatchfaceInfo] {
-        try await run(authKey: authKey) { installer, session, key in
-            try await installer.activateWatchface(id: id, authKey: key, session: session)
-        }
+    /// Стан батареї й список застосунків .rpk (значки застосунків підвантажуються з диска одразу).
+    func details(authKey: [UInt8]) async throws -> (info: BandInfo, apps: [RpkInfo]?) {
+        let details = try await run(authKey: authKey) { try await $0.details(authKey: authKey) }
+        if let apps = details.apps { await RpkIconCache.preload(apps.map(\.id)) }
+        return details
+    }
+
+    /// Робить циферблат активним. nil — браслет підтвердив; список — підтвердження немає, ось що на браслеті насправді.
+    func activateFace(id: String, authKey: [UInt8]) async throws -> [WatchfaceInfo]? {
+        try await run(authKey: authKey) { try await $0.activate(id: id, authKey: authKey) }
     }
 
     /// Видаляє циферблат з браслета; повертає оновлений список.
     func deleteFace(id: String, authKey: [UInt8]) async throws -> [WatchfaceInfo] {
-        try await run(authKey: authKey) { installer, session, key in
-            try await installer.deleteWatchface(id: id, authKey: key, session: session)
-        }
+        try await run(authKey: authKey) { try await $0.delete(id: id, authKey: authKey) }
     }
 
     func rpkList(authKey: [UInt8]) async throws -> [RpkInfo] {
-        let list = try await run(authKey: authKey) { options, session, key in
-            var installer = RpkInstaller()
-            installer.phoneInfo = options.phoneInfo; installer.commandsAfterAuth = options.commandsAfterAuth
-            return try await installer.list(authKey: key, session: session)
-        }
+        let list = try await run(authKey: authKey) { try await $0.rpkList(authKey: authKey) }
         await RpkIconCache.preload(list.map(\.id))
         return list
     }
 
     func installRpk(_ file: RpkFile, update: Bool = false, authKey: [UInt8],
                     progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> [RpkInfo] {
-        let list = try await run(authKey: authKey) { options, session, key in
-            var installer = RpkInstaller()
-            installer.phoneInfo = options.phoneInfo; installer.commandsAfterAuth = options.commandsAfterAuth
-            return try await installer.install(file, update: update, authKey: key, session: session, progress: progress)
+        let list = try await run(authKey: authKey) {
+            try await $0.installRpk(file, update: update, authKey: authKey, progress: progress)
         }
         await RpkIconCache.preload(list.map(\.id))
         return list
     }
 
     func deleteRpk(_ app: RpkInfo, authKey: [UInt8]) async throws -> [RpkInfo] {
-        let list = try await run(authKey: authKey) { options, session, key in
-            var installer = RpkInstaller()
-            installer.phoneInfo = options.phoneInfo; installer.commandsAfterAuth = options.commandsAfterAuth
-            return try await installer.delete(app, authKey: key, session: session)
-        }
+        let list = try await run(authKey: authKey) { try await $0.deleteRpk(app, authKey: authKey) }
         RpkIconCache.remove(id: app.id)
         await RpkIconCache.preload(list.map(\.id))
         return list
@@ -142,25 +134,35 @@ final class FaceInstaller {
     /// Перша команда Mi Fitness після автентифікації (2/92: 4.59.1 = 2)
     private static let commandAfterAuth: [UInt8] = [0x08, 0x02, 0x10, 0x5C, 0x22, 0x05, 0xDA, 0x03, 0x02, 0x08, 0x02]
 
-    /// Одна операція в окремій сесії з параметрами Mi Fitness: перевірки, підписка, налаштування бібліотеки.
-    private func run<T>(
-        authKey: [UInt8],
-        _ body: (WatchfaceInstaller, BandSession, [UInt8]) async throws -> T
-    ) async throws -> T {
+    /// Спільна для всіх екранів довга сесія цього підключення.
+    private static func link(_ ble: BLEManager) -> BandLink {
+        if let link = ble.link { return link }
+        var configuration = BandLink.Configuration()
+        configuration.phoneInfo = phoneInfo()
+        configuration.commandsAfterAuth = [commandAfterAuth]
+        let link = BandLink(configuration: configuration, onSessionEnd: { @MainActor in
+            ble.onData = nil
+            ble.onDisconnect = nil
+        }, makeSession: { @MainActor in try await makeSession(ble) })
+        ble.link = link
+        return link
+    }
+
+    /// Одна дія в спільній сесії. Закінчилася вже після згортання застосунку — сесію закриваємо:
+    /// iOS зупинить застосунок, і браслет лишився б зайнятим для Mi Fitness.
+    private func run<T>(authKey: [UInt8], _ body: (BandLink) async throws -> T) async throws -> T {
         guard ble.connectedID != nil else { throw BandError.notConnected }
         guard ble.hasBandCharacteristics else { throw BandError.characteristicNotFound }
         guard authKey.count == 16 else { throw BandError.invalidAuthKey }
-        let ble = self.ble
-        let session = makeSession()
-        defer {
-            ble.onData = nil
-            ble.onDisconnect = nil
+        let link = Self.link(ble)
+        do {
+            let result = try await body(link)
+            if UIApplication.shared.applicationState == .background { await link.close() }
+            return result
+        } catch {
+            if UIApplication.shared.applicationState == .background { await link.close() }
+            throw error
         }
-        guard await ble.subscribeBand() else { throw BandError.characteristicNotFound }
-        var installer = WatchfaceInstaller()
-        installer.phoneInfo = Self.phoneInfo()
-        installer.commandsAfterAuth = [Self.commandAfterAuth]
-        return try await body(installer, session, authKey)
     }
 
     /// Дані про телефон як у Mi Fitness (з запису HCI): 1 = 1, 2 = 27.2, 3 = "Unknown",

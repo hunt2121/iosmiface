@@ -23,6 +23,18 @@ final class MockBand: BandTransport, @unchecked Sendable {
     private(set) var commandsReceived: [String] = []
     private(set) var phoneSequences: [UInt8] = []
     var installStatus: UInt64 = 0
+    /// Циферблати на браслеті (для BandLinkTests); активний — `activeFace`
+    var faces: [String] = []
+    var activeFace = ""
+    /// Скільки разів відкривали сесію
+    private(set) var opens = 0
+    private(set) var closes = 0
+    /// Браслет забув сесію: мовчить, доки її не відкриють знову
+    var forgotSession = false
+    /// Мовчить на ці команди
+    var mute: Set<String> = []
+    /// Після стількох частин файлу перестає відповідати (nil — приймає все)
+    var stallAfterParts: Int?
 
     init(authKey: [UInt8]) { self.authKey = authKey }
 
@@ -40,11 +52,14 @@ final class MockBand: BandTransport, @unchecked Sendable {
         case .session:
             let code = frame.payload.first
             if code == 1 {
+                opens += 1; forgotSession = false
                 sequence = 0; unacked = 0; held = []; keys = nil
                 let response = SessionControl(code: .openResponse, parameters: [(key: 1, value: [3, 0, 65])])
                 return [Frame(type: .session, sequence: 0, payload: response.payload).encoded()]
             }
+            if forgotSession { return [] }
             if code == 3 {
+                closes += 1; keys = nil
                 return [Frame(type: .session, sequence: 0, payload: SessionControl(code: .closeResponse).payload).encoded()]
             }
             return []
@@ -55,9 +70,11 @@ final class MockBand: BandTransport, @unchecked Sendable {
             held = []
             return release.flatMap { emit($0) }
         case .data:
+            if forgotSession { return [] }
             phoneSequences.append(frame.sequence)
             let packet = DataPacket(payload: frame.payload)!
             if packet.channel == DataChannel.file.rawValue {
+                if let limit = stallAfterParts, receivedParts.count >= limit { return [] }
                 receivedParts.append(packet.body)
                 // Як Band 10: частини файлу браслет підтверджує сам
                 return [Frame.ack(frame.sequence).encoded()]
@@ -67,6 +84,7 @@ final class MockBand: BandTransport, @unchecked Sendable {
                 : packet.body
             let command = try! Command(body: body)
             commandsReceived.append(command.name)
+            if mute.contains(command.name) { return [] }
             return reply(to: command).flatMap { emit($0) }
         }
     }
@@ -120,7 +138,26 @@ final class MockBand: BandTransport, @unchecked Sendable {
             return [Command.build(22, 0) { w in w.message(24) { d in d.message(2) { m in
                 m.varint(2, UInt64(0)); m.varint(4, UInt64(0)); m.varint(5, UInt64(4096))
             } } }]
+        case (4, 0):
+            let list = faces, active = activeFace
+            return [Command.build(4, 0) { w in w.message(6) { f in f.message(1) { l in
+                for id in list { l.message(1) { $0.string(1, id); $0.varint(3, UInt64(id == active ? 1 : 0)) } }
+            } } }]
+        case (4, 2):
+            faces.removeAll { $0 == command.root.string(at: [6, 2]) }
+            return [Command.build(4, 2)]
+        case (20, 0):
+            return [Command.build(20, 0) { w in w.message(22) { r in r.message(1) { l in
+                l.message(1) { $0.string(1, "com.test"); $0.bytes(2, [1]); $0.string(5, "Test") }
+            } } }]
+        case (2, 92):
+            return [Command.build(2, 92)]
         case (4, 1):
+            if let id = command.root.string(at: [6, 2]), !faces.isEmpty {
+                let known = faces.contains(id)
+                if known { activeFace = id }
+                return [Command.build(4, 1) { w in w.message(6) { $0.varint(4, UInt64(known ? 1 : 0)) } }]
+            }
             return [Command.build(4, 1) { w in w.message(6) { $0.varint(4, UInt64(1)) } }]
         default:
             return []

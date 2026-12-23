@@ -13,6 +13,21 @@ extension BandSession {
         _ = try await command(Command.deleteWatchface(id: id))
     }
 
+    /// Стан батареї (2/1); браслет не відповів — порожній.
+    /// System(4).power(2).battery(1): level(1), state(2: 1 — заряджається), lastCharge(3).timestamp(2)
+    func batteryInfo() async -> BandInfo {
+        var info = BandInfo()
+        if let r = try? await command(Command.batteryRequest(), timeout: .seconds(2)),
+           let battery = r.root.message(at: [4, 2, 1]) {
+            if let level = battery.varint(1), level <= 100 { info.battery = Int(level) }
+            if let state = battery.varint(2) { info.charging = state == 1 }
+            if let seconds = battery.message(3)?.varint(2), seconds > 0 {
+                info.lastCharge = Date(timeIntervalSince1970: TimeInterval(seconds))
+            }
+        }
+        return info
+    }
+
     /// Відповідь 4/1: 6.4 = 1 — активовано, 0 — браслет відмовив (бачили після перерваного прийому).
     func activateWatchface(id: String, timeout: Duration) async throws {
         let response = try await command(Command.activateWatchface(id: id), timeout: timeout)
@@ -102,25 +117,32 @@ public struct WatchfaceInstaller: Sendable {
             _ = try? await session.command(Command.batteryRequest())
             try await Task.sleep(for: pauseBeforeInstall)
 
-            let check = try await requestInstall(face, session: session, onPhase: onPhase)
-            switch check {
-            case .needsUpload:
-                try await upload(face, session: session, onPhase: onPhase)
-                try await confirmInstalled(session: session)
-            case .alreadyInstalled:
-                onPhase?(.activating)
-                try await activate(face, session: session)
-            case .alreadyActive:
-                break
-            }
+            let already = try await installOpen(face, session: session, onPhase: onPhase)
 
             onPhase?(.closing)
             await session.close()
-            onPhase?(.done(alreadyInstalled: check != .needsUpload))
+            onPhase?(.done(alreadyInstalled: already))
         } catch {
             await session.close()
             throw error
         }
+    }
+
+    /// Саме встановлення у вже відкритій сесії (4/4 → 22/0 → файл → 4/5); сесію не закриває.
+    /// true — циферблат уже був на браслеті, файл не передавався.
+    func installOpen(_ face: FaceFile, session: BandSession, onPhase: (@Sendable (InstallPhase) -> Void)?) async throws -> Bool {
+        let check = try await requestInstall(face, session: session, onPhase: onPhase)
+        switch check {
+        case .needsUpload:
+            try await upload(face, session: session, onPhase: onPhase)
+            try await confirmInstalled(session: session)
+        case .alreadyInstalled:
+            onPhase?(.activating)
+            try await activate(face, session: session)
+        case .alreadyActive:
+            break
+        }
+        return check != .needsUpload
     }
 
     /// Результат кроку 4/4: файл треба передати, циферблат уже є, або він уже є й активний.
@@ -238,16 +260,7 @@ extension WatchfaceInstaller {
                 _ = try? await session.command(body, timeout: .seconds(3))
             }
             try await Task.sleep(for: pauseAfterAuth)
-            var info = BandInfo()
-            // 2/1: System(4).power(2).battery(1): level(1), state(2: 1 — заряджається), lastCharge(3).timestamp(2)
-            if let r = try? await session.command(Command.batteryRequest(), timeout: .seconds(2)),
-               let battery = r.root.message(at: [4, 2, 1]) {
-                if let level = battery.varint(1), level <= 100 { info.battery = Int(level) }
-                if let state = battery.varint(2) { info.charging = state == 1 }
-                if let seconds = battery.message(3)?.varint(2), seconds > 0 {
-                    info.lastCharge = Date(timeIntervalSince1970: TimeInterval(seconds))
-                }
-            }
+            let info = await session.batteryInfo()
             let list = try await session.watchfaces()
             let apps = try? await RpkOperations(session: session).list()
             await session.close()

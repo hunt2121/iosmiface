@@ -49,6 +49,8 @@ public actor BandSession {
     public let configuration: Configuration
 
     public private(set) var state: State = .idle
+    /// Браслет сам попросив закрити сесію: довгу сесію (`BandLink`) після цього не використовуємо
+    public private(set) var closedByBand = false
 
     private var parser = FrameParser()
     private var phoneSequence: UInt8 = 0
@@ -62,6 +64,9 @@ public actor BandSession {
     /// Останній результат встановлення .rpk, який браслет надіслав сам (20/2)
     private var rpkResult: Int?
     public func rpkInstallResult() -> Int? { rpkResult }
+    /// Перед новим встановленням: у довгій сесії лишився б результат попереднього
+    public func clearRpkInstallResult() { rpkResult = nil }
+    public func waitForRpkResult(_ timeout: Duration) async { _ = await waitFor(20, 2, timeout: timeout) }
     /// Статус із 4/5 (6.7.2), який браслет надсилає після прийому файлу; nil — ще не надсилав.
     public private(set) var installStatus: UInt64?
     private var otherAppReported = false
@@ -120,6 +125,7 @@ public actor BandSession {
     public func open() async throws {
         startPumpIfNeeded()
         state = .opening
+        closedByBand = false
         for _ in 1...max(configuration.sessionOpenAttempts, 1) {
             resetCounters()
             do {
@@ -428,6 +434,7 @@ public actor BandSession {
     private func handleSession(_ frame: Frame) {
         guard let control = SessionControl(payload: frame.payload) else { return }
         log("← session code \(control.code)")
+        if control.code == SessionControl.Code.closeRequest.rawValue { closedByBand = true }
         guard let waiter = sessionWaiter, waiter.code == control.code else {
             noteOtherApp("session code \(control.code) without our request")
             return

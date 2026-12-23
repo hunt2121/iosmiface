@@ -39,6 +39,10 @@ struct ContentView: View {
     @State private var lastSync = Date.distantPast
     /// ID циферблата, який зараз на екрані браслета (з останньої перевірки)
     @State private var activeFaceID: String?
+    /// Те саме, але підтверджене браслетом: сюди повертаємо позначку, якщо перемкнути не вдалося
+    @State private var confirmedFaceID: String?
+    /// Лічильник дій з браслетом: список, прочитаний до дії, після неї вже застарілий
+    @State private var bandActions = 0
     /// Циферблати на браслеті не з магазину (з останньої перевірки)
     @State private var otherFaces: [BandFace] = []
     /// Стан батареї браслета (з останньої перевірки)
@@ -149,7 +153,7 @@ struct ContentView: View {
                                                                 refresh: { await syncDeviceFaces(force: true) }, band: connectedModel))
         .preferredColorScheme(appTheme == "light" ? .light : (appTheme == "dark" ? .dark : nil))
         .onChange(of: tab) { newTab in
-            if newTab == .store || newTab == .editor { Task { await syncDeviceFaces() } }
+            if newTab != .settings { Task { await syncDeviceFaces() } }
         }
         .onChange(of: activeFaceID) { editorInstall.activeID = $0 }
         // магазин: інший браслет — інші варіанти; куплене — без ціни на кнопці
@@ -165,9 +169,9 @@ struct ContentView: View {
         .onChange(of: purchases.owned) { _ in applyCatalog() }
         .onChange(of: ble.connectedID) { if $0 == nil { editorInstall.activeID = nil; editorInstall.onBand = [] } }
         .onChange(of: ble.servicesReady) { ready in
-            // Один раз на запуск: батарея, список циферблатів і активний циферблат; для неспареного браслета ця ж автентифікація викликає спарювання.
-            // Після згортання й нового відкриття застосунку дані вже на екрані, тож заново не читаємо
-            if ready && !launchSynced { Task { await syncDeviceFaces(force: true, retryOnce: true) } }
+            // Щоразу після підключення: список циферблатів, активний циферблат, батарея; для неспареного браслета ця ж автентифікація викликає спарювання.
+            // Заодно відкривається спільна сесія, тож перша дія користувача вже не чекає
+            if ready { Task { await syncDeviceFaces(force: true, retryOnce: !launchSynced) } }
         }
         .onChange(of: scenePhase) { phase in
             // Відпускаємо браслет, щоб він вільно працював з Mi Fitness
@@ -176,6 +180,8 @@ struct ContentView: View {
             }
             // Повернулися в застосунок — знову підключаємося до запам'ятованого браслета
             if phase == .active { ble.reconnectLast() }
+            // З'єднання лишилося (коротке згортання) — активний циферблат могли змінити на браслеті
+            if phase == .active && ble.isLinked { Task { await syncDeviceFaces() } }
             // Ключ міг змінитися в Mi Fitness (наприклад, після нового спарювання)
             if phase == .active { autoFindKey() }
             // мініатюри циферблатів для меню — з диска, не чекаючи списку з браслета
@@ -469,22 +475,35 @@ struct ContentView: View {
     private func syncDeviceFaces(force: Bool = false, retryOnce: Bool = false) async {
         guard keyValid, ble.connectedID != nil, ble.servicesReady, !busy, !syncing,
               let key = Hex.decode(authKey), key.count == 16 else { return }
-        if !force && Date().timeIntervalSince(lastSync) < 20 { return }
+        if !force && Date().timeIntervalSince(lastSync) < 3 { return }
         syncing = true
         defer { syncing = false }
-        var result = try? await FaceInstaller(ble: ble).bandState(authKey: key)
-        if result == nil, retryOnce, ble.connectedID != nil {
+        let installer = FaceInstaller(ble: ble)
+        var before = bandActions
+        var faces = try? await installer.faces(authKey: key)
+        if faces == nil, retryOnce, ble.connectedID != nil {
             // після спарювання браслет закриває сесію: ще одна спроба
             try? await Task.sleep(nanoseconds: 2_000_000_000)
-            result = try? await FaceInstaller(ble: ble).bandState(authKey: key)
+            before = bandActions
+            faces = try? await installer.faces(authKey: key)
         }
-        guard let state = result else { return }
+        guard let faces else { return }
         launchSynced = true
+        // поки читали, користувач перемкнув чи встановив циферблат — цей список уже застарів
+        if before == bandActions { applyDeviceList(faces) }
+        guard force, let state = try? await installer.details(authKey: key) else { return }
         bandInfo = state.info
         // список застосунків прочитано тією ж сесією: екран «Застосунки» відкриється одразу зі списком
         if let apps = state.apps { RpkListCache.store(ble.connectedID.map { String(describing: $0) }, apps) }
         ble.debug("Батарея: \(state.info.battery.map { "\($0)%" } ?? "?"), заряджається: \(state.info.charging.map { $0 ? "так" : "ні" } ?? "?"), остання зарядка: \(state.info.lastCharge.map { "\($0)" } ?? "?")")
-        applyDeviceList(state.faces)
+    }
+
+    /// Переносить позначку активного циферблата на всіх екранах, не перечитуючи список.
+    private func markActive(_ id: String?) {
+        activeFaceID = id
+        otherFaces = otherFaces.map {
+            BandFace(id: $0.id, name: $0.name, isActive: $0.id == id, canDelete: $0.canDelete, note: $0.note)
+        }
     }
 
     /// Запам'ятовує, що зараз на браслеті: які циферблати магазину встановлені й який на екрані.
@@ -494,6 +513,7 @@ struct ContentView: View {
         // Він є на браслеті завжди, тож якщо в списку немає жодного активного — активний саме він
         let standardMissing = !list.contains { $0.id == BandFace.standardID }
         activeFaceID = list.first(where: \.isActive)?.id ?? (standardMissing ? BandFace.standardID : nil)
+        confirmedFaceID = activeFaceID
         let ids = Set(list.map(\.id))
         editorInstall.onBand = ids
         // мініатюри циферблатів, яких на браслеті вже немає, прибираємо; решту підвантажуємо в памʼять для меню
@@ -617,32 +637,42 @@ struct ContentView: View {
             return String(localized: "Спершу підключіть пристрій на вкладці «Циферблати»")
         }
         guard !busy else { return String(localized: "Зачекайте, поки завершиться встановлення") }
-        // Фонова перевірка браслета могла ще не закінчитись — дві сесії одночасно не можна
-        while syncing { try? await Task.sleep(nanoseconds: 100_000_000) }
-        syncing = true
-        defer { syncing = false }
+        bandActions += 1
+        let mine = bandActions
+        // Позначка переходить одразу; браслет не перемкнувся — повертаємо
+        if !delete { markActive(id) }
         ble.addLog(delete ? String(localized: "Видалення циферблата \(name)…")
                           : String(localized: "Увімкнення циферблата \(name)…"))
         do {
             let installer = FaceInstaller(ble: ble)
-            let list = delete ? try await installer.deleteFace(id: id, authKey: key)
-                              : try await installer.activateFace(id: id, authKey: key)
-            applyDeviceList(list)
             if delete {
+                let list = try await installer.deleteFace(id: id, authKey: key)
+                applyDeviceList(list)
                 if list.contains(where: { $0.id == id }) {
                     ble.addLog(String(localized: "Пристрій не видалив циферблат"))
                     return String(localized: "Пристрій не видалив циферблат")
                 }
                 ble.addLog(String(localized: "Циферблат видалено"))
             } else {
-                guard activeFaceID == id else {
+                if let list = try await installer.activateFace(id: id, authKey: key) {
+                    // тим часом натиснули інший — його результат і покажемо
+                    guard mine == bandActions else { return nil }
+                    applyDeviceList(list)
+                } else {
+                    confirmedFaceID = id
+                    lastSync = Date()
+                }
+                guard mine != bandActions || activeFaceID == id else {
                     ble.addLog(String(localized: "Пристрій не увімкнув циферблат"))
                     return String(localized: "Пристрій не увімкнув циферблат")
                 }
                 ble.addLog(String(localized: "Циферблат увімкнено"))
             }
             return nil
+        } catch BandLink.LinkError.superseded {
+            return nil
         } catch {
+            if !delete && mine == bandActions { markActive(confirmedFaceID) }
             let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             ble.addLog(text)
             return text
@@ -650,10 +680,6 @@ struct ContentView: View {
     }
 
     private func storeInstall(_ item: StoreFace) {
-        if syncing {
-            storeAlert = String(localized: "Йде перевірка циферблатів на пристрої. Спробуйте за кілька секунд")
-            return
-        }
         guard keyValid else {
             storeAlert = String(localized: "Спершу додайте ключ пристрою")
             storeAlertOpensKey = true
@@ -1149,6 +1175,7 @@ struct ContentView: View {
             return
         }
         busy = true
+        bandActions += 1
         installingID = store?.id
         progress = 0
         progressText = String(localized: "Старт…")
@@ -1164,7 +1191,12 @@ struct ContentView: View {
                     progressText = text
                     if fromEditor { editorInstall.progress = value; editorInstall.text = text }
                 }
-                if fromEditor { editorInstall.succeeded(); editorInstall.onBand.insert(face.id); activeFaceID = face.id }
+                // браслет сам вмикає встановлений циферблат — звідки б його не встановили
+                bandActions += 1
+                confirmedFaceID = face.id
+                markActive(face.id)
+                editorInstall.onBand.insert(face.id)
+                if fromEditor { editorInstall.succeeded() }
                 ble.addLog(String(localized: "Готово: \(text)"))
                 show(text, error: false)
                 if let store {
@@ -1188,6 +1220,9 @@ struct ContentView: View {
             }
             busy = false
             installingID = nil
+            // новий циферблат має з'явитися і в меню «Встановлені»; секунда — браслету на перемикання
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            await syncDeviceFaces(force: true)
         }
     }
 
@@ -1297,11 +1332,6 @@ struct ContentView: View {
         }
         guard !busy else {
             storeAlert = String(localized: "Зачекайте, поки завершиться встановлення")
-            editorInstall.failed()
-            return
-        }
-        if syncing {
-            storeAlert = String(localized: "Йде перевірка циферблатів на пристрої. Спробуйте за кілька секунд")
             editorInstall.failed()
             return
         }
