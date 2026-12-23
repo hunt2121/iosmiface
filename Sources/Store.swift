@@ -896,6 +896,7 @@ struct InstalledMenu: View {
                 Toggle(isOn: Binding(get: { previewOn }, set: { onPreview($0) })) {
                     Text(previewTitle)
                     Text("Видно на екрані пристрою")
+                    Image("IconPreview")
                 }
                 .disabled(previewWork != nil)
             }
