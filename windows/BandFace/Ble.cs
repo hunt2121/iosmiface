@@ -190,7 +190,12 @@ namespace BandFace
             try
             {
                 await Reopen(address, gen);
-                var t = OpenGatt(gen);
+                // сесія з MaintainConnection — ще до пошуку служб: Windows тримає зв'язок і сама ловить мить, коли браслет подасть сигнал
+                var gs = await GattSession.FromDeviceIdAsync(_dev.BluetoothDeviceId);
+                if (gen != Volatile.Read(ref _gen)) { try { gs.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
+                gs.MaintainConnection = true;
+                _session = gs;
+                var t = OpenGattWhenReady(gen);
                 if (await Task.WhenAny(t, Task.Delay(15000)) != t)
                 {
                     _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
@@ -205,6 +210,21 @@ namespace BandFace
             catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect ble " + label + ": " + ex.Message + ", " + clock.ElapsedMilliseconds + " ms"); }
             Chk(gen);
             return false;
+        }
+
+        /// <summary>Незабаром після попереднього з'єднання Windows кілька секунд показує порожній список служб браслета
+        /// (журнали: 13:12:35, 13:29:39, 16:39:34). Це не збій: чекаємо й питаємо ще, зв'язку не рвемо</summary>
+        async Task OpenGattWhenReady(int gen)
+        {
+            var dev = _dev;
+            for (int i = 1; ; i++)
+            {
+                try { await OpenGatt(gen); return; }
+                catch (BandException e) when (e.Kind == ErrorKind.CharacteristicNotFound && i < 8) { Info?.Invoke("connect ble: services are not ready, " + i); }
+                await Task.Delay(1500);
+                Chk(gen);
+                if (!ReferenceEquals(dev, _dev)) throw new OperationCanceledException();   // спробу вже покинули
+            }
         }
 
         void Use(SerialLink link, ulong address, string name, int gen)
