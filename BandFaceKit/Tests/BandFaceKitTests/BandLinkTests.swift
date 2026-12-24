@@ -146,6 +146,18 @@ final class BandLinkTests: XCTestCase {
         _ = try await link.faces(authKey: authKey)
     }
 
+    /// Дія з іншим ключем не розриває відкриту сесію, а нову відкриває з ключем, який браслет уже приймав
+    func testOtherKeyUsesProvenSession() async throws {
+        let band = makeBand(), link = makeLink(band), other = [UInt8](repeating: 1, count: 16)
+        _ = try await link.faces(authKey: authKey)
+        _ = try await link.activate(id: "2", authKey: other)
+        XCTAssertEqual(band.activeFace, "2")
+        XCTAssertEqual(band.opens, 1)
+        await link.close()
+        _ = try await link.activate(id: "3", authKey: other)
+        XCTAssertEqual(band.activeFace, "3")
+    }
+
     private func face(_ size: Int) throws -> FaceFile {
         try FaceFile(bytes: FaceFileTests.makeFace() + (0..<size).map { UInt8(truncatingIfNeeded: $0) })
     }

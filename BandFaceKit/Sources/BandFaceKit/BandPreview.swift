@@ -148,19 +148,19 @@ extension BandLink {
     public func cancelPreview() { previewTurn += 1 }
 
     /// Телефон ще показує циферблат. Нової сесії не відкриває: false — сесії вже немає, застосунок закриється сам.
-    public func keepPreview(authKey: [UInt8]) async -> Bool { await tell("K", authKey: authKey) }
+    public func keepPreview(authKey: [UInt8]) async -> Bool { await tell("K") }
 
     /// Закрити застосунок на браслеті. Без сесії він закриється сам за пів хвилини тиші.
     public func closePreview(authKey: [UInt8]) async {
         previewTurn += 1
-        _ = await tell("X", authKey: authKey)
+        _ = await tell("X")
         previewOpen = false
     }
 
-    private func tell(_ text: String, authKey: [UInt8]) async -> Bool {
+    private func tell(_ text: String) async -> Bool {
         await acquire(user: false)
         defer { release() }
-        guard previewOpen, let app = previewApp, let session = await ready(authKey: authKey) else { return false }
+        guard previewOpen, let app = previewApp, let session = await ready() else { return false }
         do { try await session.sendCommandWithoutReply(Command.messageToApp(app, text)); return true }
         catch { return false }
     }

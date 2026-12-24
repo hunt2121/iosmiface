@@ -33,6 +33,7 @@ public actor BandLink {
     private let configuration: Configuration
 
     private var session: BandSession?
+    /// Ключ, який браслет прийняв востаннє
     private var sessionKey: [UInt8] = []
     /// На браслеті працює інший застосунок (Mi Fitness): після поточної дії сесію не використовуємо
     private var yielding = false
@@ -121,13 +122,22 @@ public actor BandLink {
         await onSessionEnd()
     }
 
-    func ready(authKey: [UInt8]) async -> BandSession? {
-        guard let session, !yielding, sessionKey == authKey else { return nil }
+    /// Відкрита сесія спільна для всіх дій: браслет її вже прийняв, тож ключ удруге не звіряємо
+    func ready() async -> BandSession? {
+        guard let session, !yielding else { return nil }
         guard await session.state == .authenticated, await !session.closedByBand else { return nil }
         return session
     }
 
+    /// Переданий ключ не підійшов — відкриваємо з тим, який браслет уже приймав
     private func open(authKey: [UInt8], slow: Bool) async throws -> BandSession {
+        do { return try await start(authKey: authKey, slow: slow) }
+        catch BandError.authKeyMismatch where !sessionKey.isEmpty && sessionKey != authKey {
+            return try await start(authKey: sessionKey, slow: slow)
+        }
+    }
+
+    private func start(authKey: [UInt8], slow: Bool) async throws -> BandSession {
         await drop()
         yielding = false
         let fresh = try await makeSession()
@@ -164,7 +174,7 @@ public actor BandLink {
     ) async throws -> T {
         await acquire(user: user)
         defer { release() }
-        if let session = await ready(authKey: authKey) {
+        if let session = await ready() {
             do { return try await body(session, true) }
             catch where Self.isLinkProblem(error) && retry() && !Task.isCancelled { await drop(silently: true) }
             catch { return try await fail(error) }
