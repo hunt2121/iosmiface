@@ -81,7 +81,7 @@
 [var body] .frame(width: 32, height: 32)
 [var body] .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.25), lineWidth: 1))
 [var body] Text(verbatim: c).font(.system(.subheadline, design: .monospaced)).foregroundStyle(.secondary)
-[var body] .frame(width: 96, alignment: .leading).padding(.horizontal, 8).frame(height: 34)
+[var body] .frame(width: 96, alignment: .leading).neverMirrored().padding(.horizontal, 8).frame(height: 34)
 [var body] } label: { Image(systemName: "trash").font(.system(size: 14)) }
 [var body] .buttonStyle(.plain).foregroundStyle(.red)
 [var body] Color.clear.frame(width: 14)
@@ -125,7 +125,7 @@
 [var body] .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.25), lineWidth: 1))
 [var body] .buttonStyle(.plain)
 [var body] Text(verbatim: hex).font(.system(.subheadline, design: .monospaced)).foregroundStyle(.primary)
-[var body] .frame(width: 96, alignment: .leading).padding(.horizontal, 8).frame(height: 34)
+[var body] .frame(width: 96, alignment: .leading).neverMirrored().padding(.horizontal, 8).frame(height: 34)
 [var body] .background(RoundedRectangle(cornerRadius: 9).fill(Color.editorTile))
 [var body] .buttonStyle(.plain)
 [var body] LazyVGrid(columns: Array(repeating: GridItem(.fixed(36), spacing: 10), count: 5), spacing: 10) {
@@ -137,7 +137,7 @@
 [var body] VStack(alignment: .leading, spacing: 12) {
 [var body] Spacer()
 [var body] Text(verbatim: gen.font.isEmpty ? loc("Вбудований") : family).foregroundStyle(.secondary).lineLimit(1)
-[var body] Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+[var body] Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
 [var body] .buttonStyle(.plain)
 [var body] .font(.footnote).foregroundStyle(.secondary)
 [var body] VStack(alignment: .leading, spacing: 3) {
@@ -396,7 +396,7 @@
 
 ```
 [func condVariantBody] VStack(alignment: .leading, spacing: 14) {
-[func condVariantBody] Label(loc("Змінюється сам"), systemImage: "chevron.left").font(.subheadline.weight(.semibold))
+[func condVariantBody] Label(loc("Змінюється сам"), systemImage: "chevron.backward").font(.subheadline.weight(.semibold))
 [func condVariantBody] Text(verbatim: w.string("widgetName") ?? loc("Віджет")).font(.title3.weight(.bold))
 [func condVariantBody] Spacer()
 [func condVariantBody] .padding(.horizontal, 16)
@@ -484,8 +484,8 @@
 [var body] VStack(alignment: .leading, spacing: 4) {
 [var body] Text(loc(title)).font(.subheadline)
 [var body] Spacer()
-[var body] Text(verbatim: "\(Int(local ?? value))").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-[var body] HStack { Text(loc(title)).font(.subheadline); Spacer(); Text(verbatim: "\(value)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary) }
+[var body] Text(verbatim: ltr("\(Int(local ?? value))")).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+[var body] HStack { Text(loc(title)).font(.subheadline); Spacer(); Text(verbatim: ltr("\(value)")).font(.subheadline).monospacedDigit().foregroundStyle(.secondary) }
 [var body] VStack(alignment: .leading, spacing: 6) {
 [var body] Text(loc("Число росте")).font(.subheadline)
 [var body] HStack(spacing: 6) {
@@ -525,7 +525,7 @@
 [var body] .buttonStyle(.plain)
 [var body] VStack(alignment: .leading, spacing: 0) {
 [var body] Text(loc(title)).font(.caption).foregroundStyle(.secondary)
-[var body] Text(verbatim: "\(value)").font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(.primary)
+[var body] Text(verbatim: ltr("\(value)")).font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(.primary)
 [var body] .frame(maxWidth: .infinity, alignment: .leading)
 [var body] .padding(.horizontal, 10).padding(.vertical, 6)
 [var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
@@ -533,7 +533,7 @@
 [var body] .buttonStyle(.plain)
 [var body] VStack(alignment: .leading, spacing: 0) {
 [var body] Text(loc(title)).font(.caption).foregroundStyle(.secondary)
-[var body] Text(verbatim: "\(value)").font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
+[var body] Text(verbatim: ltr("\(value)")).font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
 [var body] .frame(maxWidth: .infinity, alignment: .leading)
 [var body] .padding(.horizontal, 10).padding(.vertical, 6)
 [var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
@@ -574,7 +574,7 @@
 [func row] if let image { Image(uiImage: image).resizable().scaledToFit().padding(5) }
 [func row] .frame(width: 40, height: 40)
 [func row] .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor, lineWidth: enabled ? 1 : 0))
-[func row] .overlay(alignment: .bottomTrailing) { if enabled { pencil(size: 18).offset(x: 5, y: 5) } }
+[func row] .overlay(alignment: .bottomTrailing) { if enabled { pencil(size: 18).padding(.trailing, -5).padding(.bottom, -5) } }
 [func row] .buttonStyle(.plain)
 [func row] VStack(alignment: .leading, spacing: 1) {
 [func row] HStack(spacing: 4) {
@@ -721,7 +721,7 @@
 [var body] Text(verbatim: DataSourcePicker.example(source)).font(.caption.weight(.semibold)).monospacedDigit()
 [var body] .padding(.horizontal, 7).padding(.vertical, 2)
 [var body] .background(RoundedRectangle(cornerRadius: 5).fill(Color.editorTile))
-[var body] Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+[var body] Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
 [var body] .buttonStyle(.plain)
 [var body] VStack(spacing: 0) {
 [var body] .padding(.horizontal, 16).padding(.vertical, 8)
@@ -876,7 +876,7 @@
 [var body] Text(verbatim: sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
 [var body] Spacer(minLength: 0)
 [var body] Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary).frame(width: 32, height: 32)
-[var body] if chevron { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+[var body] if chevron { Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
 [var body] .padding(.horizontal, 12).frame(height: 56)
 [var body] .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
 [var body] .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
@@ -904,7 +904,7 @@
 [var body] .buttonStyle(.plain)
 [var body] .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 [var body] VStack(alignment: .leading, spacing: 10) {
-[var body] Button { project.innerItem = nil } label: { Label(isCond ? loc("Змінюється сам") : loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
+[var body] Button { project.innerItem = nil } label: { Label(isCond ? loc("Змінюється сам") : loc("До слота"), systemImage: "chevron.backward").font(.subheadline.weight(.semibold)) }
 [var body] Text(verbatim: loc("ЩО МОЖНА ВИБРАТИ НА БРАСЛЕТІ") + " · \(ws.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
 [var body] HStack(spacing: 8) {
 [var body] Text("+ Новий віджет").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 40)
@@ -1270,8 +1270,7 @@
 [var body] .tracking(tracking)
 [var body] .lineLimit(1)
 [var body] .minimumScaleFactor(0.75)
-[var body] .offset(x: -ink)
-[var body] .padding(.trailing, -ink)
+[var body] .padding(.leading, -ink)
 [var body] HStack(alignment: .firstTextBaseline, spacing: 6) {
 [var body] .offset(y: icon.nudge)
 [var body] .alignmentGuide(.firstTextBaseline) { d in d.height / 2 + font.capHeight / 2 }
@@ -1285,8 +1284,8 @@
 [var body] let box = (font.ascender + font.descender) / 2
 [var body] .font(Font(font as CTFont))
 [var body] .lineLimit(1)
-[var body] .padding(.leading, 12 - b.left)
-[var body] .padding(.trailing, 12 - b.right)
+[var body] .padding(.leading, 12 - (direction == .rightToLeft ? b.right : b.left))
+[var body] .padding(.trailing, 12 - (direction == .rightToLeft ? b.left : b.right))
 [var body] .offset(y: visual - box)
 [var body] .frame(height: 27)
 [var body] var p = Path(roundedRect: CGRect(x: 3, y: 5, width: 18, height: 16), cornerRadius: 3)
@@ -1331,10 +1330,11 @@
 [var body] .font(.caption2.weight(.semibold))
 [var body] .padding(.leading, 8)
 [var body] HStack(spacing: 0) {
-[var body] pair(arrow, downloads, dInk, dy: font.ascender - Self.digitHeight(font) / 2 - font.lineHeight / 2, extra: Self.onePixel)
-[var body] .padding(.leading, gap - vInk.right - arrow.left)
+[var body] pair(lead(arrow), downloads, lead(dInk), dy: font.ascender - Self.digitHeight(font) / 2 - font.lineHeight / 2, extra: Self.onePixel)
+[var body] .padding(.leading, gap - lead(vInk).right - lead(arrow).left)
 [var body] .font(Font(font as CTFont))
-[var body] .offset(x: (dInk.right - eye.left) / 2)
+[var body] .padding(.leading, (lead(dInk).right - lead(eye).left) / 2)
+[var body] .padding(.trailing, -(lead(dInk).right - lead(eye).left) / 2)
 [var body] .frame(maxWidth: .infinity)
 [func digitHeight] guard CTFontGetGlyphsForCharacters(font as CTFont, &ch, &g, 1) else { return font.capHeight }
 [func digitHeight] return r.maxY > 0 ? r.maxY : font.capHeight
@@ -1718,6 +1718,13 @@
 ```
 
 ## Файл: FaceEditor/Editor/Model/ConditionalElement.swift — FaceEditor/Editor/Model/ConditionalElement.swift
+Статус: 🔒
+
+```
+
+```
+
+## Файл: FaceEditor/Editor/Localization.swift — FaceEditor/Editor/Localization.swift
 Статус: 🔒
 
 ```

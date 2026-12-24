@@ -10,6 +10,21 @@ func loc(_ key: String) -> String {
     NSLocalizedString(key, comment: "")
 }
 
+// MARK: - Письмо справа наліво (арабська)
+
+/// Інтерфейс іде справа наліво: розташування екранів перевертає сама iOS
+let rightToLeftUI = Locale.characterDirection(forLanguage: Bundle.main.preferredLocalizations.first ?? "en") == .rightToLeft
+
+/// Запис, який завжди читається зліва направо («186 KB · v1.0», «212 × 520», «#C8F04A», «-5»): в арабському
+/// інтерфейсі його частини інакше міняються місцями. В інших мовах рядок не змінюється.
+func ltr(_ s: String) -> String { rightToLeftUI ? "\u{2066}" + s + "\u{2069}" : s }
+
+extension View {
+    /// Те, що показує справжній бік екрана браслета (полотно, превʼю, кнопки «ліворуч / праворуч»), і намальовані значки:
+    /// в арабській не перевертається
+    func neverMirrored() -> some View { environment(\.layoutDirection, .leftToRight) }
+}
+
 // MARK: - Кількості словами
 
 /// «3 стилі», «5 кольорів», «12 завантажень»: форма слова за правилами мови інтерфейсу

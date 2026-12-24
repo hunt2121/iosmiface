@@ -16,7 +16,7 @@ struct StoreInfoTiles: View {
             Text("Інформація").font(.title3.weight(.bold)).padding(.horizontal, 4)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 tile(.band, String(localized: "Сумісність"),
-                     "Band " + item.bands.map(String.init).joined(separator: " · ")) {
+                     ltr("Band " + item.bands.map(String.init).joined(separator: " · "))) {
                     InkText("Xiaomi Smart Band", font: InfoFont.note, color: .secondary)
                 }
                 tile(.palette, String(localized: "Вигляд"), StoreText.styles(max(item.styles.count, 1))) {
@@ -110,13 +110,14 @@ enum InfoFont {
     static let captionTracking: CGFloat = 0.4
 }
 
-/// Рядок тексту, лівий край якого — перша намальована точка літери, а не початок її клітинки
+/// Рядок тексту, край якого (лівий, в арабській — правий) — перша намальована точка літери, а не початок її клітинки
 struct InkText: View {
     let text: String
     let font: UIFont
     let color: Color
     var tracking: CGFloat = 0
     var alignLeft = true
+    @Environment(\.layoutDirection) private var direction
 
     init(_ text: String, font: UIFont, color: Color, tracking: CGFloat = 0, alignLeft: Bool = true) {
         self.text = text
@@ -127,15 +128,15 @@ struct InkText: View {
     }
 
     var body: some View {
-        let ink = alignLeft ? InkMetrics.bearings(text, font: font, tracking: tracking).left : 0
+        let b = InkMetrics.bearings(text, font: font, tracking: tracking)
+        let ink = !alignLeft ? 0 : direction == .rightToLeft ? b.right : b.left
         Text(text)
             .font(Font(font as CTFont))
             .tracking(tracking)
             .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .offset(x: -ink)
-            .padding(.trailing, -ink)
+            .padding(.leading, -ink)
     }
 }
 
@@ -198,6 +199,7 @@ struct InfoDots: View {
 /// Капсула категорії: текст по центру на око (великі й малі літери разом) і з однаковими полями
 struct InfoChip: View {
     let text: String
+    @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         let font = InfoFont.chip
@@ -208,8 +210,8 @@ struct InfoChip: View {
         Text(text)
             .font(Font(font as CTFont))
             .lineLimit(1)
-            .padding(.leading, 12 - b.left)
-            .padding(.trailing, 12 - b.right)
+            .padding(.leading, 12 - (direction == .rightToLeft ? b.right : b.left))
+            .padding(.trailing, 12 - (direction == .rightToLeft ? b.left : b.right))
             .offset(y: visual - box)
             .frame(height: 27)
             .background(Capsule().fill(Color(.tertiarySystemFill)))
@@ -289,6 +291,7 @@ struct InfoIcon: View {
             }
         }
         .frame(width: b.width * s, height: h)
+        .neverMirrored()
         .accessibilityHidden(true)
     }
 }

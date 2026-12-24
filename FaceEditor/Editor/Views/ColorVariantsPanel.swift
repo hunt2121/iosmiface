@@ -98,7 +98,7 @@ struct ColorVariantsPanel: View {
                                     .frame(width: 32, height: 32)
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.25), lineWidth: 1))
                                 Text(verbatim: c).font(.system(.subheadline, design: .monospaced)).foregroundStyle(.secondary)
-                                    .frame(width: 96, alignment: .leading).padding(.horizontal, 8).frame(height: 34)
+                                    .frame(width: 96, alignment: .leading).neverMirrored().padding(.horizontal, 8).frame(height: 34)
                             }
                         } else {
                             ColorRow(title: String(format: loc("Колір %d"), i), hex: c) { h in setColor(i, h) }

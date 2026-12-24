@@ -166,6 +166,9 @@ struct CodeTextView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> GutterTextView {
         let v = GutterTextView()
+        // код читається зліва направо в усіх мовах
+        v.semanticContentAttribute = .forceLeftToRight
+        v.textAlignment = .left
         v.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         v.autocorrectionType = .no
         v.autocapitalizationType = .none

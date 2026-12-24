@@ -207,8 +207,8 @@ struct ImagesList: View {
     private func info(_ im: ImageRef) -> String {
         let d = project.file(im.src)?.count ?? 0
         let u = ProjectImages.uiImage(project, im.src)
-        let size = u.map { "\(Int($0.size.width * $0.scale))×\(Int($0.size.height * $0.scale)) · " } ?? ""
-        return size + "\(max(1, (d + 512) / 1024)) KB · " + (im.owner.string("name") ?? im.owner.tag)
+        let size = u.map { ltr("\(Int($0.size.width * $0.scale))×\(Int($0.size.height * $0.scale))") + " · " } ?? ""
+        return size + ltr("\(max(1, (d + 512) / 1024)) KB") + " · " + (im.owner.string("name") ?? im.owner.tag)
     }
 
     /// Шар, що показує цю картинку

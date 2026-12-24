@@ -44,7 +44,7 @@ struct InputBarView: View {
             // як рядок повідомлення в месенджерах: скляна капсула з полем і кругла скляна кнопка ✓ над клавіатурою
             HStack(spacing: 10) {
                 // поточне значення — сірою підказкою; що вводиш, те й замінює його
-                TextField(r.text, text: $text)
+                TextField(r.caps || r.numeric ? ltr(r.text) : r.text, text: $text)
                     .font(.body)
                     .focused($focused)
                     .autocorrectionDisabled()

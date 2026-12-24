@@ -92,7 +92,7 @@ private struct ShotSetContent: View {
             .listRowInsets(EdgeInsets())
         } footer: {
             if let preview {
-                Text(verbatim: "\(Int(preview.size.width * preview.scale)) × \(Int(preview.size.height * preview.scale)) · " + loc("торкніться, щоб збільшити"))
+                Text(verbatim: ltr("\(Int(preview.size.width * preview.scale)) × \(Int(preview.size.height * preview.scale))") + " · " + loc("торкніться, щоб збільшити"))
                     .frame(maxWidth: .infinity)
             }
         }

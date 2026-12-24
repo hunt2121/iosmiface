@@ -56,6 +56,7 @@ struct EditorView: View {
         VStack(spacing: 0) {
             topBar
             CanvasView(project: project, theme: theme, variant: variant, selected: $selected, snap: snap, grid: grid, zoom: zoom, locked: locked)
+                .neverMirrored()
                 .frame(maxWidth: .infinity)
                 .frame(height: 340)
                 .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))

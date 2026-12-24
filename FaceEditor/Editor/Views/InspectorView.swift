@@ -47,7 +47,7 @@ struct InspectorView: View {
     private func condVariantBody(_ w: XNode) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Button { project.innerItem = nil } label: {
-                Label(loc("Змінюється сам"), systemImage: "chevron.left").font(.subheadline.weight(.semibold))
+                Label(loc("Змінюється сам"), systemImage: "chevron.backward").font(.subheadline.weight(.semibold))
             }
             HStack {
                 Text(verbatim: w.string("widgetName") ?? loc("Віджет")).font(.title3.weight(.bold))
@@ -542,7 +542,8 @@ struct PositionPane: View {
                     align("align.vertical.center", "По середині") { (nil, Int((CGFloat(project.meta.device.height) - b.height) / 2)) }
                     align("align.vertical.bottom", "По низу") { (nil, project.meta.device.height - Int(b.height)) }
                 }
-                nudgePad
+                .neverMirrored()
+                nudgePad.neverMirrored()
             }
             VStack(spacing: 0) {
                 if AodDim.find(project, aod: theme) != nil {
@@ -626,7 +627,7 @@ struct InnerItemPane: View {
         let item = items[min(index, items.count - 1)]
         VStack(alignment: .leading, spacing: 10) {
             Button { project.innerItem = InnerItem(widget: name, index: nil) } label: {
-                Label(String(format: loc("Віджет «%@»"), widget.string("widgetName") ?? loc("Віджет")), systemImage: "chevron.left")
+                Label(String(format: loc("Віджет «%@»"), widget.string("widgetName") ?? loc("Віджет")), systemImage: "chevron.backward")
                     .font(.subheadline.weight(.semibold))
             }
             .padding(.horizontal, 16)
@@ -697,6 +698,7 @@ struct DirectionKeys: View {
             key("chevron.down", "Вниз", 0, 1)
             key("chevron.right", "Праворуч", 1, 0)
         }
+        .neverMirrored()
     }
 }
 
@@ -718,7 +720,7 @@ struct CommitSlider: View {
             HStack {
                 Text(loc(title)).font(.subheadline)
                 Spacer()
-                Text(verbatim: "\(Int(local ?? value))").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                Text(verbatim: ltr("\(Int(local ?? value))")).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             }
             Slider(value: Binding(get: { local ?? value }, set: { local = $0; onLive?($0) }), in: range, step: step) { editing in
                 if !editing, let v = local { onCommit(v); local = nil }
@@ -734,7 +736,7 @@ struct StepperRow: View {
     var onChange: (Int) -> Void
     var body: some View {
         Stepper(value: Binding(get: { value }, set: { onChange($0) }), in: range) {
-            HStack { Text(loc(title)).font(.subheadline); Spacer(); Text(verbatim: "\(value)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary) }
+            HStack { Text(loc(title)).font(.subheadline); Spacer(); Text(verbatim: ltr("\(value)")).font(.subheadline).monospacedDigit().foregroundStyle(.secondary) }
         }
     }
 }
@@ -773,6 +775,7 @@ struct GrowChips: View {
                     .buttonStyle(.plain)
                 }
             }
+            .neverMirrored()
             .disabled(!enabled).opacity(enabled ? 1 : 0.4)
             Text(widgetNote ? loc("У віджеті число центрує сам віджет: вибір зафіксований на «праворуч», число росте й група лишається посередині.")
                  : enabled ? loc("Червона риска — точка X. Пунктир — цифра, що додається, коли «5» стає «15».")
@@ -826,6 +829,7 @@ struct DirectionPad: View {
                     }
                 }
             }
+            .neverMirrored()
         }
     }
 }
@@ -872,7 +876,7 @@ struct NumberField: View {
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(loc(title)).font(.caption).foregroundStyle(.secondary)
-                Text(verbatim: "\(value)").font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(.primary)
+                Text(verbatim: ltr("\(value)")).font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(.primary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -889,7 +893,7 @@ struct InfoField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(loc(title)).font(.caption).foregroundStyle(.secondary)
-            Text(verbatim: "\(value)").font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
+            Text(verbatim: ltr("\(value)")).font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -1160,7 +1164,7 @@ struct WeatherCodeList: View {
                 }
                 .frame(width: 40, height: 40)
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor, lineWidth: enabled ? 1 : 0))
-                .overlay(alignment: .bottomTrailing) { if enabled { pencil(size: 18).offset(x: 5, y: 5) } }
+                .overlay(alignment: .bottomTrailing) { if enabled { pencil(size: 18).padding(.trailing, -5).padding(.bottom, -5) } }
                 .opacity(enabled ? 1 : 0.4)
             }
             .buttonStyle(.plain)

@@ -61,9 +61,9 @@ struct StoreFace: Identifiable {
     var needsPurchase: Bool { price != nil && !owned }
     var sizeText: String { ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file) }
     /// «Band 10 · 11»
-    var bandsText: String { "Band " + bands.map(String.init).joined(separator: " · ") }
+    var bandsText: String { ltr("Band " + bands.map(String.init).joined(separator: " · ")) }
     /// «1,2 MB · v1.1»
-    var meta: String { "\(sizeText) · v\(version)" }
+    var meta: String { ltr("\(sizeText) · v\(version)") }
     /// Що показати на кнопці замість «Встановити»
     var buyText: String? { needsPurchase ? (priceText ?? String(localized: "Платний")) : nil }
 }
@@ -328,7 +328,7 @@ struct StoreView: View, Equatable {
     /// «1,2 MB · v1.1», для оновлення — «1,2 MB · v1.0 → 1.1»
     private func infoText(_ item: StoreFace) -> String {
         if let v = installed[item.id], StoreVersions.older(v, than: item.version) {
-            return "\(item.sizeText) · v\(v) → \(item.version)"
+            return ltr("\(item.sizeText) · v\(v) → \(item.version)")
         }
         return item.meta
     }

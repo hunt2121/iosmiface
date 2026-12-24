@@ -79,7 +79,7 @@ struct CardRow<M: View>: View {
                     Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary).frame(width: 32, height: 32)
                 }
             }
-            if chevron { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+            if chevron { Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
         }
         .padding(.horizontal, 12).frame(height: 56)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.editorTile))
@@ -160,6 +160,7 @@ struct WidgetPane: View {
                     Text("Ліворуч").tag("start"); Text("По центру").tag("center"); Text("Праворуч").tag("end")
                 }
                 .pickerStyle(.segmented)
+                .neverMirrored()
                 CommitSlider(title: "Проміжок, px", value: Double(WidgetSlots.gap(w)), range: 0...40, step: 1) { v in
                     let g = Int(v.rounded())
                     if g != WidgetSlots.gap(w) { project.edit { WidgetSlots.setLayout($0, w, arrange: arr, align: WidgetSlots.align(w), gap: g, layout: ownLayout) } }
@@ -178,7 +179,7 @@ struct WidgetPane: View {
                     if i > 0 { Button { project.edit { _ in WidgetSlots.moveItem(w, i, -1) } } label: { Label(loc("Вище"), systemImage: "arrow.up") } }
                     if i < items.count - 1 { Button { project.edit { _ in WidgetSlots.moveItem(w, i, 1) } } label: { Label(loc("Нижче"), systemImage: "arrow.down") } }
                     Button { let o = origin, t = theme; project.edit { WidgetSlots.takeOut($0, w, index: i, origin: o, theme: t, own: ownLayout) } } label: {
-                        Label(loc("Вийняти з віджета"), systemImage: "arrow.up.right.square")
+                        Label(loc("Вийняти з віджета"), systemImage: "arrow.up.forward.square")
                     }
                 }
                 .onTapGesture { project.innerItem = InnerItem(widget: w.string("name") ?? "", index: i) }
@@ -237,7 +238,7 @@ struct SlotPane: View {
         let isCond = ConditionalElement.isCond(slot)   // «Змінюється сам» (BETA): два варіанти, браслет обирає за умовою
         VStack(alignment: .leading, spacing: 10) {
             if let o = ws.first(where: { $0.string("name") == project.innerItem?.widget }) {
-                Button { project.innerItem = nil } label: { Label(isCond ? loc("Змінюється сам") : loc("До слота"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
+                Button { project.innerItem = nil } label: { Label(isCond ? loc("Змінюється сам") : loc("До слота"), systemImage: "chevron.backward").font(.subheadline.weight(.semibold)) }
                 WidgetPane(project: project, theme: theme, widget: o, origin: origin, ownLayout: nil, slotLayout: layout, condVariant: isCond)
             } else if isCond {
                 CondSlotPane(project: project, slot: slot, layout: layout)

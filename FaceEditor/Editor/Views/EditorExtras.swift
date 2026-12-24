@@ -37,7 +37,7 @@ struct ColorRow: View {
                 bar?.begin(title, hex, caps: true) { t in commit(t) }
             } label: {
                 Text(verbatim: hex).font(.system(.subheadline, design: .monospaced)).foregroundStyle(.primary)
-                    .frame(width: 96, alignment: .leading).padding(.horizontal, 8).frame(height: 34)
+                    .frame(width: 96, alignment: .leading).neverMirrored().padding(.horizontal, 8).frame(height: 34)
                     .background(RoundedRectangle(cornerRadius: 9).fill(Color.editorTile))
             }
             .buttonStyle(.plain)
@@ -128,7 +128,7 @@ struct FontRow: View {
                     Text("Шрифт").foregroundStyle(.primary)
                     Spacer()
                     Text(verbatim: gen.font.isEmpty ? loc("Вбудований") : family).foregroundStyle(.secondary).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                 }
                 .contentShape(Rectangle())
             }

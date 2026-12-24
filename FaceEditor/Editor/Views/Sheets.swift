@@ -315,7 +315,9 @@ struct AddElementSheet: View {
 /// Значок типу елемента (як на макеті).
 struct ElementIcon: View {
     let kind: ElementKind
-    var body: some View {
+    var body: some View { icon.neverMirrored() }
+
+    @ViewBuilder private var icon: some View {
         switch kind {
         case .text, .label: Text("Aa").font(.system(size: 20, weight: .bold))
         case .digits: Text("10 24").font(.system(size: 18, weight: .heavy)).tracking(-0.5)
@@ -546,7 +548,7 @@ struct SourceButton: View {
                 Text(verbatim: DataSourcePicker.example(source)).font(.caption.weight(.semibold)).monospacedDigit()
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 5).fill(Color.editorTile))
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
             .contentShape(Rectangle())
         }
@@ -685,7 +687,7 @@ struct BackgroundSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Фонове зображення")
                                 if let img {
-                                    Text(verbatim: loc("Найнижчий шар") + " · \(Int(img.size.width * img.scale)) × \(Int(img.size.height * img.scale))")
+                                    Text(verbatim: loc("Найнижчий шар") + " · " + ltr("\(Int(img.size.width * img.scale)) × \(Int(img.size.height * img.scale))"))
                                         .font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
@@ -853,6 +855,7 @@ struct PreviewView: View {
                 }
             }
         }
+        .neverMirrored()
     }
 
     /// Показ на браслеті; поки вимкнено на Головній — неактивний, з підказкою

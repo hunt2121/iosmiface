@@ -186,6 +186,7 @@ struct CondVariantPane: View {
                 Text("Ліворуч").tag("start"); Text("По центру").tag("center"); Text("Праворуч").tag("end")
             }
             .pickerStyle(.segmented)
+            .neverMirrored()
             CommitSlider(title: "Проміжок, px", value: Double(WidgetSlots.gap(w)), range: 0...40, step: 1) { v in
                 let g = Int(v.rounded())
                 if g != WidgetSlots.gap(w) { setLayout(arr, WidgetSlots.align(w), g) }

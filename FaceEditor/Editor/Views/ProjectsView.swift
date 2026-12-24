@@ -273,7 +273,7 @@ struct ProjectsView: View {
     private func meta(_ p: FaceProject) -> String {
         let date = p.meta.modified.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year(.twoDigits))
         guard let n = sizes[FacePreviews.key(p)] else { return date }
-        return ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) + " · " + date
+        return ltr(ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) + " · " + date)
     }
 
     /// Стилі: звичайні теми (у старих файлах без типів тем друга тема — AOD)
@@ -442,7 +442,7 @@ struct ProjectColorDots: View {
                         .zIndex(Double(10 - i))
                 }
                 if colors.count > 4 {
-                    Text(verbatim: "+\(colors.count - 4)")
+                    Text(verbatim: ltr("+\(colors.count - 4)"))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 8)

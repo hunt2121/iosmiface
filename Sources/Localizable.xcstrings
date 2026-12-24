@@ -863,7 +863,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d KB"
+            "value": "⁦%d KB⁩"
           }
         },
         "cs": {
@@ -3217,7 +3217,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ID %@ · %@ KB"
+            "value": "⁦ID %@ · %@ KB⁩"
           }
         },
         "cs": {
@@ -12205,7 +12205,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "‫جارٍ تثبيت %@ (%@ KB)…‬"
+            "value": "‫جارٍ تثبيت %@ (⁦%@ KB⁩)…‬"
           }
         },
         "cs": {
@@ -16057,7 +16057,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "‫صور جاهزة · %d × %d‬"
+            "value": "‫صور جاهزة · ⁦%d × %d⁩‬"
           }
         },
         "cs": {
@@ -41416,7 +41416,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "‫الصورة الجديدة %d×%d والسابقة %d×%d.‬"
+            "value": "‫الصورة الجديدة ⁦%d×%d⁩ والسابقة ⁦%d×%d⁩.‬"
           }
         },
         "cs": {
@@ -41630,7 +41630,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "‫أبعاد الصورة %d×%d px، وأقصى طول للضلع %d px. صغّرها وأضفها مجددًا.‬"
+            "value": "‫أبعاد الصورة ⁦%d×%d px⁩، وأقصى طول للضلع %d px. صغّرها وأضفها مجددًا.‬"
           }
         },
         "cs": {
@@ -102513,7 +102513,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "‫الإصدار %@ · %@ KB‬"
+            "value": "‫الإصدار %@ · ⁦%@ KB⁩‬"
           }
         },
         "cs": {

@@ -392,7 +392,7 @@ struct ContentView: View {
                             Spacer()
                             Text(Self.languageName).foregroundStyle(Color(.secondaryLabel))
                             // Стрілка переходу назовні (у системні налаштування), в стилі Apple
-                            Image(systemName: "arrow.up.right")
+                            Image(systemName: "arrow.up.forward")
                                 .font(.body)
                                 .foregroundStyle(Color(.secondaryLabel))
                         }
@@ -414,7 +414,7 @@ struct ContentView: View {
                         HStack {
                             SettingsLabel("Конфіденційність", tile: .privacy)
                             Spacer()
-                            Image(systemName: "arrow.up.right")
+                            Image(systemName: "arrow.up.forward")
                                 .font(.body)
                                 .foregroundStyle(Color(.secondaryLabel))
                         }
@@ -1473,7 +1473,7 @@ struct SettingsLabel: View {
                     .fill(LinearGradient(colors: tile.colors, startPoint: .top, endPoint: .bottom))
                     // Обводка в 1 фізичний піксель, майже рівномірна (як у прикладі)
                     .overlay(shape.strokeBorder(Self.strokeGradient, lineWidth: 1 / displayScale))
-                tile.glyph
+                tile.glyph.neverMirrored()
             }
             .frame(width: 30, height: 30)
         }
@@ -1497,6 +1497,8 @@ struct LogLinesView: View {
             .padding(.top, -14.6)
             .padding(.bottom, 2)
             .listRowSeparator(.hidden)
+            // записи журналу — латиницею й кирилицею: зліва направо в усіх мовах
+            .neverMirrored()
         }
     }
 }

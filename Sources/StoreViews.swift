@@ -86,7 +86,7 @@ struct ColorDots: View {
                         .zIndex(Double(10 - i))
                 }
                 if colors.count > 4 {
-                    Text(verbatim: "+\(colors.count - 4)")
+                    Text(verbatim: ltr("+\(colors.count - 4)"))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 8)
@@ -261,6 +261,8 @@ struct StoreStatsRow: View {
         self.maxGap = maxGap
     }
 
+    @Environment(\.layoutDirection) private var direction
+
     /// Відстань між штрихами: значок → число
     private static let iconGap: CGFloat = 3
 
@@ -277,15 +279,16 @@ struct StoreStatsRow: View {
                                    + inkWidth(eye) + Self.iconGap + textInk(gv, InkMetrics.bearings(gv, font: font)), font: font, min: minGap, max: maxGap) : minGap
 
         HStack(spacing: 0) {
-            pair(eye, views, vInk, dy: Self.iconShift("eye", eyeFont, text: font))
-            pair(arrow, downloads, dInk, dy: font.ascender - Self.digitHeight(font) / 2 - font.lineHeight / 2, extra: Self.onePixel)
-                .padding(.leading, gap - vInk.right - arrow.left)
+            pair(lead(eye), views, lead(vInk), dy: Self.iconShift("eye", eyeFont, text: font))
+            pair(lead(arrow), downloads, lead(dInk), dy: font.ascender - Self.digitHeight(font) / 2 - font.lineHeight / 2, extra: Self.onePixel)
+                .padding(.leading, gap - lead(vInk).right - lead(arrow).left)
         }
         .font(Font(font as CTFont))
         .foregroundStyle(.secondary)
         .fixedSize()
         // поля по краях групи різні (у стрілки й у цифр) — зсуваємо, щоб по центру було саме чорнило
-        .offset(x: (dInk.right - eye.left) / 2)
+        .padding(.leading, (lead(dInk).right - lead(eye).left) / 2)
+        .padding(.trailing, -(lead(dInk).right - lead(eye).left) / 2)
         .frame(maxWidth: .infinity)
     }
 
@@ -361,6 +364,16 @@ struct StoreStatsRow: View {
         let k = font.pointSize / 10.5
         let t = min(1, max(0, (64 * k - pairs) / (28 * k)))
         return (minGap + ((maxGap ?? minGap + 10) - minGap) * t) * k
+    }
+
+    /// Поля чорнила за напрямком читання: в арабській рядок іде справа наліво, тож «ліве» поле — з правого боку
+    private func lead(_ i: (left: CGFloat, right: CGFloat)) -> (left: CGFloat, right: CGFloat) {
+        if direction == .rightToLeft { return (left: i.right, right: i.left) }
+        return i
+    }
+    private func lead(_ i: (image: UIImage, left: CGFloat, right: CGFloat)) -> (image: UIImage, left: CGFloat, right: CGFloat) {
+        if direction == .rightToLeft { return (image: i.image, left: i.right, right: i.left) }
+        return i
     }
 
     /// Значок і число: від чорнила значка до чорнила числа — 3 pt
