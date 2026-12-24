@@ -117,8 +117,14 @@ namespace BandFace
             {
                 await EnsurePaired(address, gen);
                 Chk(gen);
-                Info?.Invoke("connect serial step: " + await SerialStep.RunAsync(address));   // навіщо — див. BleSerial.cs
+                // Serial Port відкрити й закрити, потім нове підключення по BLE (навіщо — див. BleSerial.cs)
+                Disconnect();
+                Info?.Invoke("connect serial step: " + await SerialStep.RunAsync(address));
                 Chk(gen);
+                var d1 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+                if (gen != Volatile.Read(ref _gen)) { try { d1?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
+                _dev = d1;
+                if (_dev == null) throw new BandException(ErrorKind.NotConnected);
                 // лише журнал: стан одразу після спарювання (для розбору «unreachable»)
                 try
                 {
