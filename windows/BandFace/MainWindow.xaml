@@ -124,7 +124,7 @@
                   <Button x:Name="CancelConnectBtn" Grid.Column="2" Style="{StaticResource Btn}" Height="34" Padding="18,0" Click="CancelConnect_Click"/>
                 </Grid>
                 <StackPanel x:Name="BandIdle">
-                  <TextBlock x:Name="BandNone" FontSize="16" Margin="0,0,0,10"/>
+                  <TextBlock x:Name="BandNone" FontSize="16" TextWrapping="Wrap" Margin="0,0,0,10"/>
                   <Button x:Name="ScanBtn" Style="{StaticResource Btn}" Height="34" Padding="18,0" HorizontalAlignment="Left" Click="Scan_Click"/>
                   <StackPanel x:Name="DeviceList" Margin="0,10,0,0"/>
                 </StackPanel>

@@ -78,6 +78,7 @@ app.language=언어
 app.langSystem=Windows 설정 따르기
 app.restartAsk=언어는 다시 시작한 뒤 바뀝니다. BandFace를 지금 다시 시작할까요?
 app.autoConnecting={0}에 연결 중…
+app.connectFail={0}에 연결하지 못했습니다.
 app.kb=KB
 app.dropHint=놓으면 워치 페이스 열기
 app.fileAsk=이 워치 페이스로 무엇을 할까요?

@@ -235,12 +235,15 @@ namespace BandFace
         bool ApplyBandKey(ulong address, string name)
         {
             _keyAddr = address;
-            var k = Storage.LoadKeyFor(address);
+            _waitAddr = 0;
+            var k = Storage.LoadKeyFor(address, name);
+            if (k.Length > 0) Storage.SaveKeyFor(address, k);
             if (k.Length == 0 && !Storage.HasAnyBandKey() && KeyValid) { k = Bytes.ToHexLower(Bytes.ParseHex(KeyBox.Text)); Storage.SaveKeyFor(address, k); AddLog("key: old single key assigned to " + name); }
             if (k.Length == 0)
             {
                 AddLog("key: no key for " + name + " (" + address.ToString("X") + ")");
                 KeyBox.Text = "";
+                _waitAddr = address; _waitName = name;
                 NavSettings.IsChecked = true;
                 ShowSettingsPage(PageKey);
                 KeyMessage.Text = S.Get("keyNewBand");
@@ -252,6 +255,19 @@ namespace BandFace
             return true;
         }
 
+        /// <summary>Браслет, який чекає на ключ (новий або з невідповідним ключем): щойно ключ введено — продовжуємо самі</summary>
+        ulong _waitAddr;
+        string _waitName;
+
+        void KeyEntered()
+        {
+            var address = _waitAddr;
+            if (address == 0 || _connecting) return;
+            _waitAddr = 0;
+            if (_ble.IsConnected && _keyAddr == address) _ = ActivateAsync();
+            else _ = ConnectTo(address, _waitName, false, true);
+        }
+
         bool KeyValid { get { var k = Bytes.ParseHex(KeyBox.Text); return k != null && k.Length == 16; } }
 
         /// <summary>Одразу після підключення проходимо автентифікацію: браслет виходить з екрана налаштувань.</summary>
@@ -260,6 +276,7 @@ namespace BandFace
             var key = Bytes.ParseHex(KeyBox.Text);
             if (key == null || key.Length != 16 || !_ble.IsConnected) return;
             SetStatus(S.Get("phPair"), false);
+            int my = _connectGen;
             try
             {
                 // що на браслеті й котрий циферблат на екрані — одразу для редактора й магазину; сесія лишається відкритою для перших дій
@@ -288,7 +305,11 @@ namespace BandFace
                 _live.Connected();
                 await ReadBandInfoAsync();
             }
-            catch (Exception ex) { AddLog("connect activate: " + ex.Message); SetStatus(Describe(ex), true); }
+            catch (Exception ex)
+            {
+                AddLog("connect activate: " + ex.Message);
+                if (my == _connectGen) SetStatus(Describe(ex), true);   // інакше вже інший браслет: його ключа ця помилка не стосується
+            }
         }
 
         /// <summary>Окреме вікно для знімка (галерея «Додати елемент»)</summary>
@@ -527,6 +548,8 @@ namespace BandFace
         bool _scanning, _cancelConnect;
         int _connectGen;   // номер спроби: стара (скасована) спроба не чіпає стан нової
         string _connectingName;
+        /// <summary>Чому не вдалося підключитися — у картці пристрою, на місці «Не підключено»</summary>
+        string _connectError;
         readonly Dictionary<ulong, TextBlock> _rssi = new Dictionary<ulong, TextBlock>();
 
         void RefreshBand()
@@ -538,7 +561,8 @@ namespace BandFace
             if (!c && !_connecting) { EditorTab?.SetActiveFace(null); SetActiveId(null); _installedIds.Clear(); _bandFaces.Clear(); _facesRead = false; _battery = null; EditorTab?.SetInstalledFaces(null); _live?.Disconnected(); }
             BandName.Text = BandModel(_ble.ConnectedName);
             ConnectingText.Text = S.Get("autoConnecting", BandModel(_connectingName));
-            BandNone.Text = S.Get("notConnected");
+            BandNone.Text = _connectError ?? S.Get("notConnected");
+            BandNone.SetResourceReference(TextBlock.ForegroundProperty, _connectError != null ? "Err" : "Text");
             ScanBtn.Content = S.Get(_scanning ? "stopScan" : "scan");
             Spin(_connecting);
             RefreshButtons();
@@ -559,6 +583,7 @@ namespace BandFace
         void Scan_Click(object sender, RoutedEventArgs e)
         {
             if (_scanning) { _ble.StopScan(); _scanning = false; RefreshBand(); return; }
+            _connectError = null;
             DeviceList.Children.Clear();
             _seen.Clear();
             _rssi.Clear();
@@ -605,7 +630,7 @@ namespace BandFace
             _cancelConnect = true;
             _connectGen++;
             _ble.CancelConnect();
-            _link.ConnectionLost();
+            _link.Reset();
             _ble.Disconnect();   // Dispose іде у фоні — UI не чекає на Windows
             _connecting = false;
             SetStatus("", false);
@@ -620,14 +645,15 @@ namespace BandFace
             if (_connecting) return false;
             _connecting = true; _cancelConnect = false; _connectingName = name;
             int my = ++_connectGen;
-            _ble.StopScan(); _scanning = false;
-            DeviceList.Children.Clear();
+            _connectError = null; _waitAddr = 0;
+            _link.Reset();   // дії й ключ попереднього браслета до цього не належать
+            _ble.StopScan(); _scanning = false;   // знайдені браслети лишаються у списку: не вдалося — можна спробувати ще раз
             RefreshBand();
             if (!auto) SetStatus(S.Get("phPair"), false);
             bool ok = false;
             try
             {
-                await _ble.ConnectAsync(address, reuse ?? auto, !auto);
+                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto);
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 Storage.SaveText("band", address.ToString("X") + "|" + name);
@@ -635,6 +661,7 @@ namespace BandFace
                 SetStatus("", false);
                 ok = true;
                 _connecting = false;
+                DeviceList.Children.Clear();
                 RefreshBand();
                 ApplyBandKey(address, name);
                 await ActivateAsync();
@@ -643,8 +670,10 @@ namespace BandFace
             {
                 if (my != _connectGen) { AddLog("connect: previous attempt ended (" + ex.GetType().Name + ")"); return false; }
                 AddLog("connect: " + ex.Message);
-                if (_cancelConnect || auto) SetStatus("", false);   // скасовано або пристрою поруч немає — просто «Не підключено»
-                else SetStatus(Describe(ex), true);
+                SetStatus("", false);
+                // скасовано або під час запуску пристрою поруч немає — просто «Не підключено»
+                if (!_cancelConnect && !auto)
+                    _connectError = S.Get("connectFail", name) + " " + (ex is BandException be && be.Kind == ErrorKind.NotConnected ? S.Get("errTimeout") : Describe(ex));
             }
             finally { if (my == _connectGen) { _connecting = false; RefreshBand(); } }
             return ok;
@@ -669,7 +698,8 @@ namespace BandFace
 
         void Disconnect_Click(object sender, RoutedEventArgs e)
         {
-            _link.ConnectionLost();
+            _connectGen++; _waitAddr = 0;
+            _link.Reset();
             _ble.Disconnect();
             // «Від'єднати» вимикає автопідключення до наступного ручного підключення
             Storage.SaveText("auto", "");
@@ -1168,7 +1198,9 @@ namespace BandFace
             if (_keyAddr != 0) Storage.SaveKeyFor(_keyAddr, "");
             KeyBox.Text = "";
             Storage.SaveText("auto", "0");
-            try { _link.ConnectionLost(); if (_ble.IsConnected) _ble.Disconnect(); } catch (Exception) { }
+            _waitAddr = _keyAddr; _waitName = _ble.ConnectedName;
+            if (_waitName == null && SavedBand(out _, out var savedName)) _waitName = savedName;
+            try { _link.Reset(); if (_ble.IsConnected) _ble.Disconnect(); } catch (Exception) { }
             RefreshBand();
             NavSettings.IsChecked = true;
             ShowSettingsPage(PageKey);
@@ -1183,6 +1215,7 @@ namespace BandFace
             else if (KeyBox.Text.Length > 0) { KeyMessage.Text = S.Get("keyInvalid"); KeyMessage.Foreground = (Brush)FindResource("Err"); }
             else KeyMessage.Text = "";
             if (KeyBadge != null) RefreshKeyState();
+            if (b != null && b.Length == 16) KeyEntered();
         }
 
         void Paste_Click(object sender, RoutedEventArgs e)
@@ -1243,6 +1276,12 @@ namespace BandFace
                 }
                 CloudDevice mine = null;
                 if (_keyAddr != 0) foreach (var dv in devs) { ulong ma; if (!string.IsNullOrEmpty(dv.Mac) && ulong.TryParse(dv.Mac.Replace(":", "").Replace("-", ""), System.Globalization.NumberStyles.HexNumber, null, out ma) && ma == _keyAddr) mine = dv; }
+                if (mine == null && _keyAddr != 0)
+                {
+                    // адреси немає серед пристроїв акаунта — за хвостом назви
+                    var k = Storage.LoadKeyFor(_keyAddr, _waitName);
+                    if (k.Length > 0) mine = devs.FirstOrDefault(d => string.Equals(d.Key, k, StringComparison.OrdinalIgnoreCase));
+                }
                 if (mine != null) { KeyBox.Text = mine.Key; CloudStatusSet(S.Get("keyFound")); }
                 else if (devs.Count == 0) CloudStatusSet(S.Get("cloudNone"), true);
                 else if (devs.Count == 1) { KeyBox.Text = devs[0].Key; CloudStatusSet(S.Get("keyFound")); }

@@ -57,6 +57,23 @@ namespace BandFace
             string k; return LoadKeys().TryGetValue(address.ToString("X"), out k) ? k : "";
         }
 
+        /// <summary>Те саме, а якщо за адресою немає — за хвостом назви («Xiaomi Smart Band 11 4A85» — останні 4 символи MAC), як в iOS</summary>
+        public static string LoadKeyFor(ulong address, string name)
+        {
+            var k = LoadKeyFor(address);
+            if (k.Length > 0) return k;
+            var m = System.Text.RegularExpressions.Regex.Match(name ?? "", " ([0-9a-fA-F]{4})$");
+            if (!m.Success) return "";
+            string found = "";
+            foreach (var kv in LoadKeys())
+            {
+                if (!kv.Key.PadLeft(12, '0').EndsWith(m.Groups[1].Value, StringComparison.OrdinalIgnoreCase)) continue;
+                if (found.Length > 0) return "";   // таких кілька — не вгадуємо
+                found = kv.Value;
+            }
+            return found;
+        }
+
         /// <summary>Чи збережено ключ хоч для одного браслета</summary>
         public static bool HasAnyBandKey() { return LoadKeys().Count > 0; }
 

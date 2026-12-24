@@ -78,6 +78,7 @@ app.language=Bahasa
 app.langSystem=Seperti Windows
 app.restartAsk=Bahasa berubah setelah dimulai ulang. Mulai ulang BandFace sekarang?
 app.autoConnecting=Menghubungkan ke {0}…
+app.connectFail=Gagal terhubung ke {0}.
 app.kb=KB
 app.dropHint=Jatuhkan untuk membuka tampilan jam
 app.fileAsk=Apa yang ingin Anda lakukan dengan tampilan jam ini?

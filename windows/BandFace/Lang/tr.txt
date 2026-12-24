@@ -78,6 +78,7 @@ app.language=Dil
 app.langSystem=Windows gibi
 app.restartAsk=Dil yeniden başlatınca değişir. BandFace şimdi yeniden başlatılsın mı?
 app.autoConnecting={0} cihazına bağlanılıyor…
+app.connectFail={0} cihazına bağlanılamadı.
 app.kb=KB
 app.dropHint=Saat yüzünü açmak için bırakın
 app.fileAsk=Bu saat yüzüyle ne yapmak istersiniz?

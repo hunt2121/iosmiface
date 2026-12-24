@@ -78,6 +78,7 @@ app.language=اللغة
 app.langSystem=مثل Windows
 app.restartAsk=ستتغيّر اللغة بعد إعادة التشغيل. إعادة تشغيل BandFace الآن؟
 app.autoConnecting=جارٍ الاتصال بـ {0}…
+app.connectFail=تعذّر الاتصال بـ {0}.
 app.kb=KB
 app.dropHint=أفلت لفتح الواجهة
 app.fileAsk=ماذا تريد أن تفعل بهذه الواجهة؟

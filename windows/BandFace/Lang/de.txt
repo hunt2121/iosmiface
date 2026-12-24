@@ -78,6 +78,7 @@ app.language=Sprache
 app.langSystem=Wie Windows
 app.restartAsk=Die Sprache ändert sich nach einem Neustart. BandFace jetzt neu starten?
 app.autoConnecting=Verbinden mit {0}…
+app.connectFail=Verbindung mit {0} fehlgeschlagen.
 app.kb=KB
 app.dropHint=Ablegen, um das Zifferblatt zu öffnen
 app.fileAsk=Was möchtest du mit diesem Zifferblatt tun?

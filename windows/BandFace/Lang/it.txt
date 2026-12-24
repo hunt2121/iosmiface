@@ -78,6 +78,7 @@ app.language=Lingua
 app.langSystem=Come Windows
 app.restartAsk=La lingua cambierà dopo il riavvio. Riavviare BandFace ora?
 app.autoConnecting=Connessione a {0}…
+app.connectFail=Connessione a {0} non riuscita.
 app.kb=KB
 app.dropHint=Rilascia per aprire il quadrante
 app.fileAsk=Cosa vuoi fare con questo quadrante?

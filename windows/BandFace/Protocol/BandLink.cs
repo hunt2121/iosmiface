@@ -25,6 +25,8 @@ namespace BandFace.Protocol
         /// <summary>Ключ, який браслет прийняв востаннє</summary>
         byte[] _key;
         int _use;
+        /// <summary>Номер браслета: дія, розпочата з попереднім, на новому не продовжується</summary>
+        int _epoch, _runEpoch;
 
         /// <param name="make">нова сесія</param>
         /// <param name="current">сесія, якій передавати дані браслета (null — нікому)</param>
@@ -47,13 +49,16 @@ namespace BandFace.Protocol
         /// <param name="background">дія не від людини: превʼю, що саме передається, не перериває</param>
         public async Task<T> RunAsync<T>(byte[] key, Func<BandSession, bool, Task<T>> body, Func<bool> canRetry = null, bool background = false)
         {
+            int epoch = Volatile.Read(ref _epoch);
             if (!background) CancelPreview();
             // без ConfigureAwait(false): body торкається вікна
             await _gate.WaitAsync();
+            if (epoch != Volatile.Read(ref _epoch)) { _gate.Release(); throw new BandException(ErrorKind.Disconnected); }
+            _runEpoch = epoch;
             Interlocked.Increment(ref _use);
             try
             {
-                Func<Exception, bool> again = e => IsLinkProblem(e) && (canRetry == null || canRetry());
+                Func<Exception, bool> again = e => epoch == Volatile.Read(ref _epoch) && IsLinkProblem(e) && (canRetry == null || canRetry());
                 if (Ready())
                 {
                     try { return await body(_session, true); }
@@ -94,6 +99,15 @@ namespace BandFace.Protocol
         /// <summary>З'єднання розірвано: сесії на браслеті вже немає</summary>
         public void ConnectionLost() => _session?.ConnectionLost();
 
+        /// <summary>Підключаємося до іншого браслета або від'єдналися: ні ключ, ні незавершені дії попереднього до нового не належать</summary>
+        public void Reset()
+        {
+            Interlocked.Increment(ref _epoch);
+            _key = null;
+            CancelPreview();
+            ConnectionLost();
+        }
+
         /// <summary>Перед довгою дією у відкритій сесії: чи браслет ще відповідає (інакше чекали б по 10 с на команду)</summary>
         public Task ProbeAsync(BandSession s, bool reused) =>
             reused ? s.CommandAsync(Command.BatteryRequest(), ReusedTimeoutMs) : Task.CompletedTask;
@@ -116,6 +130,7 @@ namespace BandFace.Protocol
         async Task StartAsync(byte[] key, bool slow)
         {
             await CloseSessionAsync();
+            if (_runEpoch != Volatile.Read(ref _epoch)) throw new BandException(ErrorKind.Disconnected);
             var s = _make();
             _session = s;
             _current(s);

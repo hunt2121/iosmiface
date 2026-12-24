@@ -83,7 +83,13 @@ namespace BandFace
             }
             var t = ConnectCore(address, reusePairing, repairIfUnreachable, gen);
             _active = t.ContinueWith(_ => { }, TaskContinuationOptions.ExecuteSynchronously);
-            await t;
+            try { await t; }
+            catch (Exception)
+            {
+                // невдала спроба не тримає браслет: поки Windows із ним з'єднаний, у пошуку його не видно
+                if (gen == Volatile.Read(ref _gen)) Disconnect();
+                throw;
+            }
         }
 
         /// <summary>«Скасувати»: поточна спроба стає недійсною й нічого більше не робить (спарювання, GATT, статус).</summary>
@@ -145,8 +151,10 @@ namespace BandFace
             catch (Exception) { _chunk = 20; }
             Chk(gen);
             Info?.Invoke("connect packet: " + _chunk + " bytes");
+            var me = _dev;
             _dev.ConnectionStatusChanged += (d, o) =>
             {
+                if (!ReferenceEquals(me, _dev)) return;   // запізнілий сигнал попереднього браслета
                 if (d.ConnectionStatus == BluetoothConnectionStatus.Disconnected) { ConnectedName = null; Disconnected?.Invoke(); }
                 else if (d.ConnectionStatus == BluetoothConnectionStatus.Connected && _tx != null) { ConnectedName = d.Name; Restored?.Invoke(); }
             };

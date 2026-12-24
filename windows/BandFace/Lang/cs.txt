@@ -78,6 +78,7 @@ app.language=Jazyk
 app.langSystem=Podle Windows
 app.restartAsk=Jazyk se změní po restartu. Restartovat BandFace nyní?
 app.autoConnecting=Připojuji se k {0}…
+app.connectFail=K {0} se nepodařilo připojit.
 app.kb=KB
 app.dropHint=Puštěním otevřete ciferník
 app.fileAsk=Co chcete s tímto ciferníkem udělat?

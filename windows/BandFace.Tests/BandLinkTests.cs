@@ -197,6 +197,30 @@ public class BandLinkTests
     }
 
     [Fact]
+    public async Task SwitchingBandsDropsOldKeyAndActions()
+    {
+        var key11 = Enumerable.Range(0, 16).Select(x => (byte)(200 - x)).ToArray();
+        var first = new FakeBand(Key); var second = new FakeBand(key11); var now = first;
+        var link = new BandLink(
+            () => new BandSession(now, new SessionConfig { SessionOpenTimeoutMs = 300, SessionCloseTimeoutMs = 100, CommandTimeoutMs = 400 }),
+            s => now.Session = s, (s, key) => s.AuthenticateAsync(key))
+            { ReusedTimeoutMs = 150, FreshTimeoutMs = 400, AfterAuthMs = 100, SlowAfterAuthMs = 100, SlowPauseMs = 10 };
+        await Faces(link);
+        // дія на першому браслеті ще йде, друга чекає черги — і тут підключаємося до іншого
+        first.Mute.Add("4/1");
+        var stuck = Activate(link, "2"); var queued = Activate(link, "3");
+        link.Reset(); now = second;
+        Assert.Equal(ErrorKind.Disconnected, (await Assert.ThrowsAsync<BandException>(() => stuck)).Kind);
+        Assert.Equal(ErrorKind.Disconnected, (await Assert.ThrowsAsync<BandException>(() => queued)).Kind);
+        Assert.Equal(0, second.Opens);
+        // ключ першого до другого не підходить; власний — підходить
+        Assert.Equal(ErrorKind.AuthKeyMismatch, (await Assert.ThrowsAsync<BandException>(() => Faces(link))).Kind);
+        Assert.Equal(1, second.Opens);
+        var list = await link.RunAsync(key11, async (s, reused) => WatchfaceEntry.List(await s.CommandAsync(Command.WatchfaceListRequest(), 400)));
+        Assert.Equal(3, list.Count);
+    }
+
+    [Fact]
     public async Task LostConnectionStartsClean()
     {
         var band = new FakeBand(Key); var link = Link(band);

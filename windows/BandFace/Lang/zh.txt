@@ -78,6 +78,7 @@ app.language=语言
 app.langSystem=跟随 Windows
 app.restartAsk=语言将在重启后更改。现在重启 BandFace？
 app.autoConnecting=正在连接 {0}…
+app.connectFail=无法连接 {0}。
 app.kb=KB
 app.dropHint=拖放以打开表盘
 app.fileAsk=你想如何处理此表盘？

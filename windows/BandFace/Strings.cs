@@ -91,6 +91,7 @@ namespace BandFace
             ["langSystem"] = new[] { "Як у Windows", "Same as Windows", "Как в Windows" },
             ["restartAsk"] = new[] { "Мова зміниться після перезапуску. Перезапустити BandFace зараз?", "The language changes after a restart. Restart BandFace now?", "Язык сменится после перезапуска. Перезапустить BandFace сейчас?" },
             ["autoConnecting"] = new[] { "Підключення до {0}…", "Connecting to {0}…", "Подключение к {0}…" },
+            ["connectFail"] = new[] { "Не вдалося підключитися до {0}.", "Couldn't connect to {0}.", "Не удалось подключиться к {0}." },
             ["kb"] = new[] { "КБ", "KB", "КБ" },
             ["dropHint"] = new[] { "Відпустіть, щоб відкрити циферблат", "Drop to open the watch face", "Отпустите, чтобы открыть циферблат" },
             ["fileAsk"] = new[] { "Що зробити з цим циферблатом?", "What do you want to do with this watch face?", "Что сделать с этим циферблатом?" },

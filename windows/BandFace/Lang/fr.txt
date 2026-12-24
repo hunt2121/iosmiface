@@ -78,6 +78,7 @@ app.language=Langue
 app.langSystem=Comme Windows
 app.restartAsk=La langue change après un redémarrage. Redémarrer BandFace maintenant ?
 app.autoConnecting=Connexion à {0}…
+app.connectFail=Impossible de se connecter à {0}.
 app.kb=Ko
 app.dropHint=Déposez pour ouvrir le cadran
 app.fileAsk=Que voulez-vous faire de ce cadran ?

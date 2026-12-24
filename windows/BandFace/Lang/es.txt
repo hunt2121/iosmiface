@@ -78,6 +78,7 @@ app.language=Idioma
 app.langSystem=Como en Windows
 app.restartAsk=El idioma cambiará al reiniciar. ¿Reiniciar BandFace ahora?
 app.autoConnecting=Conectando con {0}…
+app.connectFail=No se pudo conectar con {0}.
 app.kb=KB
 app.dropHint=Suelta para abrir la esfera
 app.fileAsk=¿Qué quieres hacer con esta esfera?

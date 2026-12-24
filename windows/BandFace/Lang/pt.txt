@@ -78,6 +78,7 @@ app.language=Idioma
 app.langSystem=Como no Windows
 app.restartAsk=O idioma mudará após reiniciar. Reiniciar o BandFace agora?
 app.autoConnecting=Conectando a {0}…
+app.connectFail=Não foi possível conectar a {0}.
 app.kb=KB
 app.dropHint=Solte para abrir o mostrador
 app.fileAsk=O que você quer fazer com este mostrador?

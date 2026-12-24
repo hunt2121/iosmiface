@@ -78,6 +78,7 @@ app.language=言語
 app.langSystem=Windows と同じ
 app.restartAsk=言語は再起動後に変わります。BandFace を今すぐ再起動しますか?
 app.autoConnecting={0} に接続中…
+app.connectFail={0} に接続できませんでした。
 app.kb=KB
 app.dropHint=ドロップして文字盤を開く
 app.fileAsk=この文字盤をどうしますか?
