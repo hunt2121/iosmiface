@@ -30,12 +30,9 @@ namespace BandFace
             int run = Volatile.Read(ref _run);
             await _closing;   // попередній канал ще закривається
             Chk(gen);
-            bool classic, le;
-            using (var d = await BluetoothDevice.FromBluetoothAddressAsync(address)) classic = d != null && d.DeviceInformation.Pairing.IsPaired;
-            using (var d = await BluetoothLEDevice.FromBluetoothAddressAsync(address)) le = d != null && d.DeviceInformation.Pairing.IsPaired;
+            var (classic, le) = await PairedAsync(address);
             Chk(gen);
-            Info?.Invoke("band 11: paired classic=" + classic + " ble=" + le);
-            if (classic && !le)
+            if (classic && (!le || PairedByUs(address)))
             {
                 var link = await TrySerial(address, gen);
                 if (link != null) { Use(link, address, name, run); return; }
@@ -48,7 +45,9 @@ namespace BandFace
             else if (!manual) throw new BandException(ErrorKind.NotConnected, "pair again");   // спарений ще по-старому
             await ForgetAsync(address, classic, le);
             Chk(gen);
+            Storage.SaveText("classic11", "");
             if (!await PairClassicAsync(address)) throw new BandException(ErrorKind.NotConnected, "pairing");
+            Storage.SaveText("classic11", address.ToString("X12"));
             Chk(gen);
             for (int i = 1; i <= 3; i++)
             {
@@ -58,6 +57,19 @@ namespace BandFace
                 Chk(gen);
             }
             throw new BandException(ErrorKind.NotConnected, "serial port");
+        }
+
+        /// <summary>Спарений уже по-новому. Запис BLE, якщо він є, тоді додала сама Windows, і наново спарювати не треба</summary>
+        static bool PairedByUs(ulong address) => Storage.LoadText("classic11") == address.ToString("X12");
+
+        /// <summary>Чи є у Windows записи браслета і чи тримає вона зв'язок по BLE: у журналі видно, чи не кличе вона BLE сама</summary>
+        async Task<(bool classic, bool le)> PairedAsync(ulong address)
+        {
+            bool classic, le, on;
+            using (var d = await BluetoothDevice.FromBluetoothAddressAsync(address)) classic = d != null && d.DeviceInformation.Pairing.IsPaired;
+            using (var d = await BluetoothLEDevice.FromBluetoothAddressAsync(address)) { le = d != null && d.DeviceInformation.Pairing.IsPaired; on = d != null && d.ConnectionStatus == BluetoothConnectionStatus.Connected; }
+            Info?.Invoke("band 11: paired classic=" + classic + " ble=" + le + ", ble link=" + on);
+            return (classic, le);
         }
 
         async Task<SerialLink> TrySerial(ulong address, int gen)
@@ -133,7 +145,14 @@ namespace BandFace
                     if (_serial != null) Restored?.Invoke();
                     return;
                 }
-                catch (Exception ex) { if (i <= 5 || i % 10 == 0) Info?.Invoke("band 11: reconnect " + i + ": " + SerialLink.Describe(ex)); }
+                catch (Exception ex)
+                {
+                    if (i <= 5 || i % 10 == 0)
+                    {
+                        Info?.Invoke("band 11: reconnect " + i + ": " + SerialLink.Describe(ex));
+                        try { await PairedAsync(address); } catch (Exception) { }
+                    }
+                }
                 await Task.Delay(clock.ElapsedMilliseconds < 120000 ? 1000 : 5000);
             }
         }
@@ -156,8 +175,8 @@ namespace BandFace
             int run = Volatile.Read(ref _run);
             try
             {
-                using (var d = await BluetoothDevice.FromBluetoothAddressAsync(address)) if (d == null || !d.DeviceInformation.Pairing.IsPaired) return;
-                using (var d = await BluetoothLEDevice.FromBluetoothAddressAsync(address)) if (d != null && d.DeviceInformation.Pairing.IsPaired) return;
+                var (classic, le) = await PairedAsync(address);
+                if (!classic || le && !PairedByUs(address)) return;
             }
             catch (Exception ex) { Info?.Invoke("band 11: " + ex.Message); return; }
             await RestoreSerial(address, name, run);
