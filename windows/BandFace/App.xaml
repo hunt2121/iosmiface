@@ -31,10 +31,10 @@
     </GeometryGroup>
     <!-- «Застосунки»: чотири квадратики, полотно 26×26 -->
     <GeometryGroup x:Key="AppsGeometry">
-      <RectangleGeometry Rect="2.5,2.5,9,9" RadiusX="2.6" RadiusY="2.6"/>
-      <RectangleGeometry Rect="14.5,2.5,9,9" RadiusX="2.6" RadiusY="2.6"/>
-      <RectangleGeometry Rect="2.5,14.5,9,9" RadiusX="2.6" RadiusY="2.6"/>
-      <RectangleGeometry Rect="14.5,14.5,9,9" RadiusX="2.6" RadiusY="2.6"/>
+      <RectangleGeometry Rect="1,1,10.3,10.3" RadiusX="2.9" RadiusY="2.9"/>
+      <RectangleGeometry Rect="14.7,1,10.3,10.3" RadiusX="2.9" RadiusY="2.9"/>
+      <RectangleGeometry Rect="1,14.7,10.3,10.3" RadiusX="2.9" RadiusY="2.9"/>
+      <RectangleGeometry Rect="14.7,14.7,10.3,10.3" RadiusX="2.9" RadiusY="2.9"/>
     </GeometryGroup>
     <!-- «Встановлені» (меню браслета), полотно 24×24, зсув угору 1.25 -->
     <Geometry x:Key="InstalledGeometry">F1 M2.5 13.5 V18 A4 4 0 0 0 6.5 22 H17.5 A4 4 0 0 0 21.5 18 V13.5 A1 1 0 0 0 19.5 13.5 V18 A2 2 0 0 1 17.5 20 H6.5 A2 2 0 0 1 4.5 18 V13.5 A1 1 0 0 0 2.5 13.5 Z M8.207 8.293 L10.944 11.029 L16.241 4.849 A1 1 0 0 1 17.759 6.151 L11.759 13.151 A1 1 0 0 1 10.293 13.207 L6.793 9.707 A1 1 0 0 1 8.207 8.293 Z</Geometry>

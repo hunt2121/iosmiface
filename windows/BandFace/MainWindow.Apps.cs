@@ -348,8 +348,28 @@ namespace BandFace
             row.Children.Add(text);
             var m = new MenuItem { Header = row, Icon = icon, Style = (Style)FindResource("BandMenuItem") };
             if (click != null) m.Click += (s, e) => { if (e.OriginalSource == m) click(); };
+            m.Loaded += (s, e) => LevelText(m, icon, text);
             return m;
         }
+
+        /// <summary>Літери — на рівні середини значка: рамка тексту має порожнє місце згори, тож центрування рамок опускає напис</summary>
+        static void LevelText(MenuItem row, FrameworkElement icon, StackPanel text)
+        {
+            var first = (TextBlock)text.Children[0]; var last = (TextBlock)text.Children[text.Children.Count - 1];
+            if (icon == null || icon.ActualHeight <= 0 || first.ActualHeight <= 0) return;
+            text.RenderTransform = null;
+            double top = first.TranslatePoint(new Point(0, Ink(first).Top), row).Y, bottom = last.TranslatePoint(new Point(0, Ink(last).Bottom), row).Y;
+            double middle = icon.TranslatePoint(new Point(0, icon.ActualHeight / 2), row).Y;
+            double px = PresentationSource.FromVisual(row)?.CompositionTarget?.TransformToDevice.M22 ?? 1;
+            // лише на цілі пікселі екрана, щоб літери не розмивалися
+            text.RenderTransform = new TranslateTransform(0, Math.Round((middle - (top + bottom) / 2) * px) / px);
+        }
+
+        /// <summary>Межі великої літери в рядку цього напису</summary>
+        static Rect Ink(TextBlock t) => Outline("H", new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize).Bounds;
+
+        static Geometry Outline(string s, Typeface face, double size) =>
+            new FormattedText(s, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, Brushes.Black, 1).BuildGeometry(new Point(0, 0));
 
         MenuItem MenuHeading(string text) => new MenuItem
         {
@@ -367,7 +387,18 @@ namespace BandFace
             return new ControlTemplate(typeof(MenuItem)) { VisualTree = t };
         }
 
-        TextBlock MenuGlyph(string glyph) => new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 15, Foreground = (Brush)FindResource("Text"), VerticalAlignment = VerticalAlignment.Center };
+        /// <summary>Значок зі шрифту як фігура точно за межами малюнка: рамка символа ширша й вища, і він стояв би не по центру</summary>
+        FrameworkElement MenuGlyph(string glyph)
+        {
+            var g = Outline(glyph, new Typeface("Segoe MDL2 Assets"), 15);
+            var b = g.Bounds;
+            if (b.IsEmpty) return new Canvas();
+            var p = new Path { Data = g, Fill = (Brush)FindResource("Text") };
+            Canvas.SetLeft(p, -b.X); Canvas.SetTop(p, -b.Y);
+            var c = new Canvas { Width = b.Width, Height = b.Height, VerticalAlignment = VerticalAlignment.Center };
+            c.Children.Add(p);
+            return c;
+        }
 
         static Canvas Picture(string geometry, double size, Brush fill)
         {
