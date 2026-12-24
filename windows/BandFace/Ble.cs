@@ -150,17 +150,15 @@ namespace BandFace
             Use(link, address, name, gen);   // спарювання завершено: працюємо цим самим каналом
         }
 
-        /// <summary>Спарений браслет: спершу один канал, не відповідає — другий, і так rounds разів. false — не відповів ніде.
-        /// Звичайно спершу BLE: на вже спареному Band 11 воно відкривається, а Serial Port мовчить (журнал 24 грудня, 16:38).
-        /// Одразу після нового спарювання навпаки, тож після обриву Serial Port спершу пробуємо його ж</summary>
-        async Task<bool> OpenPaired(ulong address, string name, int rounds, int gen, bool serialFirst = false, bool both = true)
+        /// <summary>Спарений браслет: BLE, не відповідає — Serial Port, і так rounds разів. false — не відповів ніде.
+        /// Serial Port лише запасний: добре відкривається тільки одразу після спарювання, а повторно майже ніколи (журнали 24 грудня)</summary>
+        async Task<bool> OpenPaired(ulong address, string name, int rounds, int gen, bool serial = true)
         {
             for (int i = 1; i <= rounds; i++)
             {
                 var label = i + "/" + rounds;
-                if (serialFirst ? await TrySerial(address, name, label, gen) : await TryBle(address, label, gen)) return true;
-                if (!both) continue;
-                if (serialFirst ? await TryBle(address, label, gen) : await TrySerial(address, name, label, gen)) return true;
+                if (await TryBle(address, label, gen)) return true;
+                if (serial && await TrySerial(address, name, label, gen)) return true;
             }
             return false;
         }
@@ -238,7 +236,7 @@ namespace BandFace
                 link.Dispose();
                 Info?.Invoke("serial lost: " + why);
                 Disconnected?.Invoke();
-                _ = RestoreAsync(address, name, gen, true);
+                _ = RestoreAsync(address, name, gen);
             });
         }
 
@@ -254,7 +252,7 @@ namespace BandFace
 
         /// <summary>Обрив не з нашого боку: пробуємо обидва канали, доки не вийде або доки не від'єднають чи не підключать інший браслет.
         /// Водночас іде лише одне відновлення, і випадкова помилка його не припиняє</summary>
-        async Task RestoreAsync(ulong address, string name, int gen, bool serialFirst = false)
+        async Task RestoreAsync(ulong address, string name, int gen)
         {
             if (Interlocked.CompareExchange(ref _restoring, gen, 0) == gen) return;
             Volatile.Write(ref _restoring, gen);
@@ -265,8 +263,8 @@ namespace BandFace
                 if (gen != Volatile.Read(ref _gen)) break;
                 if (IsConnected) break;   // Windows уже відновила зв'язок сама: не чіпаємо
                 bool ok = false;
-                // другий канал — у першому колі й далі в кожному третьому: щоб не затримував той, що працював
-                try { ok = await OpenPaired(address, name, 1, gen, serialFirst, i % 3 == 1); }
+                // Serial Port — лише в кожному третьому колі: щоб не затримував BLE
+                try { ok = await OpenPaired(address, name, 1, gen, i % 3 == 0); }
                 catch (Exception ex) { if (gen == Volatile.Read(ref _gen)) Info?.Invoke("reconnect " + i + ": " + ex.GetType().Name + " " + ex.Message); }
                 if (!ok || gen != Volatile.Read(ref _gen)) continue;
                 Interlocked.CompareExchange(ref _restoring, 0, gen);
