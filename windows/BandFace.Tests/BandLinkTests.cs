@@ -22,15 +22,9 @@ public sealed class FakeBand : IBandTransport
     public string Active = "1";
     public int Opens, Closes, FileParts;
     public bool Forgot;
-    /// <summary>Канал відкритий, але браслет не відповідає ні на що</summary>
-    public bool Dead;
-    /// <summary>Стільки разів відхилити правильний ключ</summary>
-    public int FalseRefusals;
     /// <summary>Перед відповіддю на відкриття надійшов кадр попередньої сесії</summary>
     public bool Leftover;
     public int? StallAfterParts;
-    /// <summary>Перший вхід: браслет просить підтвердження, а після нього зв'язок обривається</summary>
-    public bool ConfirmThenDrop;
     public HashSet<string> Mute = new HashSet<string>();
 
     // застосунки .rpk і превʼю
@@ -70,7 +64,6 @@ public sealed class FakeBand : IBandTransport
 
     public Task WriteAsync(byte[] frame)
     {
-        if (Dead) return Task.CompletedTask;
         lock (_parser) foreach (var f in _parser.Append(frame)) Handle(f);
         return Task.CompletedTask;
     }
@@ -101,8 +94,6 @@ public sealed class FakeBand : IBandTransport
         }
         var c = new Command(p.Opcode == DataOpcode.Encrypted ? BandCrypto.AesCtr(_keys.EncryptionKey, _keys.EncryptionKey, p.Body) : p.Body);
         Commands.Add(c.Name);
-        if (ConfirmThenDrop && c.Name == "1/26") SendCommand(Build(1, 16), false);
-        else if (ConfirmThenDrop && c.Type == 1) { ConfirmThenDrop = false; Forgot = true; Session.ConnectionLost(); return; }
         if (c.Name == "20/8")
         {
             if (AckDelayMs > 0) { var seq = f.Sequence; Task.Delay(AckDelayMs).ContinueWith(_ => { lock (_parser) Send(Frame.Ack(seq)); }); } else Send(Frame.Ack(f.Sequence));
@@ -126,7 +117,7 @@ public sealed class FakeBand : IBandTransport
             case "1/26":
                 _phoneNonce = c.Root.BytesAt(3, 30, 1);
                 _pending = new SessionKeys(_key, _phoneNonce, BandNonce);
-                return Build(1, 26, w => w.WriteMessage(3, a => a.WriteMessage(31, m => m.WriteBytes(1, BandNonce).WriteBytes(2, FalseRefusals-- > 0 ? new byte[32] : _pending.ExpectedBandHmac(_phoneNonce, BandNonce)))));
+                return Build(1, 26, w => w.WriteMessage(3, a => a.WriteMessage(31, m => m.WriteBytes(1, BandNonce).WriteBytes(2, _pending.ExpectedBandHmac(_phoneNonce, BandNonce)))));
             case "1/27": _keys = _pending; return Build(1, 27);
             case "4/0":
                 return Build(4, 0, w => w.WriteMessage(6, x => x.WriteMessage(1, l =>
@@ -164,7 +155,7 @@ public class BandLinkTests
         () => new BandSession(band, new SessionConfig { SessionOpenTimeoutMs = 300, SessionCloseTimeoutMs = 100, CommandTimeoutMs = 400, FileAckTimeoutMs = 80, FileResendAttempts = 1 }),
         s => band.Session = s,
         (s, key) => s.AuthenticateAsync(key))
-        { IdleMs = idle, ReusedTimeoutMs = 150, FreshTimeoutMs = 400, AfterAuthMs = 100, SlowAfterAuthMs = 100, SlowPauseMs = 10, KeyRetryMs = 10 };
+        { IdleMs = idle, ReusedTimeoutMs = 150, FreshTimeoutMs = 400, AfterAuthMs = 100, SlowAfterAuthMs = 100, SlowPauseMs = 10 };
 
     static Task<List<WatchfaceEntry>> Faces(BandLink link) => link.RunAsync(Key, async (s, reused) =>
         WatchfaceEntry.List(await s.CommandAsync(Command.WatchfaceListRequest(), link.Timeout(reused))));
@@ -181,35 +172,6 @@ public class BandLinkTests
         Assert.Equal("2", band.Active);
         Assert.Equal(1, band.Opens);
         Assert.Equal(new[] { "1/26", "1/27", "2/92", "4/0", "4/1" }, band.Commands);
-    }
-
-    [Fact]
-    public async Task LostLinkAfterConfirmationFailsAtOnceAndNextTryWorks()
-    {
-        var band = new FakeBand(Key) { ConfirmThenDrop = true }; int started = 0;
-        var link = new BandLink(
-            () => new BandSession(band, new SessionConfig { SessionOpenTimeoutMs = 300, SessionCloseTimeoutMs = 100, CommandTimeoutMs = 400, AuthStarted = () => started++ }),
-            s => band.Session = s, (s, key) => s.AuthenticateAsync(key)) { AfterAuthMs = 100 };
-        var t = Faces(link);
-        Assert.Same(t, await Task.WhenAny(t, Task.Delay(5000)));
-        Assert.Equal(ErrorKind.Disconnected, (await Assert.ThrowsAsync<BandException>(() => t)).Kind);
-        Assert.Equal(1, started);
-        Assert.Equal(3, (await Faces(link)).Count);
-    }
-
-    [Fact]
-    public async Task LoginMovesToOtherLinkAfterKeyIsAccepted()
-    {
-        var band = new FakeBand(Key); bool move = true; int asked = 0;
-        var link = new BandLink(
-            () => new BandSession(band, new SessionConfig { SessionOpenTimeoutMs = 300, SessionCloseTimeoutMs = 100, CommandTimeoutMs = 400,
-                KeyAccepted = () => { asked++; return Task.FromResult(move); } }),
-            s => band.Session = s, (s, key) => s.AuthenticateAsync(key)) { AfterAuthMs = 100 };
-        Assert.Equal(ErrorKind.Disconnected, (await Assert.ThrowsAsync<BandException>(() => Faces(link))).Kind);
-        Assert.DoesNotContain("1/27", band.Commands);
-        move = false;
-        Assert.Equal(3, (await Faces(link)).Count);
-        Assert.Equal(2, asked);
     }
 
     [Fact]
@@ -240,7 +202,7 @@ public class BandLinkTests
         var link = new BandLink(
             () => new BandSession(now, new SessionConfig { SessionOpenTimeoutMs = 300, SessionCloseTimeoutMs = 100, CommandTimeoutMs = 400 }),
             s => now.Session = s, (s, key) => s.AuthenticateAsync(key))
-            { ReusedTimeoutMs = 150, FreshTimeoutMs = 400, AfterAuthMs = 100, SlowAfterAuthMs = 100, SlowPauseMs = 10, KeyRetryMs = 10 };
+            { ReusedTimeoutMs = 150, FreshTimeoutMs = 400, AfterAuthMs = 100, SlowAfterAuthMs = 100, SlowPauseMs = 10 };
         await Faces(link);
         // дія на першому браслеті ще йде, друга чекає черги — і тут підключаємося до іншого
         first.Mute.Add("4/1");
@@ -251,7 +213,7 @@ public class BandLinkTests
         Assert.Equal(0, second.Opens);
         // ключ першого до другого не підходить; власний — підходить
         Assert.Equal(ErrorKind.AuthKeyMismatch, (await Assert.ThrowsAsync<BandException>(() => Faces(link))).Kind);
-        Assert.Equal(3, second.Opens);   // відмова буває хибною: дві повторні спроби
+        Assert.Equal(1, second.Opens);
         var list = await link.RunAsync(key11, async (s, reused) => WatchfaceEntry.List(await s.CommandAsync(Command.WatchfaceListRequest(), 400)));
         Assert.Equal(3, list.Count);
     }
@@ -292,22 +254,13 @@ public class BandLinkTests
     }
 
     [Fact]
-    public async Task WrongKeyIsTriedThreeTimes()
+    public async Task WrongKeyIsNotRetried()
     {
         var band = new FakeBand(Key); var link = Link(band);
         var e = await Assert.ThrowsAsync<BandException>(() => link.RunAsync(new byte[16], (s, r) => Task.FromResult(true)));
         Assert.Equal(ErrorKind.AuthKeyMismatch, e.Kind);
-        Assert.Equal(3, band.Opens);
+        Assert.Equal(1, band.Opens);
         await Faces(link);
-    }
-
-    /// <summary>Одразу після спарювання браслет відхиляє правильний ключ, а за мить приймає</summary>
-    [Fact]
-    public async Task FalseKeyRefusalIsForgiven()
-    {
-        var band = new FakeBand(Key) { FalseRefusals = 2 }; var link = Link(band);
-        Assert.Equal(3, (await Faces(link)).Count);
-        Assert.Equal(3, band.Opens);
     }
 
     /// <summary>Дія з іншим ключем не розриває відкриту сесію, а нову відкриває з ключем, який браслет уже приймав</summary>
@@ -330,21 +283,6 @@ public class BandLinkTests
         var band = new FakeBand(Key) { Leftover = true }; var link = Link(band);
         Assert.Equal(3, (await Faces(link)).Count);
         Assert.Equal(1, band.Opens);
-    }
-
-    [Fact]
-    public async Task SilentBandIsReportedAndWorksAfterReconnect()
-    {
-        var band = new FakeBand(Key); var link = Link(band);
-        int silent = 0; link.Silent += () => silent++;
-        await Faces(link);
-        Assert.Equal(0, silent);
-        band.Dead = true;
-        await Assert.ThrowsAsync<BandException>(() => Faces(link));
-        Assert.Equal(1, silent);
-        band.Dead = false;
-        Assert.Equal(3, (await Faces(link)).Count);
-        Assert.Equal(1, silent);
     }
 
     static FaceFile Face(int extra)

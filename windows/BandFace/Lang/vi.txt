@@ -33,7 +33,6 @@ app.clear=Xóa trống
 app.logEmpty=Nhật ký trống
 app.doneNew=Đã cài và kích hoạt mặt đồng hồ
 app.doneOld=Mặt đồng hồ đã có trên thiết bị và vừa được kích hoạt
-app.keyRejected=Vòng tay không chấp nhận khóa. Khóa vẫn được lưu: hãy kết nối lại hoặc nhập khóa khác
 app.errAuth=Xác thực thất bại: hãy kiểm tra khóa
 app.errTimeout=Thiết bị không phản hồi
 app.errConnect=Trước tiên hãy kết nối với thiết bị

@@ -33,7 +33,6 @@ app.clear=Temizle
 app.logEmpty=Günlük boş
 app.doneNew=Saat yüzü yüklendi ve etkinleştirildi
 app.doneOld=Saat yüzü zaten cihazdaydı ve etkinleştirildi
-app.keyRejected=Bileklik anahtarı kabul etmedi. Anahtar kayıtlı: yeniden bağlanın veya başka bir anahtar girin
 app.errAuth=Kimlik doğrulanamadı: anahtarı kontrol edin
 app.errTimeout=Cihaz yanıt vermedi
 app.errConnect=Önce cihaza bağlanın

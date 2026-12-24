@@ -33,7 +33,6 @@ app.clear=Limpar
 app.logEmpty=O registro está vazio
 app.doneNew=Mostrador instalado e ativado
 app.doneOld=O mostrador já estava no dispositivo e foi ativado
-app.keyRejected=A pulseira não aceitou a chave. Ela continua salva: conecte novamente ou digite outra
 app.errAuth=Falha na autenticação: verifique a chave
 app.errTimeout=O dispositivo não respondeu
 app.errConnect=Primeiro conecte-se ao dispositivo

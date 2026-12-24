@@ -36,9 +36,6 @@ namespace BandFace.Protocol
             _make = make; _current = current; _authenticate = authenticate;
         }
 
-        /// <summary>Браслет не відповідає навіть на відкриття сесії: канал треба відкрити наново</summary>
-        public event Action Silent;
-
         public bool Busy => _gate.CurrentCount == 0;
 
         public int Timeout(bool reused) => reused ? ReusedTimeoutMs : FreshTimeoutMs;
@@ -99,16 +96,6 @@ namespace BandFace.Protocol
             finally { _gate.Release(); }
         }
 
-        /// <summary>Перед від'єднанням або виходом: попрощатися з браслетом (не довше ніж 2 с)</summary>
-        public async Task GoodbyeAsync()
-        {
-            CancelPreview();
-            if (!await _gate.WaitAsync(800).ConfigureAwait(false)) return;   // триває дія — просто закриваємо канал
-            var t = CloseSessionAsync();
-            _ = t.ContinueWith(x => _gate.Release(), TaskScheduler.Default);
-            await Task.WhenAny(t, Task.Delay(1200)).ConfigureAwait(false);
-        }
-
         /// <summary>З'єднання розірвано: сесії на браслеті вже немає</summary>
         public void ConnectionLost() => _session?.ConnectionLost();
 
@@ -129,23 +116,14 @@ namespace BandFace.Protocol
         bool Ready() => _session != null && _session.State == SessionState.Authenticated && !_session.ClosedByBand
             && !_session.Disposed;
 
-        /// <summary>Пауза перед повторним входом, якщо браслет відхилив ключ</summary>
-        public int KeyRetryMs = 1500;
-
-        /// <summary>Переданий ключ не підійшов — відкриваємо з тим, який браслет уже приймав. Відмова буває хибною: одразу після
-        /// спарювання чи переходу з іншого браслета правильний ключ за мить підходить (Band 10, 24 грудня), тож пробуємо ще двічі</summary>
+        /// <summary>Переданий ключ не підійшов — відкриваємо з тим, який браслет уже приймав</summary>
         async Task OpenAsync(byte[] key, bool slow)
         {
             var known = _key;
-            for (int i = 1; ; i++)
+            try { await StartAsync(key, slow); }
+            catch (BandException e) when (e.Kind == ErrorKind.AuthKeyMismatch && known != null && !Bytes.ConstantTimeEqual(known, key))
             {
-                try { await StartAsync(key, slow); return; }
-                catch (BandException e) when (e.Kind == ErrorKind.AuthKeyMismatch)
-                {
-                    if (known != null && !Bytes.ConstantTimeEqual(known, key)) { await StartAsync(known, slow); return; }
-                    if (i == 3) throw;
-                }
-                await Task.Delay(KeyRetryMs * i);
+                await StartAsync(known, slow);
             }
         }
 
@@ -156,8 +134,7 @@ namespace BandFace.Protocol
             var s = _make();
             _session = s;
             _current(s);
-            try { await s.OpenAsync(); }
-            catch (BandException e) when (e.Kind == ErrorKind.SessionOpenFailed) { if (!s.Heard) Silent?.Invoke(); throw; }
+            await s.OpenAsync();
             await _authenticate(s, key);
             _key = key;
             try { await s.CommandAsync(Command.AfterAuthMiFitness, slow ? SlowAfterAuthMs : AfterAuthMs); } catch (BandException) { }

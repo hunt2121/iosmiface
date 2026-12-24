@@ -33,7 +33,6 @@ app.clear=Wyczyść
 app.logEmpty=Dziennik jest pusty
 app.doneNew=Tarcza zainstalowana i aktywna
 app.doneOld=Tarcza była już na urządzeniu i została aktywowana
-app.keyRejected=Opaska nie przyjęła klucza. Jest nadal zapisany: połącz ponownie lub wpisz inny
 app.errAuth=Uwierzytelnianie nieudane: sprawdź klucz
 app.errTimeout=Urządzenie nie odpowiedziało
 app.errConnect=Najpierw połącz się z urządzeniem

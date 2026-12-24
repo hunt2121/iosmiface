@@ -46,7 +46,6 @@ namespace BandFace
             ["logEmpty"] = new[] { "Журнал порожній", "The log is empty", "Журнал пуст" },
             ["doneNew"] = new[] { "Циферблат встановлено й активовано", "Watch face installed and activated", "Циферблат установлен и активирован" },
             ["doneOld"] = new[] { "Циферблат уже був на пристрої, його активовано", "The watch face was already on the device and has been activated", "Циферблат уже был на устройстве, он активирован" },
-            ["keyRejected"] = new[] { "Браслет не прийняв ключ. Його збережено: підключіться ще раз або вкажіть інший", "The band didn't accept the key. It is still saved: connect again or enter another", "Браслет не принял ключ. Он сохранён: подключитесь ещё раз или укажите другой" },
             ["errAuth"] = new[] { "Автентифікація не вдалася: перевірте auth key", "Authentication failed: check the auth key", "Аутентификация не удалась: проверьте auth key" },
             ["errTimeout"] = new[] { "Пристрій не відповів", "The device did not respond", "Устройство не ответило" },
             ["errConnect"] = new[] { "Спочатку підключіть пристрій", "Connect to the device first", "Сначала подключите устройство" },
