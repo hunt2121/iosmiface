@@ -48,6 +48,7 @@ struct PreviewShow {
             if let key {
                 try await say("S\(number):\(key)")
                 if let answer = await answer(timeout: pingWait), answer.hasPrefix("c") { return }
+                try await check()
             }
         }
         for attempt in 0..<2 {
@@ -57,8 +58,8 @@ struct PreviewShow {
             }
             let result = await answer(timeout: imageWait) { $0.hasPrefix("c") || $0.hasPrefix("e") }
             if result?.hasPrefix("c") == true { return }
-            guard result != nil, attempt == 0 else { break }   // «e…» — картинка зіпсувалась у дорозі: ще раз
             try await check()
+            guard result != nil, attempt == 0 else { break }   // «e…» — картинка зіпсувалась у дорозі: ще раз
         }
         throw BandPreview.Failure.notShown
     }
@@ -75,6 +76,7 @@ struct PreviewShow {
         let end = ContinuousClock.now + launchWait
         while ContinuousClock.now < end {
             if await next(timeout: .milliseconds(500)) != nil { return }
+            try await check()
             try await session.sendCommandWithoutReply(Command.phoneAppStatus(app, 1))
             try await say("P0:")
         }
@@ -92,11 +94,15 @@ struct PreviewShow {
         return nil
     }
 
-    /// Наступний текст застосунку; на запитання браслета про стан телефона відповідаємо «на звʼязку»
+    /// Наступний текст застосунку; на запитання браслета про стан телефона відповідаємо «на звʼязку».
+    /// Чекаємо короткими частками: показ скасували (закрили застосунок) — далі не чекаємо
     private func next(timeout: Duration) async -> String? {
         let end = ContinuousClock.now + timeout
         while ContinuousClock.now < end {
-            guard let command = await session.nextAppEvent(timeout: end - .now) else { return nil }
+            guard let command = await session.nextAppEvent(timeout: min(end - .now, .milliseconds(200))) else {
+                guard await session.state == .authenticated, await isCurrent() else { return nil }
+                continue
+            }
             if let text = command.textFromApp(app.id) { return text }
             if command.matches(20, 6) { try? await session.sendCommandWithoutReply(Command.phoneAppStatus(app, 1)) }
         }
@@ -135,13 +141,26 @@ extension BandLink {
                                isCurrent: { [weak self] in await self?.previewTurn == turn })
         let wasOpen = previewOpen
         previewOpen = false
+        previewShowing = true
+        defer { previewShowing = false }
         do {
             try await show.run(jpeg, key: key, open: wasOpen)
             previewOpen = true
         } catch LinkError.superseded {
             previewOpen = true   // застосунок відкрито, лише картинку не дослали
             throw LinkError.superseded
+        } catch BandPreview.Failure.notShown {
+            previewOpen = true   // міг і відкритися: тоді його ще треба закрити
+            throw BandPreview.Failure.notShown
         }
+    }
+
+    /// Прибрати превʼю з браслета негайно, не чекаючи, поки закінчиться поточна дія
+    func hidePreviewNow() async {
+        previewTurn += 1
+        guard previewOpen || previewShowing, let app = previewApp, let session = await ready() else { return }
+        previewOpen = false
+        try? await session.sendCommandWithoutReply(Command.messageToApp(app, "X"))
     }
 
     /// Кинути картинку, що передається зараз (вибрали інший циферблат)
@@ -150,9 +169,9 @@ extension BandLink {
     /// Телефон ще показує циферблат. Нової сесії не відкриває: false — сесії вже немає, застосунок закриється сам.
     public func keepPreview(authKey: [UInt8]) async -> Bool { await tell("K") }
 
-    /// Закрити застосунок на браслеті. Без сесії він закриється сам за пів хвилини тиші.
+    /// Закрити застосунок на браслеті. Без сесії він закриється сам після тиші (SILENCE у tools/preview_app).
     public func closePreview(authKey: [UInt8]) async {
-        previewTurn += 1
+        await hidePreviewNow()
         _ = await tell("X")
         previewOpen = false
     }

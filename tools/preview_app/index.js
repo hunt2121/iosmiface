@@ -3,10 +3,11 @@
 //   S<n>:<ключ>                    показати збережену картинку (немає — відповідь m<n>)
 //   I<n>:<ext>:<байтів>[:<ключ>]   початок картинки; з ключем вона зберігається на наступні рази
 //   D<зсув>:<base64>               частина; новий I скасовує незавершену картинку
-//   K                              телефон ще на сторінці циферблата; X — закритися; P<n>:… — перевірка розміру
+//   K (раз на 3 с)                 телефон ще на сторінці циферблата; X — закритися; P<n>:… — перевірка розміру
 // Браслет → телефон: hello, c<n> (показано), m<n>, e<n>:<помилка>, p<n>:<отримано>,
 //   d<n>:<байтів>:<мс прийому>:<мс розбору>, w<n>:<мс запису>.
 // Екран не гасне, доки застосунок відкритий; телефон мовчить SILENCE мс — застосунок закривається сам.
+// Браслет повідомив, що телефон відключився, — за LOST мс, якщо телефон за цей час не озветься.
 export default function (g, e2, m3, exp, a5) {
   var req = g.$app_require$ || $app_require$, later = g.setTimeout
   function use(name, fails) {
@@ -34,7 +35,7 @@ export default function (g, e2, m3, exp, a5) {
     return at
   }
 
-  var DIR = 'internal://files/', KEEP = 40, SILENCE = 30000, none = function () {}
+  var DIR = 'internal://files/', KEEP = 40, SILENCE = 12000, LOST = 4000, none = function () {}
 
   function vm(mod) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
@@ -52,6 +53,7 @@ export default function (g, e2, m3, exp, a5) {
             try { this.take(r && r.data !== undefined ? r.data : r) } catch (x) { this.say('e' + this.n + ':' + x) }
           }
           c.onopen = () => this.say('hello')
+          c.onclose = () => { this.heard = Math.min(this.heard, Date.now() - SILENCE + LOST) }
           this.say('hello')
         } catch (x) { this.note = '' + x }
         this.watch()
@@ -64,7 +66,7 @@ export default function (g, e2, m3, exp, a5) {
       watch() {
         if (this.gone) return
         if (Date.now() - this.heard > SILENCE) return this.quit()
-        later(() => this.watch(), 5000)
+        later(() => this.watch(), 1000)
       },
       quit() {
         this.gone = true

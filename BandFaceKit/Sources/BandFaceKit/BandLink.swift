@@ -43,6 +43,7 @@ public actor BandLink {
     /// `previewTurn` зростає, коли картинку, що передається, треба кинути: користувач щось натиснув або вибрав інший циферблат
     var previewApp: RpkInfo?
     var previewOpen = false
+    var previewShowing = false
     var previewNumber = 0
     var previewTurn = 0
 
@@ -104,6 +105,7 @@ public actor BandLink {
 
     /// Закриває сесію після поточної дії (згортання застосунку, відключення).
     public func close() async {
+        await hidePreviewNow()
         await acquire(user: true)
         await drop()
         release()
@@ -112,7 +114,7 @@ public actor BandLink {
     private func drop(silently: Bool = false) async {
         guard let old = session else { return }
         session = nil
-        // превʼю на браслеті закриваємо разом із сесією: інакше воно висіло б там ще пів хвилини
+        // превʼю на браслеті закриваємо разом із сесією: інакше воно висіло б там ще кілька секунд
         if previewOpen, !silently, let previewApp {
             try? await old.sendCommandWithoutReply(Command.messageToApp(previewApp, "X"))
         }
