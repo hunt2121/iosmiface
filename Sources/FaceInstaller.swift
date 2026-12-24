@@ -381,12 +381,15 @@ final class BandPreview: BandPreviewState {
     /// Браслети, на яких показ увімкнено, і ті, з яких застосунок треба прибрати при наступному підключенні
     private var devices: Set<String> { didSet { UserDefaults.standard.set(devices.sorted(), forKey: "bandPreviewDevices") } }
     private var leftovers: Set<String> { didSet { UserDefaults.standard.set(leftovers.sorted(), forKey: "bandPreviewLeftovers") } }
+    /// Браслети, на яких оновлення почалося й не закінчилося: стару версію могло вже бути видалено
+    private var updating: Set<String> { didSet { UserDefaults.standard.set(Array(updating), forKey: "bandPreviewUpdating") } }
     private var device: String? { didSet { UserDefaults.standard.set(device, forKey: "bandPreviewDevice") } }
 
     override init() {
         let store = UserDefaults.standard
         devices = Set(store.stringArray(forKey: "bandPreviewDevices") ?? [])
         leftovers = Set(store.stringArray(forKey: "bandPreviewLeftovers") ?? [])
+        updating = Set(store.stringArray(forKey: "bandPreviewUpdating") ?? [])
         device = store.string(forKey: "bandPreviewDevice")
         super.init()
         inEditor = store.object(forKey: "bandPreviewInEditor") as? Bool ?? true
@@ -446,6 +449,7 @@ final class BandPreview: BandPreviewState {
 
     private func turn(_ on: Bool, _ id: String) {
         if on { devices.insert(id) } else { devices.remove(id) }
+        updating.remove(id)
         setInEditor(on)
         refresh()
         if !enabled { forget() }
@@ -499,14 +503,16 @@ final class BandPreview: BandPreviewState {
     private func listRead(_ id: String, _ list: [RpkInfo]) {
         guard working == nil else { return }
         let app = list.first { $0.id == BandFaceKit.BandPreview.appID }, present = app != nil
-        if devices.contains(id), !present { turn(false, id) }   // видалили в «Застосунках» чи на браслеті
-        if devices.contains(id), let version = app?.versionCode, let ble, let key,
+        let interrupted = !present && updating.contains(id)   // минулого разу оновлення урвалося
+        if devices.contains(id), !present, !interrupted { turn(false, id) }   // видалили в «Застосунках» чи на браслеті
+        if devices.contains(id), let version = interrupted ? 0 : app?.versionCode, let ble, let key,
            let file = NSDataAsset(name: "BandPreviewApp").flatMap({ try? RpkFile(data: $0.data) }), version < file.versionCode {
             // на браслеті старіша версія нашого застосунку: ставимо нову
             working = .installing
+            updating.insert(id)
             Task {
                 await close()
-                do { try await install(ble, key) } catch { ble.addLog(error.localizedDescription) }
+                do { try await install(ble, key); updating.remove(id) } catch { ble.addLog(error.localizedDescription) }
                 working = nil
                 start()
             }
@@ -614,7 +620,7 @@ final class BandPreview: BandPreviewState {
                 // перервала дія користувача: вона йде першою
                 if target?.id == t.id { try? await Task.sleep(nanoseconds: 200_000_000) }   // вибрали інший циферблат — не чекаємо
             } catch BandFaceKit.BandPreview.Failure.notInstalled {
-                if working == nil, let device { turn(false, device) }
+                if working == nil, let device, !updating.contains(device) { turn(false, device) }
                 return
             } catch {
                 ble.debug("preview: \(error)")
