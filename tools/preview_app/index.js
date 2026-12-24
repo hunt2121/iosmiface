@@ -35,7 +35,7 @@ export default function (g, e2, m3, exp, a5) {
     return at
   }
 
-  var DIR = 'internal://files/', KEEP = 40, SILENCE = 12000, LOST = 4000, none = function () {}
+  var DIR = 'internal://files/', KEEP = 40, SILENCE = 11000, LOST = 4000, none = function () {}
 
   function vm(mod) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
