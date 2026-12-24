@@ -94,6 +94,7 @@ namespace BandFace.Creator
             idRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             // ID можна ввести вручну: від 7 до 15 цифр (у циферблатів інших авторів довжина різна), перша не 0
             var idBox = new TextBox { Text = project.Root.Str("id") ?? "", MaxLength = 15, FontFamily = new FontFamily("Consolas"), FontSize = 14, Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
+            Rtl.Digits(idBox);
             void CommitId()
             {
                 var t = idBox.Text.Trim();
@@ -967,7 +968,7 @@ namespace BandFace.Creator
             g.Children.Add(Cell(S.Get("height"), new TextBox { Text = ((int)Math.Round(box.Height)).ToString(), IsReadOnly = true, Opacity = 0.7 }));
             Add(g);
             var dev = project.Meta.Device;
-            var al = new UniformGrid { Columns = 3 };
+            var al = Rtl.Fixed(new UniformGrid { Columns = 3 });
             void A(string title, Func<int?> tx, Func<int?> ty)
             {
                 var b = new Button { Content = title, Style = (Style)FindResource("Btn"), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(4, 0, 4, 0), FontSize = 12 };

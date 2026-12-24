@@ -69,7 +69,7 @@ namespace BandFace.Creator
                 xmlTimer.Stop(); xmlTimer.Start();
                 RefreshXmlButtons();
             };
-            XmlHost.Child = xmlEditor;
+            XmlHost.Child = Rtl.Fixed(xmlEditor);   // код — зліва направо в усіх мовах
             xmlTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
             xmlTimer.Tick += (s, e) => { xmlTimer.Stop(); CheckXml(); };
             XmlRevertBtn.Content = S.Get("xmlRevert");

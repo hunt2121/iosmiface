@@ -39,6 +39,8 @@ namespace BandFace
         public MainWindow()
         {
             InitializeComponent();
+            if (Rtl.On) FlowDirection = FlowDirection.RightToLeft;
+            Rtl.Fixed(LogText); Rtl.Digits(KeyBox);
             _dev = Storage.LoadDev();
             DevSwitch.IsChecked = _dev;
             {
@@ -284,6 +286,7 @@ namespace BandFace
             using (var dc = dv.RenderOpen())
             {
                 dc.DrawRectangle((Brush)FindResource("Bg"), null, new Rect(0, 0, w, h));
+                if (Rtl.On) dc.PushTransform(new ScaleTransform(-1, 1, w / 2.0, 0));   // вміст вікна справа наліво намальовано дзеркально
                 // 1:1 з вікном: без Viewbox пензель розтягує те, що намальовано, на весь знімок —
                 // якщо праворуч порожньо, усе збільшується й обрізається правим краєм
                 dc.DrawRectangle(new VisualBrush(root) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, w, h), Stretch = Stretch.None,

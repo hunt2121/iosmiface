@@ -67,9 +67,11 @@ namespace BandFace.Creator
         {
             menu.PlacementTarget = target;
             menu.Placement = PlacementMode.Custom;
+            // справа наліво: відлік — від правого краю елемента
+            Func<Size, Size, double> x = (popup, t) => Rtl.On ? (alignRight ? -t.Width : -popup.Width) : alignRight ? t.Width - popup.Width : 0;
             menu.CustomPopupPlacementCallback = (popup, t, off) => new[]
             {
-                new CustomPopupPlacement(new Point(alignRight ? t.Width - popup.Width : 0, t.Height + 4), PopupPrimaryAxis.Horizontal),
+                new CustomPopupPlacement(new Point(x(popup, t), t.Height + 4), PopupPrimaryAxis.Horizontal),
             };
         }
         static Style St(string k) => (Style)Application.Current.Resources[k];
@@ -131,6 +133,7 @@ namespace BandFace.Creator
                 }
                 else t.Text = current.ToString(CultureInfo.InvariantCulture);
             }
+            Rtl.Digits(t);
             t.KeyDown += (s, e) => { if (e.Key == Key.Enter) { Commit(); e.Handled = true; } };
             t.LostKeyboardFocus += (s, e) => Commit();
             return t;
@@ -148,6 +151,7 @@ namespace BandFace.Creator
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             top.Children.Add(Label(label));
             var box = new TextBox { Width = 64, Height = 26, Text = Fmt(value), HorizontalContentAlignment = HorizontalAlignment.Right };
+            Rtl.Digits(box);
             Grid.SetColumn(box, 1);
             top.Children.Add(box);
             root.Children.Add(top);
@@ -185,14 +189,15 @@ namespace BandFace.Creator
 
         static string Fmt(double v) => Math.Abs(v - Math.Round(v)) < 1e-9 ? ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture) : v.ToString("0.#", CultureInfo.InvariantCulture);
 
-        /// <summary>Плитки вибору одного значення</summary>
-        public static FrameworkElement Chips(string label, IEnumerable<KeyValuePair<string, string>> items, string selected, Action<string> pick, int columns = 0)
+        /// <summary>Плитки вибору одного значення; directions — справжні боки екрана («ліворуч / праворуч»), в арабській не перевертаються</summary>
+        public static FrameworkElement Chips(string label, IEnumerable<KeyValuePair<string, string>> items, string selected, Action<string> pick, int columns = 0, bool directions = false)
         {
             var root = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
             if (!string.IsNullOrEmpty(label)) root.Children.Add(new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(0, 0, 0, 6) });
             var list = items.ToList();
             int cols = columns > 0 ? columns : list.Count;
             var g = new UniformGrid { Columns = cols, Rows = (list.Count + cols - 1) / cols };
+            if (directions) Rtl.Fixed(g);
             foreach (var kv in list)
             {
                 var t = new ToggleButton { Content = kv.Value, Style = St("Chip"), IsChecked = kv.Key == selected, Margin = new Thickness(0, 0, 4, g.Rows > 1 ? 4 : 0) };
@@ -212,6 +217,7 @@ namespace BandFace.Creator
             var root = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
             root.Children.Add(new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(0, 0, 0, 6) });
             var g = new UniformGrid { Columns = 3, Rows = 3, Width = 3 * 40 + 2 * 6, HorizontalAlignment = HorizontalAlignment.Left };
+            Rtl.Fixed(g);
             double[] angles = { 315, 0, 45, 270, double.NaN, 90, 225, 180, 135 };
             foreach (var a in angles)
             {
@@ -257,6 +263,7 @@ namespace BandFace.Creator
             var root = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
             root.Children.Add(new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(0, 0, 0, 6) });
             var g = new UniformGrid { Columns = 3, Rows = 1, IsEnabled = enabled, Opacity = enabled ? 1 : 0.4 };
+            Rtl.Fixed(g);
             var keys = new[] { "left", "center", "right" };
             for (int i = 0; i < 3; i++)
             {
@@ -336,6 +343,7 @@ namespace BandFace.Creator
             var panel = new StackPanel { Orientation = Orientation.Horizontal };
             var swatch = new Button { Width = 32, Height = 32, Style = St("Btn"), Padding = new Thickness(0), Background = Imaging.Brush(hex), ToolTip = label };
             var box = new TextBox { Width = 92, Text = hex.ToUpperInvariant(), Margin = new Thickness(8, 0, 0, 0), FontFamily = new FontFamily("Consolas") };
+            Rtl.Digits(box);
             panel.Children.Add(swatch);
             panel.Children.Add(box);
             string current = hex.ToUpperInvariant();
@@ -350,7 +358,7 @@ namespace BandFace.Creator
             box.LostKeyboardFocus += (s, e) => Set(box.Text);
             swatch.Click += (s, e) =>
             {
-                var pop = new Popup { PlacementTarget = swatch, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true };
+                var pop = new Popup { PlacementTarget = swatch, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, FlowDirection = Rtl.On ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
                 var grid = new UniformGrid { Columns = 5, Margin = new Thickness(0, 0, 0, 8) };
                 foreach (var c in Palette)
                 {

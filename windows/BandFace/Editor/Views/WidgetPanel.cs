@@ -125,7 +125,7 @@ namespace BandFace.Creator
             if (arr != "free")
             {
                 Add(Ui.Chips(S.Get("wAlign"), new[] { P("start", S.Get("wLeft")), P("center", S.Get("wCenter")), P("end", S.Get("wRight")) }, WidgetSlots.Align(w),
-                    v => project.Edit(p => WidgetSlots.SetLayout(p, w, arr, v, WidgetSlots.Gap(w), ownLayout))));
+                    v => project.Edit(p => WidgetSlots.SetLayout(p, w, arr, v, WidgetSlots.Gap(w), ownLayout)), directions: true));
                 Add(Ui.Slider(S.Get("wGap") + ", px", WidgetSlots.Gap(w), 0, 40, 1,
                     v => { int g = (int)Math.Round(v); if (g != WidgetSlots.Gap(w)) project.Edit(p => WidgetSlots.SetLayout(p, w, arr, WidgetSlots.Align(w), g, ownLayout)); }));
             }

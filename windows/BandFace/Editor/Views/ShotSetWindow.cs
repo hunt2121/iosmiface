@@ -459,6 +459,7 @@ namespace BandFace.Creator
             var img = new Image { Source = image, Stretch = Stretch.Uniform, Width = image.PixelWidth / 2.0, Height = image.PixelHeight / 2.0 };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
             var sv = new ScrollViewer { Content = img, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.Black };
+            Rtl.Fixed(sv);
             double z = 1;
             var w = new Window { Title = S.Get("shotSet"), Width = Math.Min(1200, image.PixelWidth / 2.0 + 40), Height = Math.Min(900, image.PixelHeight / 2.0 + 60), Owner = this, Content = sv, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             sv.PreviewMouseWheel += (o, e) =>

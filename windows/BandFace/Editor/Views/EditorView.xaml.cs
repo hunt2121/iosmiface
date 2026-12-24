@@ -64,6 +64,7 @@ namespace BandFace.Creator
         public EditorView()
         {
             InitializeComponent();
+            Rtl.Fixed(Workspace); Rtl.Digits(ZoomBox);   // полотно циферблата в арабській не перевертається
             foreach (var g in new[] { 1, 2, 4, 8 }) GridBox.Items.Add(new ComboBoxItem { Content = g.ToString(), Tag = g });
             GridBox.SelectedIndex = 0;
             ApplyTexts();

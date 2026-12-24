@@ -177,7 +177,7 @@ namespace BandFace.Creator
             sources.Visibility = s == 2 ? Visibility.Visible : Visibility.Collapsed;
             filters.Visibility = s == 1 ? Visibility.Visible : Visibility.Collapsed;
             back.Visibility = s == 2 ? Visibility.Visible : Visibility.Collapsed;
-            back.Content = "← " + S.Get("backStep");
+            back.Content = Rtl.Back + " " + S.Get("backStep");
             if (s == 1)
             {
                 title.Text = S.Get("addElement");
@@ -216,7 +216,7 @@ namespace BandFace.Creator
 
         void UpdateNext()
         {
-            next.Content = step == 1 && item != null && item.NeedsSource ? S.Get("nextStep") + " →" : S.Get("add");
+            next.Content = step == 1 && item != null && item.NeedsSource ? S.Get("nextStep") + " " + Rtl.Forward : S.Get("add");
             next.IsEnabled = step == 1 ? item != null : SelectedSource != null;
         }
 

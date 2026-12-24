@@ -102,7 +102,7 @@ namespace BandFace.Creator
             var arrow = new Path { Data = Geometry.Parse("M0,8 L8,0 L16,8"), StrokeThickness = 1, Margin = new Thickness(0, 0, 0, -1) };
             arrow.SetResourceReference(Shape.FillProperty, "Card");
             arrow.SetResourceReference(Shape.StrokeProperty, "CardBorder");
-            var arrowHost = new Canvas { Height = 8 };
+            var arrowHost = new Canvas { Height = 8, Tag = Rtl.Mirrored };
             arrowHost.Children.Add(arrow);
             var outer = new StackPanel { Margin = new Thickness(14, 0, 14, 18) };
             outer.Children.Add(arrowHost);
@@ -112,7 +112,7 @@ namespace BandFace.Creator
             popup = new Popup
             {
                 PlacementTarget = target, Placement = PlacementMode.Bottom, AllowsTransparency = true, StaysOpen = false,
-                PopupAnimation = PopupAnimation.Fade, Child = outer,
+                PopupAnimation = PopupAnimation.Fade, Child = outer, FlowDirection = Rtl.On ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             };
             popup.Opened += (s, e) =>
             {

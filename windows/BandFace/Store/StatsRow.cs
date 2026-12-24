@@ -84,6 +84,7 @@ namespace BandFace.Store
         {
             SetResourceReference(ForegroundProperty, "Sub");
             SnapsToDevicePixels = true;
+            Rtl.Fixed(this);   // цифри й значки не перевертаються; порядок міняє OnRender
         }
 
         Geometry Outline(string s, Typeface tf, double size) =>
@@ -124,6 +125,16 @@ namespace BandFace.Store
             }
             // спершу перегляди (око), потім завантаження (стрілка)
             double x1 = (w - (w2 + gap + w1)) / 2, x2 = x1 + w2 + gap;
+            if (Rtl.On)
+            {
+                // справа наліво: перегляди праворуч, завантаження ліворуч, значок — праворуч від числа
+                double r1 = w - x1, r2 = w - x2;
+                Draw(dc, eye, r1 - re.Width - re.Left, cy - (re.Top + re.Bottom) / 2);
+                Draw(dc, v, r1 - re.Width - IconGap - rv.Width - rv.Left, textDy);
+                Draw(dc, arrow, r2 - ra.Width - ra.Left, cy - (ra.Top + ra.Bottom) / 2);
+                Draw(dc, d, r2 - ra.Width - dlGap - rd.Width - rd.Left, textDy);
+                return;
+            }
 
             Draw(dc, eye, x1 - re.Left, cy - (re.Top + re.Bottom) / 2);
             Draw(dc, v, x1 + re.Width + IconGap - rv.Left, textDy);

@@ -422,6 +422,7 @@
     <!-- Контекстні меню в кольорах теми, як у Windows 11: значок ліворуч, однакова висота пунктів,
          тонкі розділювачі з відступами. Однакові для всіх меню застосунку (будуються через Ui.Menu*). -->
     <Style TargetType="ContextMenu">
+      <Setter Property="FlowDirection" Value="{DynamicResource UiFlow}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="HasDropShadow" Value="False"/>
@@ -586,6 +587,7 @@
     </Style>
 
     <Style TargetType="ToolTip">
+      <Setter Property="FlowDirection" Value="{DynamicResource UiFlow}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
       <Setter Property="Background" Value="{DynamicResource Card}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>

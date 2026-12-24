@@ -23,20 +23,6 @@ namespace BandFace
             System.Windows.Controls.ToolTipService.BetweenShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(0));
         }
 
-        /// <summary>Арабські написи читаються справа наліво, а розташування вікна лишається як в інших мовах:
-        /// напрямок має лише сам напис, вирівнювання (воно рахується від напрямку) міняється так, щоб напис стояв на тому ж місці</summary>
-        static void ArabicText(object sender, SizeChangedEventArgs e)
-        {
-            var t = (TextBlock)sender;
-            bool arabic = false;
-            foreach (var c in t.Text) if (c >= '\u0620' && c <= '\u064a') { arabic = true; break; }
-            var dir = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-            if (t.FlowDirection == dir) return;
-            t.FlowDirection = dir;
-            if (t.TextAlignment == TextAlignment.Left) t.TextAlignment = TextAlignment.Right;
-            else if (t.TextAlignment == TextAlignment.Right) t.TextAlignment = TextAlignment.Left;
-        }
-
         protected override void OnStartup(StartupEventArgs e)
         {
             DispatcherUnhandledException += (s, a) =>
@@ -59,8 +45,7 @@ namespace BandFace
             if (LangPack.Active)
                 FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
                     new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage(CultureInfo.CurrentUICulture.IetfLanguageTag)));
-            if (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar")
-                EventManager.RegisterClassHandler(typeof(TextBlock), FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler(ArabicText));
+            Rtl.Start();   // арабська — справа наліво
             Theme.Mode = Storage.LoadText("theme", "system");
             Theme.Apply(null); // ресурси кольорів мають існувати до створення вікна
             Theme.HookAllWindows();
