@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Логіка редактора на симуляторі: створення, усі типи елементів, рендер, збирання й відкриття .bin.
 import XCTest
+import ImageIO
 @testable import BandFace
 
 @MainActor
@@ -111,6 +112,12 @@ final class FaceEditorTests: XCTestCase {
         let wt = try Data(contentsOf: XCTUnwrap(Bundle(for: FaceEditorTests.self).url(forResource: "WhatTime_UA", withExtension: "bin")))
         let gif = try XCTUnwrap(DispatchQueue.global().sync { FacePreviews.get(for: wt) }?.gif)
         XCTAssertLessThan(gif.count, 500_000)
+        // та сама анімація для екрана браслета
+        let small = try XCTUnwrap(DispatchQueue.global().sync { FacePreviews.bandAnimation(gif) })
+        XCTAssertLessThan(small.count, 200_000)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(small as CFData, nil))
+        XCTAssertGreaterThan(CGImageSourceGetCount(source), 1)
+        XCTAssertEqual(CGImageSourceCreateImageAtIndex(source, 0, nil)?.width, 212)
 
         // новий циферблат: превʼю 134×328 з'являється при збиранні
         let p = store.create(name: "Preview")

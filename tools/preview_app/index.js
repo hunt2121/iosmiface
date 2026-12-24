@@ -1,7 +1,10 @@
-// Сторінка міні-застосунку «превʼю на браслеті»: чорний екран, картинка з телефона на весь екран.
+// Сторінка міні-застосунку «превʼю на браслеті»: картинка або анімація (GIF) з телефона на весь екран.
+// Поки вантажиться — кільце точно по центру екрана, а попередня картинка затемнена; до першої картинки — start.jpg.
 // Телефон → браслет (текст):
-//   S<n>:<ключ>                    показати збережену картинку (немає — відповідь m<n>)
-//   I<n>:<ext>:<байтів>[:<ключ>]   початок картинки; з ключем вона зберігається на наступні рази
+//   S<n>:<ключ>[:1]                    показати збережену картинку (немає — відповідь m<n>)
+//   I<n>:<ext>:<байтів>[:<ключ>[:1]]   початок картинки; з ключем вона зберігається на наступні рази
+//                                      «1» наприкінці: далі буде анімація цього ж циферблата — кільце лишається
+//   F                                  анімації не буде: прибрати кільце
 //   D<зсув>:<base64>               частина; новий I скасовує незавершену картинку
 //   K (раз на 3 с)                 телефон ще на сторінці циферблата; X — закритися; P<n>:… — перевірка розміру
 // Браслет → телефон: hello, c<n> (показано), m<n>, e<n>:<помилка>, p<n>:<отримано>,
@@ -14,8 +17,13 @@ export default function (g, e2, m3, exp, a5) {
     try { var m = req('@app-module/' + name); return m && m.__esModule ? m.default : m } catch (x) { fails.push(name); return null }
   }
   var style = [
-    [[[0, 'page']], { flex: 1, backgroundColor: '#000000', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }],
+    [[[0, 'page']], { width: '100%', height: '100%', backgroundColor: '#000000' }],
     [[[0, 'pic']], { width: '100%', height: '100%', objectFit: 'contain' }],
+    [[[0, 'mid']], { width: '100%', height: '100%', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }],
+    [[[0, 'dim']], { backgroundColor: 'rgba(0,0,0,0.45)' }],
+    [[[0, 'plate']], { width: '68px', height: '68px', borderRadius: '34px', backgroundColor: 'rgba(0,0,0,0.6)' }],
+    [[[0, 'ring']], { width: '68px', height: '68px', color: '#ffffff', layerColor: 'rgba(255,255,255,0.3)', strokeWidth: '5px',
+      startAngle: '0deg', totalAngle: '360deg', radius: '22px' }],
     [[[0, 'note']], { fontSize: '26px', color: '#8a8a8e', textAlign: 'center' }]
   ]
   var table = new Uint8Array(128), abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -35,15 +43,15 @@ export default function (g, e2, m3, exp, a5) {
     return at
   }
 
-  var DIR = 'internal://files/', KEEP = 40, SILENCE = 11000, LOST = 4000, none = function () {}
+  var DIR = 'internal://files/', KEEP = 40, KEEP_GIF = 10, START = '/common/start.jpg', SILENCE = 11000, LOST = 4000, none = function () {}
 
   function vm(mod) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
     Object.defineProperty(mod.exports, '__esModule', { value: true })
     mod.exports.default = {
-      private: { src: '', shown: false, note: 'BandFace' },
+      private: { src: START, shown: false, busy: false, percent: 0, note: '' },
       onInit() {
-        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.gone = false
+        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = START; this.due = false; this.more = false; this.gone = false
         this.heard = Date.now()
         if (!link || !file) { this.note = 'no ' + fails.join(' '); return }
         try {
@@ -81,14 +89,20 @@ export default function (g, e2, m3, exp, a5) {
         if (k === 'D') return this.part(d, p)
         if (k === 'K') return
         if (k === 'X') return this.quit()
+        if (k === 'F') { this.more = this.busy = false; return }
+        if (!this.shown) this.busy = true
         if (k === 'P') return this.say('p' + d.slice(1, p) + ':' + d.length)
         var h = d.slice(1).split(':')
         this.n = h[0]
         this.got = null
         if (k === 'S') {
           var n = this.n, uri = DIR + 'c_' + h[1]
+          this.more = h[2] === '1'
           file.access({ uri: uri, success: () => { if (this.n === n) this.show(uri) }, fail: () => this.say('m' + n) })
         } else if (k === 'I') {
+          this.more = h[4] === '1'
+          this.percent = 0
+          this.busy = true
           this.got = { name: h[3] ? 'c_' + h[3] : 'p' + Date.now() + '.' + h[1], temp: !h[3], size: +h[2],
             buf: new Uint8Array(+h[2]), have: 0, seen: {}, start: Date.now(), work: 0 }
         }
@@ -100,6 +114,8 @@ export default function (g, e2, m3, exp, a5) {
         var t = Date.now()
         q.have += decode(d, p + 1, q.buf, +at) - at
         q.work += Date.now() - t
+        var done = Math.floor(q.have * 100 / q.size)
+        if (done - this.percent > 3 || done === 100) this.percent = done
         if (q.have < q.size) return
         this.got = null
         var n = this.n, uri = DIR + q.name, w = Date.now()
@@ -116,27 +132,45 @@ export default function (g, e2, m3, exp, a5) {
         })
       },
       show(uri) {
-        if (this.shown && this.src === uri) return this.say('c' + this.n)
+        if (this.shown && this.src === uri) { this.say('c' + this.n); return this.settle() }
         this.old = this.temp; this.temp = ''
+        this.back = this.src
+        this.due = true
         this.src = uri; this.shown = true
       },
-      done() { this.say('c' + this.n); this.drop(this.old); this.old = '' },
-      // пошкоджений збережений файл прибираємо: телефон надішле його знову
-      bad() { this.drop(this.src); this.shown = false; this.src = ''; this.say('e' + this.n + ':image') },
+      // «завантажено» приходить і для start.jpg, і для картинки, до якої повернулись: на них не відповідаємо
+      done() {
+        if (!this.due) return
+        this.due = false
+        this.say('c' + this.n)
+        this.drop(this.old); this.old = ''
+        this.settle()
+      },
+      settle() { this.percent = 0; this.busy = this.more },
+      // пошкоджений збережений файл прибираємо й повертаємо попередню картинку: телефон надішле його знову
+      bad() {
+        if (this.src === START) return
+        this.due = false
+        this.drop(this.src)
+        this.temp = this.old; this.old = ''
+        this.src = this.back; this.shown = this.src !== START; this.back = START
+        this.say('e' + this.n + ':image')
+      },
       drop(uri) { if (uri) try { file.delete({ uri: uri, success: none, fail: none }) } catch (x) {} },
       // зайві збережені картинки — найдавніші; тимчасові, що лишилися з минулих разів, — усі
       tidy() {
         if (this.gone) return
         try {
           file.list({ uri: DIR, success: r => {
-            var saved = []
+            var saved = [], moving = []
             ;(r && r.fileList || []).forEach(f => {
               var name = f.uri.split('/').pop()
-              if (name.indexOf('c_') === 0) saved.push(f)
+              if (name.indexOf('c_') === 0) (/\.gif$/.test(name) ? moving : saved).push(f)
               else if (/^p\d+\./.test(name) && f.uri !== this.src && f.uri !== this.temp) this.drop(f.uri)
             })
-            saved.sort((a, b) => (b.lastModifiedTime || 0) - (a.lastModifiedTime || 0))
-            saved.slice(KEEP).forEach(f => { if (f.uri !== this.src) this.drop(f.uri) })
+            var newest = (a, b) => (b.lastModifiedTime || 0) - (a.lastModifiedTime || 0)
+            saved.sort(newest).slice(KEEP).concat(moving.sort(newest).slice(KEEP_GIF))
+              .forEach(f => { if (f.uri !== this.src) this.drop(f.uri) })
           }, fail: none })
         } catch (x) {}
       }
@@ -149,13 +183,21 @@ export default function (g, e2, m3, exp, a5) {
 
   function template(t) {
     var e = t || this
-    return aiot.__ce__('div', { __vm__: e, __opts__: { classList: ['page'] } }, [
-      aiot.__ci__({ __vm__: e, __opts__: { shown: function () { return e.shown } } }, function () {
-        return [aiot.__ce__('image', { __vm__: e, __opts__: { classList: ['pic'], src: function () { return e.src },
-          events: { complete: function (x) { return e.done(x) }, error: function (x) { return e.bad(x) } } } }, [])]
-      }),
-      aiot.__ci__({ __vm__: e, __opts__: { shown: function () { return !e.shown } } }, function () {
-        return [aiot.__ce__('text', { __vm__: e, __opts__: { classList: ['note'], value: function () { return e.note } } }, [])]
+    var el = function (tag, opts, kids) { return aiot.__ce__(tag, { __vm__: e, __opts__: opts }, kids || []) }
+    // кільце: на затемненій картинці або на start.jpg без затемнення
+    var wait = function (dim) {
+      return aiot.__ci__({ __vm__: e, __opts__: { shown: function () { return e.busy && e.shown === dim } } }, function () {
+        return [el('div', { classList: dim ? ['mid', 'dim'] : ['mid'] }, [
+          el('div', { classList: ['plate'] }, [el('progress', { classList: ['ring'], type: 'arc', percent: function () { return e.percent } })])
+        ])]
+      })
+    }
+    return el('stack', { classList: ['page'] }, [
+      el('image', { classList: ['pic'], src: function () { return e.src },
+        events: { complete: function (x) { return e.done(x) }, error: function (x) { return e.bad(x) } } }),
+      wait(false), wait(true),
+      aiot.__ci__({ __vm__: e, __opts__: { shown: function () { return !!e.note } } }, function () {
+        return [el('div', { classList: ['mid'] }, [el('text', { classList: ['note'], value: function () { return e.note } })])]
       })
     ])
   }

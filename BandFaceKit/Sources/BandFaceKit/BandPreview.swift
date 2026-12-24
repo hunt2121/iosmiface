@@ -29,39 +29,61 @@ struct PreviewShow {
     var pingWait: Duration = .milliseconds(1200)
     var launchWait: Duration = .seconds(4)
     var imageWait: Duration = .seconds(6)
+    var animationWait: Duration = .seconds(15)
 
-    /// `key` — ім'я, під яким картинка лишається на браслеті на наступні рази (nil — не зберігати)
-    func run(_ jpeg: Data, key: String?, open: Bool) async throws {
+    /// `key` — ім'я, під яким картинка лишається на браслеті на наступні рази (nil — не зберігати);
+    /// `animation` — ім'я анімації цього ж циферблата: якщо вона вже є на браслеті, картинка не потрібна (результат — true);
+    /// `more` — далі буде анімація: браслет лишає кільце завантаження.
+    @discardableResult
+    func run(_ data: Data, key: String?, open: Bool, kind: Kind = .jpg, animation: String? = nil, more: Bool = false) async throws -> Bool {
         var alive = false
         if open {
             // ключ сам є перевіркою, що застосунок відкритий; без ключа — коротке запитання
-            try await say(key.map { "S\(number):\($0)" } ?? "P0:")
-            if let answer = await answer(timeout: pingWait) {
-                if answer.hasPrefix("c") { return }
-                alive = true
+            switch try await askSaved(key, animation, more: more) {
+            case .shown(let moving): return moving
+            case .missing: alive = true
+            case .silent: break
             }
         }
         try await check()
         if !alive {
             try await launch()
             try await check()
-            if let key {
-                try await say("S\(number):\(key)")
-                if let answer = await answer(timeout: pingWait), answer.hasPrefix("c") { return }
+            if key != nil || animation != nil {
+                if case .shown(let moving) = try await askSaved(key, animation, more: more) { return moving }
                 try await check()
             }
         }
-        for attempt in 0..<2 {
-            let messages = Self.messages(jpeg, number: number, key: key).map { Command.messageToApp(app, $0) }
+        // анімація в кільканадцять разів більша за картинку: вдруге її не передаємо
+        for attempt in 0..<(kind == .gif ? 1 : 2) {
+            let messages = Self.messages(data, number: number, key: key, kind: kind, more: more).map { Command.messageToApp(app, $0) }
             guard try await session.sendCommandsInWindow(messages, window: 3, ackTimeout: .milliseconds(1500), isCurrent: isCurrent) else {
                 throw BandLink.LinkError.superseded
             }
-            let result = await answer(timeout: imageWait) { $0.hasPrefix("c") || $0.hasPrefix("e") }
-            if result?.hasPrefix("c") == true { return }
+            let result = await answer(timeout: kind == .gif ? animationWait : imageWait) { $0.hasPrefix("c") || $0.hasPrefix("e") }
+            if result?.hasPrefix("c") == true { return kind == .gif }
             try await check()
             guard result != nil, attempt == 0 else { break }   // «e…» — картинка зіпсувалась у дорозі: ще раз
         }
         throw BandPreview.Failure.notShown
+    }
+
+    enum Kind: String { case jpg, gif }
+    private enum Saved { case shown(Bool), missing, silent }
+
+    /// Чи є на браслеті анімація, а якщо ні — картинка; що є, те він одразу й показує
+    private func askSaved(_ key: String?, _ animation: String?, more: Bool) async throws -> Saved {
+        var questions: [(text: String, moving: Bool)] = []
+        if let animation { questions.append(("S\(number):\(animation)", true)) }
+        if let key { questions.append(("S\(number):\(key)" + (more ? ":1" : ""), false)) }
+        if questions.isEmpty { questions.append(("P0:", false)) }
+        for question in questions {
+            try await say(question.text)
+            guard let answer = await answer(timeout: pingWait) else { return .silent }
+            if answer.hasPrefix("c") { return .shown(question.moving) }
+            try await check()
+        }
+        return .missing
     }
 
     private func check() async throws { if await !isCurrent() { throw BandLink.LinkError.superseded } }
@@ -109,10 +131,11 @@ struct PreviewShow {
         return nil
     }
 
-    static func messages(_ jpeg: Data, number: Int, key: String?) -> [String] {
-        let bytes = Array(jpeg), step = (BandPreview.messageSize - 16) / 4 * 3
-        var head = "I\(number):jpg:\(bytes.count)"
-        if let key { head += ":" + key }
+    static func messages(_ data: Data, number: Int, key: String?, kind: Kind = .jpg, more: Bool = false) -> [String] {
+        let bytes = Array(data), step = (BandPreview.messageSize - 16) / 4 * 3
+        var head = "I\(number):\(kind.rawValue):\(bytes.count)"
+        if key != nil || more { head += ":" + (key ?? "") }
+        if more { head += ":1" }
         var all = [head]
         for start in stride(from: 0, to: bytes.count, by: step) {
             let part = Data(bytes[start..<min(start + step, bytes.count)])
@@ -124,13 +147,25 @@ struct PreviewShow {
 
 extension BandLink {
     /// Показує JPEG (розмір екрана браслета) на браслеті. Повертається, коли браслет підтвердив, що картинку видно.
-    public func showPreview(_ jpeg: Data, key: String?, authKey: [UInt8]) async throws {
+    /// `animation` і `more` — як у `PreviewShow.run`; true — на браслеті вже була анімація, і видно її.
+    @discardableResult
+    public func showPreview(_ jpeg: Data, key: String?, animation: String? = nil, more: Bool = false, authKey: [UInt8]) async throws -> Bool {
         try await perform(authKey: authKey, user: false) { session, _ in
-            try await self.show(jpeg, key: key, session: session)
+            try await self.show(session) { try await $0.run(jpeg, key: key, open: $1, animation: animation, more: more) }
         }
     }
 
-    private func show(_ jpeg: Data, key: String?, session: BandSession) async throws {
+    /// Замінює показану картинку анімацією (GIF розміру екрана браслета)
+    public func showAnimation(_ gif: Data, key: String?, authKey: [UInt8]) async throws {
+        try await perform(authKey: authKey, user: false) { session, _ in
+            _ = try await self.show(session) { try await $0.run(gif, key: key, open: $1, kind: .gif) }
+        }
+    }
+
+    /// Анімації не буде: прибрати кільце завантаження
+    public func skipAnimation() async { _ = await tell("F") }
+
+    private func show(_ session: BandSession, _ body: @Sendable (PreviewShow, Bool) async throws -> Bool) async throws -> Bool {
         let turn = previewTurn
         if previewApp == nil {
             previewApp = try await RpkOperations(session: session).list().first { $0.id == BandPreview.appID }
@@ -144,8 +179,9 @@ extension BandLink {
         previewShowing = true
         defer { previewShowing = false }
         do {
-            try await show.run(jpeg, key: key, open: wasOpen)
+            let moving = try await body(show, wasOpen)
             previewOpen = true
+            return moving
         } catch LinkError.superseded {
             previewOpen = true   // застосунок відкрито, лише картинку не дослали
             throw LinkError.superseded

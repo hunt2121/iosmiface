@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Збирає міні-застосунок «превʼю на браслеті» (com.bandface.preview).
 
-  build.py out.rpk --key key.pem --cert cert.pem --icon logo.png [--version 1.2.0 --code 3]
+  build.py out.rpk --key key.pem --cert cert.pem --icon logo.png [--version 1.3.0 --code 4]
 
 Ключ і готовий .rpk у репозиторій не кладемо. Структура пакета й підпис — як у RPK.md."""
 import argparse, json, os, subprocess, sys, tempfile, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 a = argparse.ArgumentParser()
 a.add_argument('out'); a.add_argument('--key', required=True); a.add_argument('--cert', required=True); a.add_argument('--icon', required=True)
-a.add_argument('--version', default='1.2.0'); a.add_argument('--code', type=int, default=3)
+a.add_argument('--version', default='1.3.0'); a.add_argument('--code', type=int, default=4)
 o = a.parse_args()
 features = ['router', 'configuration', 'storage', 'vibrator', 'file', 'interconnect', 'brightness']
 man = {"package": "com.bandface.preview", "name": "BandFace", "versionName": o.version, "versionCode": o.code,
@@ -33,6 +33,7 @@ with tempfile.TemporaryDirectory() as t:
         z.writestr('app.js', app)
         z.write(os.path.join(HERE, 'index.js'), 'pages/index/index.js')
         z.write(o.icon, 'common/logo.png')
+        z.write(os.path.join(HERE, 'start.jpg'), 'common/start.jpg')
         z.writestr('i18n/defaults.json', '{"a":{"b":"BandFace"}}')
         z.writestr('i18n/en.json', '{"a":{"b":"BandFace"}}')
         z.writestr('META-INF/build.txt', 'originType=undefined\n' + ''.join('%s=%s\n' % (k, str(v).lower() if v is True else v) for k, v in build.items()))

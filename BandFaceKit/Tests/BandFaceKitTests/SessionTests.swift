@@ -156,7 +156,7 @@ final class MockBand: BandTransport, @unchecked Sendable {
             previewRunning = true
             return []
         case (20, 8):
-            if let data = command.root.bytes(at: [22, 9, 2]), let text = String(bytes: data, encoding: .utf8), text == "K" || text == "X" {
+            if let data = command.root.bytes(at: [22, 9, 2]), let text = String(bytes: data, encoding: .utf8), ["K", "X", "F"].contains(text) {
                 previewWords.append(text)
                 if text == "X" { previewRunning = false }
                 return []
@@ -168,12 +168,14 @@ final class MockBand: BandTransport, @unchecked Sendable {
             switch text.first {
             case "P": return [appReply("p\(head):\(data.count)")]
             case "I":
-                let parts = tail.split(separator: ":")
-                previewSize = Int(parts[1])!; previewData = Data(); previewID = String(head); previewKey = parts.count > 2 ? String(parts[2]) : nil
+                let parts = tail.split(separator: ":", omittingEmptySubsequences: false)
+                if parts.count > 3 { previewMore += 1 }
+                previewSize = Int(parts[1])!; previewData = Data(); previewID = String(head); previewKey = parts.count > 2 && !parts[2].isEmpty ? String(parts[2]) : nil
                 return []
             case "S":
-                previewAsked.append(String(tail))
-                return [appReply((previewSaved.contains(String(tail)) ? "c" : "m") + head)]
+                let name = String(tail.split(separator: ":")[0])
+                previewAsked.append(name)
+                return [appReply((previewSaved.contains(name) ? "c" : "m") + head)]
             default:
                 guard Int(head) == previewData.count, let part = Data(base64Encoded: String(tail)) else { return [appReply("e0:order")] }
                 previewData += part
@@ -206,6 +208,8 @@ final class MockBand: BandTransport, @unchecked Sendable {
     var previewNeedsLaunch = false
     var previewRunning = false
     var previewSaved: Set<String> = []
+    /// Скільки картинок прийшло з позначкою «далі буде анімація»
+    private(set) var previewMore = 0
     private(set) var previewAsked: [String] = []
     private(set) var previewWords: [String] = []
     private func appReply(_ text: String) -> [UInt8] {

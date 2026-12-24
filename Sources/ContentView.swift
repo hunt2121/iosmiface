@@ -80,7 +80,7 @@ struct ContentView: View {
     @StateObject private var bandPreview = BandPreview()
     @State private var bandLook: BandLook?
     @State private var bandMainLook: BandLook?
-    private struct BandLook { let id: String; let image: UIImage }
+    private struct BandLook { let id: String; let image: UIImage; var animation: Data? }
     /// Список циферблатів цього браслета вже прочитано (`editorInstall.onBand` — справжній)
     @State private var bandListRead = false
     /// Встановлений циферблат на браслеті й так є: превʼю для нього не показуємо
@@ -171,7 +171,9 @@ struct ContentView: View {
         }
         // Головна: вибраний файл видно на браслеті, поки відкрито цю вкладку
         .onChange(of: homeBandID) { [old = homeBandID] id in
-            if id != nil, let bandLook { bandPreview.show(bandLook.id, image: bandLook.image, keep: true) }
+            if id != nil, let bandLook {
+                bandPreview.show(bandLook.id, image: bandLook.image, keep: true, animation: bandLook.animation.map { gif in { FacePreviews.bandAnimation(gif) } })
+            }
             else if let old { bandPreview.hide(old) }
         }
         .onChange(of: activeFaceID) { editorInstall.activeID = $0 }
@@ -1328,7 +1330,7 @@ struct ContentView: View {
             // за цей час могли вибрати інший файл
             guard face?.data == file.data else { return }
             if let image = shots?.main ?? filePreview {
-                bandMainLook = BandLook(id: "file/" + id, image: image)
+                bandMainLook = BandLook(id: "file/" + id, image: image, animation: shots?.gif)
                 if lookStyle == 0 && lookColor == 0 { bandLook = bandMainLook } else { renderLook() }
             }
             guard let shots else { return }

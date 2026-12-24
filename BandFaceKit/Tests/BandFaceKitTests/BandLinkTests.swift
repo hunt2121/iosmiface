@@ -219,6 +219,26 @@ final class BandLinkTests: XCTestCase {
         XCTAssertEqual(band.previews.count, 3)
     }
 
+    func testAnimationFollowsPictureAndIsReused() async throws {
+        let band = makePreviewBand(), link = makeLink(band)
+        let still = Data(count: 9000), gif = Data((0..<40_000).map { UInt8($0 % 249) })
+        let first = try await link.showPreview(still, key: "aa", animation: "aa.gif", more: true, authKey: authKey)
+        XCTAssertFalse(first)
+        XCTAssertEqual(band.previewMore, 1)
+        try await link.showAnimation(gif, key: "aa.gif", authKey: authKey)
+        XCTAssertEqual(band.previews, [still, gif])
+        // удруге анімація вже на браслеті: нічого не передаємо
+        let again = try await link.showPreview(still, key: "aa", animation: "aa.gif", more: true, authKey: authKey)
+        XCTAssertTrue(again)
+        XCTAssertEqual(band.previews.count, 2)
+        // редактор: без ключів, але з кільцем
+        _ = try await link.showPreview(still, key: nil, more: true, authKey: authKey)
+        XCTAssertEqual(band.previewMore, 2)
+        await link.skipAnimation()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(band.previewWords, ["F"])
+    }
+
     func testPreviewReopensAppClosedOnBand() async throws {
         let band = makePreviewBand(), link = makeLink(band)
         try await link.showPreview(Data(count: 100), key: "aa", authKey: authKey)
