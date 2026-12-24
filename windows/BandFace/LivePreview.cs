@@ -47,6 +47,8 @@ namespace BandFace
         readonly ILiveHost _host;
         /// <summary>Браслети, на яких показ увімкнено, і ті, з яких застосунок треба прибрати при наступному підключенні</summary>
         readonly HashSet<string> _devices, _leftovers;
+        /// <summary>Браслети, на яких оновлення почалося й не закінчилося: стару версію могло вже бути видалено</summary>
+        readonly HashSet<string> _updating;
         string _device;
         LiveTarget _target;
         /// <summary>Картинку якого циферблата браслет уже показав</summary>
@@ -78,6 +80,7 @@ namespace BandFace
             _host = host;
             _devices = Set("previewDevices");
             _leftovers = Set("previewLeftovers");
+            _updating = Set("previewUpdating");
             _device = Storage.LoadText("previewDevice");
             if (_device.Length == 0) _device = null;
             InEditor = Storage.LoadText("previewInEditor") != "0";
@@ -161,11 +164,17 @@ namespace BandFace
         /// <summary>На браслеті старіша версія нашого застосунку: ставимо нову</summary>
         async Task UpdateAsync()
         {
-            var key = _host.Key;
-            if (key == null || !_host.Ready) return;
+            var key = _host.Key; var id = _host.Device;
+            if (key == null || id == null || !_host.Ready) return;
             Working = WorkKind.Installing;
             Changed?.Invoke();
-            try { await CloseAsync(); await InstallAsync(key); }
+            if (_updating.Add(id)) Save("previewUpdating", _updating);
+            try
+            {
+                await CloseAsync();
+                await InstallAsync(key);
+                _updating.Remove(id); Save("previewUpdating", _updating);
+            }
             catch (Exception ex) { _host.Log("preview: " + ex.Message); }
             finally { Working = WorkKind.None; Changed?.Invoke(); }
             Start();
@@ -184,6 +193,7 @@ namespace BandFace
             if (Working != WorkKind.None || device == null) return;
             var app = list.FirstOrDefault(x => x.Id == BandLink.PreviewAppId);
             bool present = app != null;
+            if (_devices.Contains(device) && !present && _updating.Contains(device)) { await UpdateAsync(); return; }   // минулого разу оновлення урвалося
             if (_devices.Contains(device) && !present) Turn(false, device);   // видалили в «Застосунках» чи на браслеті
             if (_devices.Contains(device) && present && app.VersionCode < new RpkFile(Package()).VersionCode) await UpdateAsync();
             if (!_leftovers.Contains(device)) return;

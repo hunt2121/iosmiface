@@ -603,7 +603,7 @@ namespace BandFace
             if (SavedBand(out var savedAddr, out var savedName))
             {
                 _seen.Add(savedAddr);
-                AddDeviceRow(savedAddr, string.IsNullOrEmpty(savedName) ? "Band" : savedName, S.Get("savedBand"), true);
+                AddDeviceRow(savedAddr, string.IsNullOrEmpty(savedName) ? "Band" : savedName, S.Get("savedBand"));
             }
             try
             {
@@ -612,7 +612,7 @@ namespace BandFace
                     if (!_scanning) return;
                     // уже в списку — лише оновлюємо силу сигналу
                     if (!_seen.Add(f.Address)) { if (_rssi.TryGetValue(f.Address, out var t)) t.Text = f.Rssi + " dBm"; return; }
-                    AddDeviceRow(f.Address, f.Name, f.Rssi + " dBm", false);
+                    AddDeviceRow(f.Address, f.Name, f.Rssi + " dBm");
                 })));
                 _scanning = true;
             }
@@ -620,7 +620,7 @@ namespace BandFace
             RefreshBand();
         }
 
-        void AddDeviceRow(ulong address, string name, string right, bool saved)
+        void AddDeviceRow(ulong address, string name, string right)
         {
             var row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -631,7 +631,7 @@ namespace BandFace
             row.Children.Add(rs);
             _rssi[address] = rs;
             var b = new Button { Content = row, Style = (Style)FindResource("Btn"), Height = 36, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(14, 0, 14, 0), MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 360 };
-            b.Click += async (s, a) => await ConnectTo(address, name, false, saved);
+            b.Click += async (s, a) => await ConnectTo(address, name, false);
             DeviceList.Children.Add(b);
         }
 
@@ -670,6 +670,8 @@ namespace BandFace
             _ble.StopScan(); _scanning = false;   // знайдені браслети лишаються у списку: не вдалося — можна спробувати ще раз
             RefreshBand();
             if (!auto) SetStatus(S.Get("phPair"), false);
+            var known = Storage.LoadKeyFor(address, name);
+            AddLog("connect to " + name + ", key " + (known.Length > 0 ? "..." + known.Substring(known.Length - 4) : "not saved"));
             bool ok = false;
             try
             {

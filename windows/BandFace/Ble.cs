@@ -109,9 +109,13 @@ namespace BandFace
             bool ready = false;
             if (reusePairing && _dev.DeviceInformation.Pairing.IsPaired)
             {
-                try { await OpenGatt(gen); ready = true; Info?.Invoke("connect: using existing pairing"); }
-                catch (BandException be) when (be.Kind == ErrorKind.NotConnected && !repairIfUnreachable) { throw; }
-                catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect existing pairing: " + ex.Message + " — pairing again"); }
+                for (int attempt = 0; !ready; attempt++)
+                {
+                    try { await OpenGatt(gen, 12000); ready = true; Info?.Invoke("connect: using existing pairing"); }
+                    catch (NoAnswerException ex) when (attempt == 0) { Info?.Invoke("connect existing pairing: " + ex.Message + " — reopening"); await Reopen(address, gen); }
+                    catch (BandException be) when (be.Kind == ErrorKind.NotConnected && !repairIfUnreachable) { throw; }
+                    catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect existing pairing: " + ex.Message + " — pairing again"); break; }
+                }
             }
             if (!ready)
             {
@@ -124,14 +128,16 @@ namespace BandFace
                     Info?.Invoke("connect after pairing: link=" + _dev?.ConnectionStatus + " paired=" + pr?.IsPaired + " protection=" + pr?.ProtectionLevel);
                 }
                 catch (Exception) { }
-                // Одразу після нового спарювання Windows іноді ще не готовий (E_UNEXPECTED) — одна повторна спроба
-                try { await OpenGatt(gen); }
-                catch (Exception ex) when (!(ex is BandException) && !(ex is OperationCanceledException))
+                // Після нового спарювання запит GATT іноді зависає (Band 11: 73 с, хоча з'єднання є) або Windows ще не готовий (E_UNEXPECTED).
+                // Відкриваємо пристрій заново з цим самим спарюванням: нове спарювання лише повторило б те саме
+                for (int attempt = 0; ; attempt++)
                 {
-                    Info?.Invoke("connect gatt: " + ex.Message + " — retrying");
-                    await Task.Delay(1500);
-                    Chk(gen);
-                    await OpenGatt(gen);
+                    try { await OpenGatt(gen, attempt == 0 ? 20000 : 12000); break; }
+                    catch (Exception ex) when (attempt < 2 && !(ex is OperationCanceledException))
+                    {
+                        Info?.Invoke("connect gatt: " + ex.Message + " — reopening");
+                        await Reopen(address, gen);
+                    }
                 }
             }
             try
@@ -172,13 +178,39 @@ namespace BandFace
             catch (Exception) { }
         }
 
-        async Task OpenGatt(int gen)
+        /// <summary>Windows не відповів на запит GATT за відведений час</summary>
+        sealed class NoAnswerException : BandException { public NoAnswerException(string what) : base(ErrorKind.NotConnected, "no answer: " + what) { } }
+
+        static async Task<T> Limit<T>(IAsyncOperation<T> op, int ms, string what)
+        {
+            var t = op.AsTask();
+            if (await Task.WhenAny(t, Task.Delay(ms)) == t) return await t;
+            _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
+            try { op.Cancel(); } catch (Exception) { }
+            throw new NoAnswerException(what + ", " + ms / 1000 + " s");
+        }
+
+        /// <summary>Той самий пристрій із новим з'єднанням; спарювання не чіпаємо</summary>
+        async Task Reopen(ulong address, int gen)
+        {
+            Chk(gen);
+            Disconnect();
+            await Task.Delay(1500);
+            Chk(gen);
+            var d = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+            if (gen != Volatile.Read(ref _gen)) { try { d?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
+            _dev = d;
+            if (_dev == null) throw new BandException(ErrorKind.NotConnected);
+            Info?.Invoke("connect reopened: paired=" + _dev.DeviceInformation.Pairing.IsPaired + " link=" + _dev.ConnectionStatus);
+        }
+
+        async Task OpenGatt(int gen, int limitMs)
         {
             Chk(gen);
             if (_rx != null) { try { _rx.ValueChanged -= OnValue; } catch (Exception) { } }
             _rx = null; _tx = null;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var svc = await _dev.GetGattServicesForUuidAsync(Service, BluetoothCacheMode.Uncached);
+            var svc = await Limit(_dev.GetGattServicesForUuidAsync(Service, BluetoothCacheMode.Uncached), limitMs, "services");
             sw.Stop();
             Chk(gen);
             // браслета просто немає поруч — це не привід чіпати спарювання
@@ -192,13 +224,13 @@ namespace BandFace
             if (svc.Status == GattCommunicationStatus.Unreachable) throw new BandException(ErrorKind.NotConnected, "unreachable");
             if (svc.Status != GattCommunicationStatus.Success || svc.Services.Count == 0) throw new BandException(ErrorKind.CharacteristicNotFound);
             var s = svc.Services[0];
-            var rx = await s.GetCharacteristicsForUuidAsync(RxUuid, BluetoothCacheMode.Uncached);
-            var tx = await s.GetCharacteristicsForUuidAsync(TxUuid, BluetoothCacheMode.Uncached);
+            var rx = await Limit(s.GetCharacteristicsForUuidAsync(RxUuid, BluetoothCacheMode.Uncached), limitMs, "rx");
+            var tx = await Limit(s.GetCharacteristicsForUuidAsync(TxUuid, BluetoothCacheMode.Uncached), limitMs, "tx");
             Chk(gen);
             if (rx.Characteristics.Count == 0 || tx.Characteristics.Count == 0) throw new BandException(ErrorKind.CharacteristicNotFound);
             _rx = rx.Characteristics[0];
             _rx.ValueChanged += OnValue;
-            var st = await _rx.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
+            var st = await Limit(_rx.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify), limitMs, "notify");
             Chk(gen);
             if (st != GattCommunicationStatus.Success) throw new InvalidOperationException("notify: " + st);   // зазвичай — застаріле спарювання
             _tx = tx.Characteristics[0];
