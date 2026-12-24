@@ -27,8 +27,11 @@ namespace BandFace
             var saved = Storage.LoadKeyFor(address, name);
             var key = Bytes.ParseHex(saved.Length > 0 ? saved : KeyBox.Text);
             if (key == null || key.Length != 16) return null;
+            var id = address.ToString("X");
             return new PairingPlan
             {
+                Done = Storage.LoadText("pairedBands").Split('|').Contains(id),
+                Finished = () => { var all = Storage.LoadText("pairedBands").Split('|').Where(x => x.Length > 0).ToList(); if (!all.Contains(id)) { all.Add(id); Storage.SaveText("pairedBands", string.Join("|", all)); } },
                 Session = (t, started, accepted) => { var c = NewConfig(); c.AuthStarted = started; c.KeyAccepted = accepted; return new BandSession(t, c); },
                 Login = s => LoginAsync(s, key),
                 Welcome = async s =>

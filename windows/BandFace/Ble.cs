@@ -110,7 +110,13 @@ namespace BandFace
             await LogAdapter();
             Chk(gen);
             bool ready = false;
-            if (reusePairing && _dev.DeviceInformation.Pairing.IsPaired)
+            if (plan != null && plan.Done && _dev.DeviceInformation.Pairing.IsPaired)
+            {
+                await OpenGattPatiently(address, gen);
+                ready = true;
+                Info?.Invoke("connect: using finished pairing");
+            }
+            else if (reusePairing && _dev.DeviceInformation.Pairing.IsPaired)
             {
                 try { await OpenGatt(gen); ready = true; Info?.Invoke("connect: using existing pairing"); }
                 catch (BandException be) when (be.Kind == ErrorKind.NotConnected && !repairIfUnreachable) { throw; }
@@ -123,7 +129,9 @@ namespace BandFace
                 {
                     await StartPairing(address, plan, gen);
                     await SerialLink.FinishPairingAsync(address, plan, () => Chk(gen), l => _serial = l, m => Info?.Invoke(m));
+                    plan.Finished();
                     Chk(gen);
+                    await WaitLinkClosed(address, gen);
                     await Reopen(address, gen);
                 }
                 Chk(gen);
@@ -135,7 +143,7 @@ namespace BandFace
                 }
                 catch (Exception) { }
                 // Одразу після нового спарювання Windows іноді ще не готовий (E_UNEXPECTED) — одна повторна спроба
-                try { await OpenGatt(gen); }
+                try { if (plan == null) await OpenGatt(gen); else await OpenGattPatiently(address, gen); }
                 catch (Exception ex) when (!(ex is BandException) && !(ex is OperationCanceledException))
                 {
                     Info?.Invoke("connect gatt: " + ex.Message + " — retrying");
@@ -212,6 +220,37 @@ namespace BandFace
             Chk(gen);
             if (st != GattCommunicationStatus.Success) throw new InvalidOperationException("notify: " + st);   // зазвичай — застаріле спарювання
             _tx = tx.Characteristics[0];
+        }
+
+        /// <summary>Зв'язок, на якому йшло спарювання, може зависнути на читанні самої Windows (до 30 с). Нове підключення — лише коли він зник</summary>
+        async Task WaitLinkClosed(ulong address, int gen)
+        {
+            Disconnect();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            bool open = true;
+            while (open && clock.ElapsedMilliseconds < 40000)
+            {
+                await Task.Delay(1000);
+                Chk(gen);
+                using (var d = await BluetoothLEDevice.FromBluetoothAddressAsync(address)) open = d != null && d.ConnectionStatus == BluetoothConnectionStatus.Connected;
+            }
+            Info?.Invoke("connect: pairing link " + (open ? "still open" : "closed") + ", " + clock.ElapsedMilliseconds + " ms");
+        }
+
+        /// <summary>По BLE із завершеним спарюванням: три спроби, спарювання не чіпаємо</summary>
+        async Task OpenGattPatiently(ulong address, int gen)
+        {
+            for (int i = 1; ; i++)
+            {
+                try { await OpenGatt(gen); return; }
+                catch (Exception ex) when (!(ex is OperationCanceledException))
+                {
+                    Info?.Invoke("connect ble " + i + "/3: " + ex.Message);
+                    Chk(gen);
+                    if (i == 3) throw new BandException(ErrorKind.NotConnected, "ble");
+                }
+                await Reopen(address, gen);
+            }
         }
 
         async Task Reopen(ulong address, int gen)

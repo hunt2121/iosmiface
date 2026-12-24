@@ -21,6 +21,11 @@ namespace BandFace
         public Func<BandSession, Task> Login;
         /// <summary>Те, що йде одразу після входу: вітальне повідомлення</summary>
         public Func<BandSession, Task> Welcome;
+        /// <summary>Спарювання цього браслета вже завершено раніше: не видаляємо його, лише підключаємося по BLE.
+        /// Нове — коли браслет забули в Bluetooth Windows</summary>
+        public bool Done;
+        /// <summary>Спарювання завершено</summary>
+        public Action Finished;
     }
 
     sealed class SerialLink : IBandTransport, IDisposable
