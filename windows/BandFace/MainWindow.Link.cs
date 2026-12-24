@@ -17,7 +17,18 @@ namespace BandFace
         void InitLink() => _link = new BandLink(
             () => new BandSession(_ble, NewConfig()),
             s => _session = s,
-            (s, key) => s.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region())));
+            LoginAsync);
+
+        static Task LoginAsync(BandSession s, byte[] key) => s.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
+
+        /// <summary>Нове спарювання через Serial Port; ключа немає — null (по BLE)</summary>
+        Func<Action, Task> SerialPairingFor(ulong address, string name)
+        {
+            var saved = Storage.LoadKeyFor(address, name);
+            var key = Bytes.ParseHex(saved.Length > 0 ? saved : KeyBox.Text);
+            if (key == null || key.Length != 16) return null;
+            return check => SerialPairing.RunAsync(address, t => new BandSession(t, NewConfig()), s => LoginAsync(s, key), check, AddLogSafe);
+        }
 
         Task<List<WatchfaceEntry>> FacesAsync(byte[] key) => _link.RunAsync(key, async (session, reused) =>
             WatchfaceEntry.List(await session.CommandAsync(Command.WatchfaceListRequest(), _link.Timeout(reused))), null, true);   // сам список показу превʼю не перериває

@@ -673,7 +673,7 @@ namespace BandFace
             bool ok = false;
             try
             {
-                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto);
+                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto, SerialPairingFor(address, name));
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 Storage.SaveText("band", address.ToString("X") + "|" + name);

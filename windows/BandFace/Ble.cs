@@ -69,7 +69,8 @@ namespace BandFace
         /// (без запиту на браслеті); не вийшло — спарюємо наново, як під час ручного підключення.</param>
         /// <param name="repairIfUnreachable">ручне підключення: якщо зі старим спарюванням пристрій «недосяжний» — спарити наново.
         /// Після збою пристрій може забути спарювання, і тоді Windows зі старим не з'єднається, хоча браслет поруч.</param>
-        public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false)
+        /// <param name="serialPairing">нове спарювання через Serial Port; null — по BLE</param>
+        public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false, Func<Action, Task> serialPairing = null)
         {
             int gen = Interlocked.Increment(ref _gen);
             var prev = _active;
@@ -81,7 +82,7 @@ namespace BandFace
                 await Task.WhenAny(prev, Task.Delay(10000));
                 Chk(gen);
             }
-            var t = ConnectCore(address, reusePairing, repairIfUnreachable, gen);
+            var t = ConnectCore(address, reusePairing, repairIfUnreachable, serialPairing, gen);
             _active = t.ContinueWith(_ => { }, TaskContinuationOptions.ExecuteSynchronously);
             try { await t; }
             catch (Exception)
@@ -97,7 +98,7 @@ namespace BandFace
 
         void Chk(int gen) { if (gen != Volatile.Read(ref _gen)) throw new OperationCanceledException(); }
 
-        async Task ConnectCore(ulong address, bool reusePairing, bool repairIfUnreachable, int gen)
+        async Task ConnectCore(ulong address, bool reusePairing, bool repairIfUnreachable, Func<Action, Task> serialPairing, int gen)
         {
             Disconnect();
             var d0 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
@@ -115,16 +116,22 @@ namespace BandFace
             }
             if (!ready)
             {
-                await EnsurePaired(address, gen);
+                if (serialPairing != null)
+                {
+                    // усе спарювання через Serial Port, по BLE — лише після успішного (чому — див. SerialPairing.cs)
+                    if (_dev.DeviceInformation.Pairing.IsPaired) Info?.Invoke("connect unpair: " + (await _dev.DeviceInformation.Pairing.UnpairAsync()).Status);
+                    Disconnect();
+                    Chk(gen);
+                    await serialPairing(() => Chk(gen));
+                    Chk(gen);
+                    var d1 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+                    if (gen != Volatile.Read(ref _gen)) { try { d1?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
+                    _dev = d1;
+                    if (_dev == null) throw new BandException(ErrorKind.NotConnected);
+                }
+                // без ключа або якщо спарювання Serial Port на BLE не поширилося
+                if (!_dev.DeviceInformation.Pairing.IsPaired || serialPairing == null) await EnsurePaired(address, gen);
                 Chk(gen);
-                // Serial Port відкрити й закрити, потім нове підключення по BLE (навіщо — див. BleSerial.cs)
-                Disconnect();
-                Info?.Invoke("connect serial step: " + await SerialStep.RunAsync(address));
-                Chk(gen);
-                var d1 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
-                if (gen != Volatile.Read(ref _gen)) { try { d1?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
-                _dev = d1;
-                if (_dev == null) throw new BandException(ErrorKind.NotConnected);
                 // лише журнал: стан одразу після спарювання (для розбору «unreachable»)
                 try
                 {

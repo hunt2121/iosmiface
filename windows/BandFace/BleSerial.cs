@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Один крок під час нового спарювання: коротке з'єднання звичайним Bluetooth (Serial Port, RFCOMM). Далі все йде по BLE.
-// Навіщо: Band 11, спарений лише по BLE, у Windows зависав; після одного такого з'єднання він працює по BLE
-// з тим самим спарюванням (знахідка автора, 24 грудня).
+// Адреса Serial Port (звичайний Bluetooth, RFCOMM) для спарювання — див. SerialPairing.cs.
 using System;
 using System.Net;
 using System.Net.Sockets;
-using System.Threading.Tasks;
 
 namespace BandFace
 {
@@ -26,30 +23,6 @@ namespace BandFace
             for (int i = 0; i < 16; i++) s[10 + i] = g[i];
             for (int i = 26; i < 30; i++) s[i] = 0;
             return s;
-        }
-    }
-
-    static class SerialStep
-    {
-        /// <summary>З'єднатися й відключитися. Не вийшло — не помилка: повертає текст для журналу, підключення йде далі</summary>
-        public static async Task<string> RunAsync(ulong address)
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            var s = new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3);
-            try
-            {
-                var t = Task.Run(() => s.Connect(new BluetoothEndPoint(address)));
-                if (await Task.WhenAny(t, Task.Delay(12000)) != t)
-                {
-                    _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
-                    return "no answer";
-                }
-                await t;
-                await Task.Delay(500);
-                return "ok, " + clock.ElapsedMilliseconds + " ms";
-            }
-            catch (Exception ex) { return (ex is SocketException e ? e.ErrorCode + " " : "") + ex.Message; }
-            finally { s.Close(); }
         }
     }
 }
