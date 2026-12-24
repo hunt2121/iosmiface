@@ -51,7 +51,7 @@ export default function (g, e2, m3, exp, a5) {
     mod.exports.default = {
       private: { src: START, shown: false, busy: false, percent: 0, note: '' },
       onInit() {
-        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = START; this.due = false; this.more = false; this.gone = false
+        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = START; this.due = false; this.more = false; this.gone = false; this.tick = 0
         this.heard = Date.now()
         if (!link || !file) { this.note = 'no ' + fails.join(' '); return }
         try {
@@ -67,13 +67,15 @@ export default function (g, e2, m3, exp, a5) {
         this.watch()
         later(() => this.tidy(), 5000)
       },
-      onShow() { this.awake(true) },
-      onHide() { this.awake(false) },
+      onShow() { this.on = true; this.awake(true) },
+      onHide() { this.on = false; this.awake(false) },
       onDestroy() { this.gone = true; this.awake(false); this.drop(this.temp) },
       awake(on) { if (light) try { light.setKeepScreenOn({ keepScreenOn: on, success: none, fail: none }) } catch (x) {} },
       watch() {
         if (this.gone) return
         if (Date.now() - this.heard > SILENCE) return this.quit()
+        // повторюємо: сторінка, яку закриває повторний запуск, скасовує прохання вже після того, як ми попросили
+        if (this.on && ++this.tick % 3 === 0) this.awake(true)
         later(() => this.watch(), 1000)
       },
       quit() {
@@ -115,7 +117,7 @@ export default function (g, e2, m3, exp, a5) {
         q.have += decode(d, p + 1, q.buf, +at) - at
         q.work += Date.now() - t
         var done = Math.floor(q.have * 100 / q.size)
-        if (done - this.percent > 3 || done === 100) this.percent = done
+        if (done - this.percent > 9 || done === 100) this.percent = done   // кожна зміна перемальовує екран
         if (q.have < q.size) return
         this.got = null
         var n = this.n, uri = DIR + q.name, w = Date.now()

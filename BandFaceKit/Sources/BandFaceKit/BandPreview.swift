@@ -57,7 +57,9 @@ struct PreviewShow {
         // анімація в кільканадцять разів більша за картинку: вдруге її не передаємо
         for attempt in 0..<(kind == .gif ? 1 : 2) {
             let messages = Self.messages(data, number: number, key: key, kind: kind, more: more).map { Command.messageToApp(app, $0) }
-            guard try await session.sendCommandsInWindow(messages, window: 3, ackTimeout: .milliseconds(1500), isCurrent: isCurrent) else {
+            // вже надіслані частини браслет допрацьовує навіть після переривання: для довгої анімації їх менше,
+            // щоб наступний циферблат не чекав
+            guard try await session.sendCommandsInWindow(messages, window: kind == .gif ? 2 : 3, ackTimeout: .milliseconds(1500), isCurrent: isCurrent) else {
                 throw BandLink.LinkError.superseded
             }
             let result = await answer(timeout: kind == .gif ? animationWait : imageWait) { $0.hasPrefix("c") || $0.hasPrefix("e") }
