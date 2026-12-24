@@ -68,7 +68,7 @@ namespace BandFace
         /// <summary>Якщо браслет уже спарений, спершу пробуємо наявне спарювання (без запиту на браслеті); не вийшло — спарюємо наново.</summary>
         /// <param name="repairIfUnreachable">ручне підключення: якщо зі старим спарюванням пристрій «недосяжний» — спарити наново.
         /// Після збою пристрій може забути спарювання, і тоді Windows зі старим не з'єднається, хоча браслет поруч.</param>
-        public async Task ConnectAsync(ulong address, bool repairIfUnreachable = false)
+        public async Task ConnectAsync(ulong address, string name, bool repairIfUnreachable = false)
         {
             int gen = Interlocked.Increment(ref _gen);
             var prev = _active;
@@ -80,7 +80,7 @@ namespace BandFace
                 await Task.WhenAny(prev, Task.Delay(10000));
                 Chk(gen);
             }
-            var t = ConnectCore(address, repairIfUnreachable, gen);
+            var t = ConnectCore(address, name, repairIfUnreachable, gen);
             _active = t.ContinueWith(_ => { }, TaskContinuationOptions.ExecuteSynchronously);
             try { await t; }
             catch (Exception)
@@ -96,7 +96,7 @@ namespace BandFace
 
         void Chk(int gen) { if (gen != Volatile.Read(ref _gen)) throw new OperationCanceledException(); }
 
-        async Task ConnectCore(ulong address, bool repairIfUnreachable, int gen)
+        async Task ConnectCore(ulong address, string name, bool repairIfUnreachable, int gen)
         {
             Disconnect();
             var d0 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
@@ -106,14 +106,33 @@ namespace BandFace
             await LogAdapter();
             Chk(gen);
             bool ready = false;
+            // Band 11 (журнал 24 грудня, адаптер із Windows 10): до спарювання відповідає за 1–4 с, після нього на жоден запит GATT не відповідає.
+            // Тож спарювання Windows йому не робимо — як iPhone: браслет сам звіряє ключ
+            bool direct = System.Text.RegularExpressions.Regex.IsMatch(name ?? "", @"Band\s*11\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             if (_dev.DeviceInformation.Pairing.IsPaired)
             {
                 for (int attempt = 0; !ready; attempt++)
                 {
-                    try { await OpenGatt(gen, 12000); ready = true; Info?.Invoke("connect: using existing pairing"); }
+                    try { await OpenGatt(gen, direct ? 8000 : 12000); ready = true; Info?.Invoke("connect: using existing pairing"); }
+                    catch (NoAnswerException) when (direct) { Info?.Invoke("connect existing pairing: no answer — connecting without pairing"); break; }
                     catch (NoAnswerException ex) when (attempt == 0) { Info?.Invoke("connect existing pairing: " + ex.Message + " — reopening"); await Reopen(address, gen); }
                     catch (BandException be) when (be.Kind == ErrorKind.NotConnected && !repairIfUnreachable) { throw; }
                     catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect existing pairing: " + ex.Message + " — pairing again"); break; }
+                }
+            }
+            if (!ready && direct)
+            {
+                try
+                {
+                    await OpenDirect(address, gen);
+                    ready = true;
+                    Info?.Invoke("connect: without pairing");
+                }
+                catch (BandException be) when (be.Kind == ErrorKind.NotConnected && !repairIfUnreachable) { throw; }
+                catch (Exception ex) when (!(ex is OperationCanceledException))
+                {
+                    Info?.Invoke("connect without pairing: " + ex.Message + " — pairing");
+                    await Reopen(address, gen);
                 }
             }
             if (!ready)
@@ -187,6 +206,25 @@ namespace BandFace
             _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
             try { op.Cancel(); } catch (Exception) { }
             throw new NoAnswerException(what + ", " + ms / 1000 + " s");
+        }
+
+        /// <summary>З'єднання без спарювання Windows; наявне спарювання прибираємо</summary>
+        async Task OpenDirect(ulong address, int gen)
+        {
+            Chk(gen);
+            var pairing = _dev.DeviceInformation.Pairing;
+            if (pairing.IsPaired)
+            {
+                var u = await pairing.UnpairAsync();
+                Chk(gen);
+                Info?.Invoke("connect unpair: " + u.Status);
+                await Reopen(address, gen);
+            }
+            var gs = await GattSession.FromDeviceIdAsync(_dev.BluetoothDeviceId);
+            if (gen != Volatile.Read(ref _gen)) { try { gs.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
+            gs.MaintainConnection = true;
+            _session = gs;
+            await OpenGatt(gen, 15000);
         }
 
         /// <summary>Той самий пристрій із новим з'єднанням; спарювання не чіпаємо</summary>
