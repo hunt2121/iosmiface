@@ -135,7 +135,7 @@ namespace BandFace
             Closing += Window_Closing;
             SmoothScroll.Attach(this);
             SystemEvents.UserPreferenceChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply(this)));
-            Closed += (s, e) => { _ble.StopScan(); HidePreviewOnExit(); _link.ConnectionLost(); _ble.Disconnect(); };
+            Closed += (s, e) => { _ble.StopScan(); HidePreviewOnExit(); WaitOnExit(() => _link.GoodbyeAsync(), 2200); _link.ConnectionLost(); _ble.Disconnect(true); };
             // циферблат могли змінити на самому браслеті, поки вікно було неактивне
             Activated += (s, e) => { if (_launchSynced) _ = RefreshActiveFaceAsync(false); };
         }
@@ -153,6 +153,20 @@ namespace BandFace
                 finally { frame.Continue = false; }
             }
             Send();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+        }
+
+        /// <summary>Вікна вже не видно, програма ще мить чекає на дію</summary>
+        static void WaitOnExit(Func<Task> action, int limitMs)
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            async void Run()
+            {
+                try { await Task.WhenAny(action(), Task.Delay(limitMs)); }
+                catch (Exception) { }
+                finally { frame.Continue = false; }
+            }
+            Run();
             System.Windows.Threading.Dispatcher.PushFrame(frame);
         }
 
@@ -275,7 +289,7 @@ namespace BandFace
             else
             {
                 NavFaces.IsChecked = true;   // там видно хід підключення й прохання підтвердити на браслеті
-                _ = ConnectTo(address, _waitName, false, true);
+                _ = ConnectTo(address, _waitName, false);
             }
         }
 
@@ -624,7 +638,7 @@ namespace BandFace
             row.Children.Add(rs);
             _rssi[address] = rs;
             var b = new Button { Content = row, Style = (Style)FindResource("Btn"), Height = 36, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(14, 0, 14, 0), MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 360 };
-            b.Click += async (s, a) => await ConnectTo(address, name, false, saved);
+            b.Click += async (s, a) => await ConnectTo(address, name, false);
             DeviceList.Children.Add(b);
         }
 
@@ -643,8 +657,7 @@ namespace BandFace
         }
 
         /// <summary>auto — автопідключення під час запуску: тихо, з наявним спарюванням.</summary>
-        /// <param name="reuse">спершу пробувати наявне спарювання (автопідключення й збережений пристрій)</param>
-        async Task<bool> ConnectTo(ulong address, string name, bool auto, bool? reuse = null)
+        async Task<bool> ConnectTo(ulong address, string name, bool auto)
         {
             if (_connecting) return false;
             // ключа немає — просимо одразу: без нього підключення нічого не дасть
@@ -659,6 +672,7 @@ namespace BandFace
             _connecting = true; _cancelConnect = false; _connectingName = name;
             int my = ++_connectGen;
             _connectError = null; _waitAddr = 0;
+            if (_ble.IsConnected) { await _link.GoodbyeAsync(); if (my != _connectGen) return false; }
             _link.Reset();   // дії й ключ попереднього браслета до цього не належать
             _ble.StopScan(); _scanning = false;   // знайдені браслети лишаються у списку: не вдалося — можна спробувати ще раз
             RefreshBand();
@@ -666,7 +680,7 @@ namespace BandFace
             bool ok = false;
             try
             {
-                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto, PlanFor(address, name));
+                await _ble.ConnectAsync(address, !auto, PlanFor(address, name));
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 Storage.SaveText("band", address.ToString("X") + "|" + name);
@@ -711,9 +725,10 @@ namespace BandFace
             return saved.Length > 1 && ulong.TryParse(saved[0], System.Globalization.NumberStyles.HexNumber, null, out address);
         }
 
-        void Disconnect_Click(object sender, RoutedEventArgs e)
+        async void Disconnect_Click(object sender, RoutedEventArgs e)
         {
             _connectGen++; _waitAddr = 0;
+            await _link.GoodbyeAsync();
             _link.Reset();
             _ble.Disconnect();
             // «Від'єднати» вимикає автопідключення до наступного ручного підключення
@@ -915,7 +930,7 @@ namespace BandFace
                     stage(S.Get("reconnecting"));
                     ulong address; string bandName;
                     if (!SavedBand(out address, out bandName)) throw;
-                    await _ble.ConnectAsync(address, true);
+                    await _ble.ConnectAsync(address);
                     already = await InstallOnceAsync(key, stage, (f, t) => { frac = f; send(Creator.InstallUpdate.Kind.Uploading, t, null); });
                 }
                 installed = true;

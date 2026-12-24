@@ -96,6 +96,16 @@ namespace BandFace.Protocol
             finally { _gate.Release(); }
         }
 
+        /// <summary>Перед від'єднанням або виходом: попрощатися з браслетом (не довше ніж 2 с)</summary>
+        public async Task GoodbyeAsync()
+        {
+            CancelPreview();
+            if (!await _gate.WaitAsync(800).ConfigureAwait(false)) return;   // триває дія — просто закриваємо канал
+            var t = CloseSessionAsync();
+            _ = t.ContinueWith(x => _gate.Release(), TaskScheduler.Default);
+            await Task.WhenAny(t, Task.Delay(1200)).ConfigureAwait(false);
+        }
+
         /// <summary>З'єднання розірвано: сесії на браслеті вже немає</summary>
         public void ConnectionLost() => _session?.ConnectionLost();
 

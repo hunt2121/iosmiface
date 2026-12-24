@@ -34,6 +34,7 @@ namespace BandFace
         int _chunk = 20;
         volatile BandSession _step;    // сесія першого кроку спарювання: дані йдуть їй
         volatile IDisposable _serial;  // канал другого кроку: закрити, якщо скасували
+        volatile SerialLink _link;     // робочий канал Serial Port; null — працюємо по BLE
         int _gen;            // номер спроби підключення: нова спроба або «Скасувати» робить стару недійсною
         Task _active;        // остання спроба (щоб нова не йшла паралельно зі старою)
 
@@ -43,7 +44,7 @@ namespace BandFace
         public event Action Restored;
         public event Action<string> Info;
         public string ConnectedName { get; private set; }
-        public bool IsConnected => _tx != null && _dev != null && _dev.ConnectionStatus == BluetoothConnectionStatus.Connected;
+        public bool IsConnected => _link != null || _tx != null && _dev != null && _dev.ConnectionStatus == BluetoothConnectionStatus.Connected;
 
         public void StartScan(Action<FoundBand> found)
         {
@@ -67,12 +68,10 @@ namespace BandFace
             _watcher = null;
         }
 
-        /// <param name="reusePairing">Автопідключення: якщо браслет уже спарений, спершу пробуємо наявне спарювання
-        /// (без запиту на браслеті); не вийшло — спарюємо наново, як під час ручного підключення.</param>
         /// <param name="repairIfUnreachable">ручне підключення: якщо зі старим спарюванням пристрій «недосяжний» — спарити наново.
         /// Після збою пристрій може забути спарювання, і тоді Windows зі старим не з'єднається, хоча браслет поруч.</param>
-        /// <param name="plan">нове спарювання зі входом і Serial Port (див. SerialPairing.cs); null — лише BLE</param>
-        public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false, PairingPlan plan = null)
+        /// <param name="plan">вхід для нового спарювання (див. SerialPairing.cs); null — ключа немає</param>
+        public async Task ConnectAsync(ulong address, bool repairIfUnreachable = false, PairingPlan plan = null)
         {
             int gen = Interlocked.Increment(ref _gen);
             var prev = _active;
@@ -84,13 +83,13 @@ namespace BandFace
                 await Task.WhenAny(prev, Task.Delay(10000));
                 Chk(gen);
             }
-            var t = ConnectCore(address, reusePairing, repairIfUnreachable, plan, gen);
+            var t = ConnectCore(address, repairIfUnreachable, plan, gen);
             _active = t.ContinueWith(_ => { }, TaskContinuationOptions.ExecuteSynchronously);
             try { await t; }
             catch (Exception)
             {
                 // невдала спроба не тримає браслет: поки Windows із ним з'єднаний, у пошуку його не видно
-                if (gen == Volatile.Read(ref _gen)) Disconnect();
+                if (gen == Volatile.Read(ref _gen)) Drop();
                 throw;
             }
         }
@@ -100,59 +99,125 @@ namespace BandFace
 
         void Chk(int gen) { if (gen != Volatile.Read(ref _gen)) throw new OperationCanceledException(); }
 
-        async Task ConnectCore(ulong address, bool reusePairing, bool repairIfUnreachable, PairingPlan plan, int gen)
+        async Task ConnectCore(ulong address, bool repairIfUnreachable, PairingPlan plan, int gen)
         {
-            Disconnect();
+            Drop();
             var d0 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
             if (gen != Volatile.Read(ref _gen)) { try { d0?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
             _dev = d0;
             if (_dev == null) throw new BandException(ErrorKind.NotConnected);
             await LogAdapter();
             Chk(gen);
-            bool ready = false;
-            if (plan != null && plan.Done && _dev.DeviceInformation.Pairing.IsPaired)
+            var name = _dev.Name;
+            bool paired = _dev.DeviceInformation.Pairing.IsPaired;
+            if (paired)
             {
-                plan.Paired();
-                await OpenGattPatiently(address, gen);
-                ready = true;
-                Info?.Invoke("connect: using finished pairing");
+                plan?.Paired();
+                if (await OpenPaired(address, name, 2, gen)) return;
+                // Завершене спарювання не видаляємо. Незавершене (лишилося від старих збірок) під час ручного підключення робимо наново
+                if (plan == null || plan.Done || !repairIfUnreachable) throw new BandException(ErrorKind.NotConnected, "serial, ble");
+                Info?.Invoke("connect: unfinished pairing does not answer, pairing again");
+                await Reopen(address, gen);
             }
-            else if (reusePairing && _dev.DeviceInformation.Pairing.IsPaired)
+            if (plan == null)
             {
-                try { await OpenGatt(gen); ready = true; Info?.Invoke("connect: using existing pairing"); }
-                catch (BandException be) when (be.Kind == ErrorKind.NotConnected && !repairIfUnreachable) { throw; }
-                catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect existing pairing: " + ex.Message + " — pairing again"); }
+                await EnsurePaired(address, gen);
+                await OpenGatt(gen);
+                await AttachBle(address, gen);
+                return;
             }
-            if (!ready)
+            await StartPairing(address, plan, gen);
+            var link = await SerialLink.FinishPairingAsync(address, plan, () => Chk(gen), l => _serial = l, m => Info?.Invoke(m));
+            plan.Finished();
+            plan.Paired();
+            if (gen != Volatile.Read(ref _gen)) { link.Dispose(); throw new OperationCanceledException(); }
+            Use(link, address, name, gen);   // спарювання завершено: працюємо цим самим каналом
+        }
+
+        /// <summary>Спарений браслет: Serial Port, не відповідає — BLE, і так rounds разів. false — не відповів ніде</summary>
+        async Task<bool> OpenPaired(ulong address, string name, int rounds, int gen)
+        {
+            for (int i = 1; i <= rounds; i++)
             {
-                if (plan == null) await EnsurePaired(address, gen);
-                else
-                {
-                    await StartPairing(address, plan, gen);
-                    await SerialLink.FinishPairingAsync(address, plan, () => Chk(gen), l => _serial = l, m => Info?.Invoke(m));
-                    plan.Finished();
-                    Chk(gen);
-                    plan.Paired();
-                    await CloseAfterPairing(address, gen);
-                }
+                Drop();
+                await Task.Delay(300);
                 Chk(gen);
-                // лише журнал: стан одразу після спарювання (для розбору «unreachable»)
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    var pr = _dev?.DeviceInformation.Pairing;
-                    Info?.Invoke("connect after pairing: link=" + _dev?.ConnectionStatus + " paired=" + pr?.IsPaired + " protection=" + pr?.ProtectionLevel);
+                    var link = await SerialLink.OpenAsync(address);
+                    if (gen != Volatile.Read(ref _gen)) { link.Dispose(); throw new OperationCanceledException(); }
+                    Use(link, address, name, gen);
+                    Info?.Invoke("connect: serial port, " + clock.ElapsedMilliseconds + " ms");
+                    return true;
                 }
-                catch (Exception) { }
-                // Одразу після нового спарювання Windows іноді ще не готовий (E_UNEXPECTED) — одна повторна спроба
-                try { if (plan == null) await OpenGatt(gen); else await OpenGattPatiently(address, gen); }
-                catch (Exception ex) when (!(ex is BandException) && !(ex is OperationCanceledException))
+                catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect serial " + i + "/" + rounds + ": " + SerialLink.Describe(ex) + ", " + clock.ElapsedMilliseconds + " ms"); }
+                Chk(gen);
+                try
                 {
-                    Info?.Invoke("connect gatt: " + ex.Message + " — retrying");
-                    await Task.Delay(1500);
+                    await Reopen(address, gen);
+                    var t = OpenGatt(gen);
+                    if (await Task.WhenAny(t, Task.Delay(15000)) != t)
+                    {
+                        _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
+                        Chk(gen);
+                        throw new BandException(ErrorKind.NotConnected, "no answer, 15 s");
+                    }
+                    await t;
+                    await AttachBle(address, gen);
+                    Info?.Invoke("connect: ble");
+                    return true;
+                }
+                catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect ble " + i + "/" + rounds + ": " + ex.Message); }
+                Chk(gen);
+            }
+            return false;
+        }
+
+        void Use(SerialLink link, ulong address, string name, int gen)
+        {
+            Drop();
+            _link = link; ConnectedName = name;
+            link.Attach(b => { if (ReferenceEquals(_link, link)) Data?.Invoke(b); }, why =>
+            {
+                if (!ReferenceEquals(_link, link)) return;   // від'єдналися самі
+                _link = null; ConnectedName = null;
+                link.Dispose();
+                Info?.Invoke("serial lost: " + why);
+                Disconnected?.Invoke();
+                _ = RestoreAsync(address, name, gen);
+            });
+        }
+
+        /// <summary>Короткий обрив BLE Windows відновлює сама; за 10 с не відновила — пробуємо обидва канали</summary>
+        async Task RestoreBleAsync(BluetoothLEDevice dev, ulong address, int gen)
+        {
+            string name = null;
+            try { name = dev.Name; } catch (Exception) { }
+            await Task.Delay(10000);
+            if (gen != Volatile.Read(ref _gen) || !ReferenceEquals(dev, _dev) || IsConnected) return;
+            await RestoreAsync(address, name, gen);
+        }
+
+        /// <summary>Обрив не з нашого боку: пробуємо обидва канали, доки не вийде або доки не від'єднають чи не підключать інший браслет</summary>
+        async Task RestoreAsync(ulong address, string name, int gen)
+        {
+            try
+            {
+                for (int pause = 3000; ; pause = Math.Min(pause * 2, 30000))
+                {
+                    await Task.Delay(pause);
                     Chk(gen);
-                    await OpenGatt(gen);
+                    if (await OpenPaired(address, name, 1, gen)) { Restored?.Invoke(); return; }
                 }
             }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Info?.Invoke("reconnect: " + ex.Message); }
+        }
+
+        /// <summary>BLE відкрито: розмір пакета й стеження за зв'язком</summary>
+        async Task AttachBle(ulong address, int gen)
+        {
             try
             {
                 // одна GattSession на все з'єднання: якщо її загубити, Windows сам розриває «непотрібне» з'єднання
@@ -174,7 +239,7 @@ namespace BandFace
             _dev.ConnectionStatusChanged += (d, o) =>
             {
                 if (!ReferenceEquals(me, _dev)) return;   // запізнілий сигнал попереднього браслета
-                if (d.ConnectionStatus == BluetoothConnectionStatus.Disconnected) { ConnectedName = null; Disconnected?.Invoke(); }
+                if (d.ConnectionStatus == BluetoothConnectionStatus.Disconnected) { ConnectedName = null; Disconnected?.Invoke(); _ = RestoreBleAsync(me, address, gen); }
                 else if (d.ConnectionStatus == BluetoothConnectionStatus.Connected && _tx != null) { ConnectedName = d.Name; Restored?.Invoke(); }
             };
             ConnectedName = _dev.Name;
@@ -194,31 +259,33 @@ namespace BandFace
         async Task OpenGatt(int gen)
         {
             Chk(gen);
+            var dev = _dev;
+            void Still() { Chk(gen); if (!ReferenceEquals(dev, _dev)) throw new OperationCanceledException(); }   // спробу вже покинули
             if (_rx != null) { try { _rx.ValueChanged -= OnValue; } catch (Exception) { } }
             _rx = null; _tx = null;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var svc = await _dev.GetGattServicesForUuidAsync(Service, BluetoothCacheMode.Uncached);
+            var svc = await dev.GetGattServicesForUuidAsync(Service, BluetoothCacheMode.Uncached);
             sw.Stop();
-            Chk(gen);
+            Still();
             // браслета просто немає поруч — це не привід чіпати спарювання
             if (svc.Status != GattCommunicationStatus.Success)
             {
                 // лише журнал: чому саме не вийшло (статус, протокольна помилка GATT, скільки тривав запит, стан з'єднання)
                 string pe = "-";
                 try { pe = svc.ProtocolError.HasValue ? "0x" + svc.ProtocolError.Value.ToString("X2") : "-"; } catch (Exception) { }
-                Info?.Invoke("connect gatt services: status=" + svc.Status + " protocolError=" + pe + " time=" + sw.ElapsedMilliseconds + " ms link=" + _dev.ConnectionStatus);
+                Info?.Invoke("connect gatt services: status=" + svc.Status + " protocolError=" + pe + " time=" + sw.ElapsedMilliseconds + " ms link=" + dev.ConnectionStatus);
             }
             if (svc.Status == GattCommunicationStatus.Unreachable) throw new BandException(ErrorKind.NotConnected, "unreachable");
             if (svc.Status != GattCommunicationStatus.Success || svc.Services.Count == 0) throw new BandException(ErrorKind.CharacteristicNotFound);
             var s = svc.Services[0];
             var rx = await s.GetCharacteristicsForUuidAsync(RxUuid, BluetoothCacheMode.Uncached);
             var tx = await s.GetCharacteristicsForUuidAsync(TxUuid, BluetoothCacheMode.Uncached);
-            Chk(gen);
+            Still();
             if (rx.Characteristics.Count == 0 || tx.Characteristics.Count == 0) throw new BandException(ErrorKind.CharacteristicNotFound);
             _rx = rx.Characteristics[0];
             _rx.ValueChanged += OnValue;
             var st = await _rx.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
-            Chk(gen);
+            Still();
             if (st != GattCommunicationStatus.Success) throw new InvalidOperationException("notify: " + st);   // зазвичай — застаріле спарювання
             // як iPhone: сповіщення увімкнено на обох каналах
             try
@@ -227,43 +294,13 @@ namespace BandFace
                 if (st2 != GattCommunicationStatus.Success) Info?.Invoke("connect notify 5F: " + st2);
             }
             catch (Exception ex) { Info?.Invoke("connect notify 5F: " + ex.Message); }
-            Chk(gen);
+            Still();
             _tx = tx.Characteristics[0];
-        }
-
-        /// <summary>Після спарювання (рішення автора): закриваємо все повністю, 3 с чекаємо, далі лише BLE</summary>
-        async Task CloseAfterPairing(ulong address, int gen)
-        {
-            Disconnect();
-            await Task.Delay(3000);
-            Chk(gen);
-            var d = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
-            if (gen != Volatile.Read(ref _gen)) { try { d?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
-            _dev = d;
-            if (_dev == null) throw new BandException(ErrorKind.NotConnected);
-            // Windows сама може ще тримати старий зв'язок (до 30 с після спарювання): тоді спрацює одна з наступних спроб OpenGattPatiently
-            Info?.Invoke("pairing: closed, opening ble, old link " + (d.ConnectionStatus == BluetoothConnectionStatus.Connected ? "still held by Windows" : "gone"));
-        }
-
-        /// <summary>По BLE із завершеним спарюванням: три спроби, спарювання не чіпаємо</summary>
-        async Task OpenGattPatiently(ulong address, int gen)
-        {
-            for (int i = 1; ; i++)
-            {
-                try { await OpenGatt(gen); return; }
-                catch (Exception ex) when (!(ex is OperationCanceledException))
-                {
-                    Info?.Invoke("connect ble " + i + "/3: " + ex.Message);
-                    Chk(gen);
-                    if (i == 3) throw new BandException(ErrorKind.NotConnected, "ble");
-                }
-                await Reopen(address, gen);
-            }
         }
 
         async Task Reopen(ulong address, int gen)
         {
-            Disconnect();
+            Drop();
             await Task.Delay(1500);
             Chk(gen);
             var d = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
@@ -314,7 +351,7 @@ namespace BandFace
             }
             finally { _step = null; try { dev.ConnectionStatusChanged -= lost; } catch (Exception) { } s.Dispose(); }
             Chk(gen);
-            Disconnect();
+            Drop();
             if (!paired) throw new BandException(ErrorKind.NotConnected, "pairing");
         }
 
@@ -415,10 +452,26 @@ namespace BandFace
             if (step != null) step.Receive(b); else Data?.Invoke(b);
         }
 
-        public void Disconnect()
+        /// <summary>Від'єднатися: поточне підключення й відновлення після обриву теж припиняються</summary>
+        /// <param name="wait">вихід із програми: дочекатися, поки Serial Port справді закриється, інакше браслет довго не прийме новий</param>
+        public void Disconnect(bool wait = false)
+        {
+            Interlocked.Increment(ref _gen);
+            var link = Drop();
+            if (wait) try { link?.Wait(1500); } catch (Exception) { }
+        }
+
+        Task Drop()
         {
             _step?.ConnectionLost();
-            _serial?.Dispose();
+            var link = _link; var pairing = _serial; _link = null; _serial = null;
+            var closing = link == null && pairing == null ? Task.CompletedTask : Task.Run(() => { link?.Dispose(); pairing?.Dispose(); });
+            DropBle();
+            return closing;
+        }
+
+        void DropBle()
+        {
             // Поля обнуляємо одразу, а Dispose (його WinRT може чекати на незавершену операцію й вішати UI) — у фоні.
             var rx = _rx; var ses = _session; var dev = _dev;
             _session = null; _dev = null; _rx = null; _tx = null; ConnectedName = null;
@@ -433,6 +486,8 @@ namespace BandFace
 
         public async Task WriteAsync(byte[] frame)
         {
+            var link = _link;
+            if (link != null) { await link.WriteAsync(frame).ConfigureAwait(false); return; }
             var tx = _tx;
             if (tx == null) throw new BandException(ErrorKind.NotConnected);
             await _writeLock.WaitAsync().ConfigureAwait(false);

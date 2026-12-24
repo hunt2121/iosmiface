@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Нове спарювання Band 10 і Band 11, послідовність зі збірки 260 (перевірено автором на Band 11):
-// 1) BLE: команда входу, на ній браслет просить підтвердження і спарюється (BleTransport.StartPairing);
-// 2) Serial Port: повний вхід із ключем і вітальне повідомлення — без цього спарювання не завершується;
-// 3) Serial Port закривається, далі програма працює по BLE.
-// Чому не лише BLE: після спарювання Windows сама читає всі дані браслета, Band 11 на комірку 0x39 не відповідає,
-// і наші команди застрягають у черзі (запис Bluetooth, 24 грудня).
+// Спарювання й робочий канал Band 10 і Band 11 (однаково, рішення автора 24 грудня):
+// 1) BLE: команда входу, на ній браслет спарюється (BleTransport.StartPairing);
+// 2) Serial Port: вхід із ключем і вітальне повідомлення; канал лишається відкритим для роботи;
+// 3) наступні підключення й відновлення після обриву: Serial Port, не відповідає — BLE (BleTransport.OpenPaired).
+// Чому не лише BLE: після спарювання Band 11 по BLE у Windows «недоступний» (журнали 263–265).
 using System;
 using System.Net.Sockets;
 using System.Threading;
@@ -35,67 +34,85 @@ namespace BandFace
         readonly Socket _socket = new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3);
         readonly SemaphoreSlim _lock = new SemaphoreSlim(1, 1);
 
-        /// <summary>Другий крок спарювання. Не вийшло — виняток: по BLE тоді не підключаємося</summary>
+        readonly object _gate = new object();
+        Action<byte[]> _data; Action<string> _lost; string _why;
+
+        SerialLink() { }
+
+        /// <summary>Другий крок спарювання. Канал повертається відкритим; не вийшло — виняток</summary>
         /// <param name="opened">канал, який треба закрити, якщо підключення скасували</param>
-        public static async Task FinishPairingAsync(ulong address, PairingPlan plan, Action check, Action<IDisposable> opened, Action<string> log)
+        public static async Task<SerialLink> FinishPairingAsync(ulong address, PairingPlan plan, Action check, Action<IDisposable> opened, Action<string> log)
         {
-            using (var link = await OpenAsync(address, check, log))
+            SerialLink link = null;
+            for (int i = 1; link == null; i++)
             {
-                opened(link);
+                await Task.Delay(i == 1 ? 700 : 2000);
+                check();
+                try { link = await OpenAsync(address); }
+                catch (Exception ex)
+                {
+                    log("pairing: serial port " + i + "/3: " + Describe(ex));
+                    if (i == 3) throw new BandException(ErrorKind.NotConnected, "serial port");
+                }
+            }
+            bool ok = false;
+            opened(link);
+            try
+            {
+                check();
+                log("pairing: serial port opened");
                 var s = plan.Session(link, null, null);
                 try
                 {
-                    link.Read(s);
+                    link.Attach(s.Receive, why => s.ConnectionLost());
                     await s.OpenAsync();
                     await plan.Login(s);
                     check();
                     await plan.Welcome(s);
                     check();
                     log("pairing: finished over the serial port");
-                    await Task.Delay(3000);   // браслет має спокійно завершити спарювання (рішення автора)
-                    check();
-                    await s.CloseAsync();
+                    await s.CloseAsync();   // лише сесія: канал лишається
                 }
-                finally { opened(null); s.Dispose(); }
-            }
-        }
-
-        static async Task<SerialLink> OpenAsync(ulong address, Action check, Action<string> log)
-        {
-            for (int i = 1; ; i++)
-            {
-                await Task.Delay(i == 1 ? 700 : 2000);
+                finally { s.Dispose(); }
                 check();
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                var link = new SerialLink();
-                try
-                {
-                    var t = Task.Run(() => link._socket.Connect(new BluetoothEndPoint(address)));
-                    if (await Task.WhenAny(t, Task.Delay(12000)) != t)
-                    {
-                        _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
-                        throw new TimeoutException("no answer");
-                    }
-                    await t;
-                    check();
-                    log("pairing: serial port opened, " + clock.ElapsedMilliseconds + " ms");
-                    return link;
-                }
-                catch (Exception ex)
-                {
-                    link.Dispose();
-                    if (ex is OperationCanceledException) throw;
-                    log("pairing: serial port " + i + "/3: " + (ex is SocketException e ? e.ErrorCode + " " : "") + ex.Message);
-                    if (i == 3) throw new BandException(ErrorKind.NotConnected, "serial port");
-                }
+                ok = true;
+                return link;
             }
+            finally { opened(null); if (!ok) link.Dispose(); }
         }
 
-        void Read(BandSession s)
+        public static string Describe(Exception ex) => (ex is SocketException e ? e.ErrorCode + " " : "") + ex.Message;
+
+        /// <summary>Windows сама чекає відповіді браслета близько 5 с</summary>
+        public static async Task<SerialLink> OpenAsync(ulong address)
+        {
+            var link = new SerialLink();
+            var t = Task.Run(() => link._socket.Connect(new BluetoothEndPoint(address)));
+            if (await Task.WhenAny(t, Task.Delay(12000)) != t)
+            {
+                _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
+                link._socket.Close();
+                throw new TimeoutException("no answer");
+            }
+            try { await t; } catch (Exception) { link._socket.Close(); throw; }
+            link.Read();
+            return link;
+        }
+
+        /// <summary>Кому йдуть дані й звістка про обрив; обрив, що вже стався, повідомляється одразу</summary>
+        public void Attach(Action<byte[]> data, Action<string> lost)
+        {
+            string why;
+            lock (_gate) { _data = data; _lost = lost; why = _why; }
+            if (why != null) lost(why);
+        }
+
+        void Read()
         {
             new Thread(() =>
             {
                 var buf = new byte[4096];
+                string why = "closed by the band";
                 try
                 {
                     int n;
@@ -103,13 +120,20 @@ namespace BandFace
                     {
                         var b = new byte[n];
                         Buffer.BlockCopy(buf, 0, b, 0, n);
-                        s.Receive(b);
+                        Action<byte[]> data;
+                        lock (_gate) data = _data;
+                        data?.Invoke(b);
                     }
                 }
-                catch (Exception) { }
-                s.ConnectionLost();
+                catch (Exception ex) { why = Describe(ex); }
+                Action<string> lost;
+                lock (_gate) { _why = why; lost = _lost; }
+                _ended.Set();
+                lost?.Invoke(why);
             }) { IsBackground = true, Name = "BandSerial" }.Start();
         }
+
+        readonly ManualResetEventSlim _ended = new ManualResetEventSlim(false);
 
         public async Task WriteAsync(byte[] frame)
         {
@@ -119,6 +143,14 @@ namespace BandFace
             finally { _lock.Release(); }
         }
 
-        public void Dispose() => _socket.Close();
+        /// <summary>Закриваємо по-людськи: кажемо браслету, що закінчили, і мить чекаємо, поки він закриє свій бік.
+        /// Після різкого обриву він довго не приймає новий канал (журнал 24 грудня)</summary>
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _closed, 1) != 0) return;
+            try { _socket.Shutdown(SocketShutdown.Send); _ended.Wait(1000); } catch (Exception) { }
+            _socket.Close();
+        }
+        int _closed;
     }
 }
