@@ -144,8 +144,7 @@ class BandPreviewState: ObservableObject {
     @Published var shown: String?
 
     /// `keep` — браслет і телефон зберігають картинку на наступні рази
-    /// `animation` — GIF цього ж вигляду, вже в розмірі браслета (рахується у фоні); nil — циферблат без анімації
-    func show(_ id: String, image: UIImage, keep: Bool, animation: (@Sendable () -> Data?)? = nil) {}
+    func show(_ id: String, image: UIImage, keep: Bool) {}
     func hide(_ id: String) {}
     func setInEditor(_ on: Bool) { inEditor = on }
 }

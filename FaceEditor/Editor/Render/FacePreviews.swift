@@ -5,7 +5,6 @@
 // усе в 256 кольорах, на диску — палітрові PNG і GIF, у пам'яті — ті самі UIImage для всіх розділів.
 
 import UIKit
-import ImageIO
 import CryptoKit
 import FaceCompiler
 
@@ -191,18 +190,14 @@ enum FacePreviews {
     }
 
     /// Кадр теми у RGBA рівно під капсулу
-    private static func pixels(_ r: FaceRenderer, _ theme: Int, scale: CGFloat = FacePreviews.scale) -> (rgba: [UInt8], w: Int, h: Int)? {
+    private static func pixels(_ r: FaceRenderer, _ theme: Int) -> (rgba: [UInt8], w: Int, h: Int)? {
         guard let cg = r.render(theme: theme, scale: scale).0.cgImage else { return nil }
-        return pixels(cg, cg.width, cg.height)
-    }
-
-    private static func pixels(_ cg: CGImage, _ w: Int, _ h: Int) -> (rgba: [UInt8], w: Int, h: Int)? {
+        let w = cg.width, h = cg.height
         var px = [UInt8](repeating: 0, count: w * h * 4)
         let ok = px.withUnsafeMutableBytes { p -> Bool in
             guard let ctx = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                       space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            ctx.interpolationQuality = .high
             ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
             return true
         }
@@ -211,13 +206,7 @@ enum FacePreviews {
 
     /// GIF основного екрана, якщо на ньому є Sprite: кадри з кроком інтервалу першої анімації (не більше 120)
     private static func animation(_ project: FaceProject, _ renderer: FaceRenderer) -> Data? {
-        guard let a = frames(project, renderer, theme: 0, scale: scale) else { return nil }
-        return GIFEncoder.encode(a.frames, width: a.w, height: a.h, cycleMs: a.cycle)
-    }
-
-    private static func frames(_ project: FaceProject, _ renderer: FaceRenderer, theme: Int, scale: CGFloat)
-        -> (frames: [GIFEncoder.Frame], w: Int, h: Int, cycle: Int)? {
-        let sprites = project.layouts(theme).compactMap { project.resource(ref: $0.string("ref")) }.filter { $0.tag == "Sprite" }
+        let sprites = project.layouts(0).compactMap { project.resource(ref: $0.string("ref")) }.filter { $0.tag == "Sprite" }
         guard let first = sprites.first else { return nil }
         let count = sprites.map { renderer.frames(project.resource(ref: $0.string("ref"))).count }.max() ?? 0
         guard count > 1 else { return nil }
@@ -231,54 +220,12 @@ enum FacePreviews {
         var w = 0, h = 0
         for i in 0..<((count + stride - 1) / stride) {
             renderer.time = (Double(i * stride) + 0.5) * Double(step) / 1000
-            guard let px = pixels(renderer, theme, scale: scale) else { return nil }
+            guard let px = pixels(renderer, 0) else { return nil }
             w = px.w; h = px.h
             frames.append(GIFEncoder.Frame(rgba: px.rgba, durationMs: ms))
         }
         renderer.time = 0
-        return (frames, w, h, cycle)
-    }
-
-    // MARK: Анімація для екрана браслета (212×520, 32 кольори)
-
-    static let bandSize = (w: 212, h: 520)
-
-    /// Чи є на темі анімація (з головного потоку: лише дивиться в опис)
-    static func isAnimated(_ project: FaceProject, theme: Int) -> Bool {
-        project.layouts(theme).contains { project.resource(ref: $0.string("ref"))?.tag == "Sprite" }
-    }
-
-    /// З уже готової анімації застосунку (капсула на Головній чи в магазині). Не з головного потоку
-    static func bandAnimation(_ gif: Data) -> Data? {
-        guard let src = CGImageSourceCreateWithData(gif as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
-        let count = CGImageSourceGetCount(src)
-        guard count > 1 else { return nil }
-        var delays: [Double] = [], frames: [GIFEncoder.Frame] = []
-        for i in 0..<count {
-            let g = (CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any])?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
-            delays.append(max(0.01, (g?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (g?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1))
-        }
-        // справжня швидкість записана у файлі окремо (див. GIFEncoder.encode)
-        let total = delays.reduce(0, +) * 1000
-        let speed = GIFEncoder.cycleMs(in: gif).map { Double($0) / total } ?? 1
-        for i in 0..<count {
-            let ok = autoreleasepool { () -> Bool in
-                guard let cg = CGImageSourceCreateImageAtIndex(src, i, nil), let px = pixels(cg, bandSize.w, bandSize.h) else { return false }
-                frames.append(GIFEncoder.Frame(rgba: px.rgba, durationMs: max(1, Int((delays[i] * 1000 * speed).rounded()))))
-                return true
-            }
-            guard ok else { return nil }
-        }
-        return GIFEncoder.encodeForBand(frames, width: bandSize.w, height: bandSize.h)
-    }
-
-    /// Проєкт, відкритий у перегляді редактора: ті самі кадри, одразу в розмірі браслета. Не з головного потоку
-    static func bandAnimation(_ project: FaceProject, theme: Int, variant: Int) -> Data? {
-        let renderer = FaceRenderer(project)
-        renderer.colorVariant = variant
-        let scale = CGFloat(bandSize.h) / CGFloat(project.meta.device.height)
-        guard let a = frames(project, renderer, theme: theme, scale: scale) else { return nil }
-        return GIFEncoder.encodeForBand(a.frames, width: a.w, height: a.h)
+        return GIFEncoder.encode(frames, width: w, height: h, cycleMs: cycle)
     }
 
     // MARK: Мініатюри проєктів редактора

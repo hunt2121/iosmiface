@@ -634,18 +634,12 @@ struct StoreDetailView: View {
     }
     private var hasLooks: Bool { item.styles.count > 1 || styleColors.count > 1 }
 
-    /// Анімація вибраного стилю (лише в основному кольорі); nil — немає або ще не завантажено
-    private var animation: Data? {
-        guard color == 0 else { return nil }
-        return (style == 0 ? item.animation : nil) ?? StorePreviewCache.shared.gif(item.styles.indices.contains(style) ? item.styles[style].anim : nil)
-    }
-
     /// Превʼю вибраного стилю й кольору; на головній завантажено лише основне — решта тут, усі одразу після відкриття
     private var previews: some View {
         let look = item.look(style: style, color: color)
         let cache = StorePreviewCache.shared
         let main = style == 0 && color == 0 ? (item.preview ?? cache.image(look?.main)) : cache.image(look?.main)
-        let gif = animation
+        let gif = color == 0 ? (style == 0 ? item.animation : nil) ?? cache.gif(item.styles.indices.contains(style) ? item.styles[style].anim : nil) : nil
         return VStack(spacing: 18) {
             HStack(alignment: .top, spacing: 28) {
                 VStack(spacing: 10) {
@@ -701,7 +695,7 @@ struct StoreDetailView: View {
             guard band.enabled, let image = look == nil ? item.preview : cache.image(look?.main) ?? (style == 0 && color == 0 ? item.preview : nil) else { return }
             let id = lookID(look?.main)
             bandLookID = id
-            band.show(id, image: image, keep: true, animation: animation.map { gif in { FacePreviews.bandAnimation(gif) } })
+            band.show(id, image: image, keep: true)
         }
         .onDisappear { if let bandLookID { band.hide(bandLookID) } }
         // одразу після відкриття сторінки — усі стилі й кольори, щоб перемикання не чекало завантаження

@@ -821,10 +821,7 @@ struct PreviewView: View {
             let r = FaceRenderer(project)
             r.colorVariant = variant
             r.live = true
-            let face = project, look = theme, color = variant
-            var animation: (@Sendable () -> Data?)?
-            if FacePreviews.isAnimated(face, theme: look) { animation = { FacePreviews.bandAnimation(face, theme: look, variant: color) } }
-            band.show(bandID, image: r.render(theme: theme).0, keep: false, animation: animation)
+            band.show(bandID, image: r.render(theme: theme).0, keep: false)
         }
         .onDisappear { band.hide(bandID) }
         .onTapGesture { dismiss() }

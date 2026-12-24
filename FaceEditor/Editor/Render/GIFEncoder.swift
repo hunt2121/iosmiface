@@ -46,23 +46,6 @@ enum GIFEncoder {
         return best
     }
 
-    /// Анімація для екрана браслета: завжди `colors` кольорів. Швидших за 20 мс кадрів GIF не вміє, а завелика
-    /// передавалася б надто довго — тоді лишаємо кожен другий кадр (цикл і швидкість ті самі).
-    static func encodeForBand(_ frames: [Frame], width w: Int, height h: Int, colors: Int = 32, budget: Int = 400 << 10) -> Data? {
-        var frames = frames
-        guard frames.count > 1, frames.allSatisfy({ $0.rgba.count == w * h * 4 }) else { return nil }
-        while true {
-            let short = frames.reduce(0) { $0 + $1.durationMs } < frames.count * 20
-            if !short || frames.count < 4 {
-                let data = encode(frames, w, h, colors: colors, cycleMs: nil)
-                if data.count <= budget || frames.count < 4 { return data }
-            }
-            frames = stride(from: 0, to: frames.count, by: 2).map { i in
-                Frame(rgba: frames[i].rgba, durationMs: frames[i].durationMs + (i + 1 < frames.count ? frames[i + 1].durationMs : 0))
-            }
-        }
-    }
-
     // MARK: - Палітра
 
     private static func bin(_ p: [UInt8], _ i: Int) -> Int {

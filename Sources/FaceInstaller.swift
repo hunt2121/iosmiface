@@ -523,8 +523,7 @@ final class BandPreview: BandPreviewState {
 
     // MARK: Показ
 
-    /// На браслеті лише нерухома картинка: `animation` не використовуємо
-    override func show(_ id: String, image: UIImage, keep: Bool, animation: (@Sendable () -> Data?)? = nil) {
+    override func show(_ id: String, image: UIImage, keep: Bool) {
         guard enabled else { return }
         hiding?.cancel()
         held = false
