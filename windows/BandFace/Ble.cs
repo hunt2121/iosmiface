@@ -71,7 +71,7 @@ namespace BandFace
         }
 
         /// <summary>Спарений браслет — одразу Serial Port. Неспарений — BLE: під час входу він спарюється (LeaveBleAfterKey), і вхід повторюється.</summary>
-        /// <param name="repair">ручне підключення: спарений браслет не відповідає — спарити наново (він міг забути цей комп'ютер)</param>
+        /// <param name="repair">спарений браслет не відповідає — спарити наново (браслет попросить підтвердження); false — лише помилка</param>
         public async Task ConnectAsync(ulong address, string name, bool repair = false)
         {
             int gen = Interlocked.Increment(ref _gen);
@@ -107,8 +107,8 @@ namespace BandFace
             await OpenDevice(address, gen);
             if (_dev.DeviceInformation.Pairing.IsPaired)
             {
-                if (await OpenSerial(address, name, gen, fresh ? 3 : 2)) return;
-                // щойно спарилися або автопідключення: заново спарюватися немає сенсу
+                if (await OpenSerial(address, name, gen, fresh || !repair ? 3 : 2)) return;
+                // спарювання не стираємо без потреби: нове просить підтвердження на браслеті
                 if (fresh || !repair) throw new BandException(ErrorKind.NotConnected, "serial");
                 await OpenDevice(address, gen);
                 var u = await _dev.DeviceInformation.Pairing.UnpairAsync();

@@ -330,7 +330,12 @@ namespace BandFace
             var address = _keyAddr;
             for (int again = 0; ; again++)
             {
-                try { return await FacesAsync(key); }
+                try
+                {
+                    var faces = await FacesAsync(key);
+                    if (my == _connectGen && address != 0) RememberPaired(address);
+                    return faces;
+                }
                 catch (Exception ex) when (again < 2 && my == _connectGen && address != 0
                     && !(ex is BandException k && k.Kind == ErrorKind.AuthKeyMismatch)
                     && (!_ble.IsConnected || ex is BandException d && d.Kind == ErrorKind.Disconnected))
@@ -347,7 +352,7 @@ namespace BandFace
                 if (!SavedBand(out saved, out name) || saved != address) throw new BandException(ErrorKind.Disconnected);
                 _connecting = true; _connectingName = name;
                 RefreshBand();
-                try { await _ble.ConnectAsync(address, name, true); }
+                try { await _ble.ConnectAsync(address, name, !WasPaired(address)); }
                 finally { if (my == _connectGen) { _connecting = false; RefreshBand(); } }
                 if (my != _connectGen) throw new OperationCanceledException();
                 SetStatus(S.Get("phPair"), false);
@@ -680,6 +685,16 @@ namespace BandFace
             RefreshBand();
         }
 
+        /// <summary>Браслети, які вже спарено й у які ми входили: підтвердження на екрані браслета вдруге не просимо</summary>
+        static bool WasPaired(ulong address) => Storage.LoadText("paired").Split(',').Contains(address.ToString("X"));
+        static void RememberPaired(ulong address)
+        {
+            if (WasPaired(address)) return;
+            var all = Storage.LoadText("paired");
+            Storage.SaveText("paired", (all.Length > 0 ? all + "," : "") + address.ToString("X"));
+        }
+        ulong _failedAddr;   // щойно не вдалося підключитися: повторне натискання спарює наново (браслет міг забути цей комп'ютер)
+
         /// <summary>auto — автопідключення під час запуску: тихо, з наявним спарюванням.</summary>
         async Task<bool> ConnectTo(ulong address, string name, bool auto)
         {
@@ -695,6 +710,8 @@ namespace BandFace
             }
             _connecting = true; _cancelConnect = false; _connectingName = name;
             int my = ++_connectGen;
+            bool repair = !auto && (!WasPaired(address) || _failedAddr == address);
+            _failedAddr = 0;
             _connectError = null; _waitAddr = 0;
             _link.Reset();   // дії й ключ попереднього браслета до цього не належать
             _ble.StopScan(); _scanning = false;   // знайдені браслети лишаються у списку: не вдалося — можна спробувати ще раз
@@ -705,7 +722,7 @@ namespace BandFace
             bool ok = false;
             try
             {
-                await _ble.ConnectAsync(address, name, !auto);
+                await _ble.ConnectAsync(address, name, repair);
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 Storage.SaveText("band", address.ToString("X") + "|" + name);
@@ -724,6 +741,7 @@ namespace BandFace
                 AddLog("connect: " + ex.Message);
                 SetStatus("", false);
                 // скасовано або під час запуску пристрою поруч немає — просто «Не підключено»
+                if (!_cancelConnect && !auto) _failedAddr = address;
                 if (!_cancelConnect && !auto)
                     _connectError = S.Get("connectFail", name) + " " + (ex is BandException be && be.Kind == ErrorKind.NotConnected ? S.Get("errTimeout") : Describe(ex));
             }
