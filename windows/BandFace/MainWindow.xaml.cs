@@ -1108,7 +1108,7 @@ namespace BandFace
             switch (be.Kind)
             {
                 case ErrorKind.AuthKeyMismatch:
-                    // браслет довів, що ключ не його: стираємо ключ і просимо новий (інакше програма й далі пробує старим)
+                    // браслет тричі не прийняв ключ
                     Dispatcher.BeginInvoke(new Action(KeyRejected));
                     return S.Get("keyRejected");
                 case ErrorKind.InvalidAuthKey:
@@ -1224,15 +1224,12 @@ namespace BandFace
             KeyStateIcon.Foreground = (Brush)FindResource(ok ? "Ok" : "Err");
         }
 
-        /// <summary>Ключ не підходить до браслета: стерти збережений, відключитися (без автопідключення) й відкрити сторінку «Ключ»</summary>
+        /// <summary>Браслет тричі не прийняв ключ: відключитися й відкрити сторінку «Ключ». Збережений ключ не стираємо:
+        /// відмова буває хибною, а новий ключ просто замінить старий</summary>
         void KeyRejected()
         {
             if (KeyBox.Text.Length == 0) return;
-            AddLog("key rejected by the band: cleared");
-            Storage.SaveKey("");
-            if (_keyAddr != 0) Storage.SaveKeyFor(_keyAddr, "");
-            KeyBox.Text = "";
-            Storage.SaveText("auto", "0");
+            AddLog("key rejected by the band: kept");
             _waitAddr = _keyAddr; _waitName = _ble.ConnectedName;
             if (_waitName == null && SavedBand(out _, out var savedName)) _waitName = savedName;
             try { _link.Reset(); if (_ble.IsConnected) _ble.Disconnect(); } catch (Exception) { }

@@ -24,6 +24,8 @@ public sealed class FakeBand : IBandTransport
     public bool Forgot;
     /// <summary>Канал відкритий, але браслет не відповідає ні на що</summary>
     public bool Dead;
+    /// <summary>Стільки разів відхилити правильний ключ</summary>
+    public int FalseRefusals;
     /// <summary>Перед відповіддю на відкриття надійшов кадр попередньої сесії</summary>
     public bool Leftover;
     public int? StallAfterParts;
@@ -124,7 +126,7 @@ public sealed class FakeBand : IBandTransport
             case "1/26":
                 _phoneNonce = c.Root.BytesAt(3, 30, 1);
                 _pending = new SessionKeys(_key, _phoneNonce, BandNonce);
-                return Build(1, 26, w => w.WriteMessage(3, a => a.WriteMessage(31, m => m.WriteBytes(1, BandNonce).WriteBytes(2, _pending.ExpectedBandHmac(_phoneNonce, BandNonce)))));
+                return Build(1, 26, w => w.WriteMessage(3, a => a.WriteMessage(31, m => m.WriteBytes(1, BandNonce).WriteBytes(2, FalseRefusals-- > 0 ? new byte[32] : _pending.ExpectedBandHmac(_phoneNonce, BandNonce)))));
             case "1/27": _keys = _pending; return Build(1, 27);
             case "4/0":
                 return Build(4, 0, w => w.WriteMessage(6, x => x.WriteMessage(1, l =>
@@ -162,7 +164,7 @@ public class BandLinkTests
         () => new BandSession(band, new SessionConfig { SessionOpenTimeoutMs = 300, SessionCloseTimeoutMs = 100, CommandTimeoutMs = 400, FileAckTimeoutMs = 80, FileResendAttempts = 1 }),
         s => band.Session = s,
         (s, key) => s.AuthenticateAsync(key))
-        { IdleMs = idle, ReusedTimeoutMs = 150, FreshTimeoutMs = 400, AfterAuthMs = 100, SlowAfterAuthMs = 100, SlowPauseMs = 10 };
+        { IdleMs = idle, ReusedTimeoutMs = 150, FreshTimeoutMs = 400, AfterAuthMs = 100, SlowAfterAuthMs = 100, SlowPauseMs = 10, KeyRetryMs = 10 };
 
     static Task<List<WatchfaceEntry>> Faces(BandLink link) => link.RunAsync(Key, async (s, reused) =>
         WatchfaceEntry.List(await s.CommandAsync(Command.WatchfaceListRequest(), link.Timeout(reused))));
@@ -238,7 +240,7 @@ public class BandLinkTests
         var link = new BandLink(
             () => new BandSession(now, new SessionConfig { SessionOpenTimeoutMs = 300, SessionCloseTimeoutMs = 100, CommandTimeoutMs = 400 }),
             s => now.Session = s, (s, key) => s.AuthenticateAsync(key))
-            { ReusedTimeoutMs = 150, FreshTimeoutMs = 400, AfterAuthMs = 100, SlowAfterAuthMs = 100, SlowPauseMs = 10 };
+            { ReusedTimeoutMs = 150, FreshTimeoutMs = 400, AfterAuthMs = 100, SlowAfterAuthMs = 100, SlowPauseMs = 10, KeyRetryMs = 10 };
         await Faces(link);
         // дія на першому браслеті ще йде, друга чекає черги — і тут підключаємося до іншого
         first.Mute.Add("4/1");
@@ -249,7 +251,7 @@ public class BandLinkTests
         Assert.Equal(0, second.Opens);
         // ключ першого до другого не підходить; власний — підходить
         Assert.Equal(ErrorKind.AuthKeyMismatch, (await Assert.ThrowsAsync<BandException>(() => Faces(link))).Kind);
-        Assert.Equal(1, second.Opens);
+        Assert.Equal(3, second.Opens);   // відмова буває хибною: дві повторні спроби
         var list = await link.RunAsync(key11, async (s, reused) => WatchfaceEntry.List(await s.CommandAsync(Command.WatchfaceListRequest(), 400)));
         Assert.Equal(3, list.Count);
     }
@@ -290,13 +292,22 @@ public class BandLinkTests
     }
 
     [Fact]
-    public async Task WrongKeyIsNotRetried()
+    public async Task WrongKeyIsTriedThreeTimes()
     {
         var band = new FakeBand(Key); var link = Link(band);
         var e = await Assert.ThrowsAsync<BandException>(() => link.RunAsync(new byte[16], (s, r) => Task.FromResult(true)));
         Assert.Equal(ErrorKind.AuthKeyMismatch, e.Kind);
-        Assert.Equal(1, band.Opens);
+        Assert.Equal(3, band.Opens);
         await Faces(link);
+    }
+
+    /// <summary>Одразу після спарювання браслет відхиляє правильний ключ, а за мить приймає</summary>
+    [Fact]
+    public async Task FalseKeyRefusalIsForgiven()
+    {
+        var band = new FakeBand(Key) { FalseRefusals = 2 }; var link = Link(band);
+        Assert.Equal(3, (await Faces(link)).Count);
+        Assert.Equal(3, band.Opens);
     }
 
     /// <summary>Дія з іншим ключем не розриває відкриту сесію, а нову відкриває з ключем, який браслет уже приймав</summary>

@@ -129,14 +129,23 @@ namespace BandFace.Protocol
         bool Ready() => _session != null && _session.State == SessionState.Authenticated && !_session.ClosedByBand
             && !_session.Disposed;
 
-        /// <summary>Переданий ключ не підійшов — відкриваємо з тим, який браслет уже приймав</summary>
+        /// <summary>Пауза перед повторним входом, якщо браслет відхилив ключ</summary>
+        public int KeyRetryMs = 1500;
+
+        /// <summary>Переданий ключ не підійшов — відкриваємо з тим, який браслет уже приймав. Відмова буває хибною: одразу після
+        /// спарювання чи переходу з іншого браслета правильний ключ за мить підходить (Band 10, 24 грудня), тож пробуємо ще двічі</summary>
         async Task OpenAsync(byte[] key, bool slow)
         {
             var known = _key;
-            try { await StartAsync(key, slow); }
-            catch (BandException e) when (e.Kind == ErrorKind.AuthKeyMismatch && known != null && !Bytes.ConstantTimeEqual(known, key))
+            for (int i = 1; ; i++)
             {
-                await StartAsync(known, slow);
+                try { await StartAsync(key, slow); return; }
+                catch (BandException e) when (e.Kind == ErrorKind.AuthKeyMismatch)
+                {
+                    if (known != null && !Bytes.ConstantTimeEqual(known, key)) { await StartAsync(known, slow); return; }
+                    if (i == 3) throw;
+                }
+                await Task.Delay(KeyRetryMs * i);
             }
         }
 
