@@ -1723,10 +1723,3 @@
 ```
 
 ```
-
-## Файл: FaceEditor/Editor/Localization.swift — FaceEditor/Editor/Localization.swift
-Статус: 🔒
-
-```
-
-```
