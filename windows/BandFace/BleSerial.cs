@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Адреса Serial Port (звичайний Bluetooth, RFCOMM) для спарювання — див. SerialPairing.cs.
+// Адреса Serial Port (звичайний Bluetooth, RFCOMM) — для спарювання, див. SerialPairing.cs.
 using System;
 using System.Net;
 using System.Net.Sockets;

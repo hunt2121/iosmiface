@@ -25,6 +25,8 @@ public sealed class FakeBand : IBandTransport
     /// <summary>Перед відповіддю на відкриття надійшов кадр попередньої сесії</summary>
     public bool Leftover;
     public int? StallAfterParts;
+    /// <summary>Перший вхід: браслет просить підтвердження, а після нього зв'язок обривається</summary>
+    public bool ConfirmThenDrop;
     public HashSet<string> Mute = new HashSet<string>();
 
     // застосунки .rpk і превʼю
@@ -94,6 +96,8 @@ public sealed class FakeBand : IBandTransport
         }
         var c = new Command(p.Opcode == DataOpcode.Encrypted ? BandCrypto.AesCtr(_keys.EncryptionKey, _keys.EncryptionKey, p.Body) : p.Body);
         Commands.Add(c.Name);
+        if (ConfirmThenDrop && c.Name == "1/26") SendCommand(Build(1, 16), false);
+        else if (ConfirmThenDrop && c.Type == 1) { ConfirmThenDrop = false; Forgot = true; Session.ConnectionLost(); return; }
         if (c.Name == "20/8")
         {
             if (AckDelayMs > 0) { var seq = f.Sequence; Task.Delay(AckDelayMs).ContinueWith(_ => { lock (_parser) Send(Frame.Ack(seq)); }); } else Send(Frame.Ack(f.Sequence));
@@ -172,6 +176,35 @@ public class BandLinkTests
         Assert.Equal("2", band.Active);
         Assert.Equal(1, band.Opens);
         Assert.Equal(new[] { "1/26", "1/27", "2/92", "4/0", "4/1" }, band.Commands);
+    }
+
+    [Fact]
+    public async Task LostLinkAfterConfirmationFailsAtOnceAndNextTryWorks()
+    {
+        var band = new FakeBand(Key) { ConfirmThenDrop = true }; int started = 0;
+        var link = new BandLink(
+            () => new BandSession(band, new SessionConfig { SessionOpenTimeoutMs = 300, SessionCloseTimeoutMs = 100, CommandTimeoutMs = 400, AuthStarted = () => started++ }),
+            s => band.Session = s, (s, key) => s.AuthenticateAsync(key)) { AfterAuthMs = 100 };
+        var t = Faces(link);
+        Assert.Same(t, await Task.WhenAny(t, Task.Delay(5000)));
+        Assert.Equal(ErrorKind.Disconnected, (await Assert.ThrowsAsync<BandException>(() => t)).Kind);
+        Assert.Equal(1, started);
+        Assert.Equal(3, (await Faces(link)).Count);
+    }
+
+    [Fact]
+    public async Task LoginMovesToOtherLinkAfterKeyIsAccepted()
+    {
+        var band = new FakeBand(Key); bool move = true; int asked = 0;
+        var link = new BandLink(
+            () => new BandSession(band, new SessionConfig { SessionOpenTimeoutMs = 300, SessionCloseTimeoutMs = 100, CommandTimeoutMs = 400,
+                KeyAccepted = () => { asked++; return Task.FromResult(move); } }),
+            s => band.Session = s, (s, key) => s.AuthenticateAsync(key)) { AfterAuthMs = 100 };
+        Assert.Equal(ErrorKind.Disconnected, (await Assert.ThrowsAsync<BandException>(() => Faces(link))).Kind);
+        Assert.DoesNotContain("1/27", band.Commands);
+        move = false;
+        Assert.Equal(3, (await Faces(link)).Count);
+        Assert.Equal(2, asked);
     }
 
     [Fact]

@@ -295,19 +295,12 @@ namespace BandFace
                 var list = await FacesAsync(key);
                 if (before == _bandActions) ApplyFaces(list);
                 _launchSynced = true;
-                if (Storage.LoadText("notifyWelcome") != "0")
+                bool welcomed = _welcomed; _welcomed = false;
+                if (!welcomed && Storage.LoadText("notifyWelcome") != "0")
                 {
-                    // вітання на екрані пристрою: заодно видно, що зв'язок і вхід працюють
                     await _link.RunAsync(key, async (session, reused) =>
                     {
-                        var icons = new IconResponder(session, AddLogSafe);
-                        try
-                        {
-                            await session.SendAsync(Command.Notification(NextNoteId(), NotifyIcons.OwnPackage, "BandFace", S.Get("welcomeTitle"), WelcomeLine(), DateTime.Now));
-                            AddLog("welcome sent");
-                            await icons.SettleAsync(1500, 20000);
-                        }
-                        finally { icons.Detach(); }
+                        await SendWelcomeAsync(session);
                         return true;
                     }, () => false);
                 }
@@ -673,7 +666,7 @@ namespace BandFace
             bool ok = false;
             try
             {
-                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto, SerialPairingFor(address, name));
+                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto, PlanFor(address, name));
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 Storage.SaveText("band", address.ToString("X") + "|" + name);
