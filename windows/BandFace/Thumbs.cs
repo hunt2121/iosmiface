@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -112,14 +113,14 @@ namespace BandFace
     /// <summary>Готові до передачі превʼю: JPEG розміру екрана браслета. Останні 40 лежать на диску — як і на браслеті.</summary>
     static class PreviewFiles
     {
-        const int Width = 212, Height = 520, Quality = 45, Limit = 40;
+        const int Width = 212, Height = 520, Quality = 90, Limit = 40;
 
         public static string Name(byte[] data)
         {
             using (var m = MD5.Create()) return string.Concat(m.ComputeHash(data).Take(8).Select(b => b.ToString("x2")));
         }
 
-        static string PathOf(string id) => Path.Combine(ThumbCache.Folder("Previews"), Name(Encoding.UTF8.GetBytes(id)) + ".jpg");
+        static string PathOf(string id) => Path.Combine(ThumbCache.Folder("Previews"), Name(Encoding.UTF8.GetBytes(Quality + "/" + id)) + ".jpg");
 
         /// <summary>Уже готова картинка; null — ще не робили</summary>
         public static byte[] Stored(string id)
@@ -136,15 +137,37 @@ namespace BandFace
             catch (Exception) { return null; }
         }
 
-        public static byte[] Make(string id, BitmapSource image, bool keep)
+        public static async Task<byte[]> MakeAsync(string id, BitmapSource image, bool keep)
         {
             // без прозорості: на браслеті фон чорний
-            var enc = new JpegBitmapEncoder { QualityLevel = Quality };
-            enc.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(Pictures.Scale(image, Width, Height, true), PixelFormats.Bgr24, null, 0)));
-            byte[] data;
-            using (var ms = new MemoryStream()) { enc.Save(ms); data = ms.ToArray(); }
+            var px = new byte[Width * Height * 4];
+            Pictures.Scale(image, Width, Height, true).CopyPixels(px, Width * 4, 0);
+            var data = await EncodeAsync(px);
             if (keep) try { File.WriteAllBytes(PathOf(id), data); Pictures.Prune(ThumbCache.Folder("Previews"), Limit); } catch (Exception) { }
             return data;
+        }
+
+        /// <summary>Кодувальник WPF завжди зменшує колір удвічі (4:2:0), і кольорові цифри та риски розмиваються; цей зберігає колір повністю (4:4:4)</summary>
+        static async Task<byte[]> EncodeAsync(byte[] bgra)
+        {
+            var options = new Windows.Graphics.Imaging.BitmapPropertySet
+            {
+                { "ImageQuality", new Windows.Graphics.Imaging.BitmapTypedValue(Quality / 100f, Windows.Foundation.PropertyType.Single) },
+                { "JpegYCrCbSubsampling", new Windows.Graphics.Imaging.BitmapTypedValue((byte)3, Windows.Foundation.PropertyType.UInt8) },   // 3 — 4:4:4
+            };
+            using (var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream())
+            {
+                var enc = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.JpegEncoderId, stream, options);
+                enc.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore, Width, Height, 96, 96, bgra);
+                await enc.FlushAsync();
+                var data = new byte[stream.Size];
+                using (var reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0)))
+                {
+                    await reader.LoadAsync((uint)data.Length);
+                    reader.ReadBytes(data);
+                }
+                return data;
+            }
         }
     }
 }

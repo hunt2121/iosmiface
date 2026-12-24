@@ -21,6 +21,17 @@ namespace BandFace
     {
         const int MaxFrames = 120;
 
+        /// <summary>Нерухома картинка в справжньому розмірі екрана браслета; null — не вдалося намалювати</summary>
+        public static BitmapSource Still(byte[] bin, int theme, int color)
+        {
+            try
+            {
+                var u = FaceProject.Unpack(bin);
+                return new FaceRenderer(new FaceProject("preview", null, u.Item1, u.Item2, new ProjectMeta())) { ColorVariant = color }.Render(theme, 1).Image;
+            }
+            catch (Exception) { return null; }
+        }
+
         /// <returns>null — не вдалося намалювати (тоді показуємо вбудоване у файл превʼю).</returns>
         public static PreviewShots Render(byte[] bin, double heightPx)
         {

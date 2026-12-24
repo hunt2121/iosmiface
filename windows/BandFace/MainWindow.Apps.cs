@@ -174,8 +174,10 @@ namespace BandFace
             {
                 if (HomeLiveId != null && _still != null && !_installedIds.Contains(_face.Id))
                 {
-                    var still = _still;
-                    t = new LiveTarget { Id = HomeLiveId, Keep = true, Image = () => Task.FromResult(still) };
+                    // для браслета малюємо окремо, точка в точку під його екран: картинка капсули має інший розмір
+                    BitmapSource still = _still; var data = _faceData;
+                    int theme = _lookStyles == null ? 0 : _lookStyles[_lookStyle].Item2, color = _lookColor;
+                    t = new LiveTarget { Id = HomeLiveId, Keep = true, Image = () => Task.FromResult(FacePreview.Still(data, theme, color) ?? still) };
                 }
             }
             else if (NavStore.IsChecked == true && StoreTab.Visibility == Visibility.Visible) t = StoreTab.LiveLook;
