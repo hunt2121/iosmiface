@@ -18,10 +18,8 @@ namespace BandFace.Protocol
     public sealed class SessionConfig
     {
         public int SessionOpenTimeoutMs = 4000;
-        /// <summary>Лише спарювання Band 11 (Band11.cs). Вхід почався: у цю мить браслет просить систему спаритися</summary>
-        public Action AuthStarted;
-        /// <summary>Лише спарювання Band 11. Браслет прийняв ключ; true — ця сесія завершується, вхід повторюється іншим каналом</summary>
-        public Func<Task<bool>> KeyAccepted;
+        /// <summary>Band 11 на Serial Port: сесія живе, доки є канал; «сесію завершено» браслету не надсилаємо</summary>
+        public bool KeepOpen;
         public int SessionOpenAttempts = 2;
         public List<KeyValuePair<int, byte[]>> OpenParameters;
         public int FileWindow = 12;
@@ -68,6 +66,7 @@ namespace BandFace.Protocol
             t.Start();
         }
 
+        public bool KeepOpen => _cfg.KeepOpen;
         public bool Disposed { get; private set; }
         public void Dispose() { Disposed = true; _input.CompleteAdding(); }
         /// <summary>Браслет сам попросив закрити сесію: довгу сесію (BandLink) після цього не використовуємо</summary>
@@ -120,7 +119,7 @@ namespace BandFace.Protocol
         public async Task CloseAsync()
         {
             FailAll(new BandException(ErrorKind.Cancelled));
-            if (State == SessionState.Open || State == SessionState.Authenticated || State == SessionState.Opening)
+            if (!KeepOpen && (State == SessionState.Open || State == SessionState.Authenticated || State == SessionState.Opening))
             {
                 try { await SessionExchange(SessionControl.Close(), SessionControl.CloseResponse, _cfg.SessionCloseTimeoutMs).ConfigureAwait(false); }
                 catch (Exception) { }
@@ -183,14 +182,13 @@ namespace BandFace.Protocol
                 using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(phoneNonce);
                 _awaitConfirm = false;
                 Log("auth: step 1");
-                if (round == 0) _cfg.AuthStarted?.Invoke();
                 // Браслет у режимі очікування спершу чекає підтвердження користувача на екрані (до кількох десятків секунд)
                 var step2 = await RequestAsync(Command.AuthPhoneNonce(phoneNonce), false, 60000, true, c => c.Matches(Command.Auth, 26)).ConfigureAwait(false);
                 bandNonce = step2.Root.BytesAt(3, 31, 1);
                 bandHmac = step2.Root.BytesAt(3, 31, 2);
                 if (bandNonce == null || bandNonce.Length != 16 || bandHmac == null || bandHmac.Length != 32)
                     throw new BandException(ErrorKind.MalformedResponse, "auth step 2");
-                if (_awaitConfirm && round < 2 && _cfg.KeyAccepted == null)
+                if (_awaitConfirm && round < 2)
                 {
                     // як Mi Fitness: після підтвердження на браслеті повідомляємо статус 7 і починаємо автентифікацію наново
                     Log("auth: confirmed on the band, restarting");
@@ -200,7 +198,6 @@ namespace BandFace.Protocol
                 }
                 if (!Bytes.ConstantTimeEqual(new SessionKeys(authKey, phoneNonce, bandNonce).ExpectedBandHmac(phoneNonce, bandNonce), bandHmac))
                     throw new BandException(ErrorKind.AuthKeyMismatch);
-                if (_cfg.KeyAccepted != null && await _cfg.KeyAccepted().ConfigureAwait(false)) throw new BandException(ErrorKind.Disconnected, "other link");
                 break;
             }
 

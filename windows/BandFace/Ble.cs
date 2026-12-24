@@ -69,8 +69,8 @@ namespace BandFace
         /// (без запиту на браслеті); не вийшло — спарюємо наново, як під час ручного підключення.</param>
         /// <param name="repairIfUnreachable">ручне підключення: якщо зі старим спарюванням пристрій «недосяжний» — спарити наново.
         /// Після збою пристрій може забути спарювання, і тоді Windows зі старим не з'єднається, хоча браслет поруч.</param>
-        /// <param name="serial">лише для Band 11 (Band11.cs); null — BLE</param>
-        public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false, SerialPlan serial = null)
+        /// <param name="serial">назва браслета, лише для Band 11 (Band11.cs); null — BLE</param>
+        public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false, string serial = null)
         {
             int gen = Interlocked.Increment(ref _gen);
             var prev = _active;
@@ -98,7 +98,7 @@ namespace BandFace
 
         void Chk(int gen) { if (gen != Volatile.Read(ref _gen)) throw new OperationCanceledException(); }
 
-        async Task ConnectCore(ulong address, bool reusePairing, bool repairIfUnreachable, SerialPlan serial, int gen)
+        async Task ConnectCore(ulong address, bool reusePairing, bool repairIfUnreachable, string serial, int gen)
         {
             Disconnect();
             if (serial != null) { await ConnectSerial(address, repairIfUnreachable, serial, gen); return; }
@@ -278,8 +278,7 @@ namespace BandFace
             var r = DataReader.FromBuffer(e.CharacteristicValue);
             var b = new byte[e.CharacteristicValue.Length];
             r.ReadBytes(b);
-            var pairing = _pairing;
-            if (pairing != null) pairing.Receive(b); else Data?.Invoke(b);
+            Data?.Invoke(b);
         }
 
         public void Disconnect() { DropSerial(); DropBle(); }

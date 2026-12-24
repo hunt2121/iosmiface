@@ -208,6 +208,7 @@ namespace BandFace
             return new SessionConfig
             {
                 Log = m => Dispatcher.BeginInvoke(new Action(() => AddLog(m))),
+                KeepOpen = _ble.OnSerial,
                 // Band 10 підтверджує 6 частин раз на ~3–4 с незалежно від адаптера (журнал: пакет 514 байтів, ~8 КБ/с) —
                 // з тайм-аутом 3 с ми надсилали частини повторно й лише гальмували передачу. 10 с — лише затримка
                 // відновлення, якщо частина справді загубилася.
@@ -676,7 +677,7 @@ namespace BandFace
             bool ok = false;
             try
             {
-                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto, SerialPlanFor(address, name));
+                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto, SerialName(name));
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 RememberBand(address, name);
@@ -711,7 +712,7 @@ namespace BandFace
             if (await ConnectTo(address, name, true) || !BandRoute.Serial(name) || _cancelConnect || _connecting || _ble.IsConnected || Storage.LoadText("auto") != "1") return;
             // Band 11 ще немає поруч: Windows сама його не під'єднає, тож викликаємо далі
             _whenBack = () => { ApplyBandKey(address, name); _ = ActivateAsync(); };
-            _ble.KeepTrying(address, name);
+            _ = _ble.KeepTrying(address, name);
         }
 
         static bool SavedBand(out ulong address, out string name)
@@ -928,7 +929,7 @@ namespace BandFace
                     stage(S.Get("reconnecting"));
                     ulong address; string bandName;
                     if (!SavedBand(out address, out bandName)) throw;
-                    await _ble.ConnectAsync(address, true, false, SerialPlanFor(address, bandName));
+                    await _ble.ConnectAsync(address, true, false, SerialName(bandName));
                     already = await InstallOnceAsync(key, stage, (f, t) => { frac = f; send(Creator.InstallUpdate.Kind.Uploading, t, null); });
                 }
                 installed = true;

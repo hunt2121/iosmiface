@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Канал Serial Port (звичайний Bluetooth) для Band 11. Як ним підключаємося — Band11.cs.
 using System;
-using System.IO;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using BandFace.Protocol;
-using Windows.Networking.Sockets;
 
 namespace BandFace
 {
@@ -14,26 +12,14 @@ namespace BandFace
     {
         static readonly SemaphoreSlim One = new SemaphoreSlim(1, 1);   // два виклики одного браслета разом Windows не дозволяє (10048)
 
-        readonly Func<byte[], int> _receive; readonly Action<byte[]> _send; readonly Action _finish, _end;
+        readonly Socket _socket;
         readonly SemaphoreSlim _lock = new SemaphoreSlim(1, 1);
         readonly ManualResetEventSlim _ended = new ManualResetEventSlim(false);
         readonly object _gate = new object();
         Action<byte[]> _data; Action<string> _lost; string _why;
         int _closed;
 
-        /// <param name="finish">сказати браслету, що ми закінчили; null — канал цього не вміє</param>
-        SerialLink(Func<byte[], int> receive, Action<byte[]> send, Action finish, Action end)
-        {
-            _receive = receive; _send = send; _finish = finish; _end = end;
-            Read();
-        }
-
-        /// <summary>Канал, який відкрив сам браслет (SerialListener)</summary>
-        public static SerialLink From(StreamSocket s)
-        {
-            var i = s.InputStream.AsStreamForRead(0); var o = s.OutputStream.AsStreamForWrite(0);
-            return new SerialLink(b => i.Read(b, 0, b.Length), b => { o.Write(b, 0, b.Length); o.Flush(); }, null, s.Dispose);
-        }
+        SerialLink(Socket socket) { _socket = socket; Read(); }
 
         public static string Describe(Exception ex) => (ex is SocketException e ? e.ErrorCode + " " : "") + ex.Message;
 
@@ -53,9 +39,7 @@ namespace BandFace
                     throw new TimeoutException("no answer");
                 }
                 try { await t; } catch (Exception) { socket.Close(); throw; }
-                return new SerialLink(b => socket.Receive(b),
-                    b => { for (int off = 0; off < b.Length;) off += socket.Send(b, off, b.Length - off, SocketFlags.None); },
-                    () => socket.Shutdown(SocketShutdown.Send), socket.Close);
+                return new SerialLink(socket);
             }
             finally
             {
@@ -77,6 +61,16 @@ namespace BandFace
             if (why != null) lost(why);
         }
 
+        /// <summary>Спитати версію протоколу (перше, що йде каналом); null — браслет не відповів</summary>
+        public async Task<byte[]> VersionAsync(int ms)
+        {
+            var got = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var all = new byte[0];
+            Attach(b => { all = Bytes.Concat(all, b); var v = SppVersion.Parse(all); if (v != null) got.TrySetResult(v); }, why => got.TrySetResult(null));
+            await WriteAsync(SppVersion.Request());
+            return await Task.WhenAny(got.Task, Task.Delay(ms)) == got.Task ? await got.Task : null;
+        }
+
         void Read()
         {
             new Thread(() =>
@@ -86,7 +80,7 @@ namespace BandFace
                 try
                 {
                     int n;
-                    while ((n = _receive(buf)) > 0)
+                    while ((n = _socket.Receive(buf)) > 0)
                     {
                         var b = new byte[n];
                         Buffer.BlockCopy(buf, 0, b, 0, n);
@@ -106,7 +100,7 @@ namespace BandFace
         public async Task WriteAsync(byte[] frame)
         {
             await _lock.WaitAsync().ConfigureAwait(false);
-            try { await Task.Run(() => _send(frame)).ConfigureAwait(false); }
+            try { await Task.Run(() => { for (int off = 0; off < frame.Length;) off += _socket.Send(frame, off, frame.Length - off, SocketFlags.None); }).ConfigureAwait(false); }
             catch (Exception ex) { Abort(); throw new BandException(ErrorKind.Disconnected, "serial: " + ex.Message); }
             finally { _lock.Release(); }
         }
@@ -120,8 +114,8 @@ namespace BandFace
         void Close()
         {
             if (Interlocked.Exchange(ref _closed, 1) != 0) return;
-            try { if (_finish != null) { _finish(); _ended.Wait(1000); } } catch (Exception) { }
-            try { _end(); } catch (Exception) { }
+            try { _socket.Shutdown(SocketShutdown.Send); _ended.Wait(1000); } catch (Exception) { }
+            _socket.Close();
         }
     }
 }

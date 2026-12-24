@@ -336,13 +336,28 @@ public class BandLinkTests
         Assert.Equal(2, band.Opens);
     }
 
-    /// <summary>Спарювання Band 11: щойно ключ прийнято, вхід тут припиняється</summary>
+    /// <summary>Band 11: сесія лишається відкритою й без дій, а «сесію завершено» браслет не отримує навіть під час виходу</summary>
     [Fact]
-    public async Task PairingStopsWhenKeyIsAccepted()
+    public async Task KeepOpenNeverSendsClose()
     {
-        var band = new FakeBand(Key); int started = 0, accepted = 0;
-        var link = new BandLink(() => new BandSession(band, new SessionConfig { AuthStarted = () => started++, KeyAccepted = () => { accepted++; return Task.FromResult(true); } }), s => band.Session = s, (s, k) => s.AuthenticateAsync(k));
-        await Assert.ThrowsAsync<BandException>(() => link.RunAsync(Key, (s, r) => Task.FromResult(true), () => false));
-        Assert.Equal(1, accepted); Assert.Equal(1, started);
+        var band = new FakeBand(Key);
+        var link = new BandLink(() => new BandSession(band, new SessionConfig { KeepOpen = true, CommandTimeoutMs = 400 }), s => band.Session = s, (s, k) => s.AuthenticateAsync(k)) { IdleMs = 50, AfterAuthMs = 50 };
+        await Faces(link);
+        await Task.Delay(200);
+        await Faces(link);
+        Assert.Equal(1, band.Opens);
+        await link.GoodbyeAsync();
+        Assert.Equal(0, band.Closes);
+        await Faces(link);
+        Assert.Equal(2, band.Opens);
+    }
+
+    [Fact]
+    public void SerialVersionReply()
+    {
+        Assert.Equal("BADCFE00C00300000000EF", BitConverter.ToString(SppVersion.Request()).Replace("-", ""));
+        var reply = new byte[] { 1, 0xBA, 0xDC, 0xFE, 0, 0x40, 6, 0, 0, 0, 0, 2, 1, 0, 0xEF, 0xA5 };
+        Assert.Equal(new byte[] { 2, 1, 0 }, SppVersion.Parse(reply));
+        for (int n = 0; n < 15; n++) Assert.Null(SppVersion.Parse(reply.Take(n).ToArray()));
     }
 }

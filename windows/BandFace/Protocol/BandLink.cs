@@ -86,7 +86,7 @@ namespace BandFace.Protocol
             {
                 int mine = Interlocked.Increment(ref _use);
                 _gate.Release();
-                if (_session != null) _ = CloseWhenIdleAsync(mine);
+                if (_session != null && !_session.KeepOpen) _ = CloseWhenIdleAsync(mine);
             }
         }
 
@@ -99,7 +99,7 @@ namespace BandFace.Protocol
             finally { _gate.Release(); }
         }
 
-        /// <summary>Перед від'єднанням або виходом: завершити сесію, щоб браслет це знав (не довше ніж 2 с)</summary>
+        /// <summary>Перед від'єднанням або виходом: дочекатися дії та завершити сесію (не довше ніж 2 с)</summary>
         public async Task GoodbyeAsync()
         {
             CancelPreview();

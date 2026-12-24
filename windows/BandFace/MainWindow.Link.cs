@@ -23,22 +23,11 @@ namespace BandFace
         static Task LoginAsync(BandSession s, byte[] key) => s.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
 
         /// <summary>Band 11 працює каналом Serial Port (Band11.cs); для інших браслетів — null, тобто BLE</summary>
-        SerialPlan SerialPlanFor(ulong address, string name)
-        {
-            if (!BandRoute.Serial(name)) return null;
-            var saved = Storage.LoadKeyFor(address, name);
-            var key = Bytes.ParseHex(saved.Length > 0 ? saved : KeyBox.Text);
-            return new SerialPlan
-            {
-                Name = name,
-                Session = (t, started, accepted) => { var c = NewConfig(); c.AuthStarted = started; c.KeyAccepted = accepted; return new BandSession(t, c); },
-                Login = s => LoginAsync(s, key ?? new byte[0]),
-            };
-        }
+        static string SerialName(string name) => BandRoute.Serial(name) ? name : null;
 
         Action _whenBack;   // що зробити, коли Band 11, якого не було під час запуску, з'явиться
 
-        /// <summary>Band 11: завершити сесію до закриття каналу. Для BLE — нічого</summary>
+        /// <summary>Band 11: дати дії завершитися до закриття каналу. Для BLE — нічого</summary>
         Task GoodbyeSerialAsync() => _ble.OnSerial ? _link.GoodbyeAsync() : Task.CompletedTask;
 
         /// <summary>Вихід: вікна вже не видно, програма ще мить чекає, поки канал Band 11 закриється правильно</summary>

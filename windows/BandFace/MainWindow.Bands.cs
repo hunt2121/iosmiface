@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using BandFace.Protocol;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Enumeration;
 
@@ -100,9 +101,12 @@ namespace BandFace
         {
             try
             {
-                foreach (var d in await DeviceInformation.FindAllAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true)))
+                var found = (await DeviceInformation.FindAllAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true))).ToList();
+                // Band 11 спарений як звичайний Bluetooth
+                found.AddRange((await DeviceInformation.FindAllAsync(BluetoothDevice.GetDeviceSelectorFromPairingState(true))).Where(d => BandRoute.Serial(d.Name)));
+                foreach (var d in found)
                 {
-                    // Id: «BluetoothLE#BluetoothLE<адреса адаптера>-<адреса браслета>»
+                    // Id: «BluetoothLE#BluetoothLE<адреса адаптера>-<адреса браслета>», у звичайного — «Bluetooth#Bluetooth…»
                     var mac = d.Id.Substring(d.Id.LastIndexOf('-') + 1).Replace(":", "");
                     if (mac.Length != 12 || !ulong.TryParse(mac, NumberStyles.HexNumber, null, out var address)) continue;
                     if ((d.Name ?? "").IndexOf("Band", StringComparison.OrdinalIgnoreCase) < 0) continue;
