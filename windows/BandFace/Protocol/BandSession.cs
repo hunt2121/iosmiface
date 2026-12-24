@@ -18,6 +18,8 @@ namespace BandFace.Protocol
     public sealed class SessionConfig
     {
         public int SessionOpenTimeoutMs = 4000;
+        /// <summary>Вхід почався: у цю мить неспарений браслет просить систему спаритися</summary>
+        public Action AuthStarted;
         public int SessionOpenAttempts = 2;
         public List<KeyValuePair<int, byte[]>> OpenParameters;
         public int FileWindow = 12;
@@ -178,7 +180,10 @@ namespace BandFace.Protocol
                 phoneNonce = new byte[16];
                 using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(phoneNonce);
                 _awaitConfirm = false;
+                // зв'язок міг обірватися, поки ми повідомляли про підтвердження: чекати відповіді вже немає від кого
+                if (State != SessionState.Open) throw new BandException(ErrorKind.Disconnected);
                 Log("auth: step 1");
+                if (round == 0) _cfg.AuthStarted?.Invoke();
                 // Браслет у режимі очікування спершу чекає підтвердження користувача на екрані (до кількох десятків секунд)
                 var step2 = await RequestAsync(Command.AuthPhoneNonce(phoneNonce), false, 60000, true, c => c.Matches(Command.Auth, 26)).ConfigureAwait(false);
                 bandNonce = step2.Root.BytesAt(3, 31, 1);

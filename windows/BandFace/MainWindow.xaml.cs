@@ -207,6 +207,7 @@ namespace BandFace
             return new SessionConfig
             {
                 Log = m => Dispatcher.BeginInvoke(new Action(() => AddLog(m))),
+                AuthStarted = _ble.PairOnAuth,
                 // Band 10 підтверджує 6 частин раз на ~3–4 с незалежно від адаптера (журнал: пакет 514 байтів, ~8 КБ/с) —
                 // з тайм-аутом 3 с ми надсилали частини повторно й лише гальмували передачу. 10 с — лише затримка
                 // відновлення, якщо частина справді загубилася.
@@ -292,7 +293,7 @@ namespace BandFace
             {
                 // що на браслеті й котрий циферблат на екрані — одразу для редактора й магазину; сесія лишається відкритою для перших дій
                 int before = _bandActions;
-                var list = await FacesAsync(key);
+                var list = await EnterAsync(key, my);
                 if (before == _bandActions) ApplyFaces(list);
                 _launchSynced = true;
                 if (Storage.LoadText("notifyWelcome") != "0")
@@ -320,6 +321,30 @@ namespace BandFace
             {
                 AddLog("connect activate: " + ex.Message);
                 if (my == _connectGen) SetStatus(Describe(ex), true);   // інакше вже інший браслет: його ключа ця помилка не стосується
+            }
+        }
+
+        /// <summary>Перший вхід. Після спарювання браслет може розірвати зв'язок: підключаємося й входимо ще раз (не більше двох разів)</summary>
+        async Task<List<WatchfaceEntry>> EnterAsync(byte[] key, int my)
+        {
+            var address = _keyAddr;
+            for (int again = 0; ; again++)
+            {
+                try { return await FacesAsync(key); }
+                catch (Exception ex) when (again < 2 && my == _connectGen && address != 0
+                    && !(ex is BandException k && k.Kind == ErrorKind.AuthKeyMismatch)
+                    && (!_ble.IsConnected || ex is BandException d && d.Kind == ErrorKind.Disconnected))
+                {
+                    AddLog("connect activate: " + ex.Message + " — connecting again");
+                }
+                ulong saved; string name;
+                if (!SavedBand(out saved, out name) || saved != address) throw new BandException(ErrorKind.Disconnected);
+                _connecting = true; _connectingName = name;
+                RefreshBand();
+                try { await _ble.ConnectAsync(address, name, true); }
+                finally { if (my == _connectGen) { _connecting = false; RefreshBand(); } }
+                if (my != _connectGen) throw new OperationCanceledException();
+                SetStatus(S.Get("phPair"), false);
             }
         }
 

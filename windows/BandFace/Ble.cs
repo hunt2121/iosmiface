@@ -32,6 +32,7 @@ namespace BandFace
         BluetoothLEAdvertisementWatcher _watcher;
         readonly SemaphoreSlim _writeLock = new SemaphoreSlim(1, 1);
         int _chunk = 20;
+        volatile bool _pairOnAuth;   // з'єднано без спарювання: браслет попросить його під час входу
         int _gen;            // номер спроби підключення: нова спроба або «Скасувати» робить стару недійсною
         Task _active;        // остання спроба (щоб нова не йшла паралельно зі старою)
 
@@ -225,6 +226,31 @@ namespace BandFace
             gs.MaintainConnection = true;
             _session = gs;
             await OpenGatt(gen, 15000);
+            _pairOnAuth = true;
+        }
+
+        /// <summary>Вхід почався без спарювання: браслет зараз попросить спаритися. Погоджуємося самі: поки Windows чекає натискання
+        /// на своє сповіщення, наші відповіді до браслета не доходять, і він розриває зв'язок (журнал 24 грудня)</summary>
+        public async void PairOnAuth()
+        {
+            var dev = _dev;
+            if (!_pairOnAuth || dev == null) return;
+            _pairOnAuth = false;
+            try
+            {
+                await Task.Delay(300);   // спершу має піти перша команда входу
+                if (!ReferenceEquals(dev, _dev)) return;
+                var custom = dev.DeviceInformation.Pairing.Custom;
+                TypedEventHandler<DeviceInformationCustomPairing, DevicePairingRequestedEventArgs> h = (s, a) => { Info?.Invoke("auth pair request: " + a.PairingKind); a.Accept(); };
+                custom.PairingRequested += h;
+                try
+                {
+                    var r = await custom.PairAsync(DevicePairingKinds.ConfirmOnly, DevicePairingProtectionLevel.Encryption);
+                    Info?.Invoke("auth pair: " + r.Status + " used=" + r.ProtectionLevelUsed);
+                }
+                finally { custom.PairingRequested -= h; }
+            }
+            catch (Exception ex) { Info?.Invoke("auth pair: " + ex.Message); }
         }
 
         /// <summary>Той самий пристрій із новим з'єднанням; спарювання не чіпаємо</summary>
@@ -352,7 +378,7 @@ namespace BandFace
         {
             // Поля обнуляємо одразу, а Dispose (його WinRT може чекати на незавершену операцію й вішати UI) — у фоні.
             var rx = _rx; var ses = _session; var dev = _dev;
-            _session = null; _dev = null; _rx = null; _tx = null; ConnectedName = null;
+            _session = null; _dev = null; _rx = null; _tx = null; ConnectedName = null; _pairOnAuth = false;
             if (rx == null && ses == null && dev == null) return;
             Task.Run(() =>
             {
