@@ -242,10 +242,11 @@ namespace BandFace
             _chunk = Math.Max(gs.MaxPduSize - 3, 20);
             var dev = _dev;
             Task<bool> pairing = null; bool accepted = false, paired = false;
+            async Task<bool> Paired() => pairing != null && await Task.WhenAny(pairing, Task.Delay(15000)) == pairing && await pairing;
             var s = plan.Session(this, () => pairing = PairDuringAuth(dev), async () =>
             {
                 accepted = true;
-                paired = pairing != null && await Task.WhenAny(pairing, Task.Delay(15000)) == pairing && await pairing;
+                paired = await Paired();
                 return true;   // далі — Serial Port
             });
             TypedEventHandler<BluetoothLEDevice, object> lost = (d, o) => { if (d.ConnectionStatus == BluetoothConnectionStatus.Disconnected) s.ConnectionLost(); };
@@ -257,6 +258,13 @@ namespace BandFace
                 await plan.Login(s);
             }
             catch (BandException) when (accepted) { }   // так і має бути: вхід завершується через Serial Port
+            catch (BandException e) when (e.Kind == ErrorKind.AuthKeyMismatch)
+            {
+                // Під час спарювання ця відповідь буває хибною: за мить той самий ключ підходить (Band 10, 24 грудня, 12:59 і 13:46).
+                // Справжня перевірка ключа — через Serial Port
+                Info?.Invoke("pairing: key answer ignored, checking over the serial port");
+                paired = await Paired();
+            }
             finally { _step = null; try { dev.ConnectionStatusChanged -= lost; } catch (Exception) { } s.Dispose(); }
             Chk(gen);
             Disconnect();
