@@ -65,7 +65,8 @@ namespace BandFace.Protocol
             // анімація в кільканадцять разів більша за картинку: вдруге її не передаємо
             for (int attempt = 0; attempt < (gif ? 1 : 2); attempt++)
             {
-                if (!await Session.SendWindowAsync(messages, 3, 1500, IsCurrent).ConfigureAwait(false)) throw new PreviewException(PreviewFailure.Superseded);
+                // вже надіслані частини браслет допрацьовує навіть після переривання: для довгої анімації їх менше, щоб наступний циферблат не чекав
+                if (!await Session.SendWindowAsync(messages, gif ? 2 : 3, 1500, IsCurrent).ConfigureAwait(false)) throw new PreviewException(PreviewFailure.Superseded);
                 var r = await AnswerAsync(gif ? ImageWaitMs * 5 / 2 : ImageWaitMs, "ce").ConfigureAwait(false);
                 if (r != null && r[0] == 'c') return gif;
                 Check();

@@ -219,6 +219,8 @@ namespace BandFace
             if (t?.Id == _target?.Id) { if (t != null) Start(); return; }
             bool replacing = _target != null && _running;
             _target = t;
+            _changed.TrySetResult(true);
+            _changed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _held = false;
             _hideGen++;
             if (t == null) { _ = HideSoonAsync(_hideGen); return; }
@@ -226,6 +228,23 @@ namespace BandFace
             if (Shown != t.Id) SetShown(null);
             if (replacing) _host.Link.CancelPreview();
             Start();
+        }
+
+        /// <summary>Вибрали інший циферблат: чекання анімації попереднього уривається</summary>
+        TaskCompletionSource<bool> _changed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>Анімації, які готуються зараз: повернулися до циферблата — друга така сама робота не потрібна</summary>
+        readonly Dictionary<string, Task<byte[]>> _building = new Dictionary<string, Task<byte[]>>();
+
+        async Task<byte[]> BuildAsync(LiveTarget t)
+        {
+            try
+            {
+                var frames = await t.Animation();
+                var gif = frames == null ? null : await Task.Run(() => BandGif.Encode(frames));
+                if (gif != null && t.Keep) PreviewFiles.Save(t.Id, gif);
+                return gif;
+            }
+            finally { _building.Remove(t.Id); }
         }
 
         /// <summary>Наступний циферблат зазвичай відкривають одразу, тож застосунок на браслеті ще мить чекає</summary>
@@ -316,7 +335,7 @@ namespace BandFace
                 }
                 catch (PreviewException e) when (e.Failure == PreviewFailure.Superseded)
                 {
-                    await Task.Delay(200);   // перервала дія користувача: вона йде першою
+                    if (_target?.Id == t.Id) await Task.Delay(200);   // перервала дія користувача: вона йде першою; вибрали інший циферблат — не чекаємо
                 }
                 catch (PreviewException e) when (e.Failure == PreviewFailure.NotInstalled)
                 {
@@ -360,12 +379,28 @@ namespace BandFace
             var gif = t.Keep ? PreviewFiles.Stored(t.Id, ".gif") : null;
             if (gif == null)
             {
-                var frames = await t.Animation();
-                if (_target?.Id != t.Id || _held) return;
-                gif = frames == null ? null : await Task.Run(() => BandGif.Encode(frames));
-                if (gif != null && t.Keep) PreviewFiles.Save(t.Id, gif);
+                // не затримуємо наступний циферблат: вибрали інший — анімація доготується без нас
+                var changed = _changed.Task;
+                if (!_building.TryGetValue(t.Id, out var build))
+                {
+                    build = BuildAsync(t);
+                    if (!build.IsCompleted) _building[t.Id] = build;
+                }
+                if (await Task.WhenAny(build, changed) != build)
+                {
+                    _ = build.ContinueWith(b => _host.Log("preview: " + b.Exception?.InnerException?.Message), System.Threading.CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.FromCurrentSynchronizationContext());
+                    return;
+                }
+                gif = await build;
                 if (_target?.Id != t.Id || _held) return;
                 if (gif == null) { await NoAnimationAsync(t); return; }
+            }
+            else
+            {
+                // гортають швидко — анімацію не починаємо
+                await Task.WhenAny(Task.Delay(500), _changed.Task);
+                if (_target?.Id != t.Id || _held) return;
             }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             await _host.Link.ShowAnimationAsync(gif, t.Keep ? PreviewFiles.Name(gif) + ".gif" : null, key);
