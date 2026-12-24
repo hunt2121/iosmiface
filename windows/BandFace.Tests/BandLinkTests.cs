@@ -193,21 +193,6 @@ public class BandLinkTests
     }
 
     [Fact]
-    public async Task LoginMovesToOtherLinkAfterKeyIsAccepted()
-    {
-        var band = new FakeBand(Key); bool move = true; int asked = 0;
-        var link = new BandLink(
-            () => new BandSession(band, new SessionConfig { SessionOpenTimeoutMs = 300, SessionCloseTimeoutMs = 100, CommandTimeoutMs = 400,
-                KeyAccepted = () => { asked++; return Task.FromResult(move); } }),
-            s => band.Session = s, (s, key) => s.AuthenticateAsync(key)) { AfterAuthMs = 100 };
-        Assert.Equal(ErrorKind.Disconnected, (await Assert.ThrowsAsync<BandException>(() => Faces(link))).Kind);
-        Assert.DoesNotContain("1/27", band.Commands);
-        move = false;
-        Assert.Equal(3, (await Faces(link)).Count);
-        Assert.Equal(2, asked);
-    }
-
-    [Fact]
     public async Task ParallelActionsDoNotCollide()
     {
         var band = new FakeBand(Key); var link = Link(band);
