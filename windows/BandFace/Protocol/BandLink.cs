@@ -36,6 +36,9 @@ namespace BandFace.Protocol
             _make = make; _current = current; _authenticate = authenticate;
         }
 
+        /// <summary>Браслет не відповідає навіть на відкриття сесії (для Band 11 — канал треба відкрити наново)</summary>
+        public event Action Silent;
+
         public bool Busy => _gate.CurrentCount == 0;
 
         public int Timeout(bool reused) => reused ? ReusedTimeoutMs : FreshTimeoutMs;
@@ -96,6 +99,15 @@ namespace BandFace.Protocol
             finally { _gate.Release(); }
         }
 
+        /// <summary>Перед від'єднанням або виходом: завершити сесію, щоб браслет це знав (не довше ніж 2 с)</summary>
+        public async Task GoodbyeAsync()
+        {
+            CancelPreview();
+            if (!await _gate.WaitAsync(800).ConfigureAwait(false)) return;   // триває дія — просто закриваємо канал
+            async Task Close() { try { await CloseSessionAsync().ConfigureAwait(false); } finally { _gate.Release(); } }
+            await Task.WhenAny(Close(), Task.Delay(1200)).ConfigureAwait(false);
+        }
+
         /// <summary>З'єднання розірвано: сесії на браслеті вже немає</summary>
         public void ConnectionLost() => _session?.ConnectionLost();
 
@@ -134,7 +146,8 @@ namespace BandFace.Protocol
             var s = _make();
             _session = s;
             _current(s);
-            await s.OpenAsync();
+            try { await s.OpenAsync(); }
+            catch (BandException e) when (e.Kind == ErrorKind.SessionOpenFailed) { Silent?.Invoke(); throw; }
             await _authenticate(s, key);
             _key = key;
             try { await s.CommandAsync(Command.AfterAuthMiFitness, slow ? SlowAfterAuthMs : AfterAuthMs); } catch (BandException) { }

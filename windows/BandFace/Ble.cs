@@ -20,7 +20,7 @@ namespace BandFace
     }
 
     /// <summary>BLE: сервіс FE95, сповіщення з 0x5E, запис без відповіді в 0x5F.</summary>
-    sealed class BleTransport : IBandTransport
+    sealed partial class BleTransport : IBandTransport
     {
         static readonly Guid Service = Guid.Parse("0000fe95-0000-1000-8000-00805f9b34fb");
         static readonly Guid RxUuid = Guid.Parse("0000005e-0000-1000-8000-00805f9b34fb");
@@ -41,7 +41,7 @@ namespace BandFace
         public event Action Restored;
         public event Action<string> Info;
         public string ConnectedName { get; private set; }
-        public bool IsConnected => _tx != null && _dev != null && _dev.ConnectionStatus == BluetoothConnectionStatus.Connected;
+        public bool IsConnected => _serial != null || _tx != null && _dev != null && _dev.ConnectionStatus == BluetoothConnectionStatus.Connected;
 
         public void StartScan(Action<FoundBand> found)
         {
@@ -69,7 +69,8 @@ namespace BandFace
         /// (без запиту на браслеті); не вийшло — спарюємо наново, як під час ручного підключення.</param>
         /// <param name="repairIfUnreachable">ручне підключення: якщо зі старим спарюванням пристрій «недосяжний» — спарити наново.
         /// Після збою пристрій може забути спарювання, і тоді Windows зі старим не з'єднається, хоча браслет поруч.</param>
-        public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false)
+        /// <param name="serial">лише для Band 11 (Band11.cs); null — BLE</param>
+        public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false, SerialPlan serial = null)
         {
             int gen = Interlocked.Increment(ref _gen);
             var prev = _active;
@@ -81,7 +82,7 @@ namespace BandFace
                 await Task.WhenAny(prev, Task.Delay(10000));
                 Chk(gen);
             }
-            var t = ConnectCore(address, reusePairing, repairIfUnreachable, gen);
+            var t = ConnectCore(address, reusePairing, repairIfUnreachable, serial, gen);
             _active = t.ContinueWith(_ => { }, TaskContinuationOptions.ExecuteSynchronously);
             try { await t; }
             catch (Exception)
@@ -97,9 +98,10 @@ namespace BandFace
 
         void Chk(int gen) { if (gen != Volatile.Read(ref _gen)) throw new OperationCanceledException(); }
 
-        async Task ConnectCore(ulong address, bool reusePairing, bool repairIfUnreachable, int gen)
+        async Task ConnectCore(ulong address, bool reusePairing, bool repairIfUnreachable, SerialPlan serial, int gen)
         {
             Disconnect();
+            if (serial != null) { await ConnectSerial(address, repairIfUnreachable, serial, gen); return; }
             var d0 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
             if (gen != Volatile.Read(ref _gen)) { try { d0?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
             _dev = d0;
@@ -276,10 +278,13 @@ namespace BandFace
             var r = DataReader.FromBuffer(e.CharacteristicValue);
             var b = new byte[e.CharacteristicValue.Length];
             r.ReadBytes(b);
-            Data?.Invoke(b);
+            var pairing = _pairing;
+            if (pairing != null) pairing.Receive(b); else Data?.Invoke(b);
         }
 
-        public void Disconnect()
+        public void Disconnect() { DropSerial(); DropBle(); }
+
+        void DropBle()
         {
             // Поля обнуляємо одразу, а Dispose (його WinRT може чекати на незавершену операцію й вішати UI) — у фоні.
             var rx = _rx; var ses = _session; var dev = _dev;
@@ -295,6 +300,8 @@ namespace BandFace
 
         public async Task WriteAsync(byte[] frame)
         {
+            var serial = _serial;
+            if (serial != null) { await serial.WriteAsync(frame).ConfigureAwait(false); return; }
             var tx = _tx;
             if (tx == null) throw new BandException(ErrorKind.NotConnected);
             await _writeLock.WaitAsync().ConfigureAwait(false);

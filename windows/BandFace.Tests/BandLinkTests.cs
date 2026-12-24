@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+﻿// SPDX-License-Identifier: MIT
 // Довга сесія на імітації браслета: повторне використання, збої й відновлення.
 using System;
 using System.Collections.Generic;
@@ -311,5 +311,38 @@ public class BandLinkTests
         band.StallAfterParts = band.FileParts + 1;
         await Assert.ThrowsAsync<BandException>(() => install(60000));
         Assert.Equal(3, band.Commands.Count(x => x == "22/0"));
+    }
+
+    /// <summary>Рішення автора: Serial Port лише для Band 11, Band 10 — тільки BLE</summary>
+    [Theory]
+    [InlineData("Xiaomi Smart Band 11 4A85", true)]
+    [InlineData("Xiaomi Smart Band 11", true)]
+    [InlineData("Xiaomi Smart Band 10 E3B4", false)]
+    [InlineData("Xiaomi Smart Band 10 1111", false)]
+    [InlineData("Xiaomi Smart Band 9 Pro", false)]
+    [InlineData("Band", false)]
+    [InlineData(null, false)]
+    public void OnlyBand11UsesSerialPort(string name, bool serial) => Assert.Equal(serial, BandRoute.Serial(name));
+
+    /// <summary>Перед закриттям каналу сесія завершується, і наступна дія входить заново</summary>
+    [Fact]
+    public async Task GoodbyeClosesSession()
+    {
+        var band = new FakeBand(Key); var link = Link(band);
+        await Faces(link);
+        await link.GoodbyeAsync();
+        Assert.False(link.Busy);
+        await Faces(link);
+        Assert.Equal(2, band.Opens);
+    }
+
+    /// <summary>Спарювання Band 11: щойно ключ прийнято, вхід тут припиняється</summary>
+    [Fact]
+    public async Task PairingStopsWhenKeyIsAccepted()
+    {
+        var band = new FakeBand(Key); int started = 0, accepted = 0;
+        var link = new BandLink(() => new BandSession(band, new SessionConfig { AuthStarted = () => started++, KeyAccepted = () => { accepted++; return Task.FromResult(true); } }), s => band.Session = s, (s, k) => s.AuthenticateAsync(k));
+        await Assert.ThrowsAsync<BandException>(() => link.RunAsync(Key, (s, r) => Task.FromResult(true), () => false));
+        Assert.Equal(1, accepted); Assert.Equal(1, started);
     }
 }

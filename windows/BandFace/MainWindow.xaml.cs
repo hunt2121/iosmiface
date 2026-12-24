@@ -68,7 +68,7 @@ namespace BandFace
             InitBtTrace();   // тимчасово, див. BtTrace.cs
             _ble.Data += b => _session?.Receive(b);
             _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _link.ConnectionLost(); AddLog("disconnected"); RefreshBand(); }));
-            _ble.Restored += () => Dispatcher.BeginInvoke(new Action(() => { AddLog("connected again"); RefreshBand(); _live.Connected(); _ = RefreshActiveFaceAsync(true); }));
+            _ble.Restored += () => Dispatcher.BeginInvoke(new Action(() => { AddLog("connected again"); if (_whenBack != null) { var go = _whenBack; _whenBack = null; RefreshBand(); go(); return; } RefreshBand(); _live.Connected(); _ = RefreshActiveFaceAsync(true); }));
             WinNotifications.Arrived += OnWindowsNotification;
             WinNotifications.Log = AddLogSafe;
             if (Storage.LoadText("notifyForward") == "1") Loaded += async (s, e) => await StartForwardAsync();
@@ -136,7 +136,7 @@ namespace BandFace
             Closing += Window_Closing;
             SmoothScroll.Attach(this);
             SystemEvents.UserPreferenceChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply(this)));
-            Closed += (s, e) => { _ble.StopScan(); HidePreviewOnExit(); _link.ConnectionLost(); _ble.Disconnect(); };
+            Closed += (s, e) => { _ble.StopScan(); HidePreviewOnExit(); CloseSerialOnExit(); _link.ConnectionLost(); _ble.Disconnect(); _ble.WaitSerialClosed(); };
             // циферблат могли змінити на самому браслеті, поки вікно було неактивне
             Activated += (s, e) => { if (_launchSynced) _ = RefreshActiveFaceAsync(false); };
         }
@@ -661,9 +661,12 @@ namespace BandFace
                 AskKey(address, name);
                 return false;
             }
+            _whenBack = null;
             _connecting = true; _cancelConnect = false; _connectingName = name;
             int my = ++_connectGen;
             _connectError = null; _waitAddr = 0;
+            await GoodbyeSerialAsync();
+            if (my != _connectGen) return false;
             _link.Reset();   // дії й ключ попереднього браслета до цього не належать
             var ownKey = Storage.LoadKeyFor(address, name);
             if (ownKey.Length > 0) { _keyAddr = address; KeyBox.Text = ownKey; }   // свій ключ — ще до підключення
@@ -673,7 +676,7 @@ namespace BandFace
             bool ok = false;
             try
             {
-                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto);
+                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto, SerialPlanFor(address, name));
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 RememberBand(address, name);
@@ -705,7 +708,10 @@ namespace BandFace
             if (Storage.LoadText("auto") != "1" || !KeyValid || _ble.IsConnected) return;
             ulong address; string name;
             if (!SavedBand(out address, out name)) return;
-            await ConnectTo(address, name, true);
+            if (await ConnectTo(address, name, true) || !BandRoute.Serial(name) || _cancelConnect || _connecting || _ble.IsConnected || Storage.LoadText("auto") != "1") return;
+            // Band 11 ще немає поруч: Windows сама його не під'єднає, тож викликаємо далі
+            _whenBack = () => { ApplyBandKey(address, name); _ = ActivateAsync(); };
+            _ble.KeepTrying(address, name);
         }
 
         static bool SavedBand(out ulong address, out string name)
@@ -716,9 +722,11 @@ namespace BandFace
             return saved.Length > 1 && ulong.TryParse(saved[0], System.Globalization.NumberStyles.HexNumber, null, out address);
         }
 
-        void Disconnect_Click(object sender, RoutedEventArgs e)
+        async void Disconnect_Click(object sender, RoutedEventArgs e)
         {
-            _connectGen++; _waitAddr = 0;
+            int my = ++_connectGen; _waitAddr = 0; _whenBack = null;
+            await GoodbyeSerialAsync();
+            if (my != _connectGen) return;
             _link.Reset();
             _ble.Disconnect();
             // «Від'єднати» вимикає автопідключення до наступного ручного підключення
@@ -920,7 +928,7 @@ namespace BandFace
                     stage(S.Get("reconnecting"));
                     ulong address; string bandName;
                     if (!SavedBand(out address, out bandName)) throw;
-                    await _ble.ConnectAsync(address, true);
+                    await _ble.ConnectAsync(address, true, false, SerialPlanFor(address, bandName));
                     already = await InstallOnceAsync(key, stage, (f, t) => { frac = f; send(Creator.InstallUpdate.Kind.Uploading, t, null); });
                 }
                 installed = true;
