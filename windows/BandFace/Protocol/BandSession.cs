@@ -20,6 +20,8 @@ namespace BandFace.Protocol
         public int SessionOpenTimeoutMs = 4000;
         /// <summary>Вхід почався: у цю мить неспарений браслет просить систему спаритися</summary>
         public Action AuthStarted;
+        /// <summary>Браслет прийняв ключ; true — далі іншим каналом: ця сесія завершується, вхід повторюється там</summary>
+        public Func<Task<bool>> KeyAccepted;
         public int SessionOpenAttempts = 2;
         public List<KeyValuePair<int, byte[]>> OpenParameters;
         public int FileWindow = 12;
@@ -194,6 +196,7 @@ namespace BandFace.Protocol
                 if (_awaitConfirm) Log("auth: confirmed on the band");
                 if (!Bytes.ConstantTimeEqual(new SessionKeys(authKey, phoneNonce, bandNonce).ExpectedBandHmac(phoneNonce, bandNonce), bandHmac))
                     throw new BandException(ErrorKind.AuthKeyMismatch);
+                if (_cfg.KeyAccepted != null && await _cfg.KeyAccepted().ConfigureAwait(false)) throw new BandException(ErrorKind.Disconnected, "other link");
                 break;
             }
 

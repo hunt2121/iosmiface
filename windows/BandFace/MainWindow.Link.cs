@@ -21,15 +21,18 @@ namespace BandFace
 
         static Task LoginAsync(BandSession s, byte[] key) => s.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
 
-        /// <summary>Нове спарювання (див. BleTransport.PairWithLogin); ключа немає — null</summary>
+        /// <summary>Нове спарювання (див. SerialPairing.cs); ключа немає — null</summary>
         PairingPlan PlanFor(ulong address, string name)
         {
             var saved = Storage.LoadKeyFor(address, name);
             var key = Bytes.ParseHex(saved.Length > 0 ? saved : KeyBox.Text);
             if (key == null || key.Length != 16) return null;
+            var id = address.ToString("X");
             return new PairingPlan
             {
-                Session = (t, started) => { var c = NewConfig(); c.AuthStarted = started; return new BandSession(t, c); },
+                Done = Storage.LoadText("pairedBands").Split('|').Contains(id),
+                Finished = () => { var all = Storage.LoadText("pairedBands").Split('|').Where(x => x.Length > 0).ToList(); if (!all.Contains(id)) { all.Add(id); Storage.SaveText("pairedBands", string.Join("|", all)); } },
+                Session = (t, started, accepted) => { var c = NewConfig(); c.AuthStarted = started; c.KeyAccepted = accepted; return new BandSession(t, c); },
                 Paired = () => Dispatcher.BeginInvoke(new Action(() => { if (_connecting) SetStatus(S.Get("phAuth"), false); })),
                 Login = s => LoginAsync(s, key),
                 Welcome = async s =>

@@ -275,7 +275,7 @@ namespace BandFace
             else
             {
                 NavFaces.IsChecked = true;   // там видно хід підключення й прохання підтвердити на браслеті
-                _ = ConnectTo(address, _waitName, false);
+                _ = ConnectTo(address, _waitName, false, true);
             }
         }
 
@@ -286,7 +286,7 @@ namespace BandFace
         {
             var key = Bytes.ParseHex(KeyBox.Text);
             if (key == null || key.Length != 16 || !_ble.IsConnected) return;
-            SetStatus(S.Get("phAuth"), false);
+            SetStatus(S.Get("phPair"), false);
             int my = _connectGen;
             try
             {
@@ -624,7 +624,7 @@ namespace BandFace
             row.Children.Add(rs);
             _rssi[address] = rs;
             var b = new Button { Content = row, Style = (Style)FindResource("Btn"), Height = 36, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(14, 0, 14, 0), MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 360 };
-            b.Click += async (s, a) => await ConnectTo(address, name, false);
+            b.Click += async (s, a) => await ConnectTo(address, name, false, saved);
             DeviceList.Children.Add(b);
         }
 
@@ -643,7 +643,8 @@ namespace BandFace
         }
 
         /// <summary>auto — автопідключення під час запуску: тихо, з наявним спарюванням.</summary>
-        async Task<bool> ConnectTo(ulong address, string name, bool auto)
+        /// <param name="reuse">спершу пробувати наявне спарювання (автопідключення й збережений пристрій)</param>
+        async Task<bool> ConnectTo(ulong address, string name, bool auto, bool? reuse = null)
         {
             if (_connecting) return false;
             // ключа немає — просимо одразу: без нього підключення нічого не дасть
@@ -665,7 +666,7 @@ namespace BandFace
             bool ok = false;
             try
             {
-                await _ble.ConnectAsync(address, PlanFor(address, name));
+                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto, PlanFor(address, name));
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 Storage.SaveText("band", address.ToString("X") + "|" + name);
@@ -914,7 +915,7 @@ namespace BandFace
                     stage(S.Get("reconnecting"));
                     ulong address; string bandName;
                     if (!SavedBand(out address, out bandName)) throw;
-                    await _ble.ConnectAsync(address);
+                    await _ble.ConnectAsync(address, true);
                     already = await InstallOnceAsync(key, stage, (f, t) => { frac = f; send(Creator.InstallUpdate.Kind.Uploading, t, null); });
                 }
                 installed = true;
