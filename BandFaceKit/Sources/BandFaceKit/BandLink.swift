@@ -46,6 +46,8 @@ public actor BandLink {
     var previewShowing = false
     var previewNumber = 0
     var previewTurn = 0
+    /// Застосунок на браслеті може відповісти не одразу: дожовує кинуту передачу
+    var previewBusy = false
 
     /// `makeSession` створює сесію й підписує її на дані браслета (кожен виклик — нова сесія).
     /// `onSessionEnd` — відписати: закрита сесія не повинна підтверджувати кадри, призначені Mi Fitness.

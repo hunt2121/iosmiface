@@ -1,10 +1,8 @@
-// Сторінка міні-застосунку «превʼю на браслеті»: картинка або анімація (GIF) з телефона на весь екран.
+// Сторінка міні-застосунку «превʼю на браслеті»: картинка з телефона на весь екран.
 // Поки вантажиться — кільце точно по центру екрана, а попередня картинка затемнена; до першої картинки — start.jpg.
 // Телефон → браслет (текст):
-//   S<n>:<ключ>[:1]                    показати збережену картинку (немає — відповідь m<n>)
-//   I<n>:<ext>:<байтів>[:<ключ>[:1]]   початок картинки; з ключем вона зберігається на наступні рази
-//                                      «1» наприкінці: далі буде анімація цього ж циферблата — кільце лишається
-//   F                                  анімації не буде: прибрати кільце
+//   S<n>:<ключ>                    показати збережену картинку (немає — відповідь m<n>)
+//   I<n>:<ext>:<байтів>[:<ключ>]   початок картинки; з ключем вона зберігається на наступні рази
 //   D<зсув>:<base64>               частина; новий I скасовує незавершену картинку
 //   K (раз на 3 с)                 телефон ще на сторінці циферблата; X — закритися; P<n>:… — перевірка розміру
 // Браслет → телефон: hello, c<n> (показано), m<n>, e<n>:<помилка>, p<n>:<отримано>,
@@ -43,7 +41,7 @@ export default function (g, e2, m3, exp, a5) {
     return at
   }
 
-  var DIR = 'internal://files/', KEEP = 40, KEEP_GIF = 10, START = '/common/start.jpg', SILENCE = 11000, LOST = 4000, none = function () {}
+  var DIR = 'internal://files/', KEEP = 40, START = '/common/start.jpg', SILENCE = 11000, LOST = 4000, none = function () {}
 
   function vm(mod) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
@@ -51,7 +49,7 @@ export default function (g, e2, m3, exp, a5) {
     mod.exports.default = {
       private: { src: START, shown: false, busy: false, percent: 0, note: '' },
       onInit() {
-        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = START; this.due = false; this.more = false; this.gone = false; this.tick = 0
+        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = START; this.due = false; this.gone = false; this.tick = 0
         this.heard = Date.now()
         if (!link || !file) { this.note = 'no ' + fails.join(' '); return }
         try {
@@ -91,7 +89,6 @@ export default function (g, e2, m3, exp, a5) {
         if (k === 'D') return this.part(d, p)
         if (k === 'K') return
         if (k === 'X') return this.quit()
-        if (k === 'F') { this.more = this.busy = false; return }
         if (!this.shown) this.busy = true
         if (k === 'P') return this.say('p' + d.slice(1, p) + ':' + d.length)
         var h = d.slice(1).split(':')
@@ -99,10 +96,8 @@ export default function (g, e2, m3, exp, a5) {
         this.got = null
         if (k === 'S') {
           var n = this.n, uri = DIR + 'c_' + h[1]
-          this.more = h[2] === '1'
           file.access({ uri: uri, success: () => { if (this.n === n) this.show(uri) }, fail: () => this.say('m' + n) })
         } else if (k === 'I') {
-          this.more = h[4] === '1'
           this.percent = 0
           this.busy = true
           this.got = { name: h[3] ? 'c_' + h[3] : 'p' + Date.now() + '.' + h[1], temp: !h[3], size: +h[2],
@@ -148,7 +143,7 @@ export default function (g, e2, m3, exp, a5) {
         this.drop(this.old); this.old = ''
         this.settle()
       },
-      settle() { this.percent = 0; this.busy = this.more },
+      settle() { this.percent = 0; this.busy = false },
       // пошкоджений збережений файл прибираємо й повертаємо попередню картинку: телефон надішле його знову
       bad() {
         if (this.src === START) return
@@ -159,19 +154,18 @@ export default function (g, e2, m3, exp, a5) {
         this.say('e' + this.n + ':image')
       },
       drop(uri) { if (uri) try { file.delete({ uri: uri, success: none, fail: none }) } catch (x) {} },
-      // зайві збережені картинки — найдавніші; тимчасові, що лишилися з минулих разів, — усі
+      // зайві збережені картинки — найдавніші; тимчасові з минулих разів і анімації версії 1.3.0 — усі
       tidy() {
         if (this.gone) return
         try {
           file.list({ uri: DIR, success: r => {
-            var saved = [], moving = []
+            var saved = []
             ;(r && r.fileList || []).forEach(f => {
               var name = f.uri.split('/').pop()
-              if (name.indexOf('c_') === 0) (/\.gif$/.test(name) ? moving : saved).push(f)
-              else if (/^p\d+\./.test(name) && f.uri !== this.src && f.uri !== this.temp) this.drop(f.uri)
+              if (name.indexOf('c_') === 0 && !/\.gif$/.test(name)) saved.push(f)
+              else if (/^(p\d+\.|c_)/.test(name) && f.uri !== this.src && f.uri !== this.temp) this.drop(f.uri)
             })
-            var newest = (a, b) => (b.lastModifiedTime || 0) - (a.lastModifiedTime || 0)
-            saved.sort(newest).slice(KEEP).concat(moving.sort(newest).slice(KEEP_GIF))
+            saved.sort((a, b) => (b.lastModifiedTime || 0) - (a.lastModifiedTime || 0)).slice(KEEP)
               .forEach(f => { if (f.uri !== this.src) this.drop(f.uri) })
           }, fail: none })
         } catch (x) {}

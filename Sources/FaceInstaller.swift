@@ -133,12 +133,8 @@ final class FaceInstaller {
     }
 
     /// Превʼю на браслеті (BandPreview внизу файла)
-    func showPreview(_ jpeg: Data, key: String?, animation: String?, more: Bool, authKey: [UInt8]) async throws -> Bool {
-        try await run(authKey: authKey) { try await $0.showPreview(jpeg, key: key, animation: animation, more: more, authKey: authKey) }
-    }
-
-    func showAnimation(_ gif: Data, key: String?, authKey: [UInt8]) async throws {
-        try await run(authKey: authKey) { try await $0.showAnimation(gif, key: key, authKey: authKey) }
+    func showPreview(_ jpeg: Data, key: String?, authKey: [UInt8]) async throws {
+        try await run(authKey: authKey) { try await $0.showPreview(jpeg, key: key, authKey: authKey) }
     }
 
     /// Перша команда Mi Fitness після автентифікації (2/92: 4.59.1 = 2)
@@ -364,7 +360,7 @@ final class BandPreview: BandPreviewState {
     enum Work { case installing, removing }
     @Published private(set) var working: Work?
 
-    private struct Target { let id: String; let image: UIImage; let keep: Bool; let animation: (@Sendable () -> Data?)? }
+    private struct Target { let id: String; let image: UIImage; let keep: Bool }
     private var target: Target?
     /// Циферблат, який треба показати, але не зараз: щойно встановили або перемкнули інший — його й видно на браслеті
     private var held = false
@@ -373,9 +369,8 @@ final class BandPreview: BandPreviewState {
     private var lastTouch = Date()
     private static let restAfter: TimeInterval = 60
     private lazy var touches = TouchWatcher { [weak self] in self?.touched() }
-    /// Картинку якого циферблата браслет уже показав і з анімацією якого все вирішено (показано або не вийшло)
+    /// Картинку якого циферблата браслет уже показав
     private var sentID: String?
-    private var movedID: String?
     /// Застосунок згорнули або зв'язок зник: до наступного підключення нічого не показуємо
     private var offline = false
     private var loop: Task<Void, Never>?
@@ -528,18 +523,15 @@ final class BandPreview: BandPreviewState {
 
     // MARK: Показ
 
+    /// На браслеті лише нерухома картинка: `animation` не використовуємо
     override func show(_ id: String, image: UIImage, keep: Bool, animation: (@Sendable () -> Data?)? = nil) {
         guard enabled else { return }
         hiding?.cancel()
         held = false
         wake()
-        if let target, target.id == id, sentID == id {
-            // у магазині анімація може завантажитися пізніше за картинку
-            guard target.animation == nil, animation != nil else { return }
-            movedID = nil
-        }
+        guard target?.id != id || sentID != id else { return }
         let replacing = target?.id != id && loop != nil
-        target = Target(id: id, image: image, keep: keep, animation: animation)
+        target = Target(id: id, image: image, keep: keep)
         if shown != id { shown = nil }
         if replacing, let link = ble?.link { Task { await link.cancelPreview() } }
         start()
@@ -591,7 +583,6 @@ final class BandPreview: BandPreviewState {
     func disconnected() {
         offline = true
         sentID = nil
-        movedID = nil
         shown = nil
         keeping?.cancel()
     }
@@ -605,7 +596,6 @@ final class BandPreview: BandPreviewState {
     private func close() async {
         keeping?.cancel()
         sentID = nil
-        movedID = nil
         shown = nil
         guard let link = ble?.link, let key else { return }
         await link.closePreview(authKey: key)
@@ -616,60 +606,33 @@ final class BandPreview: BandPreviewState {
         loop = Task { await run() }
     }
 
-    /// Спершу картинка, а якщо циферблат анімований — далі його анімація
     private func run() async {
         defer { loop = nil }
-        while let t = target, t.id != sentID || (t.animation != nil && t.id != movedID),
-              !held, !resting, !offline, working == nil, enabled, ready, let ble, let key {
-            let moving = t.id == sentID
+        while let t = target, t.id != sentID, !held, !resting, !offline, working == nil, enabled, ready, let ble, let key {
             do {
-                if moving { try await animate(t, ble, key) } else { try await picture(t, ble, key) }
+                try await picture(t, ble, key)
             } catch BandLink.LinkError.superseded {
                 // перервала дія користувача: вона йде першою
-                try? await Task.sleep(nanoseconds: 200_000_000)
+                if target?.id == t.id { try? await Task.sleep(nanoseconds: 200_000_000) }   // вибрали інший циферблат — не чекаємо
             } catch BandFaceKit.BandPreview.Failure.notInstalled {
                 if working == nil, let device { turn(false, device) }
                 return
             } catch {
                 ble.debug("preview: \(error)")
-                guard target?.id == t.id else { continue }   // уже вибрали інший — показуємо його
-                guard moving else { return }                 // не вийшло — чекаємо наступного циферблата
-                await noAnimation(t, ble)                    // лишаємо картинку
+                // не вийшло — чекаємо наступного циферблата; якщо його вже вибрали, показуємо його
+                if target?.id == t.id { return }
             }
         }
     }
 
     private func picture(_ t: Target, _ ble: BLEManager, _ key: [UInt8]) async throws {
         guard let picture = await PreviewFiles.jpeg(t.image, id: t.id, keep: t.keep) else { target = nil; return }
-        var saved: (data: Data, key: String?)?
-        if t.animation != nil, t.keep { saved = await PreviewFiles.savedAnimation(id: t.id) }
         guard target?.id == t.id, !held, !offline else { return }
-        let moved = try await FaceInstaller(ble: ble).showPreview(picture.data, key: picture.key, animation: saved?.key,
-                                                                  more: t.animation != nil, authKey: key)
+        try await FaceInstaller(ble: ble).showPreview(picture.data, key: picture.key, authKey: key)
         guard target?.id == t.id, !held, !offline else { return }
         sentID = t.id
-        if moved { movedID = t.id }
         shown = t.id
         keepAlive()
-    }
-
-    private func animate(_ t: Target, _ ble: BLEManager, _ key: [UInt8]) async throws {
-        guard let make = t.animation, let gif = await PreviewFiles.animation(id: t.id, keep: t.keep, make) else {
-            return await noAnimation(t, ble)
-        }
-        guard target?.id == t.id, !held, !offline else { return }
-        let start = Date()
-        try await FaceInstaller(ble: ble).showAnimation(gif.data, key: gif.key, authKey: key)
-        ble.debug(String(format: "preview: GIF %d KB, %.1f s", gif.data.count / 1024, Date().timeIntervalSince(start)))
-        guard target?.id == t.id, !held, !offline else { return }
-        movedID = t.id
-        keepAlive()
-    }
-
-    private func noAnimation(_ t: Target, _ ble: BLEManager) async {
-        guard target?.id == t.id else { return }
-        movedID = t.id
-        await ble.link?.skipAnimation()
     }
 
     /// Застосунок на браслеті закривається після 11 с тиші: поки циферблат відкрито на телефоні, нагадуємо про себе.
@@ -686,7 +649,7 @@ final class BandPreview: BandPreviewState {
                     return
                 }
                 guard await link.keepPreview(authKey: key) else {
-                    if !Task.isCancelled { shown = nil; sentID = nil; movedID = nil }
+                    if !Task.isCancelled { shown = nil; sentID = nil }
                     return
                 }
             }
@@ -717,7 +680,7 @@ private final class TouchWatcher: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
-/// Готові до передачі превʼю розміру екрана браслета: JPEG і GIF. Останні 40 тих і інших лежать на диску.
+/// Готові до передачі превʼю розміру екрана браслета (JPEG). Останні 40 лежать на диску — як і на браслеті.
 enum PreviewFiles {
     static let limit = 40
     private static let folder: URL? = {
@@ -742,27 +705,6 @@ enum PreviewFiles {
         }.value
     }
 
-    /// Анімація з диска; nil — ще не робили
-    static func savedAnimation(id: String) async -> (data: Data, key: String?)? {
-        await Task.detached(priority: .userInitiated) { () -> (data: Data, key: String?)? in
-            guard let file = animationFile(id), let data = try? Data(contentsOf: file) else { return nil }
-            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
-            return (data, name(data) + ".gif")
-        }.value
-    }
-
-    static func animation(id: String, keep: Bool, _ make: @escaping @Sendable () -> Data?) async -> (data: Data, key: String?)? {
-        if keep, let saved = await savedAnimation(id: id) { return saved }
-        return await Task.detached(priority: .userInitiated) { () -> (data: Data, key: String?)? in
-            guard let data = make() else { return nil }
-            guard keep else { return (data, nil) }
-            if let file = animationFile(id) { try? data.write(to: file, options: .atomic); prune() }
-            return (data, name(data) + ".gif")
-        }.value
-    }
-
-    private static func animationFile(_ id: String) -> URL? { folder?.appendingPathComponent(name(Data(id.utf8)) + ".gif") }
-
     private static func render(_ image: UIImage) -> Data? {
         FaceInstaller.bandSized(image).jpegData(compressionQuality: 0.45)
     }
@@ -773,13 +715,11 @@ enum PreviewFiles {
 
     /// Зайві — ті, які найдовше не показували
     private static func prune() {
-        guard let folder, let all = try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        guard let folder, let files = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.contentModificationDateKey]), files.count > limit else { return }
         func date(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
-        for kind in ["jpg", "gif"] {
-            for url in all.filter({ $0.pathExtension == kind }).map({ ($0, date($0)) }).sorted(by: { $0.1 > $1.1 }).dropFirst(limit).map(\.0) {
-                try? FileManager.default.removeItem(at: url)
-            }
+        for url in files.map({ ($0, date($0)) }).sorted(by: { $0.1 > $1.1 }).dropFirst(limit).map(\.0) {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 }
