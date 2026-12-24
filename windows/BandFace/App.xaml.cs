@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 using BandFace.Faces;
 
 namespace BandFace
@@ -20,6 +21,20 @@ namespace BandFace
             // (інакше нова підказка з'являється миттєво й не там, де зупинилась миша)
             System.Windows.Controls.ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(500));
             System.Windows.Controls.ToolTipService.BetweenShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(0));
+        }
+
+        /// <summary>Арабські написи читаються справа наліво, а розташування вікна лишається як в інших мовах:
+        /// напрямок має лише сам напис, вирівнювання (воно рахується від напрямку) міняється так, щоб напис стояв на тому ж місці</summary>
+        static void ArabicText(object sender, SizeChangedEventArgs e)
+        {
+            var t = (TextBlock)sender;
+            bool arabic = false;
+            foreach (var c in t.Text) if (c >= '\u0620' && c <= '\u064a') { arabic = true; break; }
+            var dir = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            if (t.FlowDirection == dir) return;
+            t.FlowDirection = dir;
+            if (t.TextAlignment == TextAlignment.Left) t.TextAlignment = TextAlignment.Right;
+            else if (t.TextAlignment == TextAlignment.Right) t.TextAlignment = TextAlignment.Left;
         }
 
         protected override void OnStartup(StartupEventArgs e)
@@ -44,6 +59,8 @@ namespace BandFace
             if (LangPack.Active)
                 FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
                     new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage(CultureInfo.CurrentUICulture.IetfLanguageTag)));
+            if (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar")
+                EventManager.RegisterClassHandler(typeof(TextBlock), FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler(ArabicText));
             Theme.Mode = Storage.LoadText("theme", "system");
             Theme.Apply(null); // ресурси кольорів мають існувати до створення вікна
             Theme.HookAllWindows();

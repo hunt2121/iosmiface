@@ -104,9 +104,9 @@ namespace BandFace.Creator
             EmptyText.Text = S.Get("emptyText");
             AddFontBtn.Content = S.Get("addFont");
             FontsBackBtn.ToolTip = S.Get("back");
-            FontsLabel.Text = S.Get("userFonts").ToUpper(System.Globalization.CultureInfo.CurrentUICulture);
+            FontsLabel.Text = LangPack.Upper(S.Get("userFonts"));
             FontsNote.Text = S.Get("userFontsNote");
-            SysFontsLabel.Text = S.Get("sysFonts").ToUpper(System.Globalization.CultureInfo.CurrentUICulture);
+            SysFontsLabel.Text = LangPack.Upper(S.Get("sysFonts"));
             FontSearch.ToolTip = S.Get("searchFonts");
         }
 

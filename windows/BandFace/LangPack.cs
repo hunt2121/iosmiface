@@ -64,24 +64,13 @@ namespace BandFace
                     for (string line; (line = r.ReadLine()) != null;)
                     {
                         int i = line.IndexOf('=');
-                        if (i <= 0) continue;
-                        string key = line.Substring(0, i), text = line.Substring(i + 1).Replace("\\n", "\n");
-                        d[key] = code == "ar" ? RightToLeft(key, text) : text;
+                        if (i > 0) d[line.Substring(0, i)] = line.Substring(i + 1).Replace("\\n", "\n");
                     }
             }
             return d;
         }
 
-        /// <summary>Арабська в розташуванні зліва направо: без позначок напрямку розділові знаки, числа й латиниця стають не на свої місця.
-        /// Назви, що зберігаються у файлах або йдуть на браслет, лишаються без позначок.</summary>
-        static string RightToLeft(string key, string text)
-        {
-            if (key == "editor.copySuffix" || key == "app.faceN" || key.StartsWith("app.welcome")) return text;
-            if (System.Linq.Enumerable.All(text, c => char.IsWhiteSpace(c) || c >= '\u0600' && c <= '\u06ff' && c != '\u060c')) return text;
-            var lines = text.Split('\n');
-            for (int i = 0; i < lines.Length; i++)
-                if (System.Linq.Enumerable.Any(lines[i], c => c >= '\u0600' && c <= '\u06ff')) lines[i] = "\u202b" + lines[i] + "\u202c";
-            return string.Join("\n", lines);
-        }
+        /// <summary>Заголовок великими літерами за правилами мови інтерфейсу; назва Xiaomi — латиницею й у турецькій</summary>
+        public static string Upper(string text) => text.ToUpper(CultureInfo.CurrentUICulture).Replace("X\u0130AOM\u0130", "XIAOMI");
     }
 }

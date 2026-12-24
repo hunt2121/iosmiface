@@ -16,9 +16,9 @@ on:
         type: boolean
         default: false
       langs:
-        description: "Зняти основні сторінки кожною мовою"
-        type: boolean
-        default: false
+        description: "Зняти основні сторінки мовами: all або коди через кому"
+        type: string
+        default: ""
       scroll:
         description: "Діагностика прокрутки правого стовпця (без релізу)"
         type: boolean
@@ -147,7 +147,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Language screenshots
-        if: ${{ inputs.langs }}
+        if: ${{ inputs.langs != '' && inputs.langs != null }}
         shell: pwsh
         run: |
           $dir = "$env:APPDATA\BandFace"; New-Item $dir -ItemType Directory -Force | Out-Null
@@ -157,7 +157,8 @@ jobs:
             $p.WaitForExit(40000) | Out-Null
             if (!$p.HasExited) { Stop-Process $p -Force; Write-Output "::warning::timeout $name" } elseif ($p.ExitCode -ne 0) { Write-Output "::warning::exit $($p.ExitCode) for $name" }
           }
-          foreach ($l in "uk","ja","fr","de","pl","zh","es","pt","it","tr","ko","vi","id","cs","ar") {
+          $list = "${{ inputs.langs }}"; if ($list -eq "all") { $list = "uk,ja,fr,de,pl,zh,es,pt,it,tr,ko,vi,id,cs,ar" }
+          foreach ($l in $list.Split(",")) {
             Set-Content "$dir\lang.txt" $l -NoNewline
             Shot "$l-1faces" "--page=faces"; Shot "$l-2apps" "--page=apps --demo-app"; Shot "$l-3settings" "--page=settings"
             Shot "$l-4key" "--page=key"; Shot "$l-5list" "--page=editor"; Shot "$l-6editor" "--demo"; Shot "$l-7gallery" "--demo=gallery"

@@ -92,7 +92,7 @@ namespace BandFace.Creator
             ListBoxItem sel = null;
             void Header(string text, bool sub)
             {
-                var h = new TextBlock { Text = sub ? text : text.ToUpper(System.Globalization.CultureInfo.CurrentUICulture), FontSize = sub ? 11 : 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, sub ? 4 : 10, 0, 2) };
+                var h = new TextBlock { Text = sub ? text : LangPack.Upper(text), FontSize = sub ? 11 : 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, sub ? 4 : 10, 0, 2) };
                 h.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
                 list.Items.Add(new ListBoxItem { Content = h, IsEnabled = false, Focusable = false });
             }

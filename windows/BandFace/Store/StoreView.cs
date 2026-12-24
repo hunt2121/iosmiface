@@ -927,7 +927,7 @@ namespace BandFace.Store
             var ic = Icon(icon, icon == "band" ? 14 : 11, BrushOf("Sub"));
             ic.VerticalAlignment = VerticalAlignment.Center;
             sp.Children.Add(ic);
-            sp.Children.Add(new TextBlock { Text = text.ToUpper(System.Globalization.CultureInfo.CurrentUICulture), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = BrushOf("Sub"),
+            sp.Children.Add(new TextBlock { Text = LangPack.Upper(text), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = BrushOf("Sub"),
                 Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             return sp;
         }

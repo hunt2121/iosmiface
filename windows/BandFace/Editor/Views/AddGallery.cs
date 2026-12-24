@@ -132,7 +132,7 @@ namespace BandFace.Creator
             body.Children.Add(left);
 
             var pane = new StackPanel { Margin = new Thickness(16, 0, 0, 0) };
-            pane.Children.Add(new TextBlock { Text = S.Get("howItLooks").ToUpper(System.Globalization.CultureInfo.CurrentUICulture), FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+            pane.Children.Add(new TextBlock { Text = LangPack.Upper(S.Get("howItLooks")), FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
             previewFace.Child = preview;
             previewFace.BorderThickness = new Thickness(3);
             previewFace.BorderBrush = new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x8A));
@@ -391,7 +391,7 @@ namespace BandFace.Creator
             {
                 var items = list.Where(Match).ToList();
                 if (items.Count == 0) return;
-                var h = new TextBlock { Text = S.Get(titleKey).ToUpper(System.Globalization.CultureInfo.CurrentUICulture), FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 2) };
+                var h = new TextBlock { Text = LangPack.Upper(S.Get(titleKey)), FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 2) };
                 h.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
                 sources.Items.Add(new ListBoxItem { Content = h, IsEnabled = false, Focusable = false });
                 foreach (var x in items)

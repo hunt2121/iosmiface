@@ -76,7 +76,7 @@ namespace BandFace.Creator
 
         public static TextBlock Header(string text) => new TextBlock
         {
-            Text = text.ToUpper(CultureInfo.CurrentUICulture), FontSize = 11, FontWeight = FontWeights.SemiBold,
+            Text = LangPack.Upper(text), FontSize = 11, FontWeight = FontWeights.SemiBold,
             Foreground = Res("Sub"), Margin = new Thickness(0, 18, 0, 8),
         };
 
