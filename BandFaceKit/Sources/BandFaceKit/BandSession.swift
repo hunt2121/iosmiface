@@ -440,6 +440,9 @@ public actor BandSession {
             return
         }
         sessionWaiter = nil
+        // Нова сесія рахує кадри браслета з нуля. Залишки попередньої, що надійшли перед цією відповіддю,
+        // могли зсунути номер, і тоді відповідь на перевірку ключа відкидалась як повтор
+        if control.code == SessionControl.Code.openResponse.rawValue { expectedBandSequence = nil }
         waiter.continuation.resume(returning: control)
     }
 
