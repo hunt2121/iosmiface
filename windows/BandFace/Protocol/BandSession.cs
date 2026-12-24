@@ -364,6 +364,8 @@ namespace BandFace.Protocol
             lock (_gate)
             {
                 if (_sessionWaiter.HasValue && _sessionWaiter.Value.Key == c.Code) { tcs = _sessionWaiter.Value.Value; _sessionWaiter = null; }
+                // нова сесія рахує кадри браслета з нуля: залишки попередньої могли зсунути номер
+                if (tcs != null && c.Code == SessionControl.OpenResponse) _expectedBand = -1;
             }
             tcs?.TrySetResult(c);
         }
