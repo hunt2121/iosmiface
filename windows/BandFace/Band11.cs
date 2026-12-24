@@ -2,7 +2,8 @@
 // Band 11 у Windows працює каналом Serial Port: по BLE Windows після спарювання зависає (журнали 24 грудня).
 // 1) перше підключення: BLE, команда входу, на ній — спарювання; далі BLE закриваємо;
 // 2) робота й наступні підключення: лише Serial Port, вхід і команди ті самі, що й по BLE;
-// 3) після обриву канал відкриваємо наново самі: Windows його, на відміну від BLE, не відновлює. Спарювання при цьому не чіпаємо.
+// 3) після обриву Windows канал, на відміну від BLE, не відновлює: викликаємо браслет самі й слухаємо, чи не дзвонить він (SerialListener.cs).
+//    Спарювання при цьому не чіпаємо.
 // Інші браслети сюди не потрапляють (BandRoute): у них лише BLE з Ble.cs.
 using System;
 using System.Diagnostics;
@@ -31,6 +32,9 @@ namespace BandFace
         volatile SerialLink _serial;    // робочий канал Band 11; null — браслет на BLE
         volatile BandSession _pairing;  // триває спарювання: дані BLE йдуть цій сесії
         Task _closing = Task.CompletedTask;
+        SerialListener _listener;       // Serial Port цього комп'ютера: браслет може подзвонити сам
+        volatile TaskCompletionSource<bool> _near;
+        readonly object _backGate = new object();
         int _run;                       // змінюється з кожним «від'єднати»: відновлення попереднього зупиняється
 
         public bool OnSerial => _serial != null;
@@ -40,6 +44,7 @@ namespace BandFace
             int run = Volatile.Read(ref _run);
             await _closing;   // попередній канал ще закривається
             Chk(gen);
+            Listen(address, plan.Name, run);   // ще до спарювання: браслет одразу бачить наш Serial Port
             var dev = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
             if (gen != Volatile.Read(ref _gen)) { try { dev?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
             if (dev == null) throw new BandException(ErrorKind.NotConnected);
@@ -49,7 +54,8 @@ namespace BandFace
             if (paired)
             {
                 var link = await TrySerial(address, gen);
-                if (link != null) { Use(link, address, plan.Name, run); return; }
+                if (link != null) Back(link, address, plan.Name, run, null);
+                if (_serial != null) return;
                 if (!manual) throw new BandException(ErrorKind.NotConnected, "serial port");
                 // Браслета поруч немає — спарювання лишається. Поруч, але на виклик не відповідає — спарюємо наново
                 if (!near && !await SeenAsync(address, 3000)) throw new BandException(ErrorKind.NotConnected, "not nearby");
@@ -60,7 +66,8 @@ namespace BandFace
             for (int i = 1; i <= 2; i++)
             {
                 var link = await TrySerial(address, gen);
-                if (link != null) { Use(link, address, plan.Name, run); return; }
+                if (link != null) Back(link, address, plan.Name, run, null);
+                if (_serial != null) return;
             }
             throw new BandException(ErrorKind.NotConnected, "serial port");
         }
@@ -93,6 +100,7 @@ namespace BandFace
         void Use(SerialLink link, ulong address, string name, int run)
         {
             _serial = link; ConnectedName = name;
+            if (_listener == null) Listen(address, name, run);
             link.Attach(b => { if (ReferenceEquals(_serial, link)) Data?.Invoke(b); }, why =>
             {
                 if (!ReferenceEquals(_serial, link)) return;   // від'єдналися самі
@@ -104,27 +112,78 @@ namespace BandFace
             });
         }
 
-        /// <summary>Обрив не з нашого боку або браслета ще немає поруч: викликаємо, доки не відповість чи доки не від'єднають</summary>
+        /// <summary>Обрив не з нашого боку або браслета ще немає поруч: по черзі викликаємо його й слухаємо, чи не дзвонить він сам
+        /// (поки викликаємо, дзвінка до себе комп'ютер не чує). Так доти, доки не відповість або не від'єднають</summary>
         async Task RestoreSerial(ulong address, string name, int run)
         {
-            var clock = Stopwatch.StartNew();
+            var clock = Stopwatch.StartNew(); bool off = false;
             for (int i = 1; run == Volatile.Read(ref _run); i++)
             {
-                await Task.Delay(i == 1 ? 300 : clock.ElapsedMilliseconds < 60000 ? 1000 : 5000);
-                if (run != Volatile.Read(ref _run)) return;
+                if (!await BluetoothOn())
+                {
+                    if (!off) Info?.Invoke("band 11: bluetooth is off");
+                    off = true; i = 0;
+                    await Task.Delay(500);
+                    continue;
+                }
+                if (off || _listener == null)
+                {
+                    // Bluetooth щойно ввімкнули: попередній Serial Port комп'ютера вже не діє, а час повернення рахуємо звідси
+                    if (off) { Info?.Invoke("band 11: bluetooth is on"); off = false; clock.Restart(); }
+                    Listen(address, name, run);
+                }
+                _listener?.AllowCalls();
+                // перші 2 с лише слухаємо, далі 5 с виклик і 6 с слухання
+                var near = _near = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                await Task.WhenAny(near.Task, Task.Delay(i == 1 ? 2000 : 6000));
+                if (run != Volatile.Read(ref _run) || _serial != null) return;
                 SerialLink link;
                 try { link = await SerialLink.OpenAsync(address); }
                 catch (Exception ex)
                 {
+                    if (_serial != null) return;   // тим часом він подзвонив сам
                     if (i <= 3 || i % 10 == 0) Info?.Invoke("band 11: reconnect " + i + ": " + SerialLink.Describe(ex));
                     continue;
                 }
-                if (run != Volatile.Read(ref _run)) { link.Dispose(); return; }
-                Info?.Invoke("band 11: back in " + clock.ElapsedMilliseconds / 1000.0 + " s, try " + i);
-                Use(link, address, name, run);
-                if (_serial != null) Restored?.Invoke();
+                Back(link, address, name, run, "we called, try " + i + ", " + clock.ElapsedMilliseconds / 1000.0 + " s");
                 return;
             }
+        }
+
+        /// <summary>Канал знову є: працює лише перший, зайвий закриваємо</summary>
+        void Back(SerialLink link, ulong address, string name, int run, string how)
+        {
+            lock (_backGate)
+            {
+                if (run != Volatile.Read(ref _run) || _serial != null) { _ = Task.Run(() => link.Dispose()); return; }
+                if (how != null) Info?.Invoke("band 11: back, " + how);
+                Use(link, address, name, run);
+            }
+            if (how != null && _serial != null) Restored?.Invoke();
+        }
+
+        void Listen(ulong address, string name, int run)
+        {
+            var l = new SerialListener(address, link =>
+            {
+                Back(link, address, name, run, "it called");
+                SerialLink.CancelCall();
+            }, () => _near?.TrySetResult(true), m => Info?.Invoke(m));
+            Interlocked.Exchange(ref _listener, l)?.Dispose();
+            if (run != Volatile.Read(ref _run)) { l.Dispose(); return; }
+            _ = l.StartAsync();
+        }
+
+        static async Task<bool> BluetoothOn()
+        {
+            try
+            {
+                var a = await BluetoothAdapter.GetDefaultAsync();
+                if (a == null) return false;
+                var r = await a.GetRadioAsync();
+                return r == null || r.State == Windows.Devices.Radios.RadioState.On;
+            }
+            catch (Exception) { return true; }   // не дізналися: поводимося, ніби ввімкнено
         }
 
         /// <summary>Під час запуску браслета поруч не було: пробуємо далі у фоні</summary>
@@ -143,6 +202,8 @@ namespace BandFace
         {
             Interlocked.Increment(ref _run);
             SerialLink.CancelCall();
+            Interlocked.Exchange(ref _listener, null)?.Dispose();
+            _near?.TrySetResult(false);
             _pairing?.ConnectionLost();
             var link = _serial; _serial = null;
             if (link == null) return;
