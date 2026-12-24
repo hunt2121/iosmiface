@@ -686,7 +686,9 @@ namespace BandFace
                 SetStatus("", false);
                 // скасовано або під час запуску пристрою поруч немає — просто «Не підключено»
                 if (!_cancelConnect && !auto)
-                    _connectError = S.Get("connectFail", name) + " " + (ex is BandException be && be.Kind == ErrorKind.NotConnected ? S.Get("errTimeout") : Describe(ex));
+                    _connectError = S.Get("connectFail", name) + " " + (ex is BandException be && be.Kind == ErrorKind.NotConnected ? S.Get("errTimeout")
+                        : ex is BandException ke && ke.Kind == ErrorKind.AuthKeyMismatch ? S.Get("errAuth")   // під час спарювання ключів не стираємо: _keyAddr ще від попереднього браслета
+                        : Describe(ex));
             }
             finally { if (my == _connectGen) { _connecting = false; RefreshBand(); } }
             return ok;
