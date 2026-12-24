@@ -274,8 +274,6 @@ namespace BandFace.Creator
             // у кожного вікна перегляду свій номер: картинка щоразу інша, на браслеті її не зберігаємо
             var id = "editor/" + Guid.NewGuid().ToString("N");
             var target = new LiveTarget { Id = id, Image = () => System.Threading.Tasks.Task.FromResult(renderer.Render(theme, 520.0 / project.Meta.Device.Height).Image as System.Windows.Media.Imaging.BitmapSource) };
-            if (project.Layouts(theme).Any(l => project.ResourceRef(l.Str("ref"))?.Tag == "Sprite"))
-                target.Animation = () => BandAnimation.FromProject(project, theme, renderer.ColorVariant);
             var sw = new CheckBox { Style = (Style)Application.Current.FindResource("Switch"), VerticalAlignment = VerticalAlignment.Center };
             var icon = MainWindow.PreviewIcon();
             var title = new TextBlock { Text = BandFace.S.Get("liveOnBand"), FontSize = 14 };

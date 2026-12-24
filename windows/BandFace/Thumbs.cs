@@ -102,14 +102,14 @@ namespace BandFace
         }
 
         /// <summary>Зайві — ті, які найдовше не потрібні</summary>
-        public static void Prune(string folder, int limit, string mask = "*")
+        public static void Prune(string folder, int limit)
         {
-            foreach (var f in new DirectoryInfo(folder).GetFiles(mask).OrderByDescending(f => f.LastWriteTimeUtc).Skip(limit))
+            foreach (var f in new DirectoryInfo(folder).GetFiles().OrderByDescending(f => f.LastWriteTimeUtc).Skip(limit))
                 try { f.Delete(); } catch (Exception) { }
         }
     }
 
-    /// <summary>Готові до передачі превʼю розміру екрана браслета: JPEG і GIF. Останні 40 тих і інших лежать на диску.</summary>
+    /// <summary>Готові до передачі превʼю: JPEG розміру екрана браслета. Останні 40 лежать на диску — як і на браслеті.</summary>
     static class PreviewFiles
     {
         const int Width = 212, Height = 520, Quality = 45, Limit = 40;
@@ -119,20 +119,14 @@ namespace BandFace
             using (var m = MD5.Create()) return string.Concat(m.ComputeHash(data).Take(8).Select(b => b.ToString("x2")));
         }
 
-        static string PathOf(string id, string kind = ".jpg") => Path.Combine(ThumbCache.Folder("Previews"), Name(Encoding.UTF8.GetBytes(id)) + kind);
+        static string PathOf(string id) => Path.Combine(ThumbCache.Folder("Previews"), Name(Encoding.UTF8.GetBytes(id)) + ".jpg");
 
-        /// <summary>Готову анімацію — на диск</summary>
-        public static void Save(string id, byte[] gif)
-        {
-            try { File.WriteAllBytes(PathOf(id, ".gif"), gif); Pictures.Prune(ThumbCache.Folder("Previews"), Limit, "*.gif"); } catch (Exception) { }
-        }
-
-        /// <summary>Уже готова картинка (або анімація — «.gif»); null — ще не робили</summary>
-        public static byte[] Stored(string id, string kind = ".jpg")
+        /// <summary>Уже готова картинка; null — ще не робили</summary>
+        public static byte[] Stored(string id)
         {
             try
             {
-                var p = PathOf(id, kind);
+                var p = PathOf(id);
                 if (!File.Exists(p)) return null;
                 var data = File.ReadAllBytes(p);
                 if (data.Length == 0) return null;
@@ -149,7 +143,7 @@ namespace BandFace
             enc.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(Pictures.Scale(image, Width, Height, true), PixelFormats.Bgr24, null, 0)));
             byte[] data;
             using (var ms = new MemoryStream()) { enc.Save(ms); data = ms.ToArray(); }
-            if (keep) try { File.WriteAllBytes(PathOf(id), data); Pictures.Prune(ThumbCache.Folder("Previews"), Limit, "*.jpg"); } catch (Exception) { }
+            if (keep) try { File.WriteAllBytes(PathOf(id), data); Pictures.Prune(ThumbCache.Folder("Previews"), Limit); } catch (Exception) { }
             return data;
         }
     }

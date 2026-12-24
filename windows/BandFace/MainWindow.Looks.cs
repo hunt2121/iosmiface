@@ -179,7 +179,6 @@ namespace BandFace
                 _lookRenderer.ColorVariant = _lookColor;
                 var img = _lookRenderer.Render(_lookStyles[_lookStyle].Item2, Math.Max(328, CapsuleInner.Height * dpi * 1.5) / _lookProject.Meta.Device.Height).Image;
                 Sharp.Show(PreviewImage, _still = img);
-                _moving = null;   // як в iOS: анімація є лише в основного вигляду
             }
             catch (Exception ex) { AddLog("look: " + ex.Message); }
             finally { _lookRenderer.ColorVariant = 0; }

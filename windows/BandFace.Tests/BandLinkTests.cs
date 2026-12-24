@@ -29,11 +29,9 @@ public sealed class FakeBand : IBandTransport
 
     // застосунки .rpk і превʼю
     public readonly Dictionary<string, uint> Rpk = new Dictionary<string, uint>();
-    public int RpkResult, AckDelayMs;
+    public int RpkResult, AckDelayMs, AppDelayMs;
     public bool AppRunning;
     public readonly List<byte[]> Previews = new List<byte[]>();
-    /// <summary>Картинки з позначкою «далі буде анімація» і прохання прибрати кільце</summary>
-    public int More, Skipped;
     readonly Dictionary<string, byte[]> _cache = new Dictionary<string, byte[]>();
     string _installing, _picKey, _picNo; uint _installingVersion; byte[] _pic; int _got;
 
@@ -47,10 +45,9 @@ public sealed class FakeBand : IBandTransport
     {
         if (!AppRunning) return;
         if (t == "X") { AppRunning = false; return; }
-        if (t == "F") { Skipped++; return; }
         if (t == "P0:") { Say("p0:"); return; }
         if (t[0] == 'S') { var p = t.Substring(1).Split(':'); Say((_cache.ContainsKey(p[1]) ? "c" : "m") + p[0]); return; }
-        if (t[0] == 'I') { var p = t.Substring(1).Split(':'); _picNo = p[0]; _pic = new byte[int.Parse(p[2])]; _picKey = p.Length > 3 && p[3] != "" ? p[3] : null; if (p.Length > 4) More++; _got = 0; return; }
+        if (t[0] == 'I') { var p = t.Substring(1).Split(':'); _picNo = p[0]; _pic = new byte[int.Parse(p[2])]; _picKey = p.Length > 3 ? p[3] : null; _got = 0; return; }
         if (t[0] != 'D') return;
         int c = t.IndexOf(':'), at = int.Parse(t.Substring(1, c - 1));
         var d = Convert.FromBase64String(t.Substring(c + 1));
@@ -100,7 +97,8 @@ public sealed class FakeBand : IBandTransport
         if (c.Name == "20/8")
         {
             if (AckDelayMs > 0) { var seq = f.Sequence; Task.Delay(AckDelayMs).ContinueWith(_ => { lock (_parser) Send(Frame.Ack(seq)); }); } else Send(Frame.Ack(f.Sequence));
-            AppMessage(c.Root.MessageAt(22, 9).String(2));
+            var text = c.Root.MessageAt(22, 9).String(2);
+            if (AppDelayMs > 0) Task.Delay(AppDelayMs).ContinueWith(_ => { lock (_parser) AppMessage(text); }); else AppMessage(text);
             return;
         }
         if (!Mute.Contains(c.Name)) { var r = Reply(c); if (r != null) SendCommand(r, c.Type != 1); }

@@ -32,28 +32,21 @@ namespace BandFace
                 double scale = heightPx / p.Meta.Device.Height;
                 var shots = new PreviewShots();
 
-                bool animated = Steps(p, r, 0, out var count, out var stride, out var step);
-                if (animated) shots.IntervalMs = step * stride;
+                var sprites = p.Layouts(0).Select(p.ElementOf).Where(e => e != null && e.Tag == "Sprite").ToList();
+                int total = sprites.Count == 0 ? 1
+                    : sprites.Max(sp => Math.Max(1, r.Frames(p.ResourceRef(sp.Str("ref"))).Count));
+                int stride = (total + MaxFrames - 1) / MaxFrames;   // довші анімації проріджуємо, цикл лишається повним
+                int count = (total + stride - 1) / stride;
+                int step = 100;   // крок Sprite, мс
+                if (sprites.Count > 0) { step = Math.Max(1, sprites[0].Int("interval", 100)); shots.IntervalMs = step * stride; }
                 for (int i = 0; i < count; i++)
                 {
-                    r.Time = !animated ? 0 : (i * stride + 0.5) * step / 1000.0;
+                    r.Time = sprites.Count == 0 ? 0 : (i * stride + 0.5) * step / 1000.0;
                     shots.Frames.Add(r.Render(0, scale).Image);
                 }
                 return shots;
             }
             catch (Exception) { return null; }
-        }
-
-        /// <summary>Скільки кадрів малювати, через скільки кроків Sprite і крок у мс; false — анімації на темі немає</summary>
-        internal static bool Steps(FaceProject p, FaceRenderer r, int theme, out int count, out int stride, out int step)
-        {
-            var sprites = p.Layouts(theme).Select(p.ElementOf).Where(e => e != null && e.Tag == "Sprite").ToList();
-            int total = sprites.Count == 0 ? 1
-                : sprites.Max(sp => Math.Max(1, r.Frames(p.ResourceRef(sp.Str("ref"))).Count));
-            stride = (total + MaxFrames - 1) / MaxFrames;   // довші анімації проріджуємо, цикл лишається повним
-            count = (total + stride - 1) / stride;
-            step = sprites.Count == 0 ? 100 : Math.Max(1, sprites[0].Int("interval", 100));
-            return sprites.Count > 0;
         }
     }
 }
