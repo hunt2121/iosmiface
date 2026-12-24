@@ -13,7 +13,7 @@ namespace BandFace.Protocol
         InstallAborted, ActivationFailed, InvalidFaceFile, InvalidPreview, Cancelled, Disconnected,
     }
 
-    public class BandException : Exception
+    public sealed class BandException : Exception
     {
         public ErrorKind Kind { get; }
         public long Status { get; }

@@ -18,10 +18,6 @@ namespace BandFace.Protocol
     public sealed class SessionConfig
     {
         public int SessionOpenTimeoutMs = 4000;
-        /// <summary>Вхід почався: у цю мить неспарений браслет просить систему спаритися</summary>
-        public Action AuthStarted;
-        /// <summary>Браслет прийняв ключ; true — далі іншим каналом: ця сесія завершується, вхід повторюється там</summary>
-        public Func<Task<bool>> KeyAccepted;
         public int SessionOpenAttempts = 2;
         public List<KeyValuePair<int, byte[]>> OpenParameters;
         public int FileWindow = 12;
@@ -182,10 +178,7 @@ namespace BandFace.Protocol
                 phoneNonce = new byte[16];
                 using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(phoneNonce);
                 _awaitConfirm = false;
-                // зв'язок міг обірватися, поки ми повідомляли про підтвердження: чекати відповіді вже немає від кого
-                if (State != SessionState.Open) throw new BandException(ErrorKind.Disconnected);
                 Log("auth: step 1");
-                if (round == 0) _cfg.AuthStarted?.Invoke();
                 // Браслет у режимі очікування спершу чекає підтвердження користувача на екрані (до кількох десятків секунд)
                 var step2 = await RequestAsync(Command.AuthPhoneNonce(phoneNonce), false, 60000, true, c => c.Matches(Command.Auth, 26)).ConfigureAwait(false);
                 bandNonce = step2.Root.BytesAt(3, 31, 1);
@@ -194,7 +187,6 @@ namespace BandFace.Protocol
                     throw new BandException(ErrorKind.MalformedResponse, "auth step 2");
                 if (_awaitConfirm && round < 2)
                 {
-                    if (_cfg.KeyAccepted != null && await _cfg.KeyAccepted().ConfigureAwait(false)) throw new BandException(ErrorKind.Disconnected, "other link");
                     // як Mi Fitness: після підтвердження на браслеті повідомляємо статус 7 і починаємо автентифікацію наново
                     Log("auth: confirmed on the band, restarting");
                     await SendPlainAsync(Command.AuthStatus(7)).ConfigureAwait(false);
@@ -203,7 +195,6 @@ namespace BandFace.Protocol
                 }
                 if (!Bytes.ConstantTimeEqual(new SessionKeys(authKey, phoneNonce, bandNonce).ExpectedBandHmac(phoneNonce, bandNonce), bandHmac))
                     throw new BandException(ErrorKind.AuthKeyMismatch);
-                if (_cfg.KeyAccepted != null && await _cfg.KeyAccepted().ConfigureAwait(false)) throw new BandException(ErrorKind.Disconnected, "other link");
                 break;
             }
 

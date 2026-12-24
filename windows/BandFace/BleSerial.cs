@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-// Послідовний канал звичайного Bluetooth (Serial Port, RFCOMM): ним працюють і Band 10, і Band 11.
-// Чому не BLE: після спарювання Windows сама читає всі характеристики, а Band 11 на читання однієї з них (0x39, служба cc353442-…)
-// не відповідає. Поки Windows чекає (30 с), вона не випускає жодного нашого запису, і браслет розриває зв'язок (запис HCI 24 грудня).
-// Канал Serial Port браслет оголошує сам, протокол у ньому той самий. Перевірено автором на Band 11 (збірка 259).
+// Один крок під час нового спарювання: коротке з'єднання звичайним Bluetooth (Serial Port, RFCOMM). Далі все йде по BLE.
+// Навіщо: Band 11, спарений лише по BLE, у Windows зависав; після одного такого з'єднання він працює по BLE
+// з тим самим спарюванням (знахідка автора, 24 грудня).
 using System;
 using System.Net;
 using System.Net.Sockets;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace BandFace
@@ -31,59 +29,27 @@ namespace BandFace
         }
     }
 
-    sealed class SerialLink : IDisposable
+    static class SerialStep
     {
-        readonly Socket _socket;
-        readonly SemaphoreSlim _lock = new SemaphoreSlim(1, 1);
-        SerialLink(Socket s) { _socket = s; }
-
-        public static async Task<SerialLink> OpenAsync(ulong address, int timeoutMs)
+        /// <summary>З'єднатися й відключитися. Не вийшло — не помилка: повертає текст для журналу, підключення йде далі</summary>
+        public static async Task<string> RunAsync(ulong address)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var s = new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3);
-            var t = Task.Run(() => s.Connect(new BluetoothEndPoint(address)));
-            if (await Task.WhenAny(t, Task.Delay(timeoutMs)).ConfigureAwait(false) != t)
-            {
-                _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
-                s.Close();
-                throw new TimeoutException("no answer, " + timeoutMs / 1000 + " s");
-            }
-            try { await t.ConfigureAwait(false); } catch (Exception) { s.Close(); throw; }
-            return new SerialLink(s);
-        }
-
-        /// <summary>Читає до розриву; closed викликається один раз, із причиною для журналу</summary>
-        public void Start(Action<byte[]> data, Action<string> closed)
-        {
-            new Thread(() =>
-            {
-                var buf = new byte[4096];
-                string why = "closed by the band";
-                try
-                {
-                    int n;
-                    while ((n = _socket.Receive(buf)) > 0)
-                    {
-                        var b = new byte[n];
-                        Buffer.BlockCopy(buf, 0, b, 0, n);
-                        data(b);
-                    }
-                }
-                catch (SocketException ex) { why = "error " + ex.ErrorCode + " " + ex.Message; }
-                catch (Exception ex) { why = ex.GetType().Name + " " + ex.Message; }
-                closed(why);
-            }) { IsBackground = true, Name = "BandSerial" }.Start();
-        }
-
-        public async Task WriteAsync(byte[] frame)
-        {
-            await _lock.WaitAsync().ConfigureAwait(false);
             try
             {
-                await Task.Run(() => { for (int off = 0; off < frame.Length;) off += _socket.Send(frame, off, frame.Length - off, SocketFlags.None); }).ConfigureAwait(false);
+                var t = Task.Run(() => s.Connect(new BluetoothEndPoint(address)));
+                if (await Task.WhenAny(t, Task.Delay(12000)) != t)
+                {
+                    _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
+                    return "no answer";
+                }
+                await t;
+                await Task.Delay(500);
+                return "ok, " + clock.ElapsedMilliseconds + " ms";
             }
-            finally { _lock.Release(); }
+            catch (Exception ex) { return (ex is SocketException e ? e.ErrorCode + " " : "") + ex.Message; }
+            finally { s.Close(); }
         }
-
-        public void Dispose() { try { _socket.Close(); } catch (Exception) { } }
     }
 }
