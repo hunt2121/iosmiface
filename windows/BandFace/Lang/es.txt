@@ -33,6 +33,7 @@ app.clear=Borrar
 app.logEmpty=El registro está vacío
 app.doneNew=Esfera instalada y activada
 app.doneOld=La esfera ya estaba en el dispositivo y se ha activado
+app.keyRejected=La clave no corresponde a esta pulsera y se ha eliminado. Escribe una nueva
 app.errAuth=Error de autenticación: comprueba la clave
 app.errTimeout=El dispositivo no respondió
 app.errConnect=Primero conéctate al dispositivo

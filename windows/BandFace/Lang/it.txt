@@ -33,6 +33,7 @@ app.clear=Cancella
 app.logEmpty=Il registro è vuoto
 app.doneNew=Quadrante installato e attivato
 app.doneOld=Il quadrante era già sul dispositivo ed è stato attivato
+app.keyRejected=La chiave non corrisponde a questo bracciale ed è stata rimossa. Inseriscine una nuova
 app.errAuth=Autenticazione non riuscita: controlla la chiave
 app.errTimeout=Il dispositivo non ha risposto
 app.errConnect=Prima connettiti al dispositivo

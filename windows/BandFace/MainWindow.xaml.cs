@@ -229,17 +229,15 @@ namespace BandFace
         /// <summary>Список циферблатів на браслеті прочитано в цьому запуску</summary>
         bool _launchSynced;
 
-        /// <summary>Адреса браслета, чий ключ зараз у полі (0 — ще невідома)</summary>
-        ulong _keyAddr;
-
         /// <summary>Після підключення: у полі ключ саме цього браслета. Невідомий браслет: старий єдиний ключ переходить до нього (якщо ключів за браслетами ще нема), інакше просимо ввести ключ.</summary>
         bool ApplyBandKey(ulong address, string name)
         {
+            bool own = OldKeyBelongsTo(address);
             _keyAddr = address;
             _waitAddr = 0;
             var k = Storage.LoadKeyFor(address, name);
             if (k.Length > 0) Storage.SaveKeyFor(address, k);
-            if (k.Length == 0 && !Storage.HasAnyBandKey() && KeyValid) { k = Bytes.ToHexLower(Bytes.ParseHex(KeyBox.Text)); Storage.SaveKeyFor(address, k); AddLog("key: old single key assigned to " + name); }
+            if (k.Length == 0 && own) { k = Bytes.ToHexLower(Bytes.ParseHex(KeyBox.Text)); Storage.SaveKeyFor(address, k); AddLog("key: old single key assigned to " + name); }
             if (k.Length == 0)
             {
                 AddLog("key: no key for " + name + " (" + address.ToString("X") + ")");
@@ -254,8 +252,8 @@ namespace BandFace
         /// <summary>Ключа цього браслета ще немає: сторінка «Ключ» із поясненням, далі — KeyEntered</summary>
         void AskKey(ulong address, string name)
         {
-            _keyAddr = address;
             _waitAddr = address; _waitName = name;
+            _keyAddr = address;
             KeyBox.Text = "";
             NavSettings.IsChecked = true;
             ShowSettingsPage(PageKey);
@@ -294,6 +292,7 @@ namespace BandFace
                 // що на браслеті й котрий циферблат на екрані — одразу для редактора й магазину; сесія лишається відкритою для перших дій
                 int before = _bandActions;
                 var list = await FacesAsync(key);
+                _refused = null;   // ключ підійшов
                 if (before == _bandActions) ApplyFaces(list);
                 _launchSynced = true;
                 if (Storage.LoadText("notifyWelcome") != "0")
@@ -386,7 +385,7 @@ namespace BandFace
             KeyBackBtn.ToolTip = LogBackBtn.ToolTip = S.Get("settings");
             BandLabel.Text = LangPack.Upper(S.Get("band"));
             InstallLabel.Text = LangPack.Upper(S.Get("installCard"));
-            KeyLabel.Text = LangPack.Upper(S.Get("keyTitle"));
+            RefreshKeyOwner();
             ActivityLabel.Text = LangPack.Upper(S.Get("activity"));
             PasteBtn.Content = S.Get("paste");
             FromFileBtn.Content = S.Get("fromFile");
@@ -654,7 +653,7 @@ namespace BandFace
         {
             if (_connecting) return false;
             // ключа немає — просимо одразу: без нього підключення нічого не дасть
-            if (!auto && Storage.LoadKeyFor(address, name).Length == 0 && (Storage.HasAnyBandKey() || !KeyValid))
+            if (!auto && Storage.LoadKeyFor(address, name).Length == 0 && !OldKeyBelongsTo(address))
             {
                 AddLog("connect: no key for " + name);
                 _ble.StopScan(); _scanning = false; _connectError = null;
@@ -666,6 +665,8 @@ namespace BandFace
             int my = ++_connectGen;
             _connectError = null; _waitAddr = 0;
             _link.Reset();   // дії й ключ попереднього браслета до цього не належать
+            var ownKey = Storage.LoadKeyFor(address, name);
+            if (ownKey.Length > 0) { _keyAddr = address; KeyBox.Text = ownKey; }   // свій ключ — ще до підключення
             _ble.StopScan(); _scanning = false;   // знайдені браслети лишаються у списку: не вдалося — можна спробувати ще раз
             RefreshBand();
             if (!auto) SetStatus(S.Get("phPair"), false);
@@ -1090,8 +1091,8 @@ namespace BandFace
             switch (be.Kind)
             {
                 case ErrorKind.AuthKeyMismatch:
-                    // Як в iOS: лише кажемо про це. Ключ не стираємо: відмова буває хибною. Введуть інший — підключимося з ним самі
-                    Dispatcher.BeginInvoke(new Action(() => { AddLog("connect: the band refused the key, the key is kept"); _waitAddr = _keyAddr; _waitName = _ble.ConnectedName ?? _waitName; }));
+                    // браслет каже, що ключ не його: перевіряємо ще раз і лише тоді стираємо (MainWindow.Bands.cs)
+                    Dispatcher.BeginInvoke(new Action(KeyRefused));
                     return S.Get("errAuth");
                 case ErrorKind.InvalidAuthKey:
                 case ErrorKind.NotAuthenticated: return S.Get("errAuth");
@@ -1280,9 +1281,9 @@ namespace BandFace
                     var k = Storage.LoadKeyFor(_keyAddr, _waitName);
                     if (k.Length > 0) mine = devs.FirstOrDefault(d => string.Equals(d.Key, k, StringComparison.OrdinalIgnoreCase));
                 }
-                if (mine != null) { KeyBox.Text = mine.Key; CloudStatusSet(S.Get("keyFound")); }
+                if (mine != null) { KeyBox.Text = mine.Key; CloudStatusSet(S.Get("keyFound")); }   // свій: за MAC або хвостом назви
                 else if (devs.Count == 0) CloudStatusSet(S.Get("cloudNone"), true);
-                else if (devs.Count == 1) { KeyBox.Text = devs[0].Key; CloudStatusSet(S.Get("keyFound")); }
+                else if (devs.Count == 1) UseCloudKey(devs[0]);
                 else
                 {
                     CloudStatusSet(S.Get("cloudPick"));
@@ -1290,7 +1291,7 @@ namespace BandFace
                     {
                         var dev = d;
                         var b = new Button { Content = dev.ToString() + "  ·  " + dev.Model, Style = (Style)FindResource("Btn"), Height = 34, HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(14, 0, 14, 0) };
-                        b.Click += (s2, a2) => { KeyBox.Text = dev.Key; CloudStatusSet(S.Get("keyFound")); CloudDevices.Children.Clear(); };
+                        b.Click += (s2, a2) => { UseCloudKey(dev); CloudDevices.Children.Clear(); };
                         CloudDevices.Children.Add(b);
                     }
                 }

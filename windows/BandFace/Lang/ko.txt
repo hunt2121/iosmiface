@@ -33,6 +33,7 @@ app.clear=지우기
 app.logEmpty=로그가 비어 있음
 app.doneNew=워치 페이스가 설치되고 활성화됨
 app.doneOld=이미 기기에 있던 워치 페이스를 활성화했습니다
+app.keyRejected=키가 이 밴드와 맞지 않아 제거되었습니다. 새 키를 입력하세요
 app.errAuth=인증 실패: 키를 확인하세요
 app.errTimeout=기기가 응답하지 않음
 app.errConnect=먼저 기기에 연결하세요

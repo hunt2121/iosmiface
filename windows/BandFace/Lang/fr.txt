@@ -33,6 +33,7 @@ app.clear=Effacer
 app.logEmpty=Le journal est vide
 app.doneNew=Cadran installé et activé
 app.doneOld=Le cadran était déjà sur l'appareil et a été activé
+app.keyRejected=La clé ne convient pas à ce bracelet, elle a été retirée. Saisissez-en une nouvelle
 app.errAuth=Échec d'authentification : vérifiez la clé
 app.errTimeout=L'appareil n'a pas répondu
 app.errConnect=Connectez d'abord l'appareil

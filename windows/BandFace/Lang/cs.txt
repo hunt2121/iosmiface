@@ -33,6 +33,7 @@ app.clear=Vymazat
 app.logEmpty=Protokol je prázdný
 app.doneNew=Ciferník nainstalován a aktivován
 app.doneOld=Ciferník už na zařízení byl a byl aktivován
+app.keyRejected=Klíč k tomuto náramku nepatří, proto byl odebrán. Zadejte nový
 app.errAuth=Ověření selhalo: zkontrolujte klíč
 app.errTimeout=Zařízení neodpovědělo
 app.errConnect=Nejprve se připojte k zařízení

@@ -33,6 +33,7 @@ app.clear=مسح
 app.logEmpty=السجل فارغ
 app.doneNew=تم تثبيت الواجهة وتفعيلها
 app.doneOld=الواجهة موجودة على الجهاز وتم تفعيلها
+app.keyRejected=المفتاح لا يناسب هذا السوار، لذلك أُزيل. أدخل مفتاحًا جديدًا
 app.errAuth=فشل التحقق: راجع المفتاح
 app.errTimeout=لم يستجب الجهاز
 app.errConnect=اتصل بالجهاز أولاً

@@ -33,6 +33,7 @@ app.clear=Kosongkan
 app.logEmpty=Log kosong
 app.doneNew=Tampilan jam terpasang dan aktif
 app.doneOld=Tampilan jam sudah ada di perangkat dan diaktifkan
+app.keyRejected=Kunci tidak cocok dengan gelang ini, jadi dihapus. Masukkan yang baru
 app.errAuth=Autentikasi gagal: periksa kunci
 app.errTimeout=Perangkat tidak merespons
 app.errConnect=Hubungkan ke perangkat dulu
