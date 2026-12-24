@@ -242,17 +242,24 @@ namespace BandFace
             if (k.Length == 0)
             {
                 AddLog("key: no key for " + name + " (" + address.ToString("X") + ")");
-                KeyBox.Text = "";
-                _waitAddr = address; _waitName = name;
-                NavSettings.IsChecked = true;
-                ShowSettingsPage(PageKey);
-                KeyMessage.Text = S.Get("keyNewBand");
-                KeyMessage.Foreground = (Brush)FindResource("Err");
+                AskKey(address, name);
                 return false;
             }
             if (KeyBox.Text != k) KeyBox.Text = k;
             AddLog("key: " + name + " → ..." + k.Substring(k.Length - 4));
             return true;
+        }
+
+        /// <summary>Ключа цього браслета ще немає: сторінка «Ключ» із поясненням, далі — KeyEntered</summary>
+        void AskKey(ulong address, string name)
+        {
+            _keyAddr = address;
+            _waitAddr = address; _waitName = name;
+            KeyBox.Text = "";
+            NavSettings.IsChecked = true;
+            ShowSettingsPage(PageKey);
+            KeyMessage.Text = S.Get("keyNewBand");
+            KeyMessage.Foreground = (Brush)FindResource("Err");
         }
 
         /// <summary>Браслет, який чекає на ключ (новий або з невідповідним ключем): щойно ключ введено — продовжуємо самі</summary>
@@ -265,7 +272,11 @@ namespace BandFace
             if (address == 0 || _connecting) return;
             _waitAddr = 0;
             if (_ble.IsConnected && _keyAddr == address) _ = ActivateAsync();
-            else _ = ConnectTo(address, _waitName, false, true);
+            else
+            {
+                NavFaces.IsChecked = true;   // там видно хід підключення й прохання підтвердити на браслеті
+                _ = ConnectTo(address, _waitName, false, true);
+            }
         }
 
         bool KeyValid { get { var k = Bytes.ParseHex(KeyBox.Text); return k != null && k.Length == 16; } }
@@ -643,6 +654,15 @@ namespace BandFace
         async Task<bool> ConnectTo(ulong address, string name, bool auto, bool? reuse = null)
         {
             if (_connecting) return false;
+            // ключа немає — просимо одразу: без нього підключення нічого не дасть
+            if (!auto && Storage.LoadKeyFor(address, name).Length == 0 && (Storage.HasAnyBandKey() || !KeyValid))
+            {
+                AddLog("connect: no key for " + name);
+                _ble.StopScan(); _scanning = false; _connectError = null;
+                RefreshBand();
+                AskKey(address, name);
+                return false;
+            }
             _connecting = true; _cancelConnect = false; _connectingName = name;
             int my = ++_connectGen;
             _connectError = null; _waitAddr = 0;
