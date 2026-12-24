@@ -44,6 +44,7 @@ namespace BandFace
         BluetoothLEAdvertisementWatcher _watcher;
         readonly SemaphoreSlim _writeLock = new SemaphoreSlim(1, 1);
         int _chunk = 20;
+        volatile List<GattDeviceService> _known;   // служби, з якими Windows познайомили до спарювання
         volatile BandSession _step;    // сесія спарювання: дані йдуть їй
         int _gen;            // номер спроби підключення: нова спроба або «Скасувати» робить стару недійсною
         Task _active;        // остання спроба (щоб нова не йшла паралельно зі старою)
@@ -250,6 +251,38 @@ namespace BandFace
             if (_dev == null) throw new BandException(ErrorKind.NotConnected);
         }
 
+        /// <summary>
+        /// Знайомимо Windows з усіма службами ще до спарювання, значень не читаючи. Після спарювання вона сама розбирає служби,
+        /// яких не знає, і читає їхні значення; Band 11 на комірку 0x39 (служба cc353442-…) не відповідає, і зв'язок зависає на 30 с.
+        /// Припущення з запису Bluetooth 24 грудня: відомі служби вона не перечитує. На браслеті ще не перевірено.
+        /// </summary>
+        async Task LearnServices(BluetoothLEDevice dev)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var kept = new List<GattDeviceService>();
+            _known = kept;   // поки об'єкти живі, Windows пам'ятає служби неспареного браслета
+            int chars = 0;
+            async Task Learn()
+            {
+                var all = await dev.GetGattServicesAsync(BluetoothCacheMode.Uncached);
+                if (all.Status != GattCommunicationStatus.Success) { Info?.Invoke("pairing: services " + all.Status); return; }
+                lock (kept) kept.AddRange(all.Services);
+                foreach (var svc in all.Services)
+                {
+                    if (!ReferenceEquals(dev, _dev)) return;
+                    var r = await svc.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
+                    if (r.Status != GattCommunicationStatus.Success) { Info?.Invoke("pairing: service " + svc.Uuid + " " + r.Status); continue; }
+                    foreach (var ch in r.Characteristics) { await ch.GetDescriptorsAsync(BluetoothCacheMode.Uncached); chars++; }
+                }
+            }
+            var t = Learn();
+            bool done = await Task.WhenAny(t, Task.Delay(8000)) == t;
+            if (!done) _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
+            string err = t.IsFaulted ? ", " + t.Exception.InnerException.Message : "";
+            int n; lock (kept) n = kept.Count;
+            Info?.Invoke("pairing: services known " + n + ", characteristics " + chars + ", " + clock.ElapsedMilliseconds + " ms" + (done ? "" : ", not finished") + err);
+        }
+
         /// <summary>Нове спарювання як в iOS, усе по одному BLE-з'єднанню: команда входу, на ній — спарювання, далі вхід і вітання.
         /// З'єднання лишається відкритим для роботи. Якщо воно зависло на читанні самої Windows — чекаємо, поки зникне,
         /// і підключаємося знову з тим самим спарюванням</summary>
@@ -262,6 +295,8 @@ namespace BandFace
             await OpenGatt(gen);
             _chunk = Math.Max(gs.MaxPduSize - 3, 20);
             var dev = _dev;
+            await LearnServices(dev);
+            Chk(gen);
             BandSession s = null; Task<bool> pairing = null; bool ok = false;
             async Task<bool> Pair()
             {
@@ -383,12 +418,13 @@ namespace BandFace
         {
             _step?.ConnectionLost();
             // Поля обнуляємо одразу, а Dispose (його WinRT може чекати на незавершену операцію й вішати UI) — у фоні.
-            var rx = _rx; var ses = _session; var dev = _dev;
+            var rx = _rx; var ses = _session; var dev = _dev; var known = _known; _known = null;
             _session = null; _dev = null; _rx = null; _tx = null; ConnectedName = null;
             if (rx == null && ses == null && dev == null) return;
             Task.Run(() =>
             {
                 try { if (rx != null) rx.ValueChanged -= OnValue; } catch (Exception) { }
+                if (known != null) lock (known) foreach (var k in known) { try { k.Dispose(); } catch (Exception) { } }
                 try { ses?.Dispose(); } catch (Exception) { }
                 try { dev?.Dispose(); } catch (Exception) { }
             });
