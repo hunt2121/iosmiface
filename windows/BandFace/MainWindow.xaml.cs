@@ -623,6 +623,18 @@ namespace BandFace
             }
             catch (Exception) { SetStatus(S.Get("noBle"), true); _scanning = false; }
             RefreshBand();
+            _ = AddPairedAsync();
+        }
+
+        /// <summary>Спарені у Windows браслети, яких ще немає в списку</summary>
+        async Task AddPairedAsync()
+        {
+            try
+            {
+                foreach (var f in await BleTransport.PairedAsync())
+                    if (_scanning && _seen.Add(f.Address)) AddDeviceRow(f.Address, f.Name, S.Get("savedBand"), true);
+            }
+            catch (Exception ex) { AddLog("connect: paired list: " + ex.Message); }
         }
 
         void AddDeviceRow(ulong address, string name, string right, bool saved)

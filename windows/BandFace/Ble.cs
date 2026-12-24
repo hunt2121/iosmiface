@@ -54,12 +54,26 @@ namespace BandFace
             {
                 var name = a.Advertisement.LocalName;
                 if (string.IsNullOrEmpty(name)) return;
-                bool ours = a.Advertisement.ServiceUuids.Contains(Service)
-                    || name.IndexOf("Band", StringComparison.OrdinalIgnoreCase) >= 0
-                    || name.IndexOf("Xiaomi", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool ours = a.Advertisement.ServiceUuids.Contains(Service) || LooksOurs(name);
                 if (ours) found(new FoundBand { Name = name, Address = a.BluetoothAddress, Rssi = a.RawSignalStrengthInDBm });
             };
             _watcher.Start();
+        }
+
+        static bool LooksOurs(string name) => name.IndexOf("Band", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("Xiaomi", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// <summary>Браслети, спарені у Windows. Поки Windows тримає зв'язок, браслет себе не рекламує, і пошук його не знайде</summary>
+        public static async Task<List<FoundBand>> PairedAsync()
+        {
+            var found = new List<FoundBand>();
+            foreach (var d in await DeviceInformation.FindAllAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true)))
+            {
+                // Id: «BluetoothLE#BluetoothLE<адреса адаптера>-<адреса браслета>»
+                var mac = d.Id.Substring(d.Id.LastIndexOf('-') + 1).Replace(":", "");
+                if (string.IsNullOrEmpty(d.Name) || !LooksOurs(d.Name) || mac.Length != 12) continue;
+                if (ulong.TryParse(mac, System.Globalization.NumberStyles.HexNumber, null, out var address)) found.Add(new FoundBand { Name = d.Name, Address = address });
+            }
+            return found;
         }
 
         public void StopScan()
