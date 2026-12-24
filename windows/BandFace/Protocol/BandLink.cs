@@ -36,6 +36,9 @@ namespace BandFace.Protocol
             _make = make; _current = current; _authenticate = authenticate;
         }
 
+        /// <summary>Браслет не відповідає навіть на відкриття сесії: канал треба відкрити наново</summary>
+        public event Action Silent;
+
         public bool Busy => _gate.CurrentCount == 0;
 
         public int Timeout(bool reused) => reused ? ReusedTimeoutMs : FreshTimeoutMs;
@@ -144,7 +147,8 @@ namespace BandFace.Protocol
             var s = _make();
             _session = s;
             _current(s);
-            await s.OpenAsync();
+            try { await s.OpenAsync(); }
+            catch (BandException e) when (e.Kind == ErrorKind.SessionOpenFailed) { Silent?.Invoke(); throw; }
             await _authenticate(s, key);
             _key = key;
             try { await s.CommandAsync(Command.AfterAuthMiFitness, slow ? SlowAfterAuthMs : AfterAuthMs); } catch (BandException) { }

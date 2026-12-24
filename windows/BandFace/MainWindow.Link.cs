@@ -14,10 +14,11 @@ namespace BandFace
         /// <summary>Лічильник дій з браслетом: список, прочитаний до дії, після неї вже застарілий</summary>
         int _bandActions;
 
-        void InitLink() => _link = new BandLink(
-            () => new BandSession(_ble, NewConfig()),
-            s => _session = s,
-            LoginAsync);
+        void InitLink()
+        {
+            _link = new BandLink(() => new BandSession(_ble, NewConfig()), s => _session = s, LoginAsync);
+            _link.Silent += () => _ble.Relink();
+        }
 
         static Task LoginAsync(BandSession s, byte[] key) => s.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
 

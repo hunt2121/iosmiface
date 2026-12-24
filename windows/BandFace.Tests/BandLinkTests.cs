@@ -22,6 +22,8 @@ public sealed class FakeBand : IBandTransport
     public string Active = "1";
     public int Opens, Closes, FileParts;
     public bool Forgot;
+    /// <summary>Канал відкритий, але браслет не відповідає ні на що</summary>
+    public bool Dead;
     /// <summary>Перед відповіддю на відкриття надійшов кадр попередньої сесії</summary>
     public bool Leftover;
     public int? StallAfterParts;
@@ -66,6 +68,7 @@ public sealed class FakeBand : IBandTransport
 
     public Task WriteAsync(byte[] frame)
     {
+        if (Dead) return Task.CompletedTask;
         lock (_parser) foreach (var f in _parser.Append(frame)) Handle(f);
         return Task.CompletedTask;
     }
@@ -316,6 +319,21 @@ public class BandLinkTests
         var band = new FakeBand(Key) { Leftover = true }; var link = Link(band);
         Assert.Equal(3, (await Faces(link)).Count);
         Assert.Equal(1, band.Opens);
+    }
+
+    [Fact]
+    public async Task SilentBandIsReportedAndWorksAfterReconnect()
+    {
+        var band = new FakeBand(Key); var link = Link(band);
+        int silent = 0; link.Silent += () => silent++;
+        await Faces(link);
+        Assert.Equal(0, silent);
+        band.Dead = true;
+        await Assert.ThrowsAsync<BandException>(() => Faces(link));
+        Assert.Equal(1, silent);
+        band.Dead = false;
+        Assert.Equal(3, (await Faces(link)).Count);
+        Assert.Equal(1, silent);
     }
 
     static FaceFile Face(int extra)

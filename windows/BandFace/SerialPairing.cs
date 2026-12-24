@@ -139,8 +139,14 @@ namespace BandFace
         {
             await _lock.WaitAsync().ConfigureAwait(false);
             try { await Task.Run(() => { for (int off = 0; off < frame.Length;) off += _socket.Send(frame, off, frame.Length - off, SocketFlags.None); }).ConfigureAwait(false); }
-            catch (Exception ex) { throw new BandException(ErrorKind.Disconnected, "serial: " + ex.Message); }
+            catch (Exception ex) { Abort(); throw new BandException(ErrorKind.Disconnected, "serial: " + ex.Message); }
             finally { _lock.Release(); }
+        }
+
+        /// <summary>Канал не працює: закриваємо, і читання саме повідомить про обрив</summary>
+        public void Abort()
+        {
+            Task.Run(() => { try { _socket.Shutdown(SocketShutdown.Send); _ended.Wait(1000); } catch (Exception) { } _socket.Close(); });
         }
 
         /// <summary>Закриваємо по-людськи: кажемо браслету, що закінчили, і мить чекаємо, поки він закриє свій бік.

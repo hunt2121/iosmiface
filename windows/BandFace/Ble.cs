@@ -102,6 +102,7 @@ namespace BandFace
         async Task ConnectCore(ulong address, bool repairIfUnreachable, PairingPlan plan, int gen)
         {
             Drop();
+            CanRetry = plan != null && plan.Done;
             var d0 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
             if (gen != Volatile.Read(ref _gen)) { try { d0?.Dispose(); } catch (Exception) { } throw new OperationCanceledException(); }
             _dev = d0;
@@ -110,6 +111,7 @@ namespace BandFace
             Chk(gen);
             var name = _dev.Name;
             bool paired = _dev.DeviceInformation.Pairing.IsPaired;
+            CanRetry = paired;
             if (paired)
             {
                 plan?.Paired();
@@ -135,7 +137,7 @@ namespace BandFace
         }
 
         /// <summary>Спарений браслет: Serial Port, не відповідає — BLE, і так rounds разів. false — не відповів ніде</summary>
-        async Task<bool> OpenPaired(ulong address, string name, int rounds, int gen)
+        async Task<bool> OpenPaired(ulong address, string name, int rounds, int gen, bool ble = true)
         {
             for (int i = 1; i <= rounds; i++)
             {
@@ -153,6 +155,7 @@ namespace BandFace
                 }
                 catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect serial " + i + "/" + rounds + ": " + SerialLink.Describe(ex) + ", " + clock.ElapsedMilliseconds + " ms"); }
                 Chk(gen);
+                if (!ble) continue;
                 try
                 {
                     await Reopen(address, gen);
@@ -199,20 +202,45 @@ namespace BandFace
             await RestoreAsync(address, name, gen);
         }
 
-        /// <summary>Обрив не з нашого боку: пробуємо обидва канали, доки не вийде або доки не від'єднають чи не підключать інший браслет</summary>
+        /// <summary>Обрив не з нашого боку: пробуємо обидва канали, доки не вийде або доки не від'єднають чи не підключать інший браслет.
+        /// Водночас іде лише одне відновлення, і випадкова помилка його не припиняє</summary>
         async Task RestoreAsync(ulong address, string name, int gen)
         {
-            try
+            if (Interlocked.CompareExchange(ref _restoring, gen, 0) == gen) return;
+            Volatile.Write(ref _restoring, gen);
+            Info?.Invoke("reconnect: started");
+            for (int i = 1; gen == Volatile.Read(ref _gen); i++)
             {
-                for (int pause = 3000; ; pause = Math.Min(pause * 2, 30000))
-                {
-                    await Task.Delay(pause);
-                    Chk(gen);
-                    if (await OpenPaired(address, name, 1, gen)) { Restored?.Invoke(); return; }
-                }
+                await Task.Delay(i <= 2 ? 3000 : i <= 5 ? 5000 : 10000);
+                if (gen != Volatile.Read(ref _gen)) break;
+                bool ok = false;
+                // BLE — у першому колі й далі в кожному третьому: на Band 11 воно часто мовчить і лише затримує Serial Port
+                try { ok = await OpenPaired(address, name, 1, gen, i % 3 == 1); }
+                catch (Exception ex) { if (gen == Volatile.Read(ref _gen)) Info?.Invoke("reconnect " + i + ": " + ex.GetType().Name + " " + ex.Message); }
+                if (!ok || gen != Volatile.Read(ref _gen)) continue;
+                Interlocked.CompareExchange(ref _restoring, 0, gen);
+                Info?.Invoke("reconnect: done, try " + i);
+                Restored?.Invoke();
+                // обірвалося, поки ми ще вважалися зайнятими
+                if (IsConnected || Interlocked.CompareExchange(ref _restoring, gen, 0) != 0) return;
+                i = 0;
             }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) { Info?.Invoke("reconnect: " + ex.Message); }
+            Interlocked.CompareExchange(ref _restoring, 0, gen);
+        }
+        int _restoring;   // номер підключення, яке зараз відновлюємо; 0 — жодного
+
+        /// <summary>Підключитися не вдалося, але браслет спарений: можна пробувати далі у фоні (KeepTrying)</summary>
+        public bool CanRetry { get; private set; }
+
+        public void KeepTrying(ulong address, string name) { _ = RestoreAsync(address, name, Volatile.Read(ref _gen)); }
+
+        /// <summary>Канал відкритий, але браслет на ньому мовчить: закриваємо його й підключаємося знову</summary>
+        public void Relink()
+        {
+            var link = _link;
+            if (link == null) return;
+            Info?.Invoke("serial: the band is silent, reconnecting");
+            link.Abort();
         }
 
         /// <summary>BLE відкрито: розмір пакета й стеження за зв'язком</summary>

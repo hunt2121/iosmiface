@@ -68,7 +68,7 @@ namespace BandFace
             InitBtTrace();   // тимчасово, див. BtTrace.cs
             _ble.Data += b => _session?.Receive(b);
             _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _link.ConnectionLost(); AddLog("disconnected"); RefreshBand(); }));
-            _ble.Restored += () => Dispatcher.BeginInvoke(new Action(() => { AddLog("connected again"); RefreshBand(); _live.Connected(); _ = RefreshActiveFaceAsync(true); }));
+            _ble.Restored += () => Dispatcher.BeginInvoke(new Action(() => { AddLog("connected again"); if (_retryStart != null) { var go = _retryStart; _retryStart = null; RefreshBand(); go(); return; } RefreshBand(); _live.Connected(); _ = RefreshActiveFaceAsync(true); }));
             WinNotifications.Arrived += OnWindowsNotification;
             WinNotifications.Log = AddLogSafe;
             if (Storage.LoadText("notifyForward") == "1") Loaded += async (s, e) => await StartForwardAsync();
@@ -670,6 +670,7 @@ namespace BandFace
                 AskKey(address, name);
                 return false;
             }
+            _retryStart = null;
             _connecting = true; _cancelConnect = false; _connectingName = name;
             int my = ++_connectGen;
             _connectError = null; _waitAddr = 0;
@@ -715,8 +716,12 @@ namespace BandFace
             if (Storage.LoadText("auto") != "1" || !KeyValid || _ble.IsConnected) return;
             ulong address; string name;
             if (!SavedBand(out address, out name)) return;
-            await ConnectTo(address, name, true);
+            if (await ConnectTo(address, name, true) || _cancelConnect || _connecting || _ble.IsConnected || !_ble.CanRetry || Storage.LoadText("auto") != "1") return;
+            // браслета ще немає поруч: пробуємо далі у фоні, доки не з'явиться або доки не підключать інший
+            _retryStart = () => { ApplyBandKey(address, name); _ = ActivateAsync(); };
+            _ble.KeepTrying(address, name);
         }
+        Action _retryStart;   // що зробити, коли відкладене підключення під час запуску вдасться
 
         static bool SavedBand(out ulong address, out string name)
         {
@@ -931,7 +936,8 @@ namespace BandFace
                     stage(S.Get("reconnecting"));
                     ulong address; string bandName;
                     if (!SavedBand(out address, out bandName)) throw;
-                    await _ble.ConnectAsync(address);
+                    try { await _ble.ConnectAsync(address); }
+                    catch (Exception) { if (_ble.CanRetry) _ble.KeepTrying(address, bandName); throw; }
                     already = await InstallOnceAsync(key, stage, (f, t) => { frac = f; send(Creator.InstallUpdate.Kind.Uploading, t, null); });
                 }
                 installed = true;
