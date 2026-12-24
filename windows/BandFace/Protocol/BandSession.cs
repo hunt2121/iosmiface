@@ -20,6 +20,8 @@ namespace BandFace.Protocol
         public int SessionOpenTimeoutMs = 4000;
         /// <summary>Вхід почався: у цю мить неспарений браслет просить систему спаритися</summary>
         public Action AuthStarted;
+        /// <summary>Браслет прийняв ключ; true — далі іншим каналом: ця сесія завершується, вхід повторюється там</summary>
+        public Func<Task<bool>> KeyAccepted;
         public int SessionOpenAttempts = 2;
         public List<KeyValuePair<int, byte[]>> OpenParameters;
         public int FileWindow = 12;
@@ -192,6 +194,7 @@ namespace BandFace.Protocol
                     throw new BandException(ErrorKind.MalformedResponse, "auth step 2");
                 if (_awaitConfirm && round < 2)
                 {
+                    if (_cfg.KeyAccepted != null && await _cfg.KeyAccepted().ConfigureAwait(false)) throw new BandException(ErrorKind.Disconnected, "other link");
                     // як Mi Fitness: після підтвердження на браслеті повідомляємо статус 7 і починаємо автентифікацію наново
                     Log("auth: confirmed on the band, restarting");
                     await SendPlainAsync(Command.AuthStatus(7)).ConfigureAwait(false);
@@ -200,6 +203,7 @@ namespace BandFace.Protocol
                 }
                 if (!Bytes.ConstantTimeEqual(new SessionKeys(authKey, phoneNonce, bandNonce).ExpectedBandHmac(phoneNonce, bandNonce), bandHmac))
                     throw new BandException(ErrorKind.AuthKeyMismatch);
+                if (_cfg.KeyAccepted != null && await _cfg.KeyAccepted().ConfigureAwait(false)) throw new BandException(ErrorKind.Disconnected, "other link");
                 break;
             }
 

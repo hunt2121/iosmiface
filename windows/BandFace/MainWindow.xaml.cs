@@ -207,7 +207,7 @@ namespace BandFace
             return new SessionConfig
             {
                 Log = m => Dispatcher.BeginInvoke(new Action(() => AddLog(m))),
-                AuthStarted = _ble.PairOnAuth,
+                AuthStarted = _ble.PairOnAuth, KeyAccepted = _ble.LeaveBleAfterKey,
                 // Band 10 підтверджує 6 частин раз на ~3–4 с незалежно від адаптера (журнал: пакет 514 байтів, ~8 КБ/с) —
                 // з тайм-аутом 3 с ми надсилали частини повторно й лише гальмували передачу. 10 с — лише затримка
                 // відновлення, якщо частина справді загубилася.
@@ -336,6 +336,12 @@ namespace BandFace
                     && (!_ble.IsConnected || ex is BandException d && d.Kind == ErrorKind.Disconnected))
                 {
                     AddLog("connect activate: " + ex.Message + " — connecting again");
+                }
+                catch (BandException ex) when (again > 0 && my == _connectGen && ex.Kind == ErrorKind.Disconnected)
+                {
+                    // не вийшло: з'єднання не тримаємо, інакше Windows сам відновлює його, і браслет знову й знову показує запит
+                    _ble.Disconnect(); RefreshBand();
+                    throw;
                 }
                 ulong saved; string name;
                 if (!SavedBand(out saved, out name) || saved != address) throw new BandException(ErrorKind.Disconnected);
