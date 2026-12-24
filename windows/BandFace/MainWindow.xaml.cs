@@ -606,13 +606,10 @@ namespace BandFace
             DeviceList.Children.Clear();
             _seen.Clear();
             _rssi.Clear();
-            // Пристрій, з яким уже працювали, — одразу першим рядком: після «Від'єднати» він може ще довго не з'являтися
+            // Усі пристрої, з якими вже працювали (останній — перший), — одразу вгорі: після «Від'єднати» він може ще довго не з'являтися
             // в ефірі, а підключитися до нього можна й без пошуку (наявне спарювання, без запиту на браслеті)
-            if (SavedBand(out var savedAddr, out var savedName))
-            {
-                _seen.Add(savedAddr);
-                AddDeviceRow(savedAddr, string.IsNullOrEmpty(savedName) ? "Band" : savedName, S.Get("savedBand"), true);
-            }
+            foreach (var known in SavedBands())
+                if (_seen.Add(known.Key)) AddDeviceRow(known.Key, string.IsNullOrEmpty(known.Value) ? "Band" : known.Value, S.Get("savedBand"), true);
             try
             {
                 _ble.StartScan(f => Dispatcher.BeginInvoke(new Action(() =>
@@ -685,7 +682,7 @@ namespace BandFace
                 await _ble.ConnectAsync(address, !auto, PlanFor(address, name));
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
-                Storage.SaveText("band", address.ToString("X") + "|" + name);
+                RememberBand(address, name);
                 Storage.SaveText("auto", "1");
                 SetStatus("", false);
                 ok = true;
@@ -722,6 +719,27 @@ namespace BandFace
             _ble.KeepTrying(address, name);
         }
         Action _retryStart;   // що зробити, коли відкладене підключення під час запуску вдасться
+
+        /// <summary>Браслети, з якими вже працювали: останній — перший</summary>
+        static List<KeyValuePair<ulong, string>> SavedBands()
+        {
+            var all = new List<KeyValuePair<ulong, string>>();
+            // до 1.0.269 пам'ятали лише один — він у «band»
+            foreach (var line in (Storage.LoadText("band") + "\n" + Storage.LoadText("bands")).Split('\n'))
+            {
+                var p = line.Trim().Split('|');
+                if (p.Length > 1 && ulong.TryParse(p[0], System.Globalization.NumberStyles.HexNumber, null, out var a) && !all.Any(x => x.Key == a))
+                    all.Add(new KeyValuePair<ulong, string>(a, p[1]));
+            }
+            return all;
+        }
+
+        static void RememberBand(ulong address, string name)
+        {
+            var rest = SavedBands().Where(x => x.Key != address);   // і попередній «band»
+            Storage.SaveText("bands", string.Join("\n", rest.Select(x => x.Key.ToString("X") + "|" + x.Value)));
+            Storage.SaveText("band", address.ToString("X") + "|" + name);
+        }
 
         static bool SavedBand(out ulong address, out string name)
         {
