@@ -333,8 +333,12 @@ namespace BandFace.Protocol
 
         // ---- Вхідні кадри
 
+        /// <summary>Від браслета щось надходило: канал живий, навіть якщо сесія не відкрилася</summary>
+        public bool Heard { get; private set; }
+
         void Process(byte[] bytes)
         {
+            Heard = true;
             List<Frame> frames;
             lock (_gate) frames = _parser.Append(bytes);
             foreach (var f in frames)

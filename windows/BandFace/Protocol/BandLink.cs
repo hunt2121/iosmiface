@@ -148,7 +148,7 @@ namespace BandFace.Protocol
             _session = s;
             _current(s);
             try { await s.OpenAsync(); }
-            catch (BandException e) when (e.Kind == ErrorKind.SessionOpenFailed) { Silent?.Invoke(); throw; }
+            catch (BandException e) when (e.Kind == ErrorKind.SessionOpenFailed) { if (!s.Heard) Silent?.Invoke(); throw; }
             await _authenticate(s, key);
             _key = key;
             try { await s.CommandAsync(Command.AfterAuthMiFitness, slow ? SlowAfterAuthMs : AfterAuthMs); } catch (BandException) { }

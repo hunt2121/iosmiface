@@ -136,44 +136,60 @@ namespace BandFace
             Use(link, address, name, gen);   // спарювання завершено: працюємо цим самим каналом
         }
 
-        /// <summary>Спарений браслет: Serial Port, не відповідає — BLE, і так rounds разів. false — не відповів ніде</summary>
-        async Task<bool> OpenPaired(ulong address, string name, int rounds, int gen, bool ble = true)
+        /// <summary>Спарений браслет: спершу один канал, не відповідає — другий, і так rounds разів. false — не відповів ніде.
+        /// Звичайно спершу BLE: на вже спареному Band 11 воно відкривається, а Serial Port мовчить (журнал 24 грудня, 16:38).
+        /// Одразу після нового спарювання навпаки, тож після обриву Serial Port спершу пробуємо його ж</summary>
+        async Task<bool> OpenPaired(ulong address, string name, int rounds, int gen, bool serialFirst = false, bool both = true)
         {
             for (int i = 1; i <= rounds; i++)
             {
-                Drop();
-                await Task.Delay(300);
-                Chk(gen);
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                try
-                {
-                    var link = await SerialLink.OpenAsync(address);
-                    if (gen != Volatile.Read(ref _gen)) { link.Dispose(); throw new OperationCanceledException(); }
-                    Use(link, address, name, gen);
-                    Info?.Invoke("connect: serial port, " + clock.ElapsedMilliseconds + " ms");
-                    return true;
-                }
-                catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect serial " + i + "/" + rounds + ": " + SerialLink.Describe(ex) + ", " + clock.ElapsedMilliseconds + " ms"); }
-                Chk(gen);
-                if (!ble) continue;
-                try
-                {
-                    await Reopen(address, gen);
-                    var t = OpenGatt(gen);
-                    if (await Task.WhenAny(t, Task.Delay(15000)) != t)
-                    {
-                        _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
-                        Chk(gen);
-                        throw new BandException(ErrorKind.NotConnected, "no answer, 15 s");
-                    }
-                    await t;
-                    await AttachBle(address, gen);
-                    Info?.Invoke("connect: ble");
-                    return true;
-                }
-                catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect ble " + i + "/" + rounds + ": " + ex.Message); }
-                Chk(gen);
+                var label = i + "/" + rounds;
+                if (serialFirst ? await TrySerial(address, name, label, gen) : await TryBle(address, label, gen)) return true;
+                if (!both) continue;
+                if (serialFirst ? await TryBle(address, label, gen) : await TrySerial(address, name, label, gen)) return true;
             }
+            return false;
+        }
+
+        async Task<bool> TrySerial(ulong address, string name, string label, int gen)
+        {
+            Drop();
+            await Task.Delay(300);
+            Chk(gen);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var link = await SerialLink.OpenAsync(address);
+                if (gen != Volatile.Read(ref _gen)) { link.Dispose(); throw new OperationCanceledException(); }
+                Use(link, address, name, gen);
+                Info?.Invoke("connect: serial port, " + clock.ElapsedMilliseconds + " ms");
+                return true;
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect serial " + label + ": " + SerialLink.Describe(ex) + ", " + clock.ElapsedMilliseconds + " ms"); }
+            Chk(gen);
+            return false;
+        }
+
+        async Task<bool> TryBle(ulong address, string label, int gen)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                await Reopen(address, gen);
+                var t = OpenGatt(gen);
+                if (await Task.WhenAny(t, Task.Delay(15000)) != t)
+                {
+                    _ = t.ContinueWith(x => { var _ = x.Exception; }, TaskScheduler.Default);
+                    Chk(gen);
+                    throw new BandException(ErrorKind.NotConnected, "no answer, 15 s");
+                }
+                await t;
+                await AttachBle(address, gen);
+                Info?.Invoke("connect: ble, " + clock.ElapsedMilliseconds + " ms");
+                return true;
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException)) { Info?.Invoke("connect ble " + label + ": " + ex.Message + ", " + clock.ElapsedMilliseconds + " ms"); }
+            Chk(gen);
             return false;
         }
 
@@ -188,23 +204,23 @@ namespace BandFace
                 link.Dispose();
                 Info?.Invoke("serial lost: " + why);
                 Disconnected?.Invoke();
-                _ = RestoreAsync(address, name, gen);
+                _ = RestoreAsync(address, name, gen, true);
             });
         }
 
-        /// <summary>Короткий обрив BLE Windows відновлює сама; за 10 с не відновила — пробуємо обидва канали</summary>
+        /// <summary>Короткий обрив BLE Windows відновлює сама (бачили й 11 с); за 20 с не відновила — пробуємо обидва канали</summary>
         async Task RestoreBleAsync(BluetoothLEDevice dev, ulong address, int gen)
         {
             string name = null;
             try { name = dev.Name; } catch (Exception) { }
-            await Task.Delay(10000);
+            await Task.Delay(20000);
             if (gen != Volatile.Read(ref _gen) || !ReferenceEquals(dev, _dev) || IsConnected) return;
             await RestoreAsync(address, name, gen);
         }
 
         /// <summary>Обрив не з нашого боку: пробуємо обидва канали, доки не вийде або доки не від'єднають чи не підключать інший браслет.
         /// Водночас іде лише одне відновлення, і випадкова помилка його не припиняє</summary>
-        async Task RestoreAsync(ulong address, string name, int gen)
+        async Task RestoreAsync(ulong address, string name, int gen, bool serialFirst = false)
         {
             if (Interlocked.CompareExchange(ref _restoring, gen, 0) == gen) return;
             Volatile.Write(ref _restoring, gen);
@@ -213,9 +229,10 @@ namespace BandFace
             {
                 await Task.Delay(i <= 2 ? 3000 : i <= 5 ? 5000 : 10000);
                 if (gen != Volatile.Read(ref _gen)) break;
+                if (IsConnected) break;   // Windows уже відновила зв'язок сама: не чіпаємо
                 bool ok = false;
-                // BLE — у першому колі й далі в кожному третьому: на Band 11 воно часто мовчить і лише затримує Serial Port
-                try { ok = await OpenPaired(address, name, 1, gen, i % 3 == 1); }
+                // другий канал — у першому колі й далі в кожному третьому: щоб не затримував той, що працював
+                try { ok = await OpenPaired(address, name, 1, gen, serialFirst, i % 3 == 1); }
                 catch (Exception ex) { if (gen == Volatile.Read(ref _gen)) Info?.Invoke("reconnect " + i + ": " + ex.GetType().Name + " " + ex.Message); }
                 if (!ok || gen != Volatile.Read(ref _gen)) continue;
                 Interlocked.CompareExchange(ref _restoring, 0, gen);
@@ -237,10 +254,15 @@ namespace BandFace
         /// <summary>Канал відкритий, але браслет на ньому мовчить: закриваємо його й підключаємося знову</summary>
         public void Relink()
         {
-            var link = _link;
-            if (link == null) return;
-            Info?.Invoke("serial: the band is silent, reconnecting");
-            link.Abort();
+            var link = _link; var dev = _dev;
+            if (link != null) { Info?.Invoke("serial: the band is silent, reconnecting"); link.Abort(); return; }
+            if (dev == null || _tx == null) return;
+            Info?.Invoke("ble: the band is silent, reconnecting");
+            int gen = Volatile.Read(ref _gen);
+            ulong address = dev.BluetoothAddress; string name = dev.Name;
+            Drop();
+            Disconnected?.Invoke();
+            _ = RestoreAsync(address, name, gen);
         }
 
         /// <summary>BLE відкрито: розмір пакета й стеження за зв'язком</summary>

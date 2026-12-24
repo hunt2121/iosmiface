@@ -63,7 +63,8 @@ namespace BandFace.Protocol
             var messages = Messages(jpeg, Number, key).Select(m => Command.MessageToApp(App, m)).ToList();
             for (int attempt = 0; attempt < 2; attempt++)
             {
-                if (!await Session.SendWindowAsync(messages, 3, 1500, IsCurrent).ConfigureAwait(false)) throw new PreviewException(PreviewFailure.Superseded);
+                // 4 с: на повільному BLE Band 11 підтвердження йде 1–3 с, і зайві повтори лише забивали канал
+                if (!await Session.SendWindowAsync(messages, 3, 4000, IsCurrent).ConfigureAwait(false)) throw new PreviewException(PreviewFailure.Superseded);
                 var r = await AnswerAsync(ImageWaitMs, "ce").ConfigureAwait(false);
                 if (r != null && r[0] == 'c') return;
                 Check();
