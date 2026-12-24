@@ -19,6 +19,8 @@ namespace BandFace
     {
         public string Id;
         public Func<Task<BitmapSource>> Image;
+        /// <summary>Кадри анімації цього ж вигляду; null — циферблат без анімації</summary>
+        public Func<Task<List<GifFrame>>> Animation;
         /// <summary>Тримати готову картинку на диску й на браслеті (у редакторі щоразу інша — ні)</summary>
         public bool Keep;
     }
@@ -49,7 +51,8 @@ namespace BandFace
         readonly HashSet<string> _devices, _leftovers;
         string _device;
         LiveTarget _target;
-        string _sent;
+        /// <summary>Картинку якого циферблата браслет уже показав і з анімацією якого все вирішено (показано або не вийшло)</summary>
+        string _sent, _moved;
         bool _running, _resting;
         /// <summary>Щойно встановили або перемкнули інший циферблат: на браслеті має бути видно його, а не превʼю</summary>
         bool _held;
@@ -252,7 +255,7 @@ namespace BandFace
 
         public void Disconnected()
         {
-            _sent = null;
+            _sent = _moved = null;
             _keepGen++;
             SetShown(null);
         }
@@ -282,7 +285,7 @@ namespace BandFace
         async Task CloseAsync()
         {
             _keepGen++;
-            _sent = null;
+            _sent = _moved = null;
             SetShown(null);
             var key = _host.Key;
             if (key != null && _host.Link != null) await _host.Link.ClosePreviewAsync(key);
@@ -297,27 +300,19 @@ namespace BandFace
             finally { _running = false; }
         }
 
+        /// <summary>Спершу картинка, а якщо циферблат анімований — далі його анімація</summary>
         async Task RunAsync()
         {
             while (true)
             {
                 var t = _target; var key = _host.Key;
-                if (t == null || t.Id == _sent || _held || _resting || !Enabled || Working != WorkKind.None || !_host.Ready || key == null) return;
-                var data = t.Keep ? PreviewFiles.Stored(t.Id) : null;
-                if (data == null)
-                {
-                    var image = await t.Image();
-                    if (_target?.Id != t.Id) continue;
-                    if (image == null) return;
-                    data = PreviewFiles.Make(t.Id, image, t.Keep);
-                }
+                if (t == null || t.Id == _sent && (t.Animation == null || t.Id == _moved)) return;
+                if (_held || _resting || !Enabled || Working != WorkKind.None || !_host.Ready || key == null) return;
+                bool moving = t.Id == _sent;
                 try
                 {
-                    await _host.Link.ShowPreviewAsync(data, t.Keep ? PreviewFiles.Name(data) : null, key);
-                    if (_target?.Id != t.Id || _held) continue;
-                    _sent = t.Id;
-                    SetShown(t.Id);
-                    KeepAlive(++_keepGen);
+                    if (moving) await AnimateAsync(t, key);
+                    else if (!await PictureAsync(t, key)) return;
                 }
                 catch (PreviewException e) when (e.Failure == PreviewFailure.Superseded)
                 {
@@ -331,10 +326,60 @@ namespace BandFace
                 catch (Exception ex)
                 {
                     _host.Log("preview: " + ex.Message);
-                    // не вийшло — чекаємо наступного циферблата; якщо його вже вибрали, показуємо його
-                    if (_target?.Id == t.Id) return;
+                    if (_target?.Id != t.Id) continue;   // уже вибрали інший — показуємо його
+                    if (!moving) return;                 // не вийшло — чекаємо наступного циферблата
+                    await NoAnimationAsync(t);           // лишаємо картинку
                 }
             }
+        }
+
+        /// <summary>false — показувати нічого</summary>
+        async Task<bool> PictureAsync(LiveTarget t, byte[] key)
+        {
+            var data = t.Keep ? PreviewFiles.Stored(t.Id) : null;
+            if (data == null)
+            {
+                var image = await t.Image();
+                if (_target?.Id != t.Id) return true;
+                if (image == null) return false;
+                data = PreviewFiles.Make(t.Id, image, t.Keep);
+            }
+            var gif = t.Animation != null && t.Keep ? PreviewFiles.Stored(t.Id, ".gif") : null;
+            bool moved = await _host.Link.ShowPreviewAsync(data, t.Keep ? PreviewFiles.Name(data) : null, key,
+                gif == null ? null : PreviewFiles.Name(gif) + ".gif", t.Animation != null);
+            if (_target?.Id != t.Id || _held) return true;
+            _sent = t.Id;
+            if (moved) _moved = t.Id;
+            SetShown(t.Id);
+            KeepAlive(++_keepGen);
+            return true;
+        }
+
+        async Task AnimateAsync(LiveTarget t, byte[] key)
+        {
+            var gif = t.Keep ? PreviewFiles.Stored(t.Id, ".gif") : null;
+            if (gif == null)
+            {
+                var frames = await t.Animation();
+                if (_target?.Id != t.Id || _held) return;
+                gif = frames == null ? null : await Task.Run(() => BandGif.Encode(frames));
+                if (gif != null && t.Keep) PreviewFiles.Save(t.Id, gif);
+                if (_target?.Id != t.Id || _held) return;
+                if (gif == null) { await NoAnimationAsync(t); return; }
+            }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await _host.Link.ShowAnimationAsync(gif, t.Keep ? PreviewFiles.Name(gif) + ".gif" : null, key);
+            _host.Log("preview: GIF " + gif.Length / 1024 + " KB, " + (clock.ElapsedMilliseconds / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
+            if (_target?.Id != t.Id || _held) return;
+            _moved = t.Id;
+            KeepAlive(++_keepGen);
+        }
+
+        async Task NoAnimationAsync(LiveTarget t)
+        {
+            if (_target?.Id != t.Id) return;
+            _moved = t.Id;
+            await _host.Link.SkipAnimationAsync();
         }
 
         /// <summary>Застосунок на браслеті закривається після 11 с тиші: поки циферблат відкрито тут, нагадуємо про себе.
@@ -348,7 +393,7 @@ namespace BandFace
                 if (gen != _keepGen || key == null) return;
                 if ((DateTime.UtcNow - _touch).TotalSeconds >= RestSeconds) { _resting = true; await CloseAsync(); return; }
                 if (await _host.Link.KeepPreviewAsync(key)) continue;
-                if (gen == _keepGen) { _sent = null; SetShown(null); }
+                if (gen == _keepGen) { _sent = _moved = null; SetShown(null); }
                 return;
             }
         }

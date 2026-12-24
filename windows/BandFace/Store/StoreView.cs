@@ -88,7 +88,13 @@ namespace BandFace.Store
             {
                 if (_open == null || OnBand(_open)) return null;
                 var path = StoreVariants.Look(Variant(_open), _style, _color)?.Main;
-                return string.IsNullOrEmpty(path) ? null : new LiveTarget { Id = path, Keep = true, Image = () => PictureAsync(path) };
+                if (string.IsNullOrEmpty(path)) return null;
+                var t = new LiveTarget { Id = path, Keep = true, Image = () => PictureAsync(path) };
+                // анімація є лише в основного кольору стилю
+                var styles = Variant(_open)?.Styles;
+                var anim = _color == 0 && styles != null && _style < styles.Count ? styles[_style].Anim : null;
+                if (!string.IsNullOrEmpty(anim)) t.Animation = async () => await BandAnimation.FromGif(await StoreClient.FileAsync(anim));
+                return t;
             }
         }
 

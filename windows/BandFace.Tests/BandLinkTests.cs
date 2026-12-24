@@ -32,6 +32,8 @@ public sealed class FakeBand : IBandTransport
     public int RpkResult, AckDelayMs;
     public bool AppRunning;
     public readonly List<byte[]> Previews = new List<byte[]>();
+    /// <summary>Картинки з позначкою «далі буде анімація» і прохання прибрати кільце</summary>
+    public int More, Skipped;
     readonly Dictionary<string, byte[]> _cache = new Dictionary<string, byte[]>();
     string _installing, _picKey, _picNo; uint _installingVersion; byte[] _pic; int _got;
 
@@ -45,9 +47,10 @@ public sealed class FakeBand : IBandTransport
     {
         if (!AppRunning) return;
         if (t == "X") { AppRunning = false; return; }
+        if (t == "F") { Skipped++; return; }
         if (t == "P0:") { Say("p0:"); return; }
         if (t[0] == 'S') { var p = t.Substring(1).Split(':'); Say((_cache.ContainsKey(p[1]) ? "c" : "m") + p[0]); return; }
-        if (t[0] == 'I') { var p = t.Substring(1).Split(':'); _picNo = p[0]; _pic = new byte[int.Parse(p[2])]; _picKey = p.Length > 3 ? p[3] : null; _got = 0; return; }
+        if (t[0] == 'I') { var p = t.Substring(1).Split(':'); _picNo = p[0]; _pic = new byte[int.Parse(p[2])]; _picKey = p.Length > 3 && p[3] != "" ? p[3] : null; if (p.Length > 4) More++; _got = 0; return; }
         if (t[0] != 'D') return;
         int c = t.IndexOf(':'), at = int.Parse(t.Substring(1, c - 1));
         var d = Convert.FromBase64String(t.Substring(c + 1));

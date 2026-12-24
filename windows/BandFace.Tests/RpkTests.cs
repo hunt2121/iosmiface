@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -121,6 +122,40 @@ public class RpkTests
         Assert.False(band.AppRunning);
         Assert.False(await link.KeepPreviewAsync(Key));
         Assert.Equal(1, band.Opens);
+    }
+
+    [Fact]
+    public async Task AnimationFollowsPictureAndIsReused()
+    {
+        var band = new FakeBand(Key); band.Rpk["com.bandface.preview"] = 4; var link = Link(band);
+        Assert.False(await link.ShowPreviewAsync(Picture(1), "a", Key, "a.gif", true));
+        Assert.Equal(1, band.More);
+        Assert.True(await link.ShowAnimationAsync(Picture(2, 40000), "a.gif", Key));
+        Assert.True(await link.ShowPreviewAsync(Picture(1), "a", Key, "a.gif", true));   // анімація вже на браслеті
+        Assert.Equal(2, band.Previews.Count);
+        await link.ShowPreviewAsync(Picture(1), null, Key, null, true);   // редактор: без ключів, але з кільцем
+        Assert.Equal(2, band.More);
+        await link.SkipAnimationAsync();
+        await Task.Delay(50);
+        Assert.Equal(1, band.Skipped);
+    }
+
+    [Fact]
+    public void BandGifKeepsCycleAndSize()
+    {
+        List<GifFrame> Frames(int n, int ms) => Enumerable.Range(0, n).Select(k =>
+        {
+            var px = new byte[60 * 80 * 4];
+            for (int i = 0; i < px.Length; i += 4) { px[i] = (byte)(i / 240 * 3); px[i + 1] = (byte)((i / 4 % 60 + k) * 4); px[i + 2] = (byte)(k * 9); }
+            return new GifFrame(px, ms);
+        }).ToList();
+        int Delay(byte[] g) { int sum = 0; for (int i = 0; i + 7 < g.Length; i++) if (g[i] == 0x21 && g[i + 1] == 0xF9 && g[i + 2] == 4 && g[i + 7] == 0) sum += (g[i + 4] | g[i + 5] << 8) * 10; return sum; }
+        var slow = BandGif.Encode(Frames(10, 60), 60, 80);
+        Assert.Equal(600, Delay(slow));
+        Assert.Equal(20 * 16, Delay(BandGif.Encode(Frames(20, 16), 60, 80)), 50.0);   // 16 мс GIF не вміє: кадрів удвічі менше, цикл той самий
+        Assert.True(BandGif.Encode(Frames(10, 60), 60, 80, 32, slow.Length - 1).Length < slow.Length);
+        Assert.Null(BandGif.Encode(Frames(1, 60), 60, 80));
+        System.IO.File.WriteAllBytes(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "bandgif.gif"), slow);
     }
 
     [Fact]

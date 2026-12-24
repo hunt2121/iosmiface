@@ -37,39 +37,61 @@ namespace BandFace.Protocol
 
         /// <param name="key">ім'я, під яким картинка лишається на браслеті на наступні рази (null — не зберігати)</param>
         /// <param name="open">застосунок, найімовірніше, вже відкрито</param>
-        public async Task RunAsync(byte[] jpeg, string key, bool open)
+        /// <param name="animation">ім'я анімації цього ж циферблата: якщо вона вже є на браслеті, картинка не потрібна (результат — true)</param>
+        /// <param name="more">далі буде анімація: браслет лишає кільце завантаження</param>
+        public async Task<bool> RunAsync(byte[] data, string key, bool open, bool gif = false, string animation = null, bool more = false)
         {
             bool alive = false;
             if (open)
             {
                 // ключ сам є перевіркою, що застосунок відкритий; без ключа — коротке запитання
-                await SayAsync(key != null ? "S" + Number + ":" + key : "P0:").ConfigureAwait(false);
-                var a = await AnswerAsync(PingWaitMs, "cmep").ConfigureAwait(false);
-                if (a != null) { if (a[0] == 'c') return; alive = true; }
+                var saved = await AskSavedAsync(key, animation, more).ConfigureAwait(false);
+                if (saved == Saved.Picture || saved == Saved.Animation) return saved == Saved.Animation;
+                alive = saved == Saved.Missing;
             }
             Check();
             if (!alive)
             {
                 await LaunchAsync().ConfigureAwait(false);
                 Check();
-                if (key != null)
+                if (key != null || animation != null)
                 {
-                    await SayAsync("S" + Number + ":" + key).ConfigureAwait(false);
-                    var a = await AnswerAsync(PingWaitMs, "cmep").ConfigureAwait(false);
-                    if (a != null && a[0] == 'c') return;
+                    var saved = await AskSavedAsync(key, animation, more).ConfigureAwait(false);
+                    if (saved == Saved.Picture || saved == Saved.Animation) return saved == Saved.Animation;
                     Check();
                 }
             }
-            var messages = Messages(jpeg, Number, key).Select(m => Command.MessageToApp(App, m)).ToList();
-            for (int attempt = 0; attempt < 2; attempt++)
+            var messages = Messages(data, Number, key, gif, more).Select(m => Command.MessageToApp(App, m)).ToList();
+            // анімація в кільканадцять разів більша за картинку: вдруге її не передаємо
+            for (int attempt = 0; attempt < (gif ? 1 : 2); attempt++)
             {
                 if (!await Session.SendWindowAsync(messages, 3, 1500, IsCurrent).ConfigureAwait(false)) throw new PreviewException(PreviewFailure.Superseded);
-                var r = await AnswerAsync(ImageWaitMs, "ce").ConfigureAwait(false);
-                if (r != null && r[0] == 'c') return;
+                var r = await AnswerAsync(gif ? ImageWaitMs * 5 / 2 : ImageWaitMs, "ce").ConfigureAwait(false);
+                if (r != null && r[0] == 'c') return gif;
                 Check();
                 if (r == null) break;   // «e…» — картинка зіпсувалась у дорозі: ще раз
             }
             throw new PreviewException(PreviewFailure.NotShown);
+        }
+
+        enum Saved { Silent, Missing, Picture, Animation }
+
+        /// <summary>Чи є на браслеті анімація, а якщо ні — картинка; що є, те він одразу й показує</summary>
+        async Task<Saved> AskSavedAsync(string key, string animation, bool more)
+        {
+            var questions = new List<KeyValuePair<string, Saved>>();
+            if (animation != null) questions.Add(new KeyValuePair<string, Saved>("S" + Number + ":" + animation, Saved.Animation));
+            if (key != null) questions.Add(new KeyValuePair<string, Saved>("S" + Number + ":" + key + (more ? ":1" : ""), Saved.Picture));
+            if (questions.Count == 0) questions.Add(new KeyValuePair<string, Saved>("P0:", Saved.Picture));
+            foreach (var q in questions)
+            {
+                await SayAsync(q.Key).ConfigureAwait(false);
+                var a = await AnswerAsync(PingWaitMs, "cmep").ConfigureAwait(false);
+                if (a == null) return Saved.Silent;
+                if (a[0] == 'c') return q.Value;
+                Check();
+            }
+            return Saved.Missing;
         }
 
         void Check() { if (!IsCurrent()) throw new PreviewException(PreviewFailure.Superseded); }
@@ -126,12 +148,12 @@ namespace BandFace.Protocol
             return null;
         }
 
-        public static List<string> Messages(byte[] jpeg, int number, string key)
+        public static List<string> Messages(byte[] data, int number, string key, bool gif = false, bool more = false)
         {
             const int step = (MessageSize - 16) / 4 * 3;
-            var all = new List<string> { "I" + number + ":jpg:" + jpeg.Length + (key != null ? ":" + key : "") };
-            for (int at = 0; at < jpeg.Length; at += step)
-                all.Add("D" + at + ":" + Convert.ToBase64String(jpeg, at, Math.Min(step, jpeg.Length - at)));
+            var all = new List<string> { "I" + number + (gif ? ":gif:" : ":jpg:") + data.Length + (key != null || more ? ":" + key : "") + (more ? ":1" : "") };
+            for (int at = 0; at < data.Length; at += step)
+                all.Add("D" + at + ":" + Convert.ToBase64String(data, at, Math.Min(step, data.Length - at)));
             return all;
         }
     }
@@ -152,7 +174,18 @@ namespace BandFace.Protocol
         public void ForgetPreviewApp() { _previewApp = null; _previewOpen = false; }
 
         /// <summary>Показує JPEG (розмір екрана браслета). Повертається, коли браслет підтвердив, що картинку видно.</summary>
-        public Task ShowPreviewAsync(byte[] jpeg, string key, byte[] authKey)
+        /// <param name="animation">як у PreviewShow; результат true — на браслеті вже була анімація, і видно її</param>
+        public Task<bool> ShowPreviewAsync(byte[] jpeg, string key, byte[] authKey, string animation = null, bool more = false) =>
+            ShowAsync(authKey, (show, open) => show.RunAsync(jpeg, key, open, false, animation, more));
+
+        /// <summary>Замінює показану картинку анімацією (GIF розміру екрана браслета)</summary>
+        public Task<bool> ShowAnimationAsync(byte[] gif, string key, byte[] authKey) =>
+            ShowAsync(authKey, (show, open) => show.RunAsync(gif, key, open, true));
+
+        /// <summary>Анімації не буде: прибрати кільце завантаження</summary>
+        public Task SkipAnimationAsync() => TellAsync("F");
+
+        Task<bool> ShowAsync(byte[] authKey, Func<PreviewShow, bool, Task<bool>> body)
         {
             int turn = Volatile.Read(ref _previewTurn);
             return RunAsync(authKey, async (session, reused) =>
@@ -169,11 +202,12 @@ namespace BandFace.Protocol
                     PingWaitMs = PreviewPingMs, LaunchWaitMs = PreviewLaunchMs, ImageWaitMs = PreviewImageMs,
                 };
                 _previewShowing = true;
-                try { await show.RunAsync(jpeg, key, open).ConfigureAwait(false); }
+                bool moving;
+                try { moving = await body(show, open).ConfigureAwait(false); }
                 catch (PreviewException) { _previewOpen = true; throw; }   // застосунок відкрито (або міг відкритися), лише картинку не показано
                 finally { _previewShowing = false; }
                 _previewOpen = true;
-                return true;
+                return moving;
             }, null, true);
         }
 

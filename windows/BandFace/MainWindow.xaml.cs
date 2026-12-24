@@ -713,7 +713,7 @@ namespace BandFace
                 _faceData = data;
                 _faceFile = fileName;
                 _faceHash = PreviewFiles.Name(data);
-                _still = null;
+                _still = null; _moving = null;
                 SetStatus("", false);
             }
             catch (Exception) { _face = null; _faceData = null; _faceHash = null; SetStatus(S.Get("errFace"), true); }
@@ -762,6 +762,7 @@ namespace BandFace
             if (shots != null && shots.Frames.Count > 0)
             {
                 Sharp.Show(PreviewImage, _still = shots.Frames[0]);
+                _moving = shots.Frames.Count > 1 ? shots : null;
                 if (shots.Frames.Count > 1)
                 {
                     // кадр за годинником, а не «по тіку»: справжній крок Sprite (17 мс тощо) менший за роздільність таймера,
@@ -786,6 +787,7 @@ namespace BandFace
                 var bmp = BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Bgra32, null, p.Bgra, p.Width * 4);
                 bmp.Freeze();
                 Sharp.Show(PreviewImage, _still = bmp);
+                _moving = null;
             }
             catch (Exception) { }
         }

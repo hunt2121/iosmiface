@@ -161,6 +161,7 @@ namespace BandFace
         bool _facesRead;
         string _faceHash;
         BitmapSource _still;
+        PreviewShots _moving;
         string HomeLiveId => _face == null || _faceHash == null ? null : _faceHash + "/" + _lookStyle + "/" + _lookColor;
 
         /// <summary>Перегляд редактора важливіший; далі — відкрита вкладка. Циферблати, які вже є на браслеті, не показуємо</summary>
@@ -174,8 +175,9 @@ namespace BandFace
             {
                 if (HomeLiveId != null && _still != null && !_installedIds.Contains(_face.Id))
                 {
-                    var still = _still;
+                    var still = _still; var moving = _moving;
                     t = new LiveTarget { Id = HomeLiveId, Keep = true, Image = () => Task.FromResult(still) };
+                    if (moving != null) t.Animation = () => BandAnimation.FromShots(moving);
                 }
             }
             else if (NavStore.IsChecked == true && StoreTab.Visibility == Visibility.Visible) t = StoreTab.LiveLook;
@@ -377,8 +379,8 @@ namespace BandFace
         /// <summary>Значок «Показувати превʼю»: браслет з оком</summary>
         internal static FrameworkElement PreviewIcon(double size)
         {
-            var band = new Path { Data = (Geometry)Application.Current.FindResource("PreviewBandGeometry"), StrokeThickness = 1.9, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
-            band.SetResourceReference(Shape.StrokeProperty, "Text");
+            var band = new Path { Data = (Geometry)Application.Current.FindResource("PreviewBandGeometry") };
+            band.SetResourceReference(Shape.FillProperty, "Text");
             var eye = new Path { Data = (Geometry)Application.Current.FindResource("PreviewEyeGeometry") };
             eye.SetResourceReference(Shape.FillProperty, "Text");
             var c = new Canvas { Width = 26, Height = 26 };
