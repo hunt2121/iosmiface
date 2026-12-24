@@ -281,7 +281,7 @@ struct InspectorView: View {
         let rotLocked = WidgetSlots.flexParent(project, r) != nil
         StepperRow(title: "Поворот, °", value: Int(r.int("rotation")), range: 0...359) { v in edit { $0.set("rotation", int: v) } }
             .disabled(rotLocked).opacity(rotLocked ? 0.4 : 1)
-        Text(rotLocked ? loc("Поворот недоступний, коли число лежить у рамці (ряд або колонка).") : loc("За годинниковою, від лівого верхнього кута числа."))
+        Text(rotLocked ? loc("Поворот недоступний, коли число лежить у рамці (ряд або колонка).") : loc("Обертається навколо червоної крапки"))
             .font(.caption).foregroundStyle(.secondary)
         Toggle("Нулі попереду", isOn: Binding(get: { r.bool("leadingZero") }, set: { v in edit { $0.set("leadingZero", bool: v) } }))
             .font(.subheadline)

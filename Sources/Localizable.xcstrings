@@ -110104,109 +110104,109 @@
         }
       }
     },
-    "За годинниковою, від лівого верхнього кута числа.": {
+    "Обертається навколо червоної крапки": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "‫مع عقارب الساعة، حول الزاوية العليا اليسرى للعدد.‬"
+            "value": "يدور حول النقطة الحمراء"
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Po směru hodin, kolem levého horního rohu čísla."
+            "value": "Otáčí se kolem červené tečky"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Searah jarum jam, berpusat di sudut kiri atas angka."
+            "value": "Berputar mengelilingi titik merah"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Theo chiều kim đồng hồ, quanh góc trên bên trái của số."
+            "value": "Xoay quanh chấm đỏ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "숫자의 왼쪽 위 모서리를 중심으로 시계 방향."
+            "value": "빨간 점을 중심으로 회전"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saat yönünde, sayının sol üst köşesi çevresinde."
+            "value": "Kırmızı noktanın çevresinde döner"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "In senso orario, attorno all'angolo in alto a sinistra del numero."
+            "value": "Ruota attorno al punto rosso"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sentido horário, em torno do canto superior esquerdo do número."
+            "value": "Gira em torno do ponto vermelho"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En sentido horario, alrededor de la esquina superior izquierda del número."
+            "value": "Gira alrededor del punto rojo"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "顺时针，围绕数字左上角。"
+            "value": "围绕红点旋转"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zgodnie z zegarem, wokół lewego górnego rogu liczby."
+            "value": "Obraca się wokół czerwonej kropki"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Uhrzeigersinn, um die linke obere Ecke der Zahl."
+            "value": "Dreht sich um den roten Punkt"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sens horaire, autour du coin supérieur gauche du nombre."
+            "value": "Tourne autour du point rouge"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "数字の左上の角を中心に時計回り。"
+            "value": "赤い点を中心に回転します"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "За годинниковою, від лівого верхнього кута числа."
+            "value": "Обертається навколо червоної крапки"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clockwise, around the number’s top-left corner."
+            "value": "Rotates around the red dot"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "По часовой стрелке, от левого верхнего угла числа."
+            "value": "Вращается вокруг красной точки"
           }
         }
       }
