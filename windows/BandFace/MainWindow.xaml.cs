@@ -65,6 +65,7 @@ namespace BandFace
             ApplyLayout();
             _ble.Info += m => Dispatcher.BeginInvoke(new Action(() => AddLog(m)));
             InitLink();
+            InitBtTrace();   // тимчасово, див. BtTrace.cs
             _ble.Data += b => _session?.Receive(b);
             _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _link.ConnectionLost(); AddLog("disconnected"); RefreshBand(); }));
             _ble.Restored += () => Dispatcher.BeginInvoke(new Action(() => { AddLog("connected again"); RefreshBand(); _live.Connected(); _ = RefreshActiveFaceAsync(true); }));

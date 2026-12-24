@@ -25,6 +25,8 @@
     <!-- тексти додаткових мов: LangPack -->
     <EmbeddedResource Include="Lang\*.txt" LogicalName="lang-%(Filename)" WithCulture="false" />
     <Resource Include="Assets\app.ico" />
+    <!-- тимчасово: запис Bluetooth, див. BtTrace.cs -->
+    <EmbeddedResource Include="Assets\bluetooth.wprp" LogicalName="bluetooth-wprp" />
     <!-- міні-застосунок показу превʼю на браслеті й мініатюра вбудованого циферблата -->
     <Resource Include="Assets\preview.rpk" />
     <Resource Include="Assets\StandardFace.png" />
