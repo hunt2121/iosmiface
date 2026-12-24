@@ -30,6 +30,8 @@ namespace BandFace
             var t = (TextBlock)sender;
             bool arabic = false;
             foreach (var c in t.Text) if (c >= '\u0620' && c <= '\u064a') { arabic = true; break; }
+            // стрілки з боків напису показують напрямок на екрані («← від центру →») — такі написи не перевертати
+            if (arabic && (t.Text.EndsWith("→") || t.Text.StartsWith("←"))) arabic = false;
             var dir = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             if (t.FlowDirection == dir) return;
             t.FlowDirection = dir;
