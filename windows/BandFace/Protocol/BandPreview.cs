@@ -57,6 +57,7 @@ namespace BandFace.Protocol
                     await SayAsync("S" + Number + ":" + key).ConfigureAwait(false);
                     var a = await AnswerAsync(PingWaitMs, "cmep").ConfigureAwait(false);
                     if (a != null && a[0] == 'c') return;
+                    Check();
                 }
             }
             var messages = Messages(jpeg, Number, key).Select(m => Command.MessageToApp(App, m)).ToList();
@@ -64,9 +65,9 @@ namespace BandFace.Protocol
             {
                 if (!await Session.SendWindowAsync(messages, 3, 1500, IsCurrent).ConfigureAwait(false)) throw new PreviewException(PreviewFailure.Superseded);
                 var r = await AnswerAsync(ImageWaitMs, "ce").ConfigureAwait(false);
-                if (r == null) break;
-                if (r[0] == 'c') return;
-                Check();   // «e…» — картинка зіпсувалась у дорозі: ще раз
+                if (r != null && r[0] == 'c') return;
+                Check();
+                if (r == null) break;   // «e…» — картинка зіпсувалась у дорозі: ще раз
             }
             throw new PreviewException(PreviewFailure.NotShown);
         }
@@ -84,6 +85,7 @@ namespace BandFace.Protocol
             while (unchecked(end - Environment.TickCount) > 0)
             {
                 if (await NextAsync(500).ConfigureAwait(false) != null) return;
+                Check();
                 await Session.SendAsync(Command.PhoneAppStatus(App)).ConfigureAwait(false);
                 await SayAsync("P0:").ConfigureAwait(false);
             }
@@ -104,14 +106,19 @@ namespace BandFace.Protocol
             return null;
         }
 
-        /// <summary>Наступний текст застосунку; на запитання браслета про стан телефона відповідаємо «на звʼязку»</summary>
+        /// <summary>Наступний текст застосунку; на запитання браслета про стан телефона відповідаємо «на звʼязку».
+        /// Чекаємо короткими частками: показ скасували (закрили застосунок) — далі не чекаємо</summary>
         async Task<string> NextAsync(int timeoutMs)
         {
             int end = Environment.TickCount + timeoutMs, left;
             while ((left = unchecked(end - Environment.TickCount)) > 0)
             {
-                var c = await Session.NextAppEventAsync(left).ConfigureAwait(false);
-                if (c == null) return null;
+                var c = await Session.NextAppEventAsync(Math.Min(left, 200)).ConfigureAwait(false);
+                if (c == null)
+                {
+                    if (Session.State != SessionState.Authenticated || !IsCurrent()) return null;
+                    continue;
+                }
                 var text = c.TextFromApp(App.Id);
                 if (text != null) return text;
                 if (c.Matches(20, 6)) await Session.SendAsync(Command.PhoneAppStatus(App)).ConfigureAwait(false);
@@ -135,7 +142,7 @@ namespace BandFace.Protocol
         public int PreviewPingMs = 1200, PreviewLaunchMs = 4000, PreviewImageMs = 6000;
 
         RpkInfo _previewApp;
-        bool _previewOpen;
+        volatile bool _previewOpen, _previewShowing;
         int _previewTurn, _previewNumber;
 
         /// <summary>Кинути картинку, що передається зараз (вибрали інший циферблат або почалася дія користувача)</summary>
@@ -161,8 +168,10 @@ namespace BandFace.Protocol
                     Session = session, App = _previewApp, Number = ++_previewNumber, IsCurrent = () => turn == Volatile.Read(ref _previewTurn),
                     PingWaitMs = PreviewPingMs, LaunchWaitMs = PreviewLaunchMs, ImageWaitMs = PreviewImageMs,
                 };
+                _previewShowing = true;
                 try { await show.RunAsync(jpeg, key, open).ConfigureAwait(false); }
-                catch (PreviewException e) when (e.Failure == PreviewFailure.Superseded) { _previewOpen = true; throw; }   // застосунок відкрито, лише картинку не дослали
+                catch (PreviewException) { _previewOpen = true; throw; }   // застосунок відкрито (або міг відкритися), лише картинку не показано
+                finally { _previewShowing = false; }
                 _previewOpen = true;
                 return true;
             }, null, true);
@@ -171,11 +180,21 @@ namespace BandFace.Protocol
         /// <summary>Циферблат ще відкрито на комп'ютері. Нової сесії не відкриває: false — сесії вже немає, застосунок закриється сам.</summary>
         public Task<bool> KeepPreviewAsync(byte[] authKey) => TellAsync("K");
 
-        /// <summary>Закрити застосунок на браслеті. Без сесії він закриється сам за пів хвилини тиші.</summary>
-        public Task ClosePreviewAsync(byte[] authKey)
+        /// <summary>Закрити застосунок на браслеті. Без сесії він закриється сам після тиші (SILENCE у tools/preview_app).</summary>
+        public async Task ClosePreviewAsync(byte[] authKey)
+        {
+            await HidePreviewNowAsync().ConfigureAwait(false);
+            await TellAsync("X").ConfigureAwait(false);
+        }
+
+        /// <summary>Прибрати превʼю з браслета негайно, не чекаючи, поки закінчиться поточна дія</summary>
+        public async Task HidePreviewNowAsync()
         {
             CancelPreview();
-            return TellAsync("X");
+            var app = _previewApp; var s = _session;
+            if (!_previewOpen && !_previewShowing || app == null || s == null || !Ready()) return;
+            _previewOpen = false;
+            try { await s.SendAsync(Command.MessageToApp(app, "X")).ConfigureAwait(false); } catch (Exception) { }
         }
 
         async Task<bool> TellAsync(string text)
@@ -198,7 +217,7 @@ namespace BandFace.Protocol
             }
         }
 
-        /// <summary>Разом із сесією закриваємо й застосунок: інакше картинка висіла б ще пів хвилини</summary>
+        /// <summary>Разом із сесією закриваємо й застосунок: інакше картинка висіла б ще кілька секунд</summary>
         async Task EndPreviewAsync(BandSession s)
         {
             if (!_previewOpen || _previewApp == null || s.State != SessionState.Authenticated) return;

@@ -55,7 +55,7 @@ namespace BandFace
         bool _held;
         int _hideGen, _keepGen;
         DateTime _touch = DateTime.UtcNow;
-        const int HideDelayMs = 1500, KeepMs = 10000, RestSeconds = 60;
+        const int HideDelayMs = 1500, KeepMs = 3000, RestSeconds = 60;
 
         public bool Enabled => _device != null && _devices.Contains(_device);
         public WorkKind Working { get; private set; }
@@ -157,6 +157,19 @@ namespace BandFace
             ThumbCache.Apps.Put(file.Id, ThumbCache.Load(file.Icon));
         }
 
+        /// <summary>На браслеті старіша версія нашого застосунку: ставимо нову</summary>
+        async Task UpdateAsync()
+        {
+            var key = _host.Key;
+            if (key == null || !_host.Ready) return;
+            Working = WorkKind.Installing;
+            Changed?.Invoke();
+            try { await CloseAsync(); await InstallAsync(key); }
+            catch (Exception ex) { _host.Log("preview: " + ex.Message); }
+            finally { Working = WorkKind.None; Changed?.Invoke(); }
+            Start();
+        }
+
         async Task RemoveAsync(byte[] key)
         {
             await CloseAsync();
@@ -168,8 +181,10 @@ namespace BandFace
         public async void ListRead(string device, List<RpkInfo> list)
         {
             if (Working != WorkKind.None || device == null) return;
-            bool present = list.Any(x => x.Id == BandLink.PreviewAppId);
+            var app = list.FirstOrDefault(x => x.Id == BandLink.PreviewAppId);
+            bool present = app != null;
             if (_devices.Contains(device) && !present) Turn(false, device);   // видалили в «Застосунках» чи на браслеті
+            if (_devices.Contains(device) && present && app.VersionCode < new RpkFile(Package()).VersionCode) await UpdateAsync();
             if (!_leftovers.Contains(device)) return;
             var key = _host.Key;
             if (present)
@@ -240,6 +255,14 @@ namespace BandFace
             _sent = null;
             _keepGen++;
             SetShown(null);
+        }
+
+        /// <summary>Вікно закривають: прибрати картинку з браслета й більше нічого не показувати</summary>
+        public Task EndAsync()
+        {
+            _held = true;
+            Disconnected();
+            return _host.Link == null ? Task.CompletedTask : _host.Link.HidePreviewNowAsync();
         }
 
         void Wake() { _touch = DateTime.UtcNow; _resting = false; }
@@ -314,7 +337,7 @@ namespace BandFace
             }
         }
 
-        /// <summary>Застосунок на браслеті закривається після 30 с тиші: поки циферблат відкрито тут, нагадуємо про себе.
+        /// <summary>Застосунок на браслеті закривається після 12 с тиші: поки циферблат відкрито тут, нагадуємо про себе.
         /// За хвилину без дій гасимо, щоб не витрачати заряд браслета</summary>
         async void KeepAlive(int gen)
         {

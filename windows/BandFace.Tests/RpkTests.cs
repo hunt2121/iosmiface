@@ -147,4 +147,21 @@ public class RpkTests
         await link.ShowPreviewAsync(Picture(3), "c", Key);
         Assert.Equal(Picture(3), band.Previews.Last());
     }
+
+    [Fact]
+    public async Task ClosingWindowHidesPreviewAtOnce()
+    {
+        var band = new FakeBand(Key) { AckDelayMs = 30 }; band.Rpk["com.bandface.preview"] = 2; var link = Link(band);
+        await link.ShowPreviewAsync(Picture(1, 1000), "a", Key);
+        await link.HidePreviewNowAsync();
+        Assert.False(band.AppRunning);
+        // посеред передачі картинки — теж одразу
+        await link.ShowPreviewAsync(Picture(1, 1000), "a", Key);
+        var show = link.ShowPreviewAsync(Picture(2, 200000), "b", Key);
+        await Task.Delay(120);
+        await link.HidePreviewNowAsync();
+        Assert.False(band.AppRunning);
+        Assert.Equal(PreviewFailure.Superseded, (await Assert.ThrowsAsync<PreviewException>(() => show)).Failure);
+        Assert.False(band.AppRunning);
+    }
 }

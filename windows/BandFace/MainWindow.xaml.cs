@@ -135,9 +135,25 @@ namespace BandFace
             Closing += Window_Closing;
             SmoothScroll.Attach(this);
             SystemEvents.UserPreferenceChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply(this)));
-            Closed += (s, e) => { _ble.StopScan(); _link.ConnectionLost(); _ble.Disconnect(); };
+            Closed += (s, e) => { _ble.StopScan(); HidePreviewOnExit(); _link.ConnectionLost(); _ble.Disconnect(); };
             // циферблат могли змінити на самому браслеті, поки вікно було неактивне
             Activated += (s, e) => { if (_launchSynced) _ = RefreshActiveFaceAsync(false); };
+        }
+
+        /// <summary>Вікна вже не видно; ще мить (до секунди) — прибрати превʼю з екрана браслета, інакше воно висіло б там</summary>
+        void HidePreviewOnExit()
+        {
+            if (_live == null || !BandReady) return;
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            async void Send()
+            {
+                // після запису — пауза: пакет має піти в ефір до розриву зв'язку
+                try { await Task.WhenAny(_live.EndAsync(), Task.Delay(800)); await Task.Delay(200); }
+                catch (Exception) { }
+                finally { frame.Continue = false; }
+            }
+            Send();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
         }
 
         // ---------- Вікно: розмір і положення, закриття під час встановлення ----------
