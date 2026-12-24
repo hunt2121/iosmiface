@@ -907,10 +907,11 @@ struct InstalledMenu: View {
             Section {
                 // окремий рядок: англійською тут «Refresh», а на кнопках оновлення версії «Update»
                 Button { onRefresh() } label: { Label("Оновити (меню)", systemImage: "arrow.clockwise") }
-                Toggle(isOn: Binding(get: { previewOn }, set: { onPreview($0) })) {
+                // стан показує сам значок: системна галочка зсуває все меню
+                Button { onPreview(!previewOn) } label: {
                     Text(previewTitle)
                     Text("Видно на екрані пристрою")
-                    Image("IconPreview")
+                    Image(previewOn ? "IconPreview" : "IconPreviewOff")
                 }
                 .disabled(previewWork != nil)
             }
