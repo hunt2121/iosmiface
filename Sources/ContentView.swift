@@ -208,7 +208,7 @@ struct ContentView: View {
             if phase == .active { Task { @MainActor in await FaceThumbCache.preloadStored(); otherFaces = otherFaces } }
         }
         .onAppear {
-            bandPreview.attach(ble)
+            bandPreview.attach(ble) { authKey }
             autoFindKey()
             Task { @MainActor in await FaceThumbCache.preloadStored(); otherFaces = otherFaces }
         }

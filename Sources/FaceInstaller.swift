@@ -390,13 +390,17 @@ final class BandPreview: BandPreviewState {
         refresh()
     }
 
-    func attach(_ ble: BLEManager) {
+    /// Ключ Головної: той самий, з яким працюють циферблати й «Застосунки»
+    private var authKey: () -> String = { "" }
+
+    func attach(_ ble: BLEManager, authKey: @escaping () -> String) {
         self.ble = ble
+        self.authKey = authKey
         RpkListCache.onStore = { [weak self] in self?.listRead($0, $1) }
     }
 
     private var key: [UInt8]? {
-        guard let key = Hex.decode(KeychainStore.load(account: "authKey") ?? ""), key.count == 16 else { return nil }
+        guard let key = Hex.decode(authKey()), key.count == 16 else { return nil }
         return key
     }
     private var ready: Bool { ble?.connectedID != nil && ble?.servicesReady == true }
