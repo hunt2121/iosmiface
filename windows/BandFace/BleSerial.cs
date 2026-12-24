@@ -51,12 +51,13 @@ namespace BandFace
             return new SerialLink(s);
         }
 
-        /// <summary>Читає до розриву; closed викликається один раз</summary>
-        public void Start(Action<byte[]> data, Action closed)
+        /// <summary>Читає до розриву; closed викликається один раз, із причиною для журналу</summary>
+        public void Start(Action<byte[]> data, Action<string> closed)
         {
             new Thread(() =>
             {
                 var buf = new byte[4096];
+                string why = "closed by the band";
                 try
                 {
                     int n;
@@ -67,8 +68,9 @@ namespace BandFace
                         data(b);
                     }
                 }
-                catch (Exception) { }
-                closed();
+                catch (SocketException ex) { why = "error " + ex.ErrorCode + " " + ex.Message; }
+                catch (Exception ex) { why = ex.GetType().Name + " " + ex.Message; }
+                closed(why);
             }) { IsBackground = true, Name = "BandSerial" }.Start();
         }
 

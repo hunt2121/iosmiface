@@ -217,11 +217,12 @@ namespace BandFace
         {
             _serial = link; ConnectedName = name;
             int life = Volatile.Read(ref _life);
-            link.Start(b => { if (ReferenceEquals(_serial, link)) Data?.Invoke(b); }, () =>
+            link.Start(b => { if (ReferenceEquals(_serial, link)) Data?.Invoke(b); }, why =>
             {
                 if (!ReferenceEquals(_serial, link)) return;   // від'єдналися самі
                 _serial = null; ConnectedName = null;
                 link.Dispose();
+                Info?.Invoke("serial lost: " + why);
                 Disconnected?.Invoke();
                 _ = RestoreAsync(address, name, life);
             });
