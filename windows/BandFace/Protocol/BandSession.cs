@@ -192,15 +192,8 @@ namespace BandFace.Protocol
                 bandHmac = step2.Root.BytesAt(3, 31, 2);
                 if (bandNonce == null || bandNonce.Length != 16 || bandHmac == null || bandHmac.Length != 32)
                     throw new BandException(ErrorKind.MalformedResponse, "auth step 2");
-                if (_awaitConfirm && round < 2)
-                {
-                    if (_cfg.KeyAccepted != null && await _cfg.KeyAccepted().ConfigureAwait(false)) throw new BandException(ErrorKind.Disconnected, "other link");
-                    // як Mi Fitness: після підтвердження на браслеті повідомляємо статус 7 і починаємо автентифікацію наново
-                    Log("auth: confirmed on the band, restarting");
-                    await SendPlainAsync(Command.AuthStatus(7)).ConfigureAwait(false);
-                    await Task.Delay(200).ConfigureAwait(false);
-                    continue;
-                }
+                // Підтвердження (1/16) приходить разом із відповіддю: iPhone одразу йде далі (запис Bluetooth, 24 грудня), вхід наново не потрібен
+                if (_awaitConfirm) Log("auth: confirmed on the band");
                 if (!Bytes.ConstantTimeEqual(new SessionKeys(authKey, phoneNonce, bandNonce).ExpectedBandHmac(phoneNonce, bandNonce), bandHmac))
                     throw new BandException(ErrorKind.AuthKeyMismatch);
                 if (_cfg.KeyAccepted != null && await _cfg.KeyAccepted().ConfigureAwait(false)) throw new BandException(ErrorKind.Disconnected, "other link");

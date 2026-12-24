@@ -219,6 +219,14 @@ namespace BandFace
             var st = await _rx.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
             Chk(gen);
             if (st != GattCommunicationStatus.Success) throw new InvalidOperationException("notify: " + st);   // зазвичай — застаріле спарювання
+            // як iPhone: сповіщення увімкнено на обох каналах
+            try
+            {
+                var st2 = await tx.Characteristics[0].WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
+                if (st2 != GattCommunicationStatus.Success) Info?.Invoke("connect notify 5F: " + st2);
+            }
+            catch (Exception ex) { Info?.Invoke("connect notify 5F: " + ex.Message); }
+            Chk(gen);
             _tx = tx.Characteristics[0];
         }
 
