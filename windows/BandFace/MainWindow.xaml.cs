@@ -275,7 +275,7 @@ namespace BandFace
             else
             {
                 NavFaces.IsChecked = true;   // там видно хід підключення й прохання підтвердити на браслеті
-                _ = ConnectTo(address, _waitName, false, true);
+                _ = ConnectTo(address, _waitName, false);
             }
         }
 
@@ -650,8 +650,7 @@ namespace BandFace
         }
 
         /// <summary>auto — автопідключення під час запуску: тихо, з наявним спарюванням.</summary>
-        /// <param name="reuse">спершу пробувати наявне спарювання (автопідключення й збережений пристрій)</param>
-        async Task<bool> ConnectTo(ulong address, string name, bool auto, bool? reuse = null)
+        async Task<bool> ConnectTo(ulong address, string name, bool auto)
         {
             if (_connecting) return false;
             // ключа немає — просимо одразу: без нього підключення нічого не дасть
@@ -675,7 +674,7 @@ namespace BandFace
             bool ok = false;
             try
             {
-                await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto);
+                await _ble.ConnectAsync(address, !auto);
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
                 Storage.SaveText("band", address.ToString("X") + "|" + name);
@@ -922,7 +921,7 @@ namespace BandFace
                     stage(S.Get("reconnecting"));
                     ulong address; string bandName;
                     if (!SavedBand(out address, out bandName)) throw;
-                    await _ble.ConnectAsync(address, true);
+                    await _ble.ConnectAsync(address);
                     already = await InstallOnceAsync(key, stage, (f, t) => { frac = f; send(Creator.InstallUpdate.Kind.Uploading, t, null); });
                 }
                 installed = true;

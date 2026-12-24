@@ -65,11 +65,10 @@ namespace BandFace
             _watcher = null;
         }
 
-        /// <param name="reusePairing">Автопідключення: якщо браслет уже спарений, спершу пробуємо наявне спарювання
-        /// (без запиту на браслеті); не вийшло — спарюємо наново, як під час ручного підключення.</param>
+        /// <summary>Якщо браслет уже спарений, спершу пробуємо наявне спарювання (без запиту на браслеті); не вийшло — спарюємо наново.</summary>
         /// <param name="repairIfUnreachable">ручне підключення: якщо зі старим спарюванням пристрій «недосяжний» — спарити наново.
         /// Після збою пристрій може забути спарювання, і тоді Windows зі старим не з'єднається, хоча браслет поруч.</param>
-        public async Task ConnectAsync(ulong address, bool reusePairing = false, bool repairIfUnreachable = false)
+        public async Task ConnectAsync(ulong address, bool repairIfUnreachable = false)
         {
             int gen = Interlocked.Increment(ref _gen);
             var prev = _active;
@@ -81,7 +80,7 @@ namespace BandFace
                 await Task.WhenAny(prev, Task.Delay(10000));
                 Chk(gen);
             }
-            var t = ConnectCore(address, reusePairing, repairIfUnreachable, gen);
+            var t = ConnectCore(address, repairIfUnreachable, gen);
             _active = t.ContinueWith(_ => { }, TaskContinuationOptions.ExecuteSynchronously);
             try { await t; }
             catch (Exception)
@@ -97,7 +96,7 @@ namespace BandFace
 
         void Chk(int gen) { if (gen != Volatile.Read(ref _gen)) throw new OperationCanceledException(); }
 
-        async Task ConnectCore(ulong address, bool reusePairing, bool repairIfUnreachable, int gen)
+        async Task ConnectCore(ulong address, bool repairIfUnreachable, int gen)
         {
             Disconnect();
             var d0 = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
@@ -107,7 +106,7 @@ namespace BandFace
             await LogAdapter();
             Chk(gen);
             bool ready = false;
-            if (reusePairing && _dev.DeviceInformation.Pairing.IsPaired)
+            if (_dev.DeviceInformation.Pairing.IsPaired)
             {
                 for (int attempt = 0; !ready; attempt++)
                 {
