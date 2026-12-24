@@ -249,7 +249,7 @@ namespace BandFace
 
             var work = _live.Working;
             var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = _live.Enabled, IsHitTestVisible = false, Focusable = false, VerticalAlignment = VerticalAlignment.Center };
-            var show = MenuRow(PreviewIcon(20), S.Get(work == LivePreview.WorkKind.Installing ? "liveInstalling" : work == LivePreview.WorkKind.Removing ? "liveRemoving" : "liveShow"),
+            var show = MenuRow(PreviewIcon(), S.Get(work == LivePreview.WorkKind.Installing ? "liveInstalling" : work == LivePreview.WorkKind.Removing ? "liveRemoving" : "liveShow"),
                 S.Get("liveHint"), sw, ToggleLive);
             show.StaysOpenOnClick = true;
             show.IsEnabled = work == LivePreview.WorkKind.None && (BandReady || _live.Enabled);
@@ -377,15 +377,15 @@ namespace BandFace
         }
 
         /// <summary>Значок «Показувати превʼю»: браслет з оком</summary>
-        internal static FrameworkElement PreviewIcon(double size)
+        internal static FrameworkElement PreviewIcon()
         {
             var band = new Path { Data = (Geometry)Application.Current.FindResource("PreviewBandGeometry") };
             band.SetResourceReference(Shape.FillProperty, "Text");
             var eye = new Path { Data = (Geometry)Application.Current.FindResource("PreviewEyeGeometry") };
             eye.SetResourceReference(Shape.FillProperty, "Text");
-            var c = new Canvas { Width = 26, Height = 26 };
+            var c = new Canvas { Width = 30, Height = 30, Margin = new Thickness(-2, 0, -2, 0) };
             c.Children.Add(band); c.Children.Add(eye);
-            return new Viewbox { Width = size, Height = size, Child = c };
+            return new Viewbox { Width = 26, Height = 30, Child = c };   // капсула 13×30, як у меню iOS
         }
     }
 }

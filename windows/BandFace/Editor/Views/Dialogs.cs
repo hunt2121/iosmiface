@@ -277,7 +277,7 @@ namespace BandFace.Creator
             if (project.Layouts(theme).Any(l => project.ResourceRef(l.Str("ref"))?.Tag == "Sprite"))
                 target.Animation = () => BandAnimation.FromProject(project, theme, renderer.ColorVariant);
             var sw = new CheckBox { Style = (Style)Application.Current.FindResource("Switch"), VerticalAlignment = VerticalAlignment.Center };
-            var icon = MainWindow.PreviewIcon(20);
+            var icon = MainWindow.PreviewIcon();
             var title = new TextBlock { Text = BandFace.S.Get("liveOnBand"), FontSize = 14 };
             var hint = new TextBlock { Text = BandFace.S.Get("liveFirst"), FontSize = 12, TextWrapping = TextWrapping.Wrap };
             hint.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
