@@ -131,6 +131,7 @@ namespace BandFace
         void Turn(bool on, string id)
         {
             if (on) _devices.Add(id); else _devices.Remove(id);
+            if (_updating.Remove(id)) Save("previewUpdating", _updating);
             Save("previewDevices", _devices);
             Storage.SaveText("previewDevice", _device);
             InEditor = on;
@@ -325,7 +326,7 @@ namespace BandFace
                 }
                 catch (PreviewException e) when (e.Failure == PreviewFailure.NotInstalled)
                 {
-                    if (Working == WorkKind.None && _device != null) Turn(false, _device);
+                    if (Working == WorkKind.None && _device != null && !_updating.Contains(_device)) Turn(false, _device);
                     return;
                 }
                 catch (Exception ex)
