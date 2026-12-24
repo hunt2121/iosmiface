@@ -145,7 +145,7 @@ namespace BandFace
         Border Card(string caption, UIElement content)
         {
             var sp = new StackPanel();
-            var c = Text(caption.ToUpperInvariant(), 13, "Sub"); c.Margin = new Thickness(0, 0, 0, 12);
+            var c = Text(caption.ToUpper(System.Globalization.CultureInfo.CurrentUICulture), 13, "Sub"); c.Margin = new Thickness(0, 0, 0, 12);
             sp.Children.Add(c);
             sp.Children.Add(content);
             return new Border { Style = StyleOf("CardBox"), Child = sp };

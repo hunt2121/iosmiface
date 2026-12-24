@@ -94,7 +94,7 @@ namespace BandFace.Creator
 
             // ліворуч: екран браслета 1:1 (закруглений, як справжній), під ним — усі картинки елемента
             var left = new StackPanel { Width = dev.Width + 8 };
-            var ph = new TextBlock { Text = S.Get("howItLooks").ToUpper(), FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) };
+            var ph = new TextBlock { Text = S.Get("howItLooks").ToUpper(System.Globalization.CultureInfo.CurrentUICulture), FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) };
             ph.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
             left.Children.Add(ph);
             screen.Width = dev.Width; screen.Height = dev.Height;
