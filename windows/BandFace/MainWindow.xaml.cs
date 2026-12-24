@@ -324,7 +324,7 @@ namespace BandFace
             }
         }
 
-        /// <summary>Перший вхід. Після спарювання браслет може розірвати зв'язок: підключаємося й входимо ще раз (не більше двох разів)</summary>
+        /// <summary>Вхід. Новий браслет спершу спарюється по BLE, потім вхід повторюється каналом Serial Port; звідси й повтор (не більше двох)</summary>
         async Task<List<WatchfaceEntry>> EnterAsync(byte[] key, int my)
         {
             var address = _keyAddr;
@@ -1250,7 +1250,7 @@ namespace BandFace
             Storage.SaveText("auto", "0");
             _waitAddr = _keyAddr; _waitName = _ble.ConnectedName;
             if (_waitName == null && SavedBand(out _, out var savedName)) _waitName = savedName;
-            try { _link.Reset(); if (_ble.IsConnected) _ble.Disconnect(); } catch (Exception) { }
+            try { _link.Reset(); _ble.Disconnect(); } catch (Exception) { }
             RefreshBand();
             NavSettings.IsChecked = true;
             ShowSettingsPage(PageKey);
