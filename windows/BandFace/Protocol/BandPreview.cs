@@ -169,22 +169,22 @@ namespace BandFace.Protocol
         }
 
         /// <summary>Циферблат ще відкрито на комп'ютері. Нової сесії не відкриває: false — сесії вже немає, застосунок закриється сам.</summary>
-        public Task<bool> KeepPreviewAsync(byte[] authKey) => TellAsync("K", authKey);
+        public Task<bool> KeepPreviewAsync(byte[] authKey) => TellAsync("K");
 
         /// <summary>Закрити застосунок на браслеті. Без сесії він закриється сам за пів хвилини тиші.</summary>
         public Task ClosePreviewAsync(byte[] authKey)
         {
             CancelPreview();
-            return TellAsync("X", authKey);
+            return TellAsync("X");
         }
 
-        async Task<bool> TellAsync(string text, byte[] authKey)
+        async Task<bool> TellAsync(string text)
         {
             await _gate.WaitAsync().ConfigureAwait(false);
             Interlocked.Increment(ref _use);
             try
             {
-                if (!_previewOpen || _previewApp == null || !Ready(authKey)) return false;
+                if (!_previewOpen || _previewApp == null || !Ready()) return false;
                 if (text == "X") _previewOpen = false;
                 await _session.SendAsync(Command.MessageToApp(_previewApp, text)).ConfigureAwait(false);
                 return true;

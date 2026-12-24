@@ -22,6 +22,8 @@ public sealed class FakeBand : IBandTransport
     public string Active = "1";
     public int Opens, Closes, FileParts;
     public bool Forgot;
+    /// <summary>Перед відповіддю на відкриття надійшов кадр попередньої сесії</summary>
+    public bool Leftover;
     public int? StallAfterParts;
     public HashSet<string> Mute = new HashSet<string>();
 
@@ -71,7 +73,7 @@ public sealed class FakeBand : IBandTransport
         if (f.Type == FrameType.Session)
         {
             int code = SessionControl.Parse(f.Payload).Code;
-            if (code == 1) { Opens++; Forgot = false; _seq = 0; _keys = null; Send(new Frame(FrameType.Session, 0, new SessionControl(2).Payload)); }
+            if (code == 1) { Opens++; Forgot = false; _seq = 0; _keys = null; if (Leftover) Send(new Frame(FrameType.Data, 8, new byte[] { 1, 1, 0 })); Send(new Frame(FrameType.Session, 0, new SessionControl(2).Payload)); }
             if (code == 3 && !Forgot) { Closes++; _keys = null; Send(new Frame(FrameType.Session, 0, new SessionControl(4).Payload)); }
             return;
         }
@@ -234,6 +236,28 @@ public class BandLinkTests
         Assert.Equal(ErrorKind.AuthKeyMismatch, e.Kind);
         Assert.Equal(1, band.Opens);
         await Faces(link);
+    }
+
+    /// <summary>Дія з іншим ключем не розриває відкриту сесію, а нову відкриває з ключем, який браслет уже приймав</summary>
+    [Fact]
+    public async Task OtherKeyUsesProvenSession()
+    {
+        var band = new FakeBand(Key); var link = Link(band);
+        await Faces(link);
+        Assert.True(await link.RunAsync(new byte[16], (s, r) => Task.FromResult(r)));
+        Assert.Equal(1, band.Opens);
+        link.ConnectionLost();
+        Assert.False(await link.RunAsync(new byte[16], (s, r) => Task.FromResult(r)));
+        await Activate(link, "2");
+        Assert.Equal("2", band.Active);
+    }
+
+    [Fact]
+    public async Task LeftoverFrameDoesNotBreakNewSession()
+    {
+        var band = new FakeBand(Key) { Leftover = true }; var link = Link(band);
+        Assert.Equal(3, (await Faces(link)).Count);
+        Assert.Equal(1, band.Opens);
     }
 
     static FaceFile Face(int extra)

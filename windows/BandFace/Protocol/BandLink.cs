@@ -22,6 +22,7 @@ namespace BandFace.Protocol
         readonly Action<BandSession> _current;
         readonly Func<BandSession, byte[], Task> _authenticate;
         BandSession _session;
+        /// <summary>Ключ, який браслет прийняв востаннє</summary>
         byte[] _key;
         int _use;
 
@@ -53,7 +54,7 @@ namespace BandFace.Protocol
             try
             {
                 Func<Exception, bool> again = e => IsLinkProblem(e) && (canRetry == null || canRetry());
-                if (Ready(key))
+                if (Ready())
                 {
                     try { return await body(_session, true); }
                     catch (Exception e) when (again(e)) { }
@@ -97,17 +98,30 @@ namespace BandFace.Protocol
         public Task ProbeAsync(BandSession s, bool reused) =>
             reused ? s.CommandAsync(Command.BatteryRequest(), ReusedTimeoutMs) : Task.CompletedTask;
 
-        bool Ready(byte[] key) => _session != null && _session.State == SessionState.Authenticated && !_session.ClosedByBand
-            && !_session.Disposed && Bytes.ConstantTimeEqual(_key, key);
+        /// <summary>Відкрита сесія спільна для всіх дій: браслет її вже прийняв, тож ключ удруге не звіряємо</summary>
+        bool Ready() => _session != null && _session.State == SessionState.Authenticated && !_session.ClosedByBand
+            && !_session.Disposed;
 
+        /// <summary>Переданий ключ не підійшов — відкриваємо з тим, який браслет уже приймав</summary>
         async Task OpenAsync(byte[] key, bool slow)
+        {
+            var known = _key;
+            try { await StartAsync(key, slow); }
+            catch (BandException e) when (e.Kind == ErrorKind.AuthKeyMismatch && known != null && !Bytes.ConstantTimeEqual(known, key))
+            {
+                await StartAsync(known, slow);
+            }
+        }
+
+        async Task StartAsync(byte[] key, bool slow)
         {
             await CloseSessionAsync();
             var s = _make();
-            _session = s; _key = key;
+            _session = s;
             _current(s);
             await s.OpenAsync();
             await _authenticate(s, key);
+            _key = key;
             try { await s.CommandAsync(Command.AfterAuthMiFitness, slow ? SlowAfterAuthMs : AfterAuthMs); } catch (BandException) { }
             if (slow) await Task.Delay(SlowPauseMs);
         }
