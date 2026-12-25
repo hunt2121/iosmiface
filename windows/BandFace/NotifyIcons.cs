@@ -20,6 +20,10 @@ namespace BandFace
     static class NotifyIcons
     {
         public const string OwnPackage = "com.bandface.windows";
+        /// <summary>Вітання на Band 11: значок іде як JPG 90 % (11 КБ замість 121). Чи прийме його браслет, перевіряємо: він просить
+        /// нестиснені пікселі. Назва окрема, бо значок для OwnPackage браслет уже пам'ятає й більше не питає.
+        /// Не прийме — у WelcomeAsync повернути OwnPackage</summary>
+        public const string OwnJpegPackage = "com.bandface.win";
         static readonly Dictionary<string, BitmapSource> cache = new Dictionary<string, BitmapSource>();
         static readonly object gate = new object();
 
@@ -60,7 +64,7 @@ namespace BandFace
             try
             {
                 if (File.Exists(FileFor(package))) b = Decode(File.ReadAllBytes(FileFor(package)));
-                else if (package == OwnPackage) b = OwnIcon();
+                else if (package == OwnPackage || package == OwnJpegPackage) b = OwnIcon();
             }
             catch (Exception) { }
             if (b != null) lock (gate) cache[package] = b;
@@ -92,6 +96,7 @@ namespace BandFace
             byte[] bgra = null;
             Application.Current.Dispatcher.Invoke(() => bgra = Bgra(src, size));
             if (bgra == null) return null;
+            if (package == OwnJpegPackage) return Jpeg(bgra, size);
             int n = size * size;
             switch (pixelFormat)
             {
@@ -127,6 +132,13 @@ namespace BandFace
                 }
             }
             return null;
+        }
+
+        static byte[] Jpeg(byte[] bgra, int size)
+        {
+            var e = new JpegBitmapEncoder { QualityLevel = 90 };
+            e.Frames.Add(BitmapFrame.Create(BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgr32, null, bgra, size * 4)));
+            using (var ms = new MemoryStream()) { e.Save(ms); return ms.ToArray(); }
         }
 
         /// <summary>Вписати значок у квадрат size×size; пікселі B G R A без попереднього множення на прозорість</summary>
