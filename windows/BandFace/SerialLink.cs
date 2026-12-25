@@ -17,6 +17,7 @@ namespace BandFace
         readonly object _gate = new object();
         Action<byte[]> _data; Action<string> _lost; string _why;
         int _closed;
+        Thread _reader; volatile bool _stop;
 
         SerialLink(Socket socket) { _socket = socket; Read(); }
 
@@ -66,15 +67,19 @@ namespace BandFace
 
         void Read()
         {
-            new Thread(() =>
+            _reader = new Thread(() =>
             {
                 var buf = new byte[4096];
                 string why = "closed by the band";
                 try
                 {
-                    int n;
-                    while ((n = _socket.Receive(buf)) > 0)
+                    // як Band Link: чекаємо даних короткими частинами, щоб перед закриттям читання вже скінчилося.
+                    // Закривати порт посеред Receive не можна: так Band Link не робить
+                    while (!_stop)
                     {
+                        if (!_socket.Poll(100000, SelectMode.SelectRead)) continue;
+                        int n = _socket.Receive(buf);
+                        if (n <= 0) break;
                         var b = new byte[n];
                         Buffer.BlockCopy(buf, 0, b, 0, n);
                         Action<byte[]> data;
@@ -86,7 +91,8 @@ namespace BandFace
                 Action<string> lost;
                 lock (_gate) { _why = why; lost = _lost; }
                 lost?.Invoke(why);
-            }) { IsBackground = true, Name = "BandSerial" }.Start();
+            }) { IsBackground = true, Name = "BandSerial" };
+            _reader.Start();
         }
 
         public async Task WriteAsync(byte[] frame)
@@ -100,12 +106,14 @@ namespace BandFace
         /// <summary>Канал не працює: закриваємо, і читання саме повідомить про обрив</summary>
         public void Abort() => Task.Run(() => Close());
 
-        /// <summary>Просто закриваємо, як Band Link</summary>
+        /// <summary>Перестаємо читати й просто закриваємо, як Band Link</summary>
         public void Dispose() => Close();
 
         void Close()
         {
             if (Interlocked.Exchange(ref _closed, 1) != 0) return;
+            _stop = true;
+            if (Thread.CurrentThread != _reader) _reader.Join(500);
             _socket.Close();
         }
     }
