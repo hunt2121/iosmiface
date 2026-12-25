@@ -80,6 +80,7 @@ app.themeDark=深色
 app.language=语言
 app.langSystem=跟随 Windows
 app.restartAsk=语言将在重启后更改。现在重启 BandFace？
+app.bandSearching=正在查找 {0}…
 app.autoConnecting=正在连接 {0}…
 app.connectFail=无法连接 {0}。
 app.kb=KB

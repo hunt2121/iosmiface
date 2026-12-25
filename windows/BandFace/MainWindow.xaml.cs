@@ -67,7 +67,7 @@ namespace BandFace
             InitLink();
             InitBtTrace();   // тимчасово, див. BtTrace.cs
             _ble.Data += b => _session?.Receive(b);
-            _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _link.ConnectionLost(); AddLog("disconnected"); SilentFromSaved(); RefreshBand(); }));
+            _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _link.ConnectionLost(); AddLog("disconnected"); SilentFromSaved(); RefreshBand(); if (_ble.Away && !_searching) _ = SearchAsync(false); }));
             _ble.Restored += () => Dispatcher.BeginInvoke(new Action(BandBack));
             WinNotifications.Arrived += OnWindowsNotification;
             WinNotifications.Log = AddLogSafe;
@@ -136,7 +136,7 @@ namespace BandFace
             Closing += Window_Closing;
             SmoothScroll.Attach(this);
             SystemEvents.UserPreferenceChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply(this)));
-            Closed += (s, e) => { _ble.StopScan(); HidePreviewOnExit(); CloseSerialOnExit(); _link.ConnectionLost(); _ble.Disconnect(); _ble.WaitSerialClosed(); };
+            Closed += (s, e) => { StopSearch(); SystemEvents.PowerModeChanged -= OnPower; _ble.StopScan(); HidePreviewOnExit(); CloseSerialOnExit(); _link.ConnectionLost(); _ble.Disconnect(); _ble.WaitSerialClosed(); };
             // циферблат могли змінити на самому браслеті, поки вікно було неактивне
             Activated += (s, e) => { if (_ble.Away) _ = ReturnAsync(); else if (_launchSynced) _ = RefreshActiveFaceAsync(false); };
         }
@@ -604,13 +604,13 @@ namespace BandFace
         {
             bool c = _ble.IsConnected && !_connecting;
             BandConnected.Visibility = c ? Visibility.Visible : Visibility.Collapsed;
-            bool wait = _connecting;
+            bool wait = _connecting || _searching && !c;
             BandConnecting.Visibility = wait ? Visibility.Visible : Visibility.Collapsed;
             BandIdle.Visibility = !c && !wait ? Visibility.Visible : Visibility.Collapsed;
             // Band 11 не відповів на одну дію: прочитане лишається в пам'яті до наступного читання
             if (!c && !_connecting) { if (!_ble.Away) ForgetBandData(); _live?.Disconnected(); }
             BandName.Text = BandModel(_ble.ConnectedName);
-            ConnectingText.Text = S.Get("autoConnecting", BandModel(_connectingName));
+            ConnectingText.Text = S.Get(_searching ? "bandSearching" : "autoConnecting", BandModel(_connectingName));
             bool silent = _silentAddr != 0;
             BandNone.Text = silent ? S.Get("bandSilent") : _connectError ?? S.Get("notConnected");
             BandNone.SetResourceReference(TextBlock.ForegroundProperty, !silent && _connectError != null ? "Err" : "Text");
@@ -637,7 +637,9 @@ namespace BandFace
         void Scan_Click(object sender, RoutedEventArgs e)
         {
             if (_scanning) { _ble.StopScan(); _scanning = false; RefreshBand(); return; }
-            _connectError = null;   // підказка про повторне спарювання лишається: браслет, що завис, пошук не знайде
+            // браслет не відповідає: знову дві хвилини пробуємо підключитися до нього; не вийде — та сама підказка
+            if (_silentAddr != 0 && KeyValid && SavedBand(out var saved, out _) && saved == _silentAddr) { Storage.SaveText("auto", "1"); _ = SearchAsync(true); return; }
+            _connectError = null;
             DeviceList.Children.Clear();
             _seen.Clear();
             _rssi.Clear();
@@ -678,7 +680,8 @@ namespace BandFace
 
         void CancelConnect_Click(object sender, RoutedEventArgs e)
         {
-            // як в iOS: «Скасувати» під час підключення
+            // як в iOS: «Скасувати» під час підключення. Скасований пошук — звичайна картка: можна вибрати й інший браслет
+            if (_searching) { StopSearch(); _silentAddr = 0; }
             _cancelConnect = true;
             _connectGen++;
             _ble.CancelConnect();
@@ -705,6 +708,7 @@ namespace BandFace
                 AskKey(address, name);
                 return false;
             }
+            if (!auto) StopSearch();   // людина підключається сама
             _connecting = true; _cancelConnect = false; _connectingName = name;
             int my = ++_connectGen;
             _connectError = null; _waitAddr = 0;
@@ -759,7 +763,7 @@ namespace BandFace
             if (Storage.LoadText("auto") != "1" || !KeyValid || _ble.IsConnected) return;
             ulong address; string name;
             if (!SavedBand(out address, out name)) return;
-            await ConnectTo(address, name, true);
+            if (BandRoute.Serial(name)) await SearchAsync(true); else await ConnectTo(address, name, true);
         }
 
         static bool SavedBand(out ulong address, out string name)
@@ -772,6 +776,7 @@ namespace BandFace
 
         async void Disconnect_Click(object sender, RoutedEventArgs e)
         {
+            StopSearch();
             int my = ++_connectGen; _waitAddr = 0; _silentAddr = 0;
             await GoodbyeSerialAsync();
             if (my != _connectGen) return;

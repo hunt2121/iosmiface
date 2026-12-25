@@ -80,6 +80,7 @@ app.themeDark=Tối
 app.language=Ngôn ngữ
 app.langSystem=Theo Windows
 app.restartAsk=Ngôn ngữ sẽ đổi sau khi khởi động lại. Khởi động lại BandFace ngay?
+app.bandSearching=Đang tìm {0}…
 app.autoConnecting=Đang kết nối {0}…
 app.connectFail=Không thể kết nối {0}.
 app.kb=KB

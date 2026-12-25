@@ -80,6 +80,7 @@ app.themeDark=Gelap
 app.language=Bahasa
 app.langSystem=Seperti Windows
 app.restartAsk=Bahasa berubah setelah dimulai ulang. Mulai ulang BandFace sekarang?
+app.bandSearching=Mencari {0}…
 app.autoConnecting=Menghubungkan ke {0}…
 app.connectFail=Gagal terhubung ke {0}.
 app.kb=KB

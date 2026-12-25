@@ -93,6 +93,7 @@ namespace BandFace
             ["language"] = new[] { "Мова", "Language", "Язык" },
             ["langSystem"] = new[] { "Як у Windows", "Same as Windows", "Как в Windows" },
             ["restartAsk"] = new[] { "Мова зміниться після перезапуску. Перезапустити BandFace зараз?", "The language changes after a restart. Restart BandFace now?", "Язык сменится после перезапуска. Перезапустить BandFace сейчас?" },
+            ["bandSearching"] = new[] { "Пошук {0}…", "Searching for {0}…", "Поиск {0}…" },
             ["autoConnecting"] = new[] { "Підключення до {0}…", "Connecting to {0}…", "Подключение к {0}…" },
             ["connectFail"] = new[] { "Не вдалося підключитися до {0}.", "Couldn't connect to {0}.", "Не удалось подключиться к {0}." },
             ["kb"] = new[] { "КБ", "KB", "КБ" },

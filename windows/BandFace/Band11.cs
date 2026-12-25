@@ -31,6 +31,8 @@ namespace BandFace
         public bool NoAnswer { get; private set; }
         /// <summary>Остання спроба не вдалася, бо на комп'ютері вимкнено Bluetooth</summary>
         public bool RadioOff { get; private set; }
+        /// <summary>Остання спроба: у Windows цей браслет не спарений</summary>
+        public bool NotPaired { get; private set; }
         volatile bool _refused;         // останній виклик: браслет відповів, але не пустив
 
         /// <summary>Вибрано Band 11 (канал може бути й закритий)</summary>
@@ -50,13 +52,14 @@ namespace BandFace
         {
             await _closing;   // попередній канал ще закривається
             Chk(gen);
-            NoAnswer = false; RadioOff = false;
+            NoAnswer = false; RadioOff = false; NotPaired = false;
+            WatchRadio();   // Bluetooth увімкнуть пізніше — дізнаємося
             if (!await BluetoothOn()) { RadioOff = true; throw new BandException(ErrorKind.NotConnected, "bluetooth is off"); }
             bool paired = await PairedAsync(address);
             Chk(gen);
             if (!paired)
             {
-                if (!manual) { NoAnswer = true; throw new BandException(ErrorKind.NotConnected, "not paired"); }
+                if (!manual) { NoAnswer = true; NotPaired = true; throw new BandException(ErrorKind.NotConnected, "not paired"); }
                 await PairAsync(address);
                 Chk(gen);
             }

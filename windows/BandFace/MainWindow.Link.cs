@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 using BandFace.Protocol;
 
 namespace BandFace
@@ -19,7 +20,8 @@ namespace BandFace
             _link = new BandLink(() => new BandSession(_ble, NewConfig()), s => _session = s, LoginAsync);
             _link.Port = () => _ble.Port;
             _ble.PortLost += () => _link.ConnectionLost();
-            _ble.TurnedOn += () => Dispatcher.BeginInvoke(new Action(async () => { await Task.Delay(1000); await ReturnAsync(); }));
+            _ble.TurnedOn += () => Dispatcher.BeginInvoke(new Action(async () => { await Task.Delay(1000); await SearchAsync(true); }));
+            SystemEvents.PowerModeChanged += OnPower;
         }
 
         static Task LoginAsync(BandSession s, byte[] key) => s.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
@@ -27,12 +29,61 @@ namespace BandFace
         /// <summary>Band 11 працює каналом Serial Port (Band11.cs); для інших браслетів — null, тобто BLE</summary>
         static string SerialName(string name) => BandRoute.Serial(name) ? name : null;
 
+        bool _searching; int _searchGen;
+        const int SearchSeconds = 120, SearchEvery = 20;
+
+        /// <summary>Band 11 не відповідає (після сну чи перезавантаження комп'ютера він деякий час мовчить): дві хвилини пробуємо
+        /// підключитися кожні 20 с, картка показує пошук. Не вийшло — підказка, як спарити заново, і кнопка нового пошуку</summary>
+        /// <param name="now">перша спроба одразу; false — браслет щойно не відповів, перша спроба через 20 с</param>
+        async Task SearchAsync(bool now)
+        {
+            if (_ble.IsConnected || _connecting || _waitAddr != 0 || !KeyValid || Storage.LoadText("auto") != "1") return;
+            if (!SavedBand(out var address, out var name) || !BandRoute.Serial(name)) return;
+            int my = ++_searchGen;
+            _searching = true; _connectingName = name;
+            _ble.StopScan(); _scanning = false; DeviceList.Children.Clear();
+            AddLog("band 11: searching");
+            RefreshBand();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double next = now ? 0 : SearchEvery;
+            int notPaired = 0;
+            while (my == _searchGen && clock.Elapsed.TotalSeconds < SearchSeconds && !_ble.IsConnected && _waitAddr == 0)
+            {
+                if (clock.Elapsed.TotalSeconds < next || _connecting || _busy || _link.Busy) { await Task.Delay(250); continue; }
+                next = clock.Elapsed.TotalSeconds + SearchEvery;
+                await ConnectTo(address, name, true);
+                if (my != _searchGen) return;
+                // одразу після запуску Windows може ще не бачити спарювання; двічі поспіль — його справді немає
+                if (!_ble.IsConnected && _ble.NotPaired) { if (++notPaired == 2) break; } else notPaired = 0;
+            }
+            if (my != _searchGen) return;
+            _searching = false;
+            if (!_ble.IsConnected && _waitAddr == 0 && !_ble.RadioOff) { _silentAddr = address; _silentName = name; }
+            AddLog("band 11: search ended, connected=" + _ble.IsConnected);
+            RefreshBand();
+        }
+
+        void StopSearch() { _searchGen++; _searching = false; }
+
+        /// <summary>Комп'ютер прокинувся: перевіряємо, чи браслет відповідає; ні — починається пошук</summary>
+        void OnPower(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode != PowerModes.Resume) return;
+            Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                AddLog("computer woke up");
+                await Task.Delay(2000);
+                if (_ble.IsSerialBand && _ble.IsConnected) await RefreshActiveFaceAsync(true);
+                else if (!_searching) await SearchAsync(true);
+            }));
+        }
+
         bool _returning; DateTime _lastReturn = DateTime.MinValue;
 
         /// <summary>Band 11 на останню дію не відповів: одна тиха спроба, коли вікно знову активне або ввімкнули Bluetooth. Вдалася — далі BandBack</summary>
         async Task ReturnAsync()
         {
-            if (!_ble.Away || _returning || _connecting || _busy || _link.Busy || !KeyValid || (DateTime.Now - _lastReturn).TotalSeconds < 3) return;
+            if (_searching || !_ble.Away || _returning || _connecting || _busy || _link.Busy || !KeyValid || (DateTime.Now - _lastReturn).TotalSeconds < 3) return;
             _returning = true;
             try { await FacesAsync(Bytes.ParseHex(KeyBox.Text)); }
             catch (Exception ex) { AddLog("band 11: " + ex.Message); SilentFromSaved(); RefreshBand(); }
