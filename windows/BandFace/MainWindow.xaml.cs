@@ -325,9 +325,10 @@ namespace BandFace
                 var icons = new IconResponder(session, AddLogSafe);
                 try
                 {
-                    await session.SendAsync(Command.Notification(NextNoteId(), NotifyIcons.OwnPackage, "BandFace", S.Get("welcomeTitle"), WelcomeLine(), DateTime.Now));
+                    await session.SendAsync(Command.Notification(NextNoteId(), _ble.IsSerialBand ? NotifyIcons.OwnSmallPackage : NotifyIcons.OwnPackage, "BandFace", S.Get("welcomeTitle"), WelcomeLine(), DateTime.Now));
                     AddLog("welcome sent");
-                    if (_ble.IsSerialBand) await icons.SettleAsync(500, 20000, 500); else await icons.SettleAsync(1500, 20000);
+                    if (_ble.IsSerialBand) await icons.SettleAsync(2000, 20000, 500);   // на час проби чекаємо запиту довше
+                    else await icons.SettleAsync(1500, 20000);
                 }
                 finally { icons.Detach(); }
                 return true;
