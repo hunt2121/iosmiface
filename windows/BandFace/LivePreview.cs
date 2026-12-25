@@ -350,7 +350,8 @@ namespace BandFace
                 var image = await t.Image();
                 if (_target?.Id != t.Id) return true;
                 if (image == null) return false;
-                data = PreviewFiles.Make(t.Id, image, t.Keep);
+                data = await PreviewFiles.MakeAsync(t.Id, image, t.Keep);
+                if (_target?.Id != t.Id) return true;
             }
             await _host.Link.ShowPreviewAsync(data, t.Keep ? PreviewFiles.Name(data) : null, key);
             if (_target?.Id != t.Id || _held) return true;

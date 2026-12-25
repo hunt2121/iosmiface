@@ -37,7 +37,7 @@ namespace BandFace.Protocol
 
         /// <param name="key">ім'я, під яким картинка лишається на браслеті на наступні рази (null — не зберігати)</param>
         /// <param name="open">застосунок, найімовірніше, вже відкрито</param>
-        public async Task RunAsync(byte[] jpeg, string key, bool open)
+        public async Task RunAsync(byte[] picture, string key, bool open)
         {
             bool alive = false;
             if (open)
@@ -60,7 +60,7 @@ namespace BandFace.Protocol
                     Check();
                 }
             }
-            var messages = Messages(jpeg, Number, key).Select(m => Command.MessageToApp(App, m)).ToList();
+            var messages = Messages(picture, Number, key).Select(m => Command.MessageToApp(App, m)).ToList();
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 if (!await Session.SendWindowAsync(messages, 3, 1500, IsCurrent).ConfigureAwait(false)) throw new PreviewException(PreviewFailure.Superseded);
@@ -141,12 +141,12 @@ namespace BandFace.Protocol
             return null;
         }
 
-        public static List<string> Messages(byte[] jpeg, int number, string key)
+        public static List<string> Messages(byte[] picture, int number, string key)
         {
             const int step = (MessageSize - 16) / 4 * 3;
-            var all = new List<string> { "I" + number + ":jpg:" + jpeg.Length + (key != null ? ":" + key : "") };
-            for (int at = 0; at < jpeg.Length; at += step)
-                all.Add("D" + at + ":" + Convert.ToBase64String(jpeg, at, Math.Min(step, jpeg.Length - at)));
+            var all = new List<string> { "I" + number + (picture.Length > 0 && picture[0] == 0x89 ? ":png:" : ":jpg:") + picture.Length + (key != null ? ":" + key : "") };
+            for (int at = 0; at < picture.Length; at += step)
+                all.Add("D" + at + ":" + Convert.ToBase64String(picture, at, Math.Min(step, picture.Length - at)));
             return all;
         }
     }
@@ -175,8 +175,8 @@ namespace BandFace.Protocol
         /// <summary>Застосунок перевстановили чи видалили: його дані треба прочитати знову</summary>
         public void ForgetPreviewApp() { _previewApp = null; _previewOpen = false; }
 
-        /// <summary>Показує JPEG (розмір екрана браслета). Повертається, коли браслет підтвердив, що картинку видно.</summary>
-        public Task ShowPreviewAsync(byte[] jpeg, string key, byte[] authKey)
+        /// <summary>Показує PNG чи JPEG (розмір екрана браслета). Повертається, коли браслет підтвердив, що картинку видно.</summary>
+        public Task ShowPreviewAsync(byte[] picture, string key, byte[] authKey)
         {
             int turn = Volatile.Read(ref _previewTurn);
             return RunAsync(authKey, async (session, reused) =>
@@ -197,7 +197,7 @@ namespace BandFace.Protocol
                 try
                 {
                     if (open && _open != null) await show.HelloAsync().ConfigureAwait(false);
-                    await show.RunAsync(jpeg, key, open).ConfigureAwait(false);
+                    await show.RunAsync(picture, key, open).ConfigureAwait(false);
                     if (_open != null) await show.HoldAsync(PreviewHoldSeconds).ConfigureAwait(false);
                 }
                 catch (PreviewException e) { _previewOpen = true; if (e.Failure == PreviewFailure.Superseded) _previewBusy = true; else if (_open != null) _previewApp = null; throw; }   // застосунок відкрито (або міг відкритися), лише картинку не показано

@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -112,14 +113,14 @@ namespace BandFace
     /// <summary>Готові до передачі превʼю: JPEG розміру екрана браслета. Останні 40 лежать на диску — як і на браслеті.</summary>
     static class PreviewFiles
     {
-        const int Width = 212, Height = 520, Quality = 45, Limit = 40;
+        const int Width = 212, Height = 520, MaxBytes = 15 * 1024, Limit = 40;
 
         public static string Name(byte[] data)
         {
             using (var m = MD5.Create()) return string.Concat(m.ComputeHash(data).Take(8).Select(b => b.ToString("x2")));
         }
 
-        static string PathOf(string id) => Path.Combine(ThumbCache.Folder("Previews"), Name(Encoding.UTF8.GetBytes("2/" + Quality + "/" + id)) + ".jpg");
+        static string PathOf(string id) => Path.Combine(ThumbCache.Folder("Previews"), Name(Encoding.UTF8.GetBytes("3/" + id)) + ".img");
 
         /// <summary>Уже готова картинка; null — ще не робили</summary>
         public static byte[] Stored(string id)
@@ -136,13 +137,23 @@ namespace BandFace
             catch (Exception) { return null; }
         }
 
-        public static byte[] Make(string id, BitmapSource image, bool keep)
+        /// <summary>Картинка точно під екран браслета. Циферблат — PNG із палітрою; фото й градієнти, яким палітри мало, — JPEG.
+        /// Формат вибирається тут, до передачі: на браслет іде один файл</summary>
+        public static async Task<byte[]> MakeAsync(string id, BitmapSource image, bool keep)
         {
+            int w = image.PixelWidth, h = image.PixelHeight;
             // без прозорості: на браслеті фон чорний
-            var enc = new JpegBitmapEncoder { QualityLevel = Quality };
-            enc.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(Pictures.Scale(image, Width, Height, true), PixelFormats.Bgr24, null, 0)));
-            byte[] data;
-            using (var ms = new MemoryStream()) { enc.Save(ms); data = ms.ToArray(); }
+            var flat = new FormatConvertedBitmap(Pictures.Scale(image, w, h, true), PixelFormats.Rgb24, null, 0);
+            int row = (w * 3 + 3) / 4 * 4;
+            var px = new byte[row * h];
+            flat.CopyPixels(px, row, 0);
+            var data = await Task.Run(() =>
+            {
+                var rgb = new byte[w * h * 3];
+                for (int y = 0; y < h; y++) Buffer.BlockCopy(px, y * row, rgb, y * w * 3, w * 3);
+                rgb = BandJpeg.Shrink(rgb, w, h, Width, Height);
+                return BandPng.Encode(rgb, Width, Height, MaxBytes) ?? BandJpeg.Fit(rgb, Width, Height, MaxBytes);
+            });
             if (keep) try { File.WriteAllBytes(PathOf(id), data); Pictures.Prune(ThumbCache.Folder("Previews"), Limit); } catch (Exception) { }
             return data;
         }
