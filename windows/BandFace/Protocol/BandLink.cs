@@ -104,7 +104,7 @@ namespace BandFace.Protocol
 
         async Task CloseWhenIdleAsync(int mine)
         {
-            await Task.Delay(_open != null && !_previewOpen ? PortIdleMs : IdleMs).ConfigureAwait(false);
+            await Task.Delay(_open != null ? PortIdleMs : IdleMs).ConfigureAwait(false);
             if (Volatile.Read(ref _use) != mine) return;
             await _gate.WaitAsync().ConfigureAwait(false);
             try { if (_use == mine) await CloseSessionAsync().ConfigureAwait(false); }
@@ -128,6 +128,7 @@ namespace BandFace.Protocol
         {
             Interlocked.Increment(ref _epoch);
             _key = null;
+            _previewApp = null; _previewOpen = false;
             CancelPreview();
             ConnectionLost();
         }
@@ -204,7 +205,7 @@ namespace BandFace.Protocol
         {
             var s = _session;
             _session = null;
-            _previewApp = null; _previewOpen = false;
+            if (_open == null) { _previewApp = null; _previewOpen = false; }   // Band 11: застосунок лишається відкритим і між сеансами
             _current(null);
             try { s?.Dispose(); } catch (Exception) { }
         }

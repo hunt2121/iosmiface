@@ -75,6 +75,21 @@ namespace BandFace.Protocol
         void Check() { if (!IsCurrent()) throw new PreviewException(PreviewFailure.Superseded); }
         Task SayAsync(string text) => Session.SendAsync(Command.MessageToApp(App, text));
 
+        /// <summary>Застосунок відкрито в попередньому сеансі: у новому спершу кажемо, що телефон на зв'язку</summary>
+        public Task HelloAsync() { Session.ClearAppEvents(); return Session.SendAsync(Command.PhoneAppStatus(App)); }
+
+        /// <summary>Далі канал закриється: застосунок лишається відкритим без зв'язку стільки секунд. Чекаємо, поки він підтвердить</summary>
+        public async Task HoldAsync(int seconds)
+        {
+            await SayAsync("H" + seconds).ConfigureAwait(false);
+            int end = Environment.TickCount + PingWaitMs, left;
+            while ((left = unchecked(end - Environment.TickCount)) > 0)
+            {
+                var text = await NextAsync(left).ConfigureAwait(false);
+                if (text == null || text.StartsWith("h", StringComparison.Ordinal)) return;
+            }
+        }
+
         /// <summary>Відкрити застосунок і дочекатися, поки він відповість</summary>
         async Task LaunchAsync()
         {
@@ -139,6 +154,13 @@ namespace BandFace.Protocol
     public sealed partial class BandLink
     {
         public const string PreviewAppId = "com.bandface.preview";
+        /// <summary>Band 11: стільки секунд превʼю світиться без зв'язку, далі застосунок на браслеті закривається сам</summary>
+        public const int PreviewHoldSeconds = 60;
+        /// <summary>Канал відкривається лише на команду, тож превʼю лишається на браслеті без зв'язку</summary>
+        public bool PreviewWithoutLink => Port?.Invoke() != null;
+        /// <summary>Превʼю лишилося на браслеті, а канал закрито</summary>
+        public bool PreviewLeft => _previewOpen && PreviewWithoutLink;
+
         public int PreviewPingMs = 1200, PreviewLaunchMs = 4000, PreviewImageMs = 6000;
 
         RpkInfo _previewApp;
@@ -172,8 +194,13 @@ namespace BandFace.Protocol
                     PingWaitMs = _previewBusy ? PreviewPingMs * 4 : PreviewPingMs, LaunchWaitMs = PreviewLaunchMs, ImageWaitMs = PreviewImageMs,
                 };
                 _previewShowing = true;
-                try { await show.RunAsync(jpeg, key, open).ConfigureAwait(false); }
-                catch (PreviewException e) { _previewOpen = true; if (e.Failure == PreviewFailure.Superseded) _previewBusy = true; throw; }   // застосунок відкрито (або міг відкритися), лише картинку не показано
+                try
+                {
+                    if (open && _open != null) await show.HelloAsync().ConfigureAwait(false);
+                    await show.RunAsync(jpeg, key, open).ConfigureAwait(false);
+                    if (_open != null) await show.HoldAsync(PreviewHoldSeconds).ConfigureAwait(false);
+                }
+                catch (PreviewException e) { _previewOpen = true; if (e.Failure == PreviewFailure.Superseded) _previewBusy = true; else if (_open != null) _previewApp = null; throw; }   // застосунок відкрито (або міг відкритися), лише картинку не показано
                 finally { _previewShowing = false; }
                 _previewOpen = true;
                 _previewBusy = false;
@@ -182,13 +209,33 @@ namespace BandFace.Protocol
         }
 
         /// <summary>Циферблат ще відкрито на комп'ютері. Нової сесії не відкриває: false — сесії вже немає, застосунок закриється сам.</summary>
-        public Task<bool> KeepPreviewAsync(byte[] authKey) => TellAsync("K");
+        public Task<bool> KeepPreviewAsync(byte[] authKey) => PreviewWithoutLink ? TellOnceAsync(authKey, "H" + PreviewHoldSeconds) : TellAsync("K");
+
+        /// <summary>Band 11: коротко відкрити канал лише заради однієї команди застосунку</summary>
+        async Task<bool> TellOnceAsync(byte[] authKey, string text)
+        {
+            if (!_previewOpen || _previewApp == null) return false;
+            try
+            {
+                return await RunAsync(authKey, async (session, reused) =>
+                {
+                    var app = _previewApp;
+                    if (!_previewOpen || app == null) return false;
+                    if (!reused) await session.SendAsync(Command.PhoneAppStatus(app)).ConfigureAwait(false);
+                    await session.SendAsync(Command.MessageToApp(app, text)).ConfigureAwait(false);
+                    if (text == "X") _previewOpen = false;
+                    return true;
+                }, null, true).ConfigureAwait(false);
+            }
+            catch (Exception) { return false; }   // браслет не відповів: застосунок закриється сам
+            finally { if (text == "X") _previewOpen = false; }
+        }
 
         /// <summary>Закрити застосунок на браслеті. Без сесії він закриється сам після тиші (SILENCE у tools/preview_app).</summary>
         public async Task ClosePreviewAsync(byte[] authKey)
         {
             await HidePreviewNowAsync().ConfigureAwait(false);
-            await TellAsync("X").ConfigureAwait(false);
+            if (PreviewWithoutLink) await TellOnceAsync(authKey, "X").ConfigureAwait(false); else await TellAsync("X").ConfigureAwait(false);
         }
 
         /// <summary>Прибрати превʼю з браслета негайно, не чекаючи, поки закінчиться поточна дія</summary>
@@ -221,10 +268,11 @@ namespace BandFace.Protocol
             }
         }
 
-        /// <summary>Разом із сесією закриваємо й застосунок: інакше картинка висіла б ще кілька секунд</summary>
+        /// <summary>Разом із сесією закриваємо й застосунок: інакше картинка висіла б ще кілька секунд.
+        /// Канал на час дії (Band 11) — навпаки: картинка лишається, сеанс закінчився лише в нас</summary>
         async Task EndPreviewAsync(BandSession s)
         {
-            if (!_previewOpen || _previewApp == null || s.State != SessionState.Authenticated) return;
+            if (_open != null || !_previewOpen || _previewApp == null || s.State != SessionState.Authenticated) return;
             _previewOpen = false;
             try { await s.SendAsync(Command.MessageToApp(_previewApp, "X")).ConfigureAwait(false); } catch (Exception) { }
         }

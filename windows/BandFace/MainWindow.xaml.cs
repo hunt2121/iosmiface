@@ -149,7 +149,7 @@ namespace BandFace
             async void Send()
             {
                 // після запису — пауза: пакет має піти в ефір до розриву зв'язку
-                try { await Task.WhenAny(_live.EndAsync(), Task.Delay(800)); await Task.Delay(200); }
+                try { await Task.WhenAny(_live.EndAsync(), Task.Delay(_link.PreviewLeft ? 1500 : 800)); await Task.Delay(200); }
                 catch (Exception) { }
                 finally { frame.Continue = false; }
             }

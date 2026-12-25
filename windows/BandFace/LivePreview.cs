@@ -58,7 +58,7 @@ namespace BandFace
         bool _held;
         int _hideGen, _keepGen;
         DateTime _touch = DateTime.UtcNow;
-        const int HideDelayMs = 1500, KeepMs = 3000, RestSeconds = 60;
+        const int HideDelayMs = 1500, HideDelayNoLinkMs = 3000, HoldAgainSeconds = 45, KeepMs = 3000, RestSeconds = 60;
 
         public bool Enabled => _device != null && _devices.Contains(_device);
         public WorkKind Working { get; private set; }
@@ -240,7 +240,7 @@ namespace BandFace
         /// <summary>Наступний циферблат зазвичай відкривають одразу, тож застосунок на браслеті ще мить чекає</summary>
         async Task HideSoonAsync(int gen)
         {
-            await Task.Delay(HideDelayMs);
+            await Task.Delay(_host.Link != null && _host.Link.PreviewWithoutLink ? HideDelayNoLinkMs : HideDelayMs);
             if (gen == _hideGen && _target == null) await CloseAsync();
         }
 
@@ -274,7 +274,8 @@ namespace BandFace
         {
             _held = true;
             Disconnected();
-            return _host.Link == null ? Task.CompletedTask : _host.Link.HidePreviewNowAsync();
+            var key = _host.Key;
+            return _host.Link == null ? Task.CompletedTask : key != null && _host.Link.PreviewLeft ? _host.Link.ClosePreviewAsync(key) : _host.Link.HidePreviewNowAsync();
         }
 
         void Wake() { _touch = DateTime.UtcNow; _resting = false; }
@@ -358,15 +359,19 @@ namespace BandFace
         }
 
         /// <summary>Застосунок на браслеті закривається після 11 с тиші: поки циферблат відкрито тут, нагадуємо про себе.
-        /// За хвилину без дій гасимо, щоб не витрачати заряд браслета</summary>
+        /// За хвилину без дій гасимо, щоб не витрачати заряд браслета.
+        /// Band 11: канал закрито, застосунок світить картинку сам. Продовжуємо показ лише тоді, коли в програмі були дії</summary>
         async void KeepAlive(int gen)
         {
+            var held = DateTime.UtcNow;
             while (true)
             {
                 await Task.Delay(KeepMs);
                 var key = _host.Key;
                 if (gen != _keepGen || key == null) return;
                 if ((DateTime.UtcNow - _touch).TotalSeconds >= RestSeconds) { _resting = true; await CloseAsync(); return; }
+                if (_host.Link.PreviewWithoutLink && ((DateTime.UtcNow - held).TotalSeconds < HoldAgainSeconds || _touch <= held)) continue;
+                held = DateTime.UtcNow;
                 if (await _host.Link.KeepPreviewAsync(key)) continue;
                 if (gen == _keepGen) { _sent = null; SetShown(null); }
                 return;

@@ -54,8 +54,13 @@ namespace BandFace
             RefreshBand(); _live.Connected(); _ = RefreshActiveFaceAsync(true);
         }
 
-        /// <summary>Band 11: дати дії завершитися до закриття каналу. Для BLE — нічого</summary>
-        Task GoodbyeSerialAsync() => _ble.OnSerial ? _link.GoodbyeAsync() : Task.CompletedTask;
+        /// <summary>Band 11: прибрати превʼю з браслета й дати дії завершитися до закриття каналу. Для BLE — нічого</summary>
+        async Task GoodbyeSerialAsync()
+        {
+            var key = BandKey;
+            if (_link.PreviewLeft && key != null) await Task.WhenAny(_link.ClosePreviewAsync(key), Task.Delay(1500));
+            if (_ble.OnSerial) await _link.GoodbyeAsync();
+        }
 
         /// <summary>Вихід: вікна вже не видно, програма ще мить чекає, поки канал Band 11 закриється правильно</summary>
         void CloseSerialOnExit()

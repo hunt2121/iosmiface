@@ -30,7 +30,7 @@ public sealed class FakeBand : IBandTransport
     // застосунки .rpk і превʼю
     public readonly Dictionary<string, uint> Rpk = new Dictionary<string, uint>();
     public int RpkResult, AckDelayMs, AppDelayMs;
-    public bool AppRunning;
+    public bool AppRunning; public int Holds;
     public readonly List<byte[]> Previews = new List<byte[]>();
     readonly Dictionary<string, byte[]> _cache = new Dictionary<string, byte[]>();
     string _installing, _picKey, _picNo; uint _installingVersion; byte[] _pic; int _got;
@@ -46,6 +46,7 @@ public sealed class FakeBand : IBandTransport
         if (!AppRunning) return;
         if (t == "X") { AppRunning = false; return; }
         if (t == "P0:") { Say("p0:"); return; }
+        if (t[0] == 'H') { Holds++; Say("h" + t.Substring(1)); return; }
         if (t[0] == 'S') { var p = t.Substring(1).Split(':'); Say((_cache.ContainsKey(p[1]) ? "c" : "m") + p[0]); return; }
         if (t[0] == 'I') { var p = t.Substring(1).Split(':'); _picNo = p[0]; _pic = new byte[int.Parse(p[2])]; _picKey = p.Length > 3 ? p[3] : null; _got = 0; return; }
         if (t[0] != 'D') return;
@@ -379,6 +380,33 @@ public class BandLinkTests
         await Faces(link);
         Assert.Equal(2, port.Opens);
         Assert.Equal(2, band.Opens);
+    }
+
+    /// <summary>Band 11: канал відкривається лише на команду, а застосунок на браслеті лишається відкритим між сеансами</summary>
+    [Fact]
+    public async Task PreviewStaysWithoutPort()
+    {
+        var band = new FakeBand(Key); band.Rpk[BandLink.PreviewAppId] = 6; var port = new FakePort(); var link = PortLink(band, port);
+        var a = new byte[] { 1, 2, 3 }; var b = new byte[] { 4, 5, 6 };
+        await link.ShowPreviewAsync(a, "a", Key);
+        await Task.Delay(300);
+        Assert.Equal(1, port.Closes);
+        Assert.True(band.AppRunning); Assert.Equal(1, band.Holds); Assert.True(link.PreviewLeft);
+        await link.ShowPreviewAsync(b, "b", Key);
+        await Task.Delay(300);
+        Assert.Equal(new[] { a, b }, band.Previews);
+        Assert.Equal(1, band.Commands.Count(x => x == "20/4"));   // удруге застосунок не запускаємо
+        Assert.Equal(2, port.Closes); Assert.Equal(2, band.Holds);
+        Assert.True(await link.KeepPreviewAsync(Key));
+        Assert.Equal(3, band.Holds);
+        await Task.Delay(300);
+        await link.ClosePreviewAsync(Key);
+        Assert.False(band.AppRunning); Assert.False(link.PreviewLeft);
+        await Task.Delay(300);
+        Assert.Equal(port.Opens, port.Closes);
+        Assert.Equal(4, port.Opens);
+        await link.ClosePreviewAsync(Key);   // закривати вже нічого: канал не чіпаємо
+        Assert.Equal(4, port.Opens);
     }
 
     /// <summary>Один повтор новим каналом, і все: далі «не відповідає», а наступна дія пробує знову</summary>
