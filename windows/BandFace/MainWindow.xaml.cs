@@ -701,6 +701,7 @@ namespace BandFace
                 // скасовано або під час запуску пристрою поруч немає — просто «Не підключено»
                 if (!_cancelConnect && !auto)
                     _connectError = S.Get("connectFail", name) + " " + (ex is BandException be && be.Kind == ErrorKind.NotConnected ? S.Get("errTimeout") : Describe(ex));
+                if (!_cancelConnect && !auto && BandRoute.Serial(name)) WaitForBand(address, name);
             }
             finally { if (my == _connectGen) { _connecting = false; RefreshBand(); } }
             return ok;
@@ -713,8 +714,13 @@ namespace BandFace
             ulong address; string name;
             if (!SavedBand(out address, out name)) return;
             if (await ConnectTo(address, name, true) || !BandRoute.Serial(name) || _cancelConnect || _connecting || _ble.IsConnected || Storage.LoadText("auto") != "1") return;
-            // Band 11 ще немає поруч: Windows сама його не під'єднає, тож викликаємо далі
-            _whenBack = () => { ApplyBandKey(address, name); _ = ActivateAsync(); };
+            WaitForBand(address, name);
+        }
+
+        /// <summary>Band 11 не відповів: чекаємо, поки він приєднається сам, і тоді продовжуємо, як після звичайного підключення</summary>
+        void WaitForBand(ulong address, string name)
+        {
+            _whenBack = () => { _connectError = null; RememberBand(address, name); Storage.SaveText("auto", "1"); ApplyBandKey(address, name); RefreshBand(); _ = ActivateAsync(); };
             _ = _ble.KeepTrying(address, name);
         }
 
