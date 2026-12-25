@@ -212,7 +212,8 @@
             <!-- Лампочка: сіра; команда від застосунку «BT тест» на браслеті запалює її зеленим на 5 с (MainWindow.Signal.cs) -->
             <Border Style="{StaticResource SettingCard}">
               <DockPanel>
-                <Ellipse x:Name="SignalLamp" Width="18" Height="18" Margin="0,0,20,0" VerticalAlignment="Center" Fill="{DynamicResource Track}"/>
+                <TextBlock Style="{StaticResource SettingGlyph}" Text="&#xE702;"/>
+                <Ellipse x:Name="SignalLamp" DockPanel.Dock="Right" Width="18" Height="18" Margin="14,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Track}"/>
                 <TextBlock x:Name="RowSignalText" Style="{StaticResource SettingTitle}" VerticalAlignment="Center"/>
               </DockPanel>
             </Border>
