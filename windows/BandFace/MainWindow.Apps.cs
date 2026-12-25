@@ -120,6 +120,7 @@ namespace BandFace
             RefreshBand();
             try { await action(key); }
             finally { _busy = _appBusy = false; RefreshBand(); }
+            _ = AfterActionAsync(false);
         }
 
         Task IAppsHost.RefreshAsync() => BandReady && BandKey != null ? ReadAppsAsync(BandKey, true) : Task.CompletedTask;
@@ -206,6 +207,23 @@ namespace BandFace
         {
             var key = BandKey;
             if (!BandReady || key == null) return;
+            await ReadBatteryAsync();
+            try { await ReadAppsAsync(key, true); }
+            catch (Exception ex) { AddLog("band info: " + ex.Message); }
+        }
+
+        /// <summary>Band 11: після вибору, встановлення чи видалення перечитати, що змінилося, — за те саме відкриття каналу</summary>
+        async Task AfterActionAsync(bool faces)
+        {
+            if (!_ble.IsSerialBand) return;
+            if (faces) await RefreshActiveFaceAsync(true);
+            await ReadBatteryAsync();
+        }
+
+        async Task ReadBatteryAsync()
+        {
+            var key = BandKey;
+            if (!BandReady || key == null) return;
             try
             {
                 var info = await _link.RunAsync(key, async (session, reused) =>
@@ -216,7 +234,6 @@ namespace BandFace
                 var seconds = info?.Message(3)?.Varint(2) ?? 0;
                 _lastCharge = seconds > 0 && seconds < 4102444800 ? DateTimeOffset.FromUnixTimeSeconds(seconds).LocalDateTime : (DateTime?)null;
                 RefreshBandMenu();
-                await ReadAppsAsync(key, true);
             }
             catch (Exception ex) { AddLog("band info: " + ex.Message); }
         }

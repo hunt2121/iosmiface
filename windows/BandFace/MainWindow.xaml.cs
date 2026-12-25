@@ -955,7 +955,7 @@ namespace BandFace
                 ProgressPanel.Visibility = Visibility.Collapsed;
                 UpdateZone();
                 _busy = false; RefreshBand();
-                if (!installed) _live.Resume();
+                if (!installed) _live.Resume(); else _ = AfterActionAsync(true);
             }
         }
 
@@ -966,6 +966,8 @@ namespace BandFace
         {
             var key = Bytes.ParseHex(KeyBox.Text);
             if (key == null || key.Length != 16 || !_ble.IsConnected || _connecting || _busy) return;
+            // Band 11: читаємо під час запуску й після власних дій, а не щоразу, коли відкрили вкладку чи вікно
+            if (!force && _ble.IsSerialBand && _launchSynced) return;
             if (!force && (DateTime.Now - _lastFaceSync).TotalSeconds < 3) return;
             if (_link.Busy) return;
             try
@@ -1017,8 +1019,8 @@ namespace BandFace
                 {
                     await _link.ProbeAsync(session, reused);
                     // ті самі запити, що й у разовій сесії (2/2, 2/1), тільки без довгого очікування
-                    await session.SendAsync(Command.DeviceInfoRequest());
-                    if (!reused) { try { await session.CommandAsync(Command.BatteryRequest(), 1000); } catch (BandException) { } }
+                    if (!_ble.IsSerialBand) await session.SendAsync(Command.DeviceInfoRequest());
+                    if (!reused && !_ble.IsSerialBand) { try { await session.CommandAsync(Command.BatteryRequest(), 1000); } catch (BandException) { } }
                     return await inst.InstallOpenAsync(face, session, on);
                 }, () => !sending && !_cancelInstall);
             }

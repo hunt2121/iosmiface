@@ -115,6 +115,7 @@ namespace BandFace
                 _busy = false;
                 RefreshBand();
                 if (!delete && !ok) _live.Resume();
+                if (ok) _ = AfterActionAsync(!delete);   // після видалення список уже прочитано
             }
         }
     }
