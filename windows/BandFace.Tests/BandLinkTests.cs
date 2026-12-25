@@ -165,21 +165,6 @@ public class BandLinkTests
     static Task<long?> Activate(BandLink link, string id) => link.RunAsync(Key, async (s, reused) =>
         (await s.CommandAsync(Command.ActivateWatchface(id), link.Timeout(reused))).Root.VarintAt(6, 4));
 
-    /// <summary>Лампочка «Сигнал від браслета»: рахується лише команда потрібного застосунку</summary>
-    [Fact]
-    public async Task SignalComesFromTheRightApp()
-    {
-        var band = new FakeBand(Key); band.Rpk["test"] = 2; var link = Link(band);
-        Task<string> Wait(int ms) => link.RunAsync(Key, async (s, reused) =>
-            await s.WaitAppTextAsync((await new RpkOperations(s).ListAsync()).First(x => x.Id == "test"), ms));
-        var wait = Wait(5000);
-        while (!band.Commands.Contains("20/7")) await Task.Delay(10);
-        band.SayFrom(BandLink.PreviewAppId, "p0:");
-        band.SayFrom("test", "alive1");
-        Assert.Equal("alive1", await wait);
-        Assert.Null(await Wait(200));
-    }
-
     [Fact]
     public async Task ActionsShareOneSession()
     {
@@ -396,6 +381,26 @@ public class BandLinkTests
         await Faces(link);
         Assert.Equal(2, port.Opens);
         Assert.Equal(2, band.Opens);
+    }
+
+    /// <summary>Лампочка «Сигнал від браслета»: канал лишається відкритим, команда застосунку доходить; далі закривається сам</summary>
+    [Fact]
+    public async Task HeldPortReceivesSignal()
+    {
+        var band = new FakeBand(Key); var port = new FakePort(); var link = PortLink(band, port);
+        var got = new List<string>();
+        await link.RunAsync(Key, (s, reused) => { s.Incoming += c => { if (c.TextFromApp("test") is string t) got.Add(t); }; link.Hold(true); return Task.FromResult(0); });
+        await Task.Delay(300);
+        Assert.Equal(0, port.Closes);
+        await Faces(link);
+        band.SayFrom(BandLink.PreviewAppId, "p0:");
+        band.SayFrom("test", "signal");
+        for (int i = 0; i < 100 && got.Count == 0; i++) await Task.Delay(20);   // дані розбирає окремий потік
+        Assert.Equal(new[] { "signal" }, got);
+        Assert.Equal(1, port.Opens);
+        link.Hold(false);
+        await Task.Delay(300);
+        Assert.Equal(1, port.Closes);
     }
 
     /// <summary>Band 11: після входу пауза, і лише тоді перша команда; у вже відкритому каналі паузи немає</summary>

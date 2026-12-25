@@ -383,7 +383,7 @@ namespace BandFace
             RowForwardText.Text = S.Get("forwardRow");
             AppOther.Content = S.Get("otherApps");
             TgHint.Text = S.Get("tgHint");
-            RowSignalText.Text = S.Get("signal"); ShowSignal();
+            RowSignalText.Text = S.Get("signal");
             RowKeyText.Text = TitleKey.Text = S.Get("key");
             RowLogText.Text = TitleLog.Text = S.Get("log");
             RowThemeText.Text = S.Get("theme");
@@ -452,6 +452,7 @@ namespace BandFace
         {
             foreach (var p in new FrameworkElement[] { PageFaces, PageSettings, PageKey, PageLog, StoreTab, AppsTab })
                 if (p != null) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
+            CheckSignal();
         }
 
         void ShowSettingsPage(FrameworkElement page)
@@ -608,6 +609,7 @@ namespace BandFace
 
         void RefreshBand()
         {
+            CheckSignal();
             bool c = _ble.IsConnected && !_connecting;
             BandConnected.Visibility = c ? Visibility.Visible : Visibility.Collapsed;
             bool wait = _connecting && !_quiet;

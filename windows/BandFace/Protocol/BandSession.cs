@@ -452,23 +452,6 @@ namespace BandFace.Protocol
             lock (_gate) return _appEvents.Count > 0 ? _appEvents.Dequeue() : null;
         }
 
-        /// <summary>Перша команда, яку застосунок app надіслав сам. Його на браслеті відкриває людина, ми лише кажемо, що телефон
-        /// на зв'язку: без цього браслет команд не передає</summary>
-        public async Task<string> WaitAppTextAsync(RpkInfo app, int timeoutMs)
-        {
-            ClearAppEvents();
-            await SendAsync(Command.PhoneAppStatus(app)).ConfigureAwait(false);
-            int end = Environment.TickCount + timeoutMs, left;
-            while ((left = unchecked(end - Environment.TickCount)) > 0 && State == SessionState.Authenticated)
-            {
-                var c = await NextAppEventAsync(Math.Min(left, 500)).ConfigureAwait(false);
-                if (c == null) continue;
-                if (c.TextFromApp(app.Id) is string text) return text;
-                if (c.Matches(20, 6)) await SendAsync(Command.PhoneAppStatus(app)).ConfigureAwait(false);   // застосунок щойно відкрили
-            }
-            return null;
-        }
-
         /// <summary>Команда від пристрою, на яку ніхто не чекав (запити значків сповіщень тощо). Викликається з потоку прийому — не блокувати.</summary>
         public event Action<Command> Incoming;
 

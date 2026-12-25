@@ -209,17 +209,13 @@
           <StackPanel Margin="0,0,0,24">
             <TextBlock x:Name="TitleSettings" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <TextBlock x:Name="DeviceSectionLabel" Style="{StaticResource GroupHeader}"/>
-            <!-- Лампочка: зелена, коли прийшла команда від застосунку «BT тест» на браслеті (MainWindow.Signal.cs) -->
-            <Button Style="{StaticResource SettingRow}" Click="Signal_Click">
+            <!-- Лампочка: сіра; команда від застосунку «BT тест» на браслеті запалює її зеленим на 5 с (MainWindow.Signal.cs) -->
+            <Border Style="{StaticResource SettingCard}">
               <DockPanel>
-                <TextBlock Style="{StaticResource SettingGlyph}" Text="&#xE702;"/>
-                <Ellipse x:Name="SignalLamp" DockPanel.Dock="Right" Width="18" Height="18" VerticalAlignment="Center" Margin="14,0,0,0"/>
-                <StackPanel VerticalAlignment="Center" Margin="0,12">
-                  <TextBlock x:Name="RowSignalText" Style="{StaticResource SettingTitle}"/>
-                  <TextBlock x:Name="RowSignalDesc" Style="{StaticResource SettingDesc}"/>
-                </StackPanel>
+                <Ellipse x:Name="SignalLamp" Width="18" Height="18" Margin="0,0,20,0" VerticalAlignment="Center" Fill="{DynamicResource Track}"/>
+                <TextBlock x:Name="RowSignalText" Style="{StaticResource SettingTitle}" VerticalAlignment="Center"/>
               </DockPanel>
-            </Button>
+            </Border>
             <Button Style="{StaticResource SettingRow}" Click="OpenKey_Click">
               <DockPanel>
                 <TextBlock Style="{StaticResource SettingGlyph}" Text="&#xE192;"/>

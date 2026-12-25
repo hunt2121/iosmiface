@@ -33,6 +33,14 @@ namespace BandFace.Protocol
         /// <summary>Пауза після входу перед першою командою, як у Band Link (там 1 с): після сеансу на 0,3 с браслет перестав відповідати (журнал 279)</summary>
         public int PortAfterAuthMs = 500;
         IBandPort _open;
+        volatile bool _hold;
+
+        /// <summary>Не закривати сесію й канал після дії: чекаємо, що браслет щось надішле сам. false — закрити, як завжди</summary>
+        public void Hold(bool on)
+        {
+            _hold = on;
+            if (!on && _session != null) _ = CloseWhenIdleAsync(Volatile.Read(ref _use));
+        }
 
         readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         readonly Func<BandSession> _make;
@@ -111,9 +119,9 @@ namespace BandFace.Protocol
         async Task CloseWhenIdleAsync(int mine)
         {
             await Task.Delay(_open != null ? PortIdleMs : IdleMs).ConfigureAwait(false);
-            if (Volatile.Read(ref _use) != mine) return;
+            if (_hold || Volatile.Read(ref _use) != mine) return;
             await _gate.WaitAsync().ConfigureAwait(false);
-            try { if (_use == mine) await CloseSessionAsync().ConfigureAwait(false); }
+            try { if (!_hold && _use == mine) await CloseSessionAsync().ConfigureAwait(false); }
             finally { _gate.Release(); }
         }
 

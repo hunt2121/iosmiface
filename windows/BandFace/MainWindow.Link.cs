@@ -72,6 +72,8 @@ namespace BandFace
         /// <summary>Комп'ютер прокинувся: перевіряємо, чи браслет відповідає; ні — починається тихий пошук</summary>
         void OnPower(object sender, PowerModeChangedEventArgs e)
         {
+            // сон з відкритим каналом вішає Bluetooth браслета: закриваємо до сну
+            if (e.Mode == PowerModes.Suspend) Dispatcher.Invoke(() => { _asleep = true; CheckSignal(); });
             if (e.Mode != PowerModes.Resume) return;
             Dispatcher.BeginInvoke(new Action(async () =>
             {
@@ -79,6 +81,7 @@ namespace BandFace
                 await Task.Delay(2000);
                 if (_ble.IsSerialBand && _ble.IsConnected) await RefreshActiveFaceAsync(true);
                 else if (!_searching) await SearchAsync(true);
+                _asleep = false; CheckSignal();
             }));
         }
 
