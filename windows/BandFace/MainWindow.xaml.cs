@@ -568,15 +568,18 @@ namespace BandFace
         {
             bool c = _ble.IsConnected && !_connecting;
             BandConnected.Visibility = c ? Visibility.Visible : Visibility.Collapsed;
-            BandConnecting.Visibility = _connecting ? Visibility.Visible : Visibility.Collapsed;
-            BandIdle.Visibility = !c && !_connecting ? Visibility.Visible : Visibility.Collapsed;
+            // Band 11 після обриву програма викликає сама: показуємо це так само, як підключення
+            var back = c || _connecting || _scanning ? null : _ble.Reconnecting;
+            bool wait = _connecting || back != null;
+            BandConnecting.Visibility = wait ? Visibility.Visible : Visibility.Collapsed;
+            BandIdle.Visibility = !c && !wait ? Visibility.Visible : Visibility.Collapsed;
             if (!c && !_connecting) { EditorTab?.SetActiveFace(null); SetActiveId(null); _installedIds.Clear(); _bandFaces.Clear(); _facesRead = false; _battery = null; EditorTab?.SetInstalledFaces(null); _live?.Disconnected(); }
             BandName.Text = BandModel(_ble.ConnectedName);
-            ConnectingText.Text = S.Get("autoConnecting", BandModel(_connectingName));
+            ConnectingText.Text = S.Get("autoConnecting", BandModel(back ?? _connectingName));
             BandNone.Text = _connectError ?? S.Get("notConnected");
             BandNone.SetResourceReference(TextBlock.ForegroundProperty, _connectError != null ? "Err" : "Text");
             ScanBtn.Content = S.Get(_scanning ? "stopScan" : "scan");
-            Spin(_connecting);
+            Spin(wait);
             RefreshButtons();
             StoreTab?.BandChanged();
             AppsTab?.BandChanged();
@@ -1328,7 +1331,7 @@ namespace BandFace
 
         void AddLog(string m)
         {
-            if (!_dev && !m.StartsWith("connected") && !m.StartsWith("install") && !m.StartsWith("connect") && !m.StartsWith("disc") && !m.StartsWith("BandFace")) return;
+            if (!_dev && !m.StartsWith("connected") && !m.StartsWith("install") && !m.StartsWith("connect") && !m.StartsWith("disc") && !m.StartsWith("band 11") && !m.StartsWith("BandFace")) return;
             string line = DateTime.Now.ToString("HH:mm:ss") + " " + m;
             _log.AppendLine(line);
             Storage.AppendLog(DateTime.Now.ToString("yyyy-MM-dd ") + line);

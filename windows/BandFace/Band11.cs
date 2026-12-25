@@ -24,6 +24,9 @@ namespace BandFace
         int _run;                       // змінюється з кожним «від'єднати»: відновлення попереднього зупиняється
 
         public bool OnSerial => _serial != null;
+        volatile string _lost;
+        /// <summary>Браслет, з яким урвався зв'язок і який зараз викликаємо; null — нікого не викликаємо</summary>
+        public string Reconnecting => _lost;
 
         async Task ConnectSerial(ulong address, bool manual, string name, int gen)
         {
@@ -108,11 +111,11 @@ namespace BandFace
 
         void Use(SerialLink link, ulong address, string name, int run)
         {
-            _serial = link; ConnectedName = name;
+            _serial = link; ConnectedName = name; _lost = null;
             link.Attach(b => { if (ReferenceEquals(_serial, link)) Data?.Invoke(b); }, why =>
             {
                 if (!ReferenceEquals(_serial, link)) return;   // від'єдналися самі
-                _serial = null; ConnectedName = null;
+                _serial = null; ConnectedName = null; _lost = name;
                 link.Dispose();
                 Info?.Invoke("band 11: serial port lost: " + why);
                 Disconnected?.Invoke();
@@ -194,6 +197,7 @@ namespace BandFace
         void DropSerial()
         {
             Interlocked.Increment(ref _run);
+            _lost = null;
             SerialLink.CancelCall();
             var link = _serial; _serial = null;
             if (link == null) return;
