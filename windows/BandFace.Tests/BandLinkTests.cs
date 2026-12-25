@@ -38,7 +38,8 @@ public sealed class FakeBand : IBandTransport
     public FakeBand(byte[] key) { _key = key; }
 
     static ProtoWriter Id(ProtoWriter m, string id) => m.WriteMessage(1, a => a.WriteString(1, id).WriteBytes(2, new byte[] { 1, 2 }));
-    void Say(string text) => SendCommand(Build(20, 9, w => w.WriteMessage(22, r => r.WriteMessage(9, m => Id(m, BandLink.PreviewAppId).WriteString(2, "{\"t\":\"" + text + "\"}")))), true);
+    public void SayFrom(string app, string text) { lock (_parser) Say(text, app); }
+    void Say(string text, string app = BandLink.PreviewAppId) => SendCommand(Build(20, 9, w => w.WriteMessage(22, r => r.WriteMessage(9, m => Id(m, app).WriteString(2, "{\"t\":\"" + text + "\"}")))), true);
 
     /// <summary>Те, що робить міні-застосунок на браслеті</summary>
     void AppMessage(string t)
@@ -163,6 +164,21 @@ public class BandLinkTests
 
     static Task<long?> Activate(BandLink link, string id) => link.RunAsync(Key, async (s, reused) =>
         (await s.CommandAsync(Command.ActivateWatchface(id), link.Timeout(reused))).Root.VarintAt(6, 4));
+
+    /// <summary>Лампочка «Сигнал від браслета»: рахується лише команда потрібного застосунку</summary>
+    [Fact]
+    public async Task SignalComesFromTheRightApp()
+    {
+        var band = new FakeBand(Key); band.Rpk["test"] = 2; var link = Link(band);
+        Task<string> Wait(int ms) => link.RunAsync(Key, async (s, reused) =>
+            await s.WaitAppTextAsync((await new RpkOperations(s).ListAsync()).First(x => x.Id == "test"), ms));
+        var wait = Wait(5000);
+        while (!band.Commands.Contains("20/7")) await Task.Delay(10);
+        band.SayFrom(BandLink.PreviewAppId, "p0:");
+        band.SayFrom("test", "alive1");
+        Assert.Equal("alive1", await wait);
+        Assert.Null(await Wait(200));
+    }
 
     [Fact]
     public async Task ActionsShareOneSession()

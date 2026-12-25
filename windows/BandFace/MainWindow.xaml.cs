@@ -383,6 +383,7 @@ namespace BandFace
             RowForwardText.Text = S.Get("forwardRow");
             AppOther.Content = S.Get("otherApps");
             TgHint.Text = S.Get("tgHint");
+            RowSignalText.Text = S.Get("signal"); ShowSignal();
             RowKeyText.Text = TitleKey.Text = S.Get("key");
             RowLogText.Text = TitleLog.Text = S.Get("log");
             RowThemeText.Text = S.Get("theme");
