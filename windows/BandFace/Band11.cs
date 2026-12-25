@@ -3,7 +3,8 @@
 // 1) спарювання — лише як звичайний Bluetooth, один раз; запису BLE у Windows бути не повинно, інакше вона сама тримає другий зв'язок;
 // 2) підключення: Serial Port, запит версії, вхід; команди ті самі, що й по BLE. Сесія відкрита, доки є канал,
 //    «сесію завершено» браслету не надсилаємо — лише закриваємо канал;
-// 3) після обриву Windows канал не відновлює: викликаємо браслет самі, спарювання не чіпаємо.
+// 3) після обриву Windows канал не відновлює, а браслет на виклик звичайного Bluetooth не відповідає (журнали 25 грудня), зате показує себе по BLE.
+//    Тому будимо його коротким з'єднанням BLE без спарювання (WakeAsync), одразу відкриваємо Serial Port і BLE відпускаємо. Спарювання не чіпаємо.
 // Інші браслети сюди не потрапляють (BandRoute): у них лише BLE з Ble.cs.
 using System;
 using System.Diagnostics;
@@ -12,6 +13,7 @@ using System.Threading.Tasks;
 using BandFace.Protocol;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Windows.Devices.Enumeration;
 using Windows.Foundation;
 
@@ -37,13 +39,12 @@ namespace BandFace
             Chk(gen);
             if (classic && (!le || PairedByUs(address)))
             {
-                var link = await TrySerial(address, gen);
+                var link = await TrySerial(address, gen, true);
                 if (link != null) { Use(link, address, name, run); return; }
                 if (!manual) throw new BandException(ErrorKind.NotConnected, "serial port");
-                // Браслет не готовий спарюватися — спарювання лишається. Готовий, але на виклик не відповідає — спарюємо наново
-                if (!await ReadyToPairAsync(address, 3000)) throw new BandException(ErrorKind.NotConnected, "no answer");
-                Chk(gen);
-                Info?.Invoke("band 11: waits for pairing, pairing again");
+                // Не відповів — спарювання лишається: наново без відповіді однаково не спаримося. Відповів, але не пустив — спарюємо наново
+                if (_noAnswer) throw new BandException(ErrorKind.NotConnected, "no answer");
+                Info?.Invoke("band 11: answers but refuses, pairing again");
             }
             else if (!manual) throw new BandException(ErrorKind.NotConnected, "pair again");   // спарений ще по-старому
             await ForgetAsync(address, classic, le);
@@ -54,7 +55,7 @@ namespace BandFace
             Chk(gen);
             for (int i = 1; i <= 3; i++)
             {
-                var link = await TrySerial(address, gen);
+                var link = await TrySerial(address, gen, false);
                 if (link != null) { Use(link, address, name, run); return; }
                 await Task.Delay(1000);
                 Chk(gen);
@@ -75,12 +76,12 @@ namespace BandFace
             return (classic, le);
         }
 
-        async Task<SerialLink> TrySerial(ulong address, int gen)
+        async Task<SerialLink> TrySerial(ulong address, int gen, bool wake)
         {
             var clock = Stopwatch.StartNew();
             try
             {
-                var link = await OpenSerial(address);
+                var link = await OpenSerial(address, wake, () => gen != Volatile.Read(ref _gen));
                 if (gen != Volatile.Read(ref _gen)) { _ = Task.Run(() => link.Dispose()); throw new OperationCanceledException(); }
                 Info?.Invoke("band 11: serial port, " + clock.ElapsedMilliseconds + " ms");
                 return link;
@@ -90,17 +91,70 @@ namespace BandFace
             return null;
         }
 
-        /// <summary>Відкрити канал і спитати версію; без відповіді працюємо далі</summary>
-        async Task<SerialLink> OpenSerial(ulong address)
+        volatile bool _noAnswer;   // останній виклик: браслет не відповів зовсім (а не відмовив)
+
+        /// <summary>Відкрити канал і спитати версію; без відповіді на версію працюємо далі</summary>
+        /// <param name="wake">спершу розбудити браслет по BLE; з'єднання BLE живе лише до кінця виклику</param>
+        async Task<SerialLink> OpenSerial(ulong address, bool wake, Func<bool> stop)
         {
-            var link = await SerialLink.OpenAsync(address);
-            var v = await link.VersionAsync(1500);
-            Info?.Invoke("band 11: version " + (v == null ? "no answer" : BitConverter.ToString(v)));
-            return link;
+            using (wake ? await WakeAsync(address, stop) : null)
+            {
+                if (stop()) throw new OperationCanceledException();
+                var clock = Stopwatch.StartNew();
+                SerialLink link;
+                _noAnswer = false;
+                try { link = await SerialLink.OpenAsync(address); }
+                catch (Exception ex)
+                {
+                    // без відповіді Windows чекає близько 5 с; відмова приходить швидше
+                    _noAnswer = ex is TimeoutException || clock.ElapsedMilliseconds > 4500;
+                    throw;
+                }
+                var v = await link.VersionAsync(1500);
+                Info?.Invoke("band 11: version " + (v == null ? "no answer" : BitConverter.ToString(v)));
+                return link;
+            }
         }
 
-        /// <summary>Чи браслет поруч і приймає підключення по BLE (так він показує себе в режимі спарювання). Лише слухаємо</summary>
-        static async Task<bool> ReadyToPairAsync(ulong address, int ms)
+        /// <summary>З'єднання BLE, яким будимо браслет: закрити — відпустити</summary>
+        sealed class Wake : IDisposable
+        {
+            public BluetoothLEDevice Device; public GattSession Session;
+            public void Dispose()
+            {
+                try { if (Session != null) { Session.MaintainConnection = false; Session.Dispose(); } } catch (Exception) { }
+                try { Device?.Dispose(); } catch (Exception) { }
+            }
+        }
+
+        /// <summary>Розбудити браслет: почути його по BLE (до 3 с) і з'єднатися без спарювання (до 4 с). Нічого не читаємо й не пишемо.
+        /// null — браслета не чути або BLE не з'єдналося: тоді просто викликаємо</summary>
+        async Task<Wake> WakeAsync(ulong address, Func<bool> stop)
+        {
+            var clock = Stopwatch.StartNew();
+            var wake = new Wake();
+            try
+            {
+                if (!await SeenAsync(address, 3000)) { Info?.Invoke("band 11: wake: not seen over ble"); return null; }
+                long seen = clock.ElapsedMilliseconds;
+                if (stop()) return null;
+                wake.Device = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+                if (wake.Device == null) { Info?.Invoke("band 11: wake: no ble device"); return null; }
+                wake.Session = await GattSession.FromDeviceIdAsync(wake.Device.BluetoothDeviceId);
+                wake.Session.MaintainConnection = true;
+                while (wake.Device.ConnectionStatus != BluetoothConnectionStatus.Connected)
+                {
+                    if (stop() || clock.ElapsedMilliseconds > seen + 4000) { Info?.Invoke("band 11: wake: seen in " + seen + " ms, ble did not connect"); wake.Dispose(); return null; }
+                    await Task.Delay(50);
+                }
+                Info?.Invoke("band 11: wake: seen in " + seen + " ms, ble connected in " + (clock.ElapsedMilliseconds - seen) + " ms");
+                return wake;
+            }
+            catch (Exception ex) { Info?.Invoke("band 11: wake: " + ex.Message); wake.Dispose(); return null; }
+        }
+
+        /// <summary>Чи браслет поруч і приймає підключення по BLE. Так він показує себе і після обриву, і в режимі спарювання. Лише слухаємо</summary>
+        static async Task<bool> SeenAsync(ulong address, int ms)
         {
             var seen = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var w = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
@@ -124,7 +178,7 @@ namespace BandFace
         }
 
         /// <summary>Обрив не з нашого боку або браслета ще немає поруч: викликаємо, доки не відповість або не від'єднають.
-        /// Перший виклик одразу; кожен без відповіді триває близько 5 с, між ними 1 с, після 2 хвилин — 5 с</summary>
+        /// Перед кожним викликом будимо по BLE; виклик без відповіді триває близько 5 с, між спробами 1 с, після 2 хвилин — 5 с</summary>
         async Task RestoreSerial(ulong address, string name, int run)
         {
             var clock = Stopwatch.StartNew(); bool off = false;
@@ -141,7 +195,7 @@ namespace BandFace
                 if (off) { Info?.Invoke("band 11: bluetooth is on"); off = false; clock.Restart(); }   // час повернення рахуємо звідси
                 try
                 {
-                    var link = await OpenSerial(address);
+                    var link = await OpenSerial(address, true, () => run != Volatile.Read(ref _run));
                     if (run != Volatile.Read(ref _run)) { _ = Task.Run(() => link.Dispose()); return; }
                     Info?.Invoke("band 11: back in " + clock.ElapsedMilliseconds / 1000.0 + " s, try " + i);
                     Use(link, address, name, run);
