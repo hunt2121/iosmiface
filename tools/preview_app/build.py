@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Збирає міні-застосунок «превʼю на браслеті» (com.bandface.preview).
 
-  build.py out.rpk --key key.pem --cert cert.pem --icon logo.png [--version 1.3.1 --code 5]
+  build.py out.rpk --key key.pem --cert cert.pem --icon logo.png [--version 1.4.0 --code 6]
 
 Ключ і готовий .rpk у репозиторій не кладемо. Структура пакета й підпис — як у RPK.md."""
 import argparse, json, os, subprocess, sys, tempfile, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 a = argparse.ArgumentParser()
 a.add_argument('out'); a.add_argument('--key', required=True); a.add_argument('--cert', required=True); a.add_argument('--icon', required=True)
-a.add_argument('--version', default='1.3.1'); a.add_argument('--code', type=int, default=5)
+a.add_argument('--version', default='1.4.0'); a.add_argument('--code', type=int, default=6)
 o = a.parse_args()
 features = ['router', 'configuration', 'storage', 'vibrator', 'file', 'interconnect', 'brightness']
 man = {"package": "com.bandface.preview", "name": "BandFace", "versionName": o.version, "versionCode": o.code,

@@ -5,10 +5,12 @@
 //   I<n>:<ext>:<байтів>[:<ключ>]   початок картинки; з ключем вона зберігається на наступні рази
 //   D<зсув>:<base64>               частина; новий I скасовує незавершену картинку
 //   K (раз на 3 с)                 телефон ще на сторінці циферблата; X — закритися; P<n>:… — перевірка розміру
+//   H<с>                           лишатися відкритим без зв'язку стільки секунд (Band 11 у Windows: канал між командами закритий)
 // Браслет → телефон: hello, c<n> (показано), m<n>, e<n>:<помилка>, p<n>:<отримано>,
-//   d<n>:<байтів>:<мс прийому>:<мс розбору>, w<n>:<мс запису>.
+//   h<с> (прийнято), d<n>:<байтів>:<мс прийому>:<мс розбору>, w<n>:<мс запису>.
 // Екран не гасне, доки застосунок відкритий; телефон мовчить SILENCE мс — застосунок закривається сам.
 // Браслет повідомив, що телефон відключився, — за LOST мс, якщо телефон за цей час не озветься.
+// Після H розрив не закриває застосунок: чекаємо наступної картинки або X, але не довше за названі секунди. K вертає звичайний режим.
 export default function (g, e2, m3, exp, a5) {
   var req = g.$app_require$ || $app_require$, later = g.setTimeout
   function use(name, fails) {
@@ -49,7 +51,7 @@ export default function (g, e2, m3, exp, a5) {
     mod.exports.default = {
       private: { src: START, shown: false, busy: false, percent: 0, note: '' },
       onInit() {
-        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = START; this.due = false; this.gone = false; this.tick = 0
+        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = START; this.due = false; this.gone = false; this.tick = 0; this.hold = 0
         this.heard = Date.now()
         if (!link || !file) { this.note = 'no ' + fails.join(' '); return }
         try {
@@ -59,7 +61,7 @@ export default function (g, e2, m3, exp, a5) {
             try { this.take(r && r.data !== undefined ? r.data : r) } catch (x) { this.say('e' + this.n + ':' + x) }
           }
           c.onopen = () => this.say('hello')
-          c.onclose = () => { this.heard = Math.min(this.heard, Date.now() - SILENCE + LOST) }
+          c.onclose = () => { if (!this.hold) this.heard = Math.min(this.heard, Date.now() - SILENCE + LOST) }
           this.say('hello')
         } catch (x) { this.note = '' + x }
         this.watch()
@@ -71,7 +73,7 @@ export default function (g, e2, m3, exp, a5) {
       awake(on) { if (light) try { light.setKeepScreenOn({ keepScreenOn: on, success: none, fail: none }) } catch (x) {} },
       watch() {
         if (this.gone) return
-        if (Date.now() - this.heard > SILENCE) return this.quit()
+        if (Date.now() - this.heard > (this.hold || SILENCE)) return this.quit()
         // повторюємо: сторінка, яку закриває повторний запуск, скасовує прохання вже після того, як ми попросили
         if (this.on && ++this.tick % 3 === 0) this.awake(true)
         later(() => this.watch(), 1000)
@@ -87,7 +89,8 @@ export default function (g, e2, m3, exp, a5) {
         if (d[0] === '{') d = JSON.parse(d).t
         var k = d[0], p = d.indexOf(':')
         if (k === 'D') return this.part(d, p)
-        if (k === 'K') return
+        if (k === 'K') { this.hold = 0; return }
+        if (k === 'H') { this.hold = d.slice(1) * 1000; return this.say('h' + d.slice(1)) }
         if (k === 'X') return this.quit()
         if (!this.shown) this.busy = true
         if (k === 'P') return this.say('p' + d.slice(1, p) + ':' + d.length)
