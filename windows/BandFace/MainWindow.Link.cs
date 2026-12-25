@@ -86,7 +86,7 @@ namespace BandFace
         /// <summary>Band 11 на останню дію не відповів: одна тиха спроба, коли вікно знову активне або ввімкнули Bluetooth. Вдалася — далі BandBack</summary>
         async Task ReturnAsync()
         {
-            if (_searching || !_ble.Away || _returning || _connecting || _busy || _link.Busy || !KeyValid || (DateTime.Now - _lastReturn).TotalSeconds < 3) return;
+            if (_searching || !_ble.Away || _returning || _connecting || _busy || _link.Busy || !KeyValid || (DateTime.Now - _lastReturn).TotalSeconds < SearchEvery || _ble.JustFailed(SearchEvery)) return;
             _returning = true;
             try { await FacesAsync(Bytes.ParseHex(KeyBox.Text)); }
             catch (Exception ex) { AddLog("band 11: " + ex.Message); SilentFromSaved(); RefreshBand(); }

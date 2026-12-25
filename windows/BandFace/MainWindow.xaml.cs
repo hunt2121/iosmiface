@@ -209,7 +209,10 @@ namespace BandFace
             {
                 Log = m => Dispatcher.BeginInvoke(new Action(() => AddLog(m))),
                 KeepOpen = _ble.IsSerialBand,
-                SessionOpenAttempts = _ble.IsSerialBand ? 1 : 2,   // Band 11: другу спробу робимо вже новим каналом
+                // Band 11: один запит і довге очікування, як у Band Link. Після сну браслет відповідає не одразу; закрити канал
+                // за 4 с і подзвонити знову означає завісити його Bluetooth так, що не підключиться ніхто
+                SessionOpenAttempts = _ble.IsSerialBand ? 1 : 2,
+                SessionOpenTimeoutMs = _ble.IsSerialBand ? 20000 : 4000,
                 // Band 10 підтверджує 6 частин раз на ~3–4 с незалежно від адаптера (журнал: пакет 514 байтів, ~8 КБ/с) —
                 // з тайм-аутом 3 с ми надсилали частини повторно й лише гальмували передачу. 10 с — лише затримка
                 // відновлення, якщо частина справді загубилася.

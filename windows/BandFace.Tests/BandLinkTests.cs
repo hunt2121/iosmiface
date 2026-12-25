@@ -424,23 +424,22 @@ public class BandLinkTests
         Assert.Equal(4, port.Opens);
     }
 
-    /// <summary>Один повтор новим каналом, і все: далі «не відповідає», а наступна дія пробує знову</summary>
+    /// <summary>Один виклик на дію, як у Band Link: негайний повторний виклик вішає Bluetooth браслета. Далі пробує наступна дія</summary>
     [Fact]
-    public async Task PortRetriesOnceThenGivesUp()
+    public async Task PortIsCalledOncePerAction()
     {
         var band = new FakeBand(Key); var port = new FakePort { Fail = 1 }; var link = PortLink(band, port);
+        await Assert.ThrowsAsync<BandException>(() => Faces(link));
+        Assert.Equal(1, port.Opens);
+        Assert.Equal(new[] { false }, port.Answers);
         await Faces(link);
         Assert.Equal(2, port.Opens);
-        Assert.Equal(new[] { true }, port.Answers);
+        Assert.Equal(new[] { false, true }, port.Answers);
+        // канал відкрився, а команда лишилася без відповіді: теж без повторного виклику
         await link.GoodbyeAsync();
-        port.Fail = 2;
-        await Assert.ThrowsAsync<BandException>(() => Faces(link));
-        Assert.Equal(4, port.Opens);
-        Assert.Equal(new[] { true, false }, port.Answers);
+        await Assert.ThrowsAsync<BandException>(() => link.RunAsync<bool>(Key, (s, r) => throw new BandException(ErrorKind.Timeout)));
+        Assert.Equal(3, port.Opens);
         Assert.Equal(port.Opens, port.Closes);
-        await Faces(link);
-        Assert.Equal(5, port.Opens);
-        Assert.True(port.Answers.Last());
     }
 
     [Fact]

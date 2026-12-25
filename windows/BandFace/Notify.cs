@@ -81,7 +81,7 @@ namespace BandFace
         {
             if (_sendingNotes) return;
             var key = Bytes.ParseHex(KeyBox.Text);
-            if (key == null || key.Length != 16 || !_ble.IsConnected && !_ble.Away)
+            if (key == null || key.Length != 16 || !_ble.IsConnected && (!_ble.Away || !test && (_searching || _ble.JustFailed(SearchEvery))))
             {
                 lock (_notes) _notes.Clear();
                 if (test) SetStatus(S.Get(key == null || key.Length != 16 ? "needKey" : "needBand"), true);

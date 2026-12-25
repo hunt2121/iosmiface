@@ -55,7 +55,9 @@ namespace BandFace.Protocol
 
         public bool Busy => _gate.CurrentCount == 0;
 
-        public int Timeout(bool reused) => reused ? ReusedTimeoutMs : FreshTimeoutMs;
+        /// <summary>Канал відкрито на час дії: як Band Link, терпляче чекаємо відповіді, а не кидаємо канал і дзвонимо знову</summary>
+        public int PortTimeoutMs = 10000;
+        public int Timeout(bool reused) => _open != null ? PortTimeoutMs : reused ? ReusedTimeoutMs : FreshTimeoutMs;
 
         public static bool IsLinkProblem(Exception e) => e is BandException b &&
             (b.Kind == ErrorKind.Timeout || b.Kind == ErrorKind.SessionNotOpen || b.Kind == ErrorKind.NotAuthenticated
@@ -75,7 +77,9 @@ namespace BandFace.Protocol
             Interlocked.Increment(ref _use);
             try
             {
-                Func<Exception, bool> again = e => epoch == Volatile.Read(ref _epoch) && IsLinkProblem(e) && (canRetry == null || canRetry());
+                // Band 11: один виклик на дію, як у Band Link; негайний повторний виклик вішає Bluetooth браслета
+                bool once = Port?.Invoke() != null;
+                Func<Exception, bool> again = e => !once && epoch == Volatile.Read(ref _epoch) && IsLinkProblem(e) && (canRetry == null || canRetry());
                 if (Ready())
                 {
                     try { return await body(_session, true); }
@@ -158,11 +162,7 @@ namespace BandFace.Protocol
         {
             var port = Port?.Invoke();
             if (port == null) { await BeginAsync(key, slow, null); return; }
-            try
-            {
-                try { await BeginAsync(key, false, port); }
-                catch (BandException e) when (NoAnswer(e) && _runEpoch == Volatile.Read(ref _epoch)) { await BeginAsync(key, false, port); }
-            }
+            try { await BeginAsync(key, false, port); }
             catch (BandException e) when (NoAnswer(e))
             {
                 await CloseSessionAsync();

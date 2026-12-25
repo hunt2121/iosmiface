@@ -31,6 +31,11 @@ namespace BandFace
         public bool NoAnswer { get; private set; }
         /// <summary>Остання спроба не вдалася, бо на комп'ютері вимкнено Bluetooth</summary>
         public bool RadioOff { get; private set; }
+        long _failedAt = -1;
+        static readonly Stopwatch Clock = Stopwatch.StartNew();
+        /// <summary>Щойно не відповів: програма сама (сповіщення, повернення у вікно) стільки секунд його не викликає</summary>
+        public bool JustFailed(int seconds) { long t = Interlocked.Read(ref _failedAt); return t >= 0 && Clock.ElapsedMilliseconds - t < seconds * 1000L; }
+
         /// <summary>Остання спроба: у Windows цей браслет не спарений</summary>
         public bool NotPaired { get; private set; }
         volatile bool _refused;         // останній виклик: браслет відповів, але не пустив
@@ -64,7 +69,7 @@ namespace BandFace
                 Chk(gen);
             }
             bool fresh = !paired;
-            for (int left = fresh ? 3 : 2; left > 0; left--)
+            for (int left = fresh ? 3 : 1; left > 0; left--)   // один виклик, як у Band Link; кілька — лише одразу після спарювання
             {
                 SerialLink link = null;
                 try { link = await OpenSerial(address); }
@@ -86,6 +91,7 @@ namespace BandFace
                     fresh = true; left = 4;
                 }
                 else if (!await BluetoothOn()) break;
+                else if (left > 1) await Task.Delay(1000);
             }
             throw new BandException(ErrorKind.NotConnected, "no answer");
         }
@@ -135,6 +141,7 @@ namespace BandFace
         void IBandPort.Answered(bool yes)
         {
             var band = _band;
+            if (!yes) Interlocked.Exchange(ref _failedAt, Clock.ElapsedMilliseconds);
             if (band == null || _away == !yes) return;
             _away = !yes;
             ConnectedName = yes ? band.Name : null;
@@ -172,12 +179,13 @@ namespace BandFace
             {
                 var link = await SerialLink.OpenAsync(address);
                 try { await link.HelloAsync(); } catch (Exception) { link.Dispose(); throw; }
-                NoAnswer = false;
+                NoAnswer = false; Interlocked.Exchange(ref _failedAt, -1);
                 Info?.Invoke("band 11: port open, " + clock.ElapsedMilliseconds + " ms");
                 return link;
             }
             catch (Exception ex)
             {
+                Interlocked.Exchange(ref _failedAt, Clock.ElapsedMilliseconds);
                 _refused = ex is SocketException s && (s.SocketErrorCode == SocketError.ConnectionRefused || s.SocketErrorCode == SocketError.AccessDenied);
                 if (ex is TimeoutException || ex is SocketException t && t.SocketErrorCode == SocketError.TimedOut) NoAnswer = true;
                 else if (_refused) NoAnswer = false;
