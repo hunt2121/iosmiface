@@ -217,7 +217,9 @@ namespace BandFace
                 // з тайм-аутом 3 с ми надсилали частини повторно й лише гальмували передачу. 10 с — лише затримка
                 // відновлення, якщо частина справді загубилася.
                 FileAckTimeoutMs = 10000,
-                OpenParameters = new List<KeyValuePair<int, byte[]>>
+                // Band 11 на Serial Port: представляємося як Android (Command.PhoneInfoSerial) і з такими самими параметрами, як Band Link.
+                // «iPhone» нижче — лише для BLE: справжній iPhone каналом Serial Port не підключається
+                OpenParameters = _ble.IsSerialBand ? null : new List<KeyValuePair<int, byte[]>>
                 {
                     kv(1, new byte[] { 0x01, 0x00, 0x00 }), kv(7, new byte[] { 0x1b, 0x02, 0x00 }), kv(2, new byte[] { 0xff, 0xff }),
                     kv(5, new byte[] { 0x01 }), kv(6, Encoding.ASCII.GetBytes("iPhone")), kv(3, new byte[] { 0x10, 0x00 }), kv(4, new byte[] { 0x98, 0x3a }),

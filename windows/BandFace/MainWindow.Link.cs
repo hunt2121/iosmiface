@@ -24,7 +24,8 @@ namespace BandFace
             SystemEvents.PowerModeChanged += OnPower;
         }
 
-        static Task LoginAsync(BandSession s, byte[] key) => s.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
+        Task LoginAsync(BandSession s, byte[] key) => s.AuthenticateAsync(key, "Windows PC", "UK",
+            _ble.IsSerialBand ? Command.PhoneInfoSerial("BandFace") : Command.PhoneInfoMiFitness(Region()));
 
         /// <summary>Band 11 працює каналом Serial Port (Band11.cs); для інших браслетів — null, тобто BLE</summary>
         static string SerialName(string name) => BandRoute.Serial(name) ? name : null;

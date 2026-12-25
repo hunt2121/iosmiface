@@ -48,6 +48,10 @@ namespace BandFace.Protocol
         public static byte[] PhoneInfoMiFitness(string region) =>
             new ProtoWriter().WriteVarint(1, 1).WriteFloat(2, 27.2f).WriteString(3, "Unknown").WriteVarint(4, 25183776).WriteString(5, region).Output;
 
+        /// <summary>Телефон на Android — так браслету представляються на Serial Port. iPhone цим каналом не користується (у нього BLE)</summary>
+        public static byte[] PhoneInfoSerial(string name) =>
+            new ProtoWriter().WriteVarint(1, 0).WriteFloat(2, 34.0f).WriteString(3, name).WriteVarint(4, 224).Output;
+
         /// <summary>Перша команда Mi Fitness після автентифікації (2/92: 4.59.1 = 2), як в iOS-версії.</summary>
         public static readonly byte[] AfterAuthMiFitness = { 0x08, 0x02, 0x10, 0x5C, 0x22, 0x05, 0xDA, 0x03, 0x02, 0x08, 0x02 };
 

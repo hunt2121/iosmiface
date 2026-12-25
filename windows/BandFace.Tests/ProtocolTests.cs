@@ -94,4 +94,12 @@ public class ProtocolTests
         Assert.Equal("Test", f.Name);
         Assert.Throws<BandException>(() => new FaceFile(new byte[10]));
     }
+
+    /// <summary>На Serial Port представляємося як Android 14, а не iPhone: ті самі поля, що в Band Link</summary>
+    [Fact]
+    public void SerialPortIntroducesAndroid()
+    {
+        Assert.Equal(H("080015000008421a0842616e644661636520e001"), Command.PhoneInfoSerial("BandFace"));
+        Assert.DoesNotContain(SessionControl.DefaultOpen().Parameters, p => p.Key > 4);
+    }
 }
