@@ -604,14 +604,14 @@ namespace BandFace
         {
             bool c = _ble.IsConnected && !_connecting;
             BandConnected.Visibility = c ? Visibility.Visible : Visibility.Collapsed;
-            bool wait = _connecting || _searching && !c;
+            bool wait = _connecting && !_quiet;
             BandConnecting.Visibility = wait ? Visibility.Visible : Visibility.Collapsed;
             BandIdle.Visibility = !c && !wait ? Visibility.Visible : Visibility.Collapsed;
             // Band 11 не відповів на одну дію: прочитане лишається в пам'яті до наступного читання
             if (!c && !_connecting) { if (!_ble.Away) ForgetBandData(); _live?.Disconnected(); }
             BandName.Text = BandModel(_ble.ConnectedName);
-            ConnectingText.Text = S.Get(_searching ? "bandSearching" : "autoConnecting", BandModel(_connectingName));
-            bool silent = _silentAddr != 0;
+            ConnectingText.Text = S.Get("autoConnecting", BandModel(_connectingName));
+            bool silent = _silentAddr != 0 && !_searching;
             BandNone.Text = silent ? S.Get("bandSilent") : _connectError ?? S.Get("notConnected");
             BandNone.SetResourceReference(TextBlock.ForegroundProperty, !silent && _connectError != null ? "Err" : "Text");
             BandHint.Text = S.Get("bandSilentHint");
@@ -637,8 +637,14 @@ namespace BandFace
         void Scan_Click(object sender, RoutedEventArgs e)
         {
             if (_scanning) { _ble.StopScan(); _scanning = false; RefreshBand(); return; }
+            // іде тихий пошук, а людина шукає сама: спробу, що триває, скасовуємо
+            if (_searching)
+            {
+                StopSearch(); _silentAddr = 0;
+                if (_connecting) { _cancelConnect = true; _connectGen++; _ble.CancelConnect(); _link.Reset(); _ble.Disconnect(); _connecting = false; }
+            }
             // браслет не відповідає: знову дві хвилини пробуємо підключитися до нього; не вийде — та сама підказка
-            if (_silentAddr != 0 && KeyValid && SavedBand(out var saved, out _) && saved == _silentAddr) { Storage.SaveText("auto", "1"); _ = SearchAsync(true); return; }
+            if (_silentAddr != 0 && KeyValid && SavedBand(out var saved, out _) && saved == _silentAddr) { Storage.SaveText("auto", "1"); _ = SearchAsync(true, true); return; }
             _connectError = null;
             DeviceList.Children.Clear();
             _seen.Clear();
@@ -763,7 +769,7 @@ namespace BandFace
             if (Storage.LoadText("auto") != "1" || !KeyValid || _ble.IsConnected) return;
             ulong address; string name;
             if (!SavedBand(out address, out name)) return;
-            if (BandRoute.Serial(name)) await SearchAsync(true); else await ConnectTo(address, name, true);
+            if (BandRoute.Serial(name)) await SearchAsync(true, true); else await ConnectTo(address, name, true);
         }
 
         static bool SavedBand(out ulong address, out string name)

@@ -29,18 +29,19 @@ namespace BandFace
         /// <summary>Band 11 працює каналом Serial Port (Band11.cs); для інших браслетів — null, тобто BLE</summary>
         static string SerialName(string name) => BandRoute.Serial(name) ? name : null;
 
-        bool _searching; int _searchGen;
+        bool _searching, _quiet; int _searchGen;   // _quiet — спроба, якої картка не показує
         const int SearchSeconds = 120, SearchEvery = 20;
 
-        /// <summary>Band 11 не відповідає (після сну чи перезавантаження комп'ютера він деякий час мовчить): дві хвилини пробуємо
-        /// підключитися кожні 20 с, картка показує пошук. Не вийшло — підказка, як спарити заново, і кнопка нового пошуку</summary>
+        /// <summary>Band 11 не відповідає (після сну чи перезавантаження комп'ютера він деякий час мовчить): дві хвилини тихо пробуємо
+        /// підключитися кожні 20 с, картка каже лише «Не підключено». Не вийшло — підказка, як спарити заново, і кнопка нового пошуку</summary>
         /// <param name="now">перша спроба одразу; false — браслет щойно не відповів, перша спроба через 20 с</param>
-        async Task SearchAsync(bool now)
+        /// <param name="show">запуск програми або кнопка: першу спробу видно на картці, решта тихі</param>
+        async Task SearchAsync(bool now, bool show = false)
         {
-            if (_ble.IsConnected || _connecting || _waitAddr != 0 || !KeyValid || Storage.LoadText("auto") != "1") return;
+            if (_ble.IsConnected || _connecting || _scanning && !show || _waitAddr != 0 || !KeyValid || Storage.LoadText("auto") != "1") return;
             if (!SavedBand(out var address, out var name) || !BandRoute.Serial(name)) return;
             int my = ++_searchGen;
-            _searching = true; _connectingName = name;
+            _searching = true;
             _ble.StopScan(); _scanning = false; DeviceList.Children.Clear();
             AddLog("band 11: searching");
             RefreshBand();
@@ -51,8 +52,10 @@ namespace BandFace
             {
                 if (clock.Elapsed.TotalSeconds < next || _connecting || _busy || _link.Busy) { await Task.Delay(250); continue; }
                 next = clock.Elapsed.TotalSeconds + SearchEvery;
+                _quiet = !show; show = false;
                 await ConnectTo(address, name, true);
                 if (my != _searchGen) return;
+                _quiet = false;
                 // одразу після запуску Windows може ще не бачити спарювання; двічі поспіль — його справді немає
                 if (!_ble.IsConnected && _ble.NotPaired) { if (++notPaired == 2) break; } else notPaired = 0;
             }
@@ -63,9 +66,9 @@ namespace BandFace
             RefreshBand();
         }
 
-        void StopSearch() { _searchGen++; _searching = false; }
+        void StopSearch() { _searchGen++; _searching = _quiet = false; }
 
-        /// <summary>Комп'ютер прокинувся: перевіряємо, чи браслет відповідає; ні — починається пошук</summary>
+        /// <summary>Комп'ютер прокинувся: перевіряємо, чи браслет відповідає; ні — починається тихий пошук</summary>
         void OnPower(object sender, PowerModeChangedEventArgs e)
         {
             if (e.Mode != PowerModes.Resume) return;

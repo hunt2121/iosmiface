@@ -80,7 +80,6 @@ app.themeDark=다크
 app.language=언어
 app.langSystem=Windows 설정 따르기
 app.restartAsk=언어는 다시 시작한 뒤 바뀝니다. BandFace를 지금 다시 시작할까요?
-app.bandSearching={0} 찾는 중…
 app.autoConnecting={0}에 연결 중…
 app.connectFail={0}에 연결하지 못했습니다.
 app.kb=KB

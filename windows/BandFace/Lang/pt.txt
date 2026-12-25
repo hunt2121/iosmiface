@@ -80,7 +80,6 @@ app.themeDark=Escuro
 app.language=Idioma
 app.langSystem=Como no Windows
 app.restartAsk=O idioma mudará após reiniciar. Reiniciar o BandFace agora?
-app.bandSearching=Procurando {0}…
 app.autoConnecting=Conectando a {0}…
 app.connectFail=Não foi possível conectar a {0}.
 app.kb=KB

@@ -80,7 +80,6 @@ app.themeDark=ダーク
 app.language=言語
 app.langSystem=Windows と同じ
 app.restartAsk=言語は再起動後に変わります。BandFace を今すぐ再起動しますか?
-app.bandSearching={0} を検索中…
 app.autoConnecting={0} に接続中…
 app.connectFail={0} に接続できませんでした。
 app.kb=KB

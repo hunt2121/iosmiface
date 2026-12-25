@@ -80,7 +80,6 @@ app.themeDark=داكن
 app.language=اللغة
 app.langSystem=مثل Windows
 app.restartAsk=ستتغيّر اللغة بعد إعادة التشغيل. إعادة تشغيل BandFace الآن؟
-app.bandSearching=جارٍ البحث عن {0}…
 app.autoConnecting=جارٍ الاتصال بـ {0}…
 app.connectFail=تعذّر الاتصال بـ {0}.
 app.kb=KB
