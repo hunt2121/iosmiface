@@ -20,10 +20,6 @@ namespace BandFace
     static class NotifyIcons
     {
         public const string OwnPackage = "com.bandface.windows";
-        /// <summary>Проба для вітання на Band 11: ті самі нестиснені пікселі, але 40×40 (6,3 КБ замість 121), хоча браслет просить 176×176.
-        /// Назва окрема, бо значок для OwnPackage браслет уже пам'ятає й більше не питає. Не покаже — у WelcomeAsync повернути OwnPackage</summary>
-        public const string OwnSmallPackage = "com.bandface.win40";
-        const int SmallSize = 40;
         static readonly Dictionary<string, BitmapSource> cache = new Dictionary<string, BitmapSource>();
         static readonly object gate = new object();
 
@@ -64,7 +60,7 @@ namespace BandFace
             try
             {
                 if (File.Exists(FileFor(package))) b = Decode(File.ReadAllBytes(FileFor(package)));
-                else if (package == OwnPackage || package == OwnSmallPackage) b = OwnIcon();
+                else if (package == OwnPackage) b = OwnIcon();
             }
             catch (Exception) { }
             if (b != null) lock (gate) cache[package] = b;
@@ -93,7 +89,6 @@ namespace BandFace
         {
             var src = Get(package);
             if (src == null || size <= 0 || size > 512) return null;
-            if (package == OwnSmallPackage) size = SmallSize;
             byte[] bgra = null;
             Application.Current.Dispatcher.Invoke(() => bgra = Bgra(src, size));
             if (bgra == null) return null;
