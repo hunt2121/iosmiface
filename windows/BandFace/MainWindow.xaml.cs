@@ -637,7 +637,7 @@ namespace BandFace
         void Scan_Click(object sender, RoutedEventArgs e)
         {
             if (_scanning) { _ble.StopScan(); _scanning = false; RefreshBand(); return; }
-            _connectError = null; _silentAddr = 0;
+            _connectError = null;   // підказка про повторне спарювання лишається: браслет, що завис, пошук не знайде
             DeviceList.Children.Clear();
             _seen.Clear();
             _rssi.Clear();
@@ -707,7 +707,8 @@ namespace BandFace
             }
             _connecting = true; _cancelConnect = false; _connectingName = name;
             int my = ++_connectGen;
-            _connectError = null; _waitAddr = 0; _silentAddr = 0;
+            _connectError = null; _waitAddr = 0;
+            if (_silentAddr != address) _silentAddr = 0;   // той самий браслет: підказка зникне, лише коли він відповість
             await GoodbyeSerialAsync();
             if (my != _connectGen) return false;
             _link.Reset();   // дії й ключ попереднього браслета до цього не належать
@@ -729,6 +730,7 @@ namespace BandFace
                 Storage.SaveText("auto", "1");
                 SetStatus("", false);
                 ok = true;
+                _silentAddr = 0;
                 _connecting = false;
                 DeviceList.Children.Clear();
                 RefreshBand();
@@ -741,6 +743,7 @@ namespace BandFace
                 AddLog("connect: " + ex.Message);
                 SetStatus("", false);
                 if (!_cancelConnect && BandRoute.Serial(name) && _ble.NoAnswer) { _silentAddr = address; _silentName = name; }
+                else if (_ble.RadioOff) _silentAddr = 0;   // річ не в браслеті
                 // скасовано або під час запуску пристрою поруч немає — просто «Не підключено»
                 if (!_cancelConnect && !auto)
                     _connectError = S.Get("connectFail", name) + " " + (ex is BandException be && be.Kind == ErrorKind.NotConnected ? S.Get("errTimeout") : Describe(ex));

@@ -29,6 +29,8 @@ namespace BandFace
         volatile bool _taken;           // відкритий канал уже взяла дія, і вона його закриє
         /// <summary>Band 11 зовсім не відповідає на виклик або не спарюється: картка пропонує спарити його заново</summary>
         public bool NoAnswer { get; private set; }
+        /// <summary>Остання спроба не вдалася, бо на комп'ютері вимкнено Bluetooth</summary>
+        public bool RadioOff { get; private set; }
         volatile bool _refused;         // останній виклик: браслет відповів, але не пустив
 
         /// <summary>Вибрано Band 11 (канал може бути й закритий)</summary>
@@ -48,13 +50,13 @@ namespace BandFace
         {
             await _closing;   // попередній канал ще закривається
             Chk(gen);
-            NoAnswer = false;
-            if (!await BluetoothOn()) throw new BandException(ErrorKind.NotConnected, "bluetooth is off");
+            NoAnswer = false; RadioOff = false;
+            if (!await BluetoothOn()) { RadioOff = true; throw new BandException(ErrorKind.NotConnected, "bluetooth is off"); }
             bool paired = await PairedAsync(address);
             Chk(gen);
             if (!paired)
             {
-                if (!manual) throw new BandException(ErrorKind.NotConnected, "not paired");
+                if (!manual) { NoAnswer = true; throw new BandException(ErrorKind.NotConnected, "not paired"); }
                 await PairAsync(address);
                 Chk(gen);
             }
