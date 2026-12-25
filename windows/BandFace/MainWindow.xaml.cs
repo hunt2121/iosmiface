@@ -574,6 +574,13 @@ namespace BandFace
         string _connectError;
         readonly Dictionary<ulong, TextBlock> _rssi = new Dictionary<ulong, TextBlock>();
 
+        ulong _dataOf;   // якого браслета ці дані
+        /// <summary>Прочитане з браслета: циферблати, котрий на екрані, заряд. Браслет від'єднали або вибрали інший</summary>
+        void ForgetBandData()
+        {
+            EditorTab?.SetActiveFace(null); SetActiveId(null); _installedIds.Clear(); _bandFaces.Clear(); _facesRead = false; _battery = null; EditorTab?.SetInstalledFaces(null);
+        }
+
         void RefreshBand()
         {
             bool c = _ble.IsConnected && !_connecting;
@@ -581,7 +588,8 @@ namespace BandFace
             bool wait = _connecting;
             BandConnecting.Visibility = wait ? Visibility.Visible : Visibility.Collapsed;
             BandIdle.Visibility = !c && !wait ? Visibility.Visible : Visibility.Collapsed;
-            if (!c && !_connecting) { EditorTab?.SetActiveFace(null); SetActiveId(null); _installedIds.Clear(); _bandFaces.Clear(); _facesRead = false; _battery = null; EditorTab?.SetInstalledFaces(null); _live?.Disconnected(); }
+            // Band 11 не відповів на одну дію: прочитане лишається в пам'яті до наступного читання
+            if (!c && !_connecting) { if (!_ble.Away) ForgetBandData(); _live?.Disconnected(); }
             BandName.Text = BandModel(_ble.ConnectedName);
             ConnectingText.Text = S.Get("autoConnecting", BandModel(_connectingName));
             BandNone.Text = _connectError ?? S.Get("notConnected");
@@ -679,6 +687,7 @@ namespace BandFace
             await GoodbyeSerialAsync();
             if (my != _connectGen) return false;
             _link.Reset();   // дії й ключ попереднього браслета до цього не належать
+            if (_dataOf != address) { ForgetBandData(); _dataOf = address; }
             var ownKey = Storage.LoadKeyFor(address, name);
             if (ownKey.Length > 0) { _keyAddr = address; KeyBox.Text = ownKey; }   // свій ключ — ще до підключення
             _ble.StopScan(); _scanning = false;   // знайдені браслети лишаються у списку: не вдалося — можна спробувати ще раз
