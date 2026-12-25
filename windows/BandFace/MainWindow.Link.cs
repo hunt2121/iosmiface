@@ -35,7 +35,7 @@ namespace BandFace
             if (!_ble.Away || _returning || _connecting || _busy || _link.Busy || !KeyValid || (DateTime.Now - _lastReturn).TotalSeconds < 3) return;
             _returning = true;
             try { await FacesAsync(Bytes.ParseHex(KeyBox.Text)); }
-            catch (Exception ex) { AddLog("band 11: " + ex.Message); }
+            catch (Exception ex) { AddLog("band 11: " + ex.Message); SilentFromSaved(); RefreshBand(); }
             finally { _returning = false; _lastReturn = DateTime.Now; }
         }
 
@@ -43,6 +43,7 @@ namespace BandFace
         void BandBack()
         {
             AddLog("connected again");
+            _silentAddr = 0;
             if (_ble.IsSerialBand)
             {
                 _connectError = null;

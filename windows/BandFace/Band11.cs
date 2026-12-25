@@ -27,6 +27,8 @@ namespace BandFace
         Task _closing = Task.CompletedTask;
         readonly Stopwatch _openFor = new Stopwatch();
         volatile bool _taken;           // відкритий канал уже взяла дія, і вона його закриє
+        /// <summary>Band 11 зовсім не відповідає на виклик або не спарюється: картка пропонує спарити його заново</summary>
+        public bool NoAnswer { get; private set; }
         volatile bool _refused;         // останній виклик: браслет відповів, але не пустив
 
         /// <summary>Вибрано Band 11 (канал може бути й закритий)</summary>
@@ -46,6 +48,7 @@ namespace BandFace
         {
             await _closing;   // попередній канал ще закривається
             Chk(gen);
+            NoAnswer = false;
             if (!await BluetoothOn()) throw new BandException(ErrorKind.NotConnected, "bluetooth is off");
             bool paired = await PairedAsync(address);
             Chk(gen);
@@ -70,6 +73,7 @@ namespace BandFace
                 if (_refused && manual && !fresh)
                 {
                     // браслет відповів, але не пустив: спарювання він уже не пам'ятає
+                    Info?.Invoke("band 11: refused");
                     await ForgetAsync(address);
                     Chk(gen);
                     await PairAsync(address);
@@ -106,7 +110,7 @@ namespace BandFace
             _taken = true;
             if (_serial != null) return;   // щойно відкритий під час підключення
             await _closing;
-            if (!await BluetoothOn()) { Info?.Invoke("band 11: bluetooth is off"); throw new BandException(ErrorKind.NotConnected, "bluetooth is off"); }
+            if (!await BluetoothOn()) { NoAnswer = false; Info?.Invoke("band 11: bluetooth is off"); throw new BandException(ErrorKind.NotConnected, "bluetooth is off"); }
             SerialLink link;
             try { link = await OpenSerial(band.Address); }
             catch (Exception ex) { throw new BandException(ErrorKind.NotConnected, "serial: " + ex.Message); }
@@ -163,12 +167,15 @@ namespace BandFace
             {
                 var link = await SerialLink.OpenAsync(address);
                 try { await link.HelloAsync(); } catch (Exception) { link.Dispose(); throw; }
+                NoAnswer = false;
                 Info?.Invoke("band 11: port open, " + clock.ElapsedMilliseconds + " ms");
                 return link;
             }
             catch (Exception ex)
             {
                 _refused = ex is SocketException s && (s.SocketErrorCode == SocketError.ConnectionRefused || s.SocketErrorCode == SocketError.AccessDenied);
+                if (ex is TimeoutException || ex is SocketException t && t.SocketErrorCode == SocketError.TimedOut) NoAnswer = true;
+                else if (_refused) NoAnswer = false;
                 Info?.Invoke("band 11: port: " + SerialLink.Describe(ex) + ", " + clock.ElapsedMilliseconds + " ms");
                 throw;
             }
@@ -225,10 +232,11 @@ namespace BandFace
             }
         }
 
-        async Task ForgetAsync(ulong address)
+        /// <summary>Видалити спарювання у Windows, без запитань</summary>
+        public async Task ForgetAsync(ulong address)
         {
             using (var d = await BluetoothDevice.FromBluetoothAddressAsync(address))
-                if (d != null) Info?.Invoke("band 11: refused, unpair: " + (await d.DeviceInformation.Pairing.UnpairAsync()).Status);
+                if (d != null) Info?.Invoke("band 11: unpair: " + (await d.DeviceInformation.Pairing.UnpairAsync()).Status);
             await Task.Delay(1000);
         }
 
@@ -237,7 +245,7 @@ namespace BandFace
         {
             using (var d = await BluetoothDevice.FromBluetoothAddressAsync(address))
             {
-                if (d == null) throw new BandException(ErrorKind.NotConnected, "not found");
+                if (d == null) { NoAnswer = true; throw new BandException(ErrorKind.NotConnected, "not found"); }
                 var custom = d.DeviceInformation.Pairing.Custom;
                 TypedEventHandler<DeviceInformationCustomPairing, DevicePairingRequestedEventArgs> h = (c, a) => { Info?.Invoke("band 11: pair request " + a.PairingKind); a.Accept(); };
                 custom.PairingRequested += h;
@@ -246,7 +254,10 @@ namespace BandFace
                     var r = await custom.PairAsync(DevicePairingKinds.ConfirmOnly | DevicePairingKinds.ConfirmPinMatch, DevicePairingProtectionLevel.Default);
                     Info?.Invoke("band 11: pair: " + r.Status + " used=" + r.ProtectionLevelUsed);
                     if (r.Status != DevicePairingResultStatus.Paired && r.Status != DevicePairingResultStatus.AlreadyPaired)
+                    {
+                        NoAnswer = true;
                         throw new BandException(ErrorKind.NotConnected, "pairing");
+                    }
                 }
                 finally { custom.PairingRequested -= h; }
             }

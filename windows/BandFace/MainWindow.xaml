@@ -125,7 +125,12 @@
                 </Grid>
                 <StackPanel x:Name="BandIdle">
                   <TextBlock x:Name="BandNone" FontSize="16" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                  <Button x:Name="ScanBtn" Style="{StaticResource Btn}" Height="34" Padding="18,0" HorizontalAlignment="Left" Click="Scan_Click"/>
+                  <!-- Band 11 не відповідає: як спарити його заново -->
+                  <TextBlock x:Name="BandHint" FontSize="13" TextWrapping="Wrap" Margin="0,-4,0,14" Foreground="{DynamicResource Sub}" Visibility="Collapsed"/>
+                  <StackPanel Orientation="Horizontal">
+                    <Button x:Name="RepairBtn" Style="{StaticResource PrimaryBtn}" Height="34" Padding="18,0" Margin="0,0,10,0" Click="Repair_Click" Visibility="Collapsed"/>
+                    <Button x:Name="ScanBtn" Style="{StaticResource Btn}" Height="34" Padding="18,0" Click="Scan_Click"/>
+                  </StackPanel>
                   <StackPanel x:Name="DeviceList" Margin="0,10,0,0"/>
                 </StackPanel>
               </StackPanel>

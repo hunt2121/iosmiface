@@ -67,7 +67,7 @@ namespace BandFace
             InitLink();
             InitBtTrace();   // тимчасово, див. BtTrace.cs
             _ble.Data += b => _session?.Receive(b);
-            _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _link.ConnectionLost(); AddLog("disconnected"); RefreshBand(); }));
+            _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _link.ConnectionLost(); AddLog("disconnected"); SilentFromSaved(); RefreshBand(); }));
             _ble.Restored += () => Dispatcher.BeginInvoke(new Action(BandBack));
             WinNotifications.Arrived += OnWindowsNotification;
             WinNotifications.Log = AddLogSafe;
@@ -575,6 +575,25 @@ namespace BandFace
         string _connectError;
         readonly Dictionary<ulong, TextBlock> _rssi = new Dictionary<ulong, TextBlock>();
 
+        ulong _silentAddr; string _silentName;   // Band 11, що не відповідає: картка пропонує спарити його заново
+
+        /// <summary>Вибраний Band 11 не відповів на дію</summary>
+        void SilentFromSaved()
+        {
+            if (_connecting || !_ble.Away || !_ble.NoAnswer || !SavedBand(out var address, out var name) || !BandRoute.Serial(name)) return;
+            _silentAddr = address; _silentName = name;
+        }
+
+        /// <summary>Спарити заново: старе спарювання видаляємо самі, на браслеті підтверджує людина</summary>
+        async void Repair_Click(object sender, RoutedEventArgs e)
+        {
+            if (_silentAddr == 0 || _connecting) return;
+            ulong address = _silentAddr; var name = _silentName;
+            AddLog("band 11: pair again");
+            _link.Reset(); _ble.Disconnect();   // на виклики він не відповідає: попрощатися з ним уже не вийде
+            await ConnectTo(address, name, false, true, true);
+        }
+
         ulong _dataOf;   // якого браслета ці дані
         /// <summary>Прочитане з браслета: циферблати, котрий на екрані, заряд. Браслет від'єднали або вибрали інший</summary>
         void ForgetBandData()
@@ -593,8 +612,12 @@ namespace BandFace
             if (!c && !_connecting) { if (!_ble.Away) ForgetBandData(); _live?.Disconnected(); }
             BandName.Text = BandModel(_ble.ConnectedName);
             ConnectingText.Text = S.Get("autoConnecting", BandModel(_connectingName));
-            BandNone.Text = _connectError ?? S.Get("notConnected");
-            BandNone.SetResourceReference(TextBlock.ForegroundProperty, _connectError != null ? "Err" : "Text");
+            bool silent = _silentAddr != 0;
+            BandNone.Text = silent ? S.Get("bandSilent") : _connectError ?? S.Get("notConnected");
+            BandNone.SetResourceReference(TextBlock.ForegroundProperty, !silent && _connectError != null ? "Err" : "Text");
+            BandHint.Text = S.Get("bandSilentHint");
+            RepairBtn.Content = S.Get("bandRepair");
+            BandHint.Visibility = RepairBtn.Visibility = silent ? Visibility.Visible : Visibility.Collapsed;
             ScanBtn.Content = S.Get(_scanning ? "stopScan" : "scan");
             Spin(wait);
             RefreshButtons();
@@ -615,7 +638,7 @@ namespace BandFace
         void Scan_Click(object sender, RoutedEventArgs e)
         {
             if (_scanning) { _ble.StopScan(); _scanning = false; RefreshBand(); return; }
-            _connectError = null;
+            _connectError = null; _silentAddr = 0;
             DeviceList.Children.Clear();
             _seen.Clear();
             _rssi.Clear();
@@ -670,7 +693,8 @@ namespace BandFace
 
         /// <summary>auto — автопідключення під час запуску: тихо, з наявним спарюванням.</summary>
         /// <param name="reuse">спершу пробувати наявне спарювання (автопідключення й збережений пристрій)</param>
-        async Task<bool> ConnectTo(ulong address, string name, bool auto, bool? reuse = null)
+        /// <param name="repair">спершу видалити старе спарювання (Band 11 перестав відповідати)</param>
+        async Task<bool> ConnectTo(ulong address, string name, bool auto, bool? reuse = null, bool repair = false)
         {
             if (_connecting) return false;
             // ключа немає — просимо одразу: без нього підключення нічого не дасть
@@ -684,7 +708,7 @@ namespace BandFace
             }
             _connecting = true; _cancelConnect = false; _connectingName = name;
             int my = ++_connectGen;
-            _connectError = null; _waitAddr = 0;
+            _connectError = null; _waitAddr = 0; _silentAddr = 0;
             await GoodbyeSerialAsync();
             if (my != _connectGen) return false;
             _link.Reset();   // дії й ключ попереднього браслета до цього не належать
@@ -697,6 +721,8 @@ namespace BandFace
             bool ok = false;
             try
             {
+                if (repair) await _ble.ForgetAsync(address);
+                if (my != _connectGen) return false;
                 await _ble.ConnectAsync(address, reuse ?? (auto || Storage.LoadKeyFor(address, name).Length > 0), !auto, SerialName(name));
                 if (my != _connectGen) return false;   // скасовано: стару спробу ігноруємо
                 AddLog("connected " + name + (auto ? " (auto)" : ""));
@@ -715,6 +741,7 @@ namespace BandFace
                 if (my != _connectGen) { AddLog("connect: previous attempt ended (" + ex.GetType().Name + ")"); return false; }
                 AddLog("connect: " + ex.Message);
                 SetStatus("", false);
+                if (!_cancelConnect && BandRoute.Serial(name) && _ble.NoAnswer) { _silentAddr = address; _silentName = name; }
                 // скасовано або під час запуску пристрою поруч немає — просто «Не підключено»
                 if (!_cancelConnect && !auto)
                     _connectError = S.Get("connectFail", name) + " " + (ex is BandException be && be.Kind == ErrorKind.NotConnected ? S.Get("errTimeout") : Describe(ex));
@@ -743,7 +770,7 @@ namespace BandFace
 
         async void Disconnect_Click(object sender, RoutedEventArgs e)
         {
-            int my = ++_connectGen; _waitAddr = 0;
+            int my = ++_connectGen; _waitAddr = 0; _silentAddr = 0;
             await GoodbyeSerialAsync();
             if (my != _connectGen) return;
             _link.Reset();
