@@ -30,6 +30,9 @@ namespace BandFace.Protocol
         public Func<IBandPort> Port;
         /// <summary>Канал закривається одразу після дії; ця мить — щоб дії, що йдуть одна за одною, пройшли за одне відкриття</summary>
         public int PortIdleMs = 200;
+        /// <summary>Раніше ніж за стільки після входу канал не закриваємо, як Band Link: після сеансу на 0,3 с браслет перестав відповідати (журнал 279)</summary>
+        public int PortMinMs = 1000;
+        readonly System.Diagnostics.Stopwatch _sinceLogin = new System.Diagnostics.Stopwatch();
         IBandPort _open;
 
         readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
@@ -104,12 +107,14 @@ namespace BandFace.Protocol
 
         async Task CloseWhenIdleAsync(int mine)
         {
-            await Task.Delay(_open != null ? PortIdleMs : IdleMs).ConfigureAwait(false);
+            await Task.Delay(_open != null ? Math.Max(PortIdleMs, PortLeft()) : IdleMs).ConfigureAwait(false);
             if (Volatile.Read(ref _use) != mine) return;
             await _gate.WaitAsync().ConfigureAwait(false);
             try { if (_use == mine) await CloseSessionAsync().ConfigureAwait(false); }
             finally { _gate.Release(); }
         }
+
+        int PortLeft() => _open != null && Ready() ? (int)Math.Max(0, PortMinMs - _sinceLogin.ElapsedMilliseconds) : 0;
 
         /// <summary>Перед від'єднанням або виходом: дочекатися дії та завершити сесію (не довше ніж 2 с)</summary>
         public async Task GoodbyeAsync()
@@ -183,6 +188,7 @@ namespace BandFace.Protocol
             await s.OpenAsync();
             await _authenticate(s, key);
             _key = key;
+            _sinceLogin.Restart();
             if (port != null) return;   // на цю команду Band 11 каналом Serial Port не відповідає
             try { await s.CommandAsync(Command.AfterAuthMiFitness, slow ? SlowAfterAuthMs : AfterAuthMs); } catch (BandException) { }
             if (slow) await Task.Delay(SlowPauseMs);
@@ -194,6 +200,8 @@ namespace BandFace.Protocol
             if (s != null)
             {
                 await EndPreviewAsync(s).ConfigureAwait(false);
+                int left = PortLeft();
+                if (left > 0) await Task.Delay(left).ConfigureAwait(false);
                 try { await s.CloseAsync().ConfigureAwait(false); } catch (Exception) { }
                 Drop();
             }

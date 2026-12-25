@@ -14,7 +14,6 @@ namespace BandFace
 
         readonly Socket _socket;
         readonly SemaphoreSlim _lock = new SemaphoreSlim(1, 1);
-        readonly ManualResetEventSlim _ended = new ManualResetEventSlim(false);
         readonly object _gate = new object();
         Action<byte[]> _data; Action<string> _lost; string _why;
         int _closed;
@@ -86,7 +85,6 @@ namespace BandFace
                 catch (Exception ex) { why = Describe(ex); }
                 Action<string> lost;
                 lock (_gate) { _why = why; lost = _lost; }
-                _ended.Set();
                 lost?.Invoke(why);
             }) { IsBackground = true, Name = "BandSerial" }.Start();
         }
@@ -102,13 +100,12 @@ namespace BandFace
         /// <summary>Канал не працює: закриваємо, і читання саме повідомить про обрив</summary>
         public void Abort() => Task.Run(() => Close());
 
-        /// <summary>Закриваємо правильно: кажемо браслету, що закінчили, і чекаємо, поки він закриє свій бік (до 0,3 с)</summary>
+        /// <summary>Просто закриваємо, як Band Link</summary>
         public void Dispose() => Close();
 
         void Close()
         {
             if (Interlocked.Exchange(ref _closed, 1) != 0) return;
-            try { _socket.Shutdown(SocketShutdown.Send); _ended.Wait(300); } catch (Exception) { }
             _socket.Close();
         }
     }

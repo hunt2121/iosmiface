@@ -361,9 +361,9 @@ public class BandLinkTests
         public void Answered(bool yes) => Answers.Add(yes);
     }
 
-    static BandLink PortLink(FakeBand band, FakePort port) => new BandLink(
+    static BandLink PortLink(FakeBand band, FakePort port, int minMs = 0) => new BandLink(
         () => new BandSession(band, new SessionConfig { KeepOpen = true, SessionOpenAttempts = 1, SessionOpenTimeoutMs = 200, CommandTimeoutMs = 400 }),
-        s => band.Session = s, (s, k) => s.AuthenticateAsync(k)) { Port = () => port, PortIdleMs = 60 };
+        s => band.Session = s, (s, k) => s.AuthenticateAsync(k)) { Port = () => port, PortIdleMs = 60, PortMinMs = minMs };
 
     /// <summary>Band 11: дії поспіль — одне відкриття каналу, далі він закривається сам, без зайвих команд</summary>
     [Fact]
@@ -380,6 +380,23 @@ public class BandLinkTests
         await Faces(link);
         Assert.Equal(2, port.Opens);
         Assert.Equal(2, band.Opens);
+    }
+
+    /// <summary>Band 11: одразу після входу канал не закриваємо, і дії за цей час ідуть тим самим каналом</summary>
+    [Fact]
+    public async Task PortStaysOpenForAMomentAfterLogin()
+    {
+        var band = new FakeBand(Key); var port = new FakePort(); var link = PortLink(band, port, 600);
+        await Faces(link);
+        await Task.Delay(300);
+        Assert.Equal(0, port.Closes);
+        await Faces(link);
+        Assert.Equal(1, port.Opens);
+        await Task.Delay(600);
+        Assert.Equal(1, port.Closes);
+        await Faces(link);
+        await link.GoodbyeAsync();   // під час виходу теж
+        Assert.Equal(2, port.Closes);
     }
 
     /// <summary>Band 11: канал відкривається лише на команду, а застосунок на браслеті лишається відкритим між сеансами</summary>
