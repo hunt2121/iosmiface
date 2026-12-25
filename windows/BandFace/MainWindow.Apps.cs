@@ -44,8 +44,8 @@ namespace BandFace
         void ILiveHost.Log(string text) => AddLog(text);
         string IAppsHost.Describe(Exception ex) { AddLog("apps: " + ex.Message); return Describe(ex); }
 
-        /// <summary>Застосунки на підключеному браслеті; null — список ще не прочитано</summary>
-        List<RpkInfo> IAppsHost.Apps => Device != null && _bandApps.TryGetValue(Device, out var l) ? l : null;
+        /// <summary>Застосунки на браслеті; null — список ще не прочитано. Прочитане лишається в пам'яті, навіть коли Band 11 зараз не відповідає</summary>
+        List<RpkInfo> IAppsHost.Apps => (BandReady || _ble.Away && !_connecting) && _bandApps.TryGetValue(_keyAddr.ToString("X"), out var l) ? l : null;
         readonly Dictionary<string, List<RpkInfo>> _bandApps = new Dictionary<string, List<RpkInfo>>();
 
         List<RpkInfo> AppsRead(string device, List<RpkInfo> list)

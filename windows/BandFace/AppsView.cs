@@ -118,7 +118,7 @@ namespace BandFace
 
         async void Delete(RpkInfo app)
         {
-            if (_host.Busy || !ConfirmDialog.Ask(Window.GetWindow(this), S.Get("appDeleteAsk", app.Name), S.Get("againFile"), S.Get("delete"))) return;
+            if (!_host.Connected || _host.Busy || !ConfirmDialog.Ask(Window.GetWindow(this), S.Get("appDeleteAsk", app.Name), S.Get("againFile"), S.Get("delete"))) return;
             _message = null; _deleting = app.Id;
             Render();
             try { await _host.DeleteAsync(app); _message = S.Get("appDeleted"); _error = false; }
@@ -240,7 +240,7 @@ namespace BandFace
 
         Border ListCard()
         {
-            var apps = _host.Connected ? _host.Apps : null;
+            var apps = _host.Apps;
             if (apps == null || apps.Count == 0)
                 return Card(S.Get("appListCard"), Text(S.Get(!_host.Connected ? "appListConnect" : apps == null ? (_unread && !_reading ? "appListUnread" : "appListLoading") : "appListEmpty"), 14, "Sub"));
             var sp = new StackPanel();
@@ -263,7 +263,7 @@ namespace BandFace
                 if (_deleting == app.Id) { end = Text(S.Get("appDeleting"), 12, "Sub"); end.VerticalAlignment = VerticalAlignment.Center; }
                 else
                 {
-                    var more = new Button { Style = StyleOf("IconBtn"), Content = "\uE712", Height = 34, BorderThickness = new Thickness(0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, IsEnabled = !_host.Busy };
+                    var more = new Button { Style = StyleOf("IconBtn"), Content = "\uE712", Height = 34, BorderThickness = new Thickness(0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, IsEnabled = _host.Connected && !_host.Busy };
                     more.Click += (s, e) =>
                     {
                         var menu = new ContextMenu();
