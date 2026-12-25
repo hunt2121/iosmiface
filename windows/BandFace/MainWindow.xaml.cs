@@ -717,7 +717,7 @@ namespace BandFace
             WaitForBand(address, name);
         }
 
-        /// <summary>Band 11 не відповів: чекаємо, поки він приєднається сам, і тоді продовжуємо, як після звичайного підключення</summary>
+        /// <summary>Band 11 не відповів: викликаємо далі, а коли під'єднається, продовжуємо, як після звичайного підключення</summary>
         void WaitForBand(ulong address, string name)
         {
             _whenBack = () => { _connectError = null; RememberBand(address, name); Storage.SaveText("auto", "1"); ApplyBandKey(address, name); RefreshBand(); _ = ActivateAsync(); };
