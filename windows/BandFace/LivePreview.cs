@@ -219,6 +219,8 @@ namespace BandFace
             _editorOwner = target == null ? null : owner;
             Editor = target;
             SourceChanged?.Invoke();
+            // перегляд у редакторі закрили, і показувати більше нічого: прибираємо з браслета одразу, без чекання наступного циферблата
+            if (target == null && _target == null) { _hideGen++; _ = CloseAsync(); }
         }
 
         /// <summary>Що зараз відкрито (null — нічого). Можна викликати скільки завгодно разів</summary>
