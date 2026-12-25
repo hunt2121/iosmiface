@@ -17,7 +17,9 @@ namespace BandFace
         void InitLink()
         {
             _link = new BandLink(() => new BandSession(_ble, NewConfig()), s => _session = s, LoginAsync);
-            _link.Silent += () => _ble.RelinkSerial();
+            _link.Port = () => _ble.Port;
+            _ble.PortLost += () => _link.ConnectionLost();
+            _ble.TurnedOn += () => Dispatcher.BeginInvoke(new Action(async () => { await Task.Delay(1000); await ReturnAsync(); }));
         }
 
         static Task LoginAsync(BandSession s, byte[] key) => s.AuthenticateAsync(key, "Windows PC", "UK", Command.PhoneInfoMiFitness(Region()));
@@ -25,7 +27,32 @@ namespace BandFace
         /// <summary>Band 11 працює каналом Serial Port (Band11.cs); для інших браслетів — null, тобто BLE</summary>
         static string SerialName(string name) => BandRoute.Serial(name) ? name : null;
 
-        Action _whenBack;   // що зробити, коли Band 11, якого не було під час запуску, з'явиться
+        bool _returning; DateTime _lastReturn = DateTime.MinValue;
+
+        /// <summary>Band 11 на останню дію не відповів: одна тиха спроба, коли вікно знову активне або ввімкнули Bluetooth. Вдалася — далі BandBack</summary>
+        async Task ReturnAsync()
+        {
+            if (!_ble.Away || _returning || _connecting || _busy || _link.Busy || !KeyValid || (DateTime.Now - _lastReturn).TotalSeconds < 3) return;
+            _returning = true;
+            try { await FacesAsync(Bytes.ParseHex(KeyBox.Text)); }
+            catch (Exception ex) { AddLog("band 11: " + ex.Message); }
+            finally { _returning = false; _lastReturn = DateTime.Now; }
+        }
+
+        /// <summary>Браслет знову відповідає</summary>
+        void BandBack()
+        {
+            AddLog("connected again");
+            if (_ble.IsSerialBand)
+            {
+                _connectError = null;
+                Storage.SaveText("auto", "1");
+                RefreshBand();
+                _ = ActivateAsync();
+                return;
+            }
+            RefreshBand(); _live.Connected(); _ = RefreshActiveFaceAsync(true);
+        }
 
         /// <summary>Band 11: дати дії завершитися до закриття каналу. Для BLE — нічого</summary>
         Task GoodbyeSerialAsync() => _ble.OnSerial ? _link.GoodbyeAsync() : Task.CompletedTask;

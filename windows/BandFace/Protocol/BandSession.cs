@@ -18,7 +18,7 @@ namespace BandFace.Protocol
     public sealed class SessionConfig
     {
         public int SessionOpenTimeoutMs = 4000;
-        /// <summary>Band 11 на Serial Port: сесія живе, доки є канал; «сесію завершено» браслету не надсилаємо</summary>
+        /// <summary>Band 11 на Serial Port: після дії закривається сам канал; «сесію завершено» браслету не надсилаємо</summary>
         public bool KeepOpen;
         public int SessionOpenAttempts = 2;
         public List<KeyValuePair<int, byte[]>> OpenParameters;

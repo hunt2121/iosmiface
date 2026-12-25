@@ -68,7 +68,7 @@ namespace BandFace
             InitBtTrace();   // тимчасово, див. BtTrace.cs
             _ble.Data += b => _session?.Receive(b);
             _ble.Disconnected += () => Dispatcher.BeginInvoke(new Action(() => { _link.ConnectionLost(); AddLog("disconnected"); RefreshBand(); }));
-            _ble.Restored += () => Dispatcher.BeginInvoke(new Action(() => { AddLog("connected again"); if (_whenBack != null) { var go = _whenBack; _whenBack = null; RefreshBand(); go(); return; } RefreshBand(); _live.Connected(); _ = RefreshActiveFaceAsync(true); }));
+            _ble.Restored += () => Dispatcher.BeginInvoke(new Action(BandBack));
             WinNotifications.Arrived += OnWindowsNotification;
             WinNotifications.Log = AddLogSafe;
             if (Storage.LoadText("notifyForward") == "1") Loaded += async (s, e) => await StartForwardAsync();
@@ -138,7 +138,7 @@ namespace BandFace
             SystemEvents.UserPreferenceChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply(this)));
             Closed += (s, e) => { _ble.StopScan(); HidePreviewOnExit(); CloseSerialOnExit(); _link.ConnectionLost(); _ble.Disconnect(); _ble.WaitSerialClosed(); };
             // циферблат могли змінити на самому браслеті, поки вікно було неактивне
-            Activated += (s, e) => { if (_launchSynced) _ = RefreshActiveFaceAsync(false); };
+            Activated += (s, e) => { if (_ble.Away) _ = ReturnAsync(); else if (_launchSynced) _ = RefreshActiveFaceAsync(false); };
         }
 
         /// <summary>Вікна вже не видно; ще мить (до секунди) — прибрати превʼю з екрана браслета, інакше воно висіло б там</summary>
@@ -208,7 +208,8 @@ namespace BandFace
             return new SessionConfig
             {
                 Log = m => Dispatcher.BeginInvoke(new Action(() => AddLog(m))),
-                KeepOpen = _ble.OnSerial,
+                KeepOpen = _ble.IsSerialBand,
+                SessionOpenAttempts = _ble.IsSerialBand ? 1 : 2,   // Band 11: другу спробу робимо вже новим каналом
                 // Band 10 підтверджує 6 частин раз на ~3–4 с незалежно від адаптера (журнал: пакет 514 байтів, ~8 КБ/с) —
                 // з тайм-аутом 3 с ми надсилали частини повторно й лише гальмували передачу. 10 с — лише затримка
                 // відновлення, якщо частина справді загубилася.
@@ -296,32 +297,41 @@ namespace BandFace
                 _refused = null;   // ключ підійшов
                 if (before == _bandActions) ApplyFaces(list);
                 _launchSynced = true;
-                if (Storage.LoadText("notifyWelcome") != "0")
-                {
-                    // вітання на екрані пристрою: заодно видно, що зв'язок і вхід працюють
-                    await _link.RunAsync(key, async (session, reused) =>
-                    {
-                        var icons = new IconResponder(session, AddLogSafe);
-                        try
-                        {
-                            await session.SendAsync(Command.Notification(NextNoteId(), NotifyIcons.OwnPackage, "BandFace", S.Get("welcomeTitle"), WelcomeLine(), DateTime.Now));
-                            AddLog("welcome sent");
-                            await icons.SettleAsync(1500, 20000);
-                        }
-                        finally { icons.Detach(); }
-                        return true;
-                    }, () => false);
-                }
+                // Band 11: спершу дані на екран, усе за одне відкриття каналу; вітання наприкінці, бо воно тримає канал довше
+                bool serial = _ble.IsSerialBand;
+                if (serial) { SetStatus("", false); await ReadBandInfoAsync(); }
+                await WelcomeAsync(key);
                 AddLog("connect activate: ok");
                 SetStatus("", false);
                 _live.Connected();
-                await ReadBandInfoAsync();
+                if (!serial) await ReadBandInfoAsync();
             }
             catch (Exception ex)
             {
                 AddLog("connect activate: " + ex.Message);
                 if (my == _connectGen) SetStatus(Describe(ex), true);   // інакше вже інший браслет: його ключа ця помилка не стосується
             }
+        }
+
+        bool _welcomed;
+
+        /// <summary>Вітання на екрані пристрою: раз за запуск програми. Заодно видно, що зв'язок і вхід працюють</summary>
+        async Task WelcomeAsync(byte[] key)
+        {
+            if (_welcomed || Storage.LoadText("notifyWelcome") == "0") return;
+            _welcomed = true;
+            await _link.RunAsync(key, async (session, reused) =>
+            {
+                var icons = new IconResponder(session, AddLogSafe);
+                try
+                {
+                    await session.SendAsync(Command.Notification(NextNoteId(), NotifyIcons.OwnPackage, "BandFace", S.Get("welcomeTitle"), WelcomeLine(), DateTime.Now));
+                    AddLog("welcome sent");
+                    if (_ble.IsSerialBand) await icons.SettleAsync(500, 20000, 500); else await icons.SettleAsync(1500, 20000);
+                }
+                finally { icons.Detach(); }
+                return true;
+            }, () => false);
         }
 
         /// <summary>Окреме вікно для знімка (галерея «Додати елемент»)</summary>
@@ -568,14 +578,12 @@ namespace BandFace
         {
             bool c = _ble.IsConnected && !_connecting;
             BandConnected.Visibility = c ? Visibility.Visible : Visibility.Collapsed;
-            // Band 11 після обриву програма викликає сама: показуємо це так само, як підключення
-            var back = c || _connecting || _scanning ? null : _ble.Reconnecting;
-            bool wait = _connecting || back != null;
+            bool wait = _connecting;
             BandConnecting.Visibility = wait ? Visibility.Visible : Visibility.Collapsed;
             BandIdle.Visibility = !c && !wait ? Visibility.Visible : Visibility.Collapsed;
             if (!c && !_connecting) { EditorTab?.SetActiveFace(null); SetActiveId(null); _installedIds.Clear(); _bandFaces.Clear(); _facesRead = false; _battery = null; EditorTab?.SetInstalledFaces(null); _live?.Disconnected(); }
             BandName.Text = BandModel(_ble.ConnectedName);
-            ConnectingText.Text = S.Get("autoConnecting", BandModel(back ?? _connectingName));
+            ConnectingText.Text = S.Get("autoConnecting", BandModel(_connectingName));
             BandNone.Text = _connectError ?? S.Get("notConnected");
             BandNone.SetResourceReference(TextBlock.ForegroundProperty, _connectError != null ? "Err" : "Text");
             ScanBtn.Content = S.Get(_scanning ? "stopScan" : "scan");
@@ -665,7 +673,6 @@ namespace BandFace
                 AskKey(address, name);
                 return false;
             }
-            _whenBack = null;
             _connecting = true; _cancelConnect = false; _connectingName = name;
             int my = ++_connectGen;
             _connectError = null; _waitAddr = 0;
@@ -701,7 +708,7 @@ namespace BandFace
                 // скасовано або під час запуску пристрою поруч немає — просто «Не підключено»
                 if (!_cancelConnect && !auto)
                     _connectError = S.Get("connectFail", name) + " " + (ex is BandException be && be.Kind == ErrorKind.NotConnected ? S.Get("errTimeout") : Describe(ex));
-                if (!_cancelConnect && !auto && BandRoute.Serial(name)) WaitForBand(address, name);
+                if (!_cancelConnect && BandRoute.Serial(name)) await _ble.RememberAwayAsync(address, name);
             }
             finally { if (my == _connectGen) { _connecting = false; RefreshBand(); } }
             return ok;
@@ -713,15 +720,7 @@ namespace BandFace
             if (Storage.LoadText("auto") != "1" || !KeyValid || _ble.IsConnected) return;
             ulong address; string name;
             if (!SavedBand(out address, out name)) return;
-            if (await ConnectTo(address, name, true) || !BandRoute.Serial(name) || _cancelConnect || _connecting || _ble.IsConnected || Storage.LoadText("auto") != "1") return;
-            WaitForBand(address, name);
-        }
-
-        /// <summary>Band 11 не відповів: викликаємо далі, а коли під'єднається, продовжуємо, як після звичайного підключення</summary>
-        void WaitForBand(ulong address, string name)
-        {
-            _whenBack = () => { _connectError = null; RememberBand(address, name); Storage.SaveText("auto", "1"); ApplyBandKey(address, name); RefreshBand(); _ = ActivateAsync(); };
-            _ = _ble.KeepTrying(address, name);
+            await ConnectTo(address, name, true);
         }
 
         static bool SavedBand(out ulong address, out string name)
@@ -734,7 +733,7 @@ namespace BandFace
 
         async void Disconnect_Click(object sender, RoutedEventArgs e)
         {
-            int my = ++_connectGen; _waitAddr = 0; _whenBack = null;
+            int my = ++_connectGen; _waitAddr = 0;
             await GoodbyeSerialAsync();
             if (my != _connectGen) return;
             _link.Reset();

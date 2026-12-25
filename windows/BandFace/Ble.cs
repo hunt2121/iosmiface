@@ -41,7 +41,7 @@ namespace BandFace
         public event Action Restored;
         public event Action<string> Info;
         public string ConnectedName { get; private set; }
-        public bool IsConnected => _serial != null || _tx != null && _dev != null && _dev.ConnectionStatus == BluetoothConnectionStatus.Connected;
+        public bool IsConnected => _band != null ? !_away : _tx != null && _dev != null && _dev.ConnectionStatus == BluetoothConnectionStatus.Connected;
 
         public void StartScan(Action<FoundBand> found)
         {
@@ -301,6 +301,7 @@ namespace BandFace
         {
             var serial = _serial;
             if (serial != null) { await serial.WriteAsync(frame).ConfigureAwait(false); return; }
+            if (_band != null) throw new BandException(ErrorKind.Disconnected);   // канал Band 11 щойно закрився
             var tx = _tx;
             if (tx == null) throw new BandException(ErrorKind.NotConnected);
             await _writeLock.WaitAsync().ConfigureAwait(false);

@@ -352,6 +352,54 @@ public class BandLinkTests
         Assert.Equal(2, band.Opens);
     }
 
+    sealed class FakePort : IBandPort
+    {
+        public int Opens, Closes, Fail; public readonly List<bool> Answers = new List<bool>();
+        public Task OpenAsync() { Opens++; if (Fail > 0) { Fail--; throw new BandException(ErrorKind.NotConnected); } return Task.CompletedTask; }
+        public Task CloseAsync() { Closes++; return Task.CompletedTask; }
+        public void Answered(bool yes) => Answers.Add(yes);
+    }
+
+    static BandLink PortLink(FakeBand band, FakePort port) => new BandLink(
+        () => new BandSession(band, new SessionConfig { KeepOpen = true, SessionOpenAttempts = 1, SessionOpenTimeoutMs = 200, CommandTimeoutMs = 400 }),
+        s => band.Session = s, (s, k) => s.AuthenticateAsync(k)) { Port = () => port, PortIdleMs = 60 };
+
+    /// <summary>Band 11: дії поспіль — одне відкриття каналу, далі він закривається сам, без зайвих команд</summary>
+    [Fact]
+    public async Task PortClosesRightAfterActions()
+    {
+        var band = new FakeBand(Key); var port = new FakePort(); var link = PortLink(band, port);
+        await Faces(link);
+        await Activate(link, "2");
+        Assert.Equal(1, port.Opens);
+        await Task.Delay(300);
+        Assert.Equal(1, port.Closes);
+        Assert.Equal(0, band.Closes);
+        Assert.Equal(new[] { "1/26", "1/27", "4/0", "4/1" }, band.Commands);
+        await Faces(link);
+        Assert.Equal(2, port.Opens);
+        Assert.Equal(2, band.Opens);
+    }
+
+    /// <summary>Один повтор новим каналом, і все: далі «не відповідає», а наступна дія пробує знову</summary>
+    [Fact]
+    public async Task PortRetriesOnceThenGivesUp()
+    {
+        var band = new FakeBand(Key); var port = new FakePort { Fail = 1 }; var link = PortLink(band, port);
+        await Faces(link);
+        Assert.Equal(2, port.Opens);
+        Assert.Equal(new[] { true }, port.Answers);
+        await link.GoodbyeAsync();
+        port.Fail = 2;
+        await Assert.ThrowsAsync<BandException>(() => Faces(link));
+        Assert.Equal(4, port.Opens);
+        Assert.Equal(new[] { true, false }, port.Answers);
+        Assert.Equal(port.Opens, port.Closes);
+        await Faces(link);
+        Assert.Equal(5, port.Opens);
+        Assert.True(port.Answers.Last());
+    }
+
     [Fact]
     public void SerialVersionReply()
     {

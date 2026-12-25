@@ -8,6 +8,15 @@ using System.Threading.Tasks;
 
 namespace BandFace.Protocol
 {
+    /// <summary>Канал, який відкривають лише на час дії (Band 11, Serial Port). У браслетів на BLE його немає</summary>
+    public interface IBandPort
+    {
+        Task OpenAsync();
+        Task CloseAsync();
+        /// <summary>Чи відповів браслет на дію (false — після всіх спроб)</summary>
+        void Answered(bool yes);
+    }
+
     public sealed partial class BandLink
     {
         /// <summary>Стільки часу без дій — і сесія закривається</summary>
@@ -16,6 +25,12 @@ namespace BandFace.Protocol
         public int ReusedTimeoutMs = 1000;
         public int FreshTimeoutMs = 4000;
         public int AfterAuthMs = 700, SlowAfterAuthMs = 3000, SlowPauseMs = 500;
+
+        /// <summary>Канал на час дії; null — з'єднання тримає BLE</summary>
+        public Func<IBandPort> Port;
+        /// <summary>Канал закривається одразу після дії; ця мить — щоб дії, що йдуть одна за одною, пройшли за одне відкриття</summary>
+        public int PortIdleMs = 200;
+        IBandPort _open;
 
         readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         readonly Func<BandSession> _make;
@@ -35,9 +50,6 @@ namespace BandFace.Protocol
         {
             _make = make; _current = current; _authenticate = authenticate;
         }
-
-        /// <summary>Браслет не відповідає навіть на відкриття сесії (для Band 11 — канал треба відкрити наново)</summary>
-        public event Action Silent;
 
         public bool Busy => _gate.CurrentCount == 0;
 
@@ -86,13 +98,13 @@ namespace BandFace.Protocol
             {
                 int mine = Interlocked.Increment(ref _use);
                 _gate.Release();
-                if (_session != null && !_session.KeepOpen) _ = CloseWhenIdleAsync(mine);
+                if (_session != null && (!_session.KeepOpen || _open != null)) _ = CloseWhenIdleAsync(mine);
             }
         }
 
         async Task CloseWhenIdleAsync(int mine)
         {
-            await Task.Delay(IdleMs).ConfigureAwait(false);
+            await Task.Delay(_open != null && !_previewOpen ? PortIdleMs : IdleMs).ConfigureAwait(false);
             if (Volatile.Read(ref _use) != mine) return;
             await _gate.WaitAsync().ConfigureAwait(false);
             try { if (_use == mine) await CloseSessionAsync().ConfigureAwait(false); }
@@ -122,7 +134,7 @@ namespace BandFace.Protocol
 
         /// <summary>Перед довгою дією у відкритій сесії: чи браслет ще відповідає (інакше чекали б по 10 с на команду)</summary>
         public Task ProbeAsync(BandSession s, bool reused) =>
-            reused ? s.CommandAsync(Command.BatteryRequest(), ReusedTimeoutMs) : Task.CompletedTask;
+            reused && _open == null ? s.CommandAsync(Command.BatteryRequest(), ReusedTimeoutMs) : Task.CompletedTask;
 
         /// <summary>Відкрита сесія спільна для всіх дій: браслет її вже прийняв, тож ключ удруге не звіряємо</summary>
         bool Ready() => _session != null && _session.State == SessionState.Authenticated && !_session.ClosedByBand
@@ -141,15 +153,36 @@ namespace BandFace.Protocol
 
         async Task StartAsync(byte[] key, bool slow)
         {
+            var port = Port?.Invoke();
+            if (port == null) { await BeginAsync(key, slow, null); return; }
+            try
+            {
+                try { await BeginAsync(key, false, port); }
+                catch (BandException e) when (NoAnswer(e) && _runEpoch == Volatile.Read(ref _epoch)) { await BeginAsync(key, false, port); }
+            }
+            catch (BandException e) when (NoAnswer(e))
+            {
+                await CloseSessionAsync();
+                if (_runEpoch == Volatile.Read(ref _epoch)) port.Answered(false);
+                throw;
+            }
+            port.Answered(true);
+        }
+
+        static bool NoAnswer(BandException e) => e.Kind == ErrorKind.NotConnected || e.Kind == ErrorKind.SessionOpenFailed || e.Kind == ErrorKind.Disconnected;
+
+        async Task BeginAsync(byte[] key, bool slow, IBandPort port)
+        {
             await CloseSessionAsync();
             if (_runEpoch != Volatile.Read(ref _epoch)) throw new BandException(ErrorKind.Disconnected);
+            if (port != null) { _open = port; await port.OpenAsync(); }
             var s = _make();
             _session = s;
             _current(s);
-            try { await s.OpenAsync(); }
-            catch (BandException e) when (e.Kind == ErrorKind.SessionOpenFailed) { Silent?.Invoke(); throw; }
+            await s.OpenAsync();
             await _authenticate(s, key);
             _key = key;
+            if (port != null) return;   // на цю команду Band 11 каналом Serial Port не відповідає
             try { await s.CommandAsync(Command.AfterAuthMiFitness, slow ? SlowAfterAuthMs : AfterAuthMs); } catch (BandException) { }
             if (slow) await Task.Delay(SlowPauseMs);
         }
@@ -157,10 +190,14 @@ namespace BandFace.Protocol
         async Task CloseSessionAsync()
         {
             var s = _session;
-            if (s == null) return;
-            await EndPreviewAsync(s).ConfigureAwait(false);
-            try { await s.CloseAsync().ConfigureAwait(false); } catch (Exception) { }
-            Drop();
+            if (s != null)
+            {
+                await EndPreviewAsync(s).ConfigureAwait(false);
+                try { await s.CloseAsync().ConfigureAwait(false); } catch (Exception) { }
+                Drop();
+            }
+            var port = _open; _open = null;
+            if (port != null) try { await port.CloseAsync().ConfigureAwait(false); } catch (Exception) { }
         }
 
         void Drop()

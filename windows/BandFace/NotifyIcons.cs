@@ -212,14 +212,15 @@ namespace BandFace
             }
         }
 
-        /// <summary>Почекати, поки обмін значками затихне: мінімум minMs, максимум maxMs</summary>
-        public async Task SettleAsync(int minMs, int maxMs)
+        /// <summary>Почекати, поки обмін значками затихне: мінімум minMs, максимум maxMs. Значок браслет просить одразу після сповіщення
+        /// й лише тоді, коли ще його не має, тож каналом Serial Port досить пів секунди</summary>
+        public async Task SettleAsync(int minMs, int maxMs, int quietMs = 1500)
         {
             var start = DateTime.UtcNow;
             await Task.Delay(minMs);
             while ((DateTime.UtcNow - start).TotalMilliseconds < maxMs)
             {
-                bool quiet = System.Threading.Volatile.Read(ref busy) == 0 && (DateTime.UtcNow - lastActivity).TotalMilliseconds > 1500;
+                bool quiet = System.Threading.Volatile.Read(ref busy) == 0 && (DateTime.UtcNow - lastActivity).TotalMilliseconds > quietMs;
                 if (quiet) break;
                 await Task.Delay(200);
             }

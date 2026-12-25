@@ -81,7 +81,7 @@ namespace BandFace
         {
             if (_sendingNotes) return;
             var key = Bytes.ParseHex(KeyBox.Text);
-            if (key == null || key.Length != 16 || !_ble.IsConnected)
+            if (key == null || key.Length != 16 || !_ble.IsConnected && !_ble.Away)
             {
                 lock (_notes) _notes.Clear();
                 if (test) SetStatus(S.Get(key == null || key.Length != 16 ? "needKey" : "needBand"), true);
@@ -107,7 +107,7 @@ namespace BandFace
                             await Task.Delay(250);
                         }
                         // пристрій має встигнути показати сповіщення й попросити значок
-                        await icons.SettleAsync(2500, 20000);
+                        if (_ble.IsSerialBand) await icons.SettleAsync(500, 20000, 500); else await icons.SettleAsync(2500, 20000);
                     }
                     finally { icons.Detach(); }
                     return true;

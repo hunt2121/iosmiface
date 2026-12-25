@@ -61,15 +61,9 @@ namespace BandFace
             if (why != null) lost(why);
         }
 
-        /// <summary>Спитати версію протоколу (перше, що йде каналом); null — браслет не відповів</summary>
-        public async Task<byte[]> VersionAsync(int ms)
-        {
-            var got = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var all = new byte[0];
-            Attach(b => { all = Bytes.Concat(all, b); var v = SppVersion.Parse(all); if (v != null) got.TrySetResult(v); }, why => got.TrySetResult(null));
-            await WriteAsync(SppVersion.Request());
-            return await Task.WhenAny(got.Task, Task.Delay(ms)) == got.Task ? await got.Task : null;
-        }
+        /// <summary>Запит версії протоколу — перше, що йде каналом. Відповіді не чекаємо: одразу за ним іде відкриття сесії,
+        /// а саму відповідь розбір кадрів пропускає</summary>
+        public Task HelloAsync() => WriteAsync(SppVersion.Request());
 
         void Read()
         {
@@ -108,13 +102,13 @@ namespace BandFace
         /// <summary>Канал не працює: закриваємо, і читання саме повідомить про обрив</summary>
         public void Abort() => Task.Run(() => Close());
 
-        /// <summary>Закриваємо правильно: кажемо браслету, що закінчили, і чекаємо, поки він закриє свій бік (до 1 с)</summary>
+        /// <summary>Закриваємо правильно: кажемо браслету, що закінчили, і чекаємо, поки він закриє свій бік (до 0,3 с)</summary>
         public void Dispose() => Close();
 
         void Close()
         {
             if (Interlocked.Exchange(ref _closed, 1) != 0) return;
-            try { _socket.Shutdown(SocketShutdown.Send); _ended.Wait(1000); } catch (Exception) { }
+            try { _socket.Shutdown(SocketShutdown.Send); _ended.Wait(300); } catch (Exception) { }
             _socket.Close();
         }
     }
