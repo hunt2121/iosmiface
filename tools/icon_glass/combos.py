@@ -119,4 +119,9 @@ def square(th, k=.8):                                                # Windows: 
     c = 'translate(512 512) scale(%s) translate(-512 -512)' % k
     fg = [([(p, col, op, (c + ' ' + t[0]) if t else c) for p, col, op, *t in ls], sp, sh) for ls, sp, sh in band(1, 0, th, op=.9, straps=(CORAL[th], CORAL[th])) + [sides(25, 25)]]
     e = 512 * k; return fg + [G((rr(512 - e, 512 - e, 2 * e, 2 * e, .01), {'L': W, 'D': B}[th], 1), spec=False, shadow=0)]
-build(sys.argv[1], {'final': icon(CORAL, CORAL, 25, 25), 'win': two(square)})                 # ВИБІР АВТОРА 26 грудня: «день і ніч», кораловий ремінець, 25°, капсули 95 %. TILT, COLOR, PAIR, CARDS: відхилені добірки
+def studio(badge, pen):                                              # BandFace Studio: той самий значок і кружок з олівцем унизу праворуч, як у теперішньому значку Studio
+    u = lambda *q: 'M' + 'L'.join('%.2f %.2f' % (a, b) for a, b in q) + 'Z'; t = 'translate(706 866) rotate(-45)'       # олівець уздовж осі x, вістря в (0, 0)
+    pencil = u((0, 0), (17, -9), (17, 9)) + u((24, -12), (56, -25), (150, -25), (150, 25), (56, 25), (24, 12)) + u((162, -25), (206, -25), (206, 25), (162, 25))
+    return two(lambda th: [G((pencil, pen, 1, t), spec=False, shadow=0), G((circ(781, 791, 151), badge[th], .95), shadow=.5)] + band(1, 0, th, op=.9, straps=(CORAL[th], CORAL[th])) + [sides(25, 25)])
+build(sys.argv[1], {'final': icon(CORAL, CORAL, 25, 25), 'win': two(square),
+    'studio1': studio(one('FFD84A', 'FFC400'), '17171A'), 'studio2': studio(CORAL, 'FFFFFF'), 'studio3': studio({'L': ('FFFFFF', 'E6E6EA'), 'D': ('3C3C42', '222226')}, 'EC8A72')})                 # ВИБІР АВТОРА 26 грудня: «день і ніч», кораловий ремінець, 25°, капсули 95 %. TILT, COLOR, PAIR, CARDS: відхилені добірки
