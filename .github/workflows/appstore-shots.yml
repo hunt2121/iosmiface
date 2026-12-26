@@ -35,7 +35,6 @@ jobs:
         lang: ${{ fromJSON(inputs.langs) }}
     runs-on: macos-15
     timeout-minutes: 25
-    permissions: {contents: write}   # інакше чернетки релізів не видно
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -43,14 +42,13 @@ jobs:
       - name: Shots
         env:
           LANGS: ${{ matrix.lang }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; tar xzf app.tgz
           W=appstore/shots/www; mkdir -p out
-          # редактор: безкоштовний ORBIT потрібною мовою з чернетки релізу (її бачать лише власники репозиторію; після знімання видаляється)
+          # редактор: безкоштовний ORBIT, який і так лежить у магазині (uk, ru, en); слова інших мов — картинками з www/orbit-<мова>.json
           for l in $LANGS; do
-            id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" -q ".[]|select(.draft and .name==\"shots-orbit\")|.assets[]|select(.name==\"orbit-$l.bin\")|.id")
-            gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$W/editor-$l.bin"; ls -l "$W/editor-$l.bin"
+            case $l in uk|ru) o=$l;; *) o=en;; esac
+            curl -fsS "https://bandface-store.bfapp.workers.dev/download/orbit/$o" -o "$W/editor-$l.bin"
           done
           (cd $W && python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/www.log 2>&1 &)
           R=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and x['platform']=='iOS' and x['version'].startswith('26')]; print(max(r,key=lambda x:[int(i) for i in x['version'].split('.')])['identifier'])")

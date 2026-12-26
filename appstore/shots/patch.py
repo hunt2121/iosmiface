@@ -19,7 +19,8 @@ sub("Sources/ContentView.swift",
     ('KeychainStore.load(account: "authKey") ?? ""', 'String(repeating: "0a", count: 16)'),
     ("private func syncDeviceFaces(force: Bool = false, retryOnce: Bool = false) async {", "private func syncDeviceFaces(force: Bool = false, retryOnce: Bool = false) async {\n        if Bool(true) { return }"),
     ("            bandPreview.attach(ble) { authKey }\n            autoFindKey()\n", "            Task { @MainActor in await shotSetup() }\n"),
-    ("    // MARK: - Магазин і налаштування\n", '''    struct ShotHome: Decodable { let id, name, file, preview: String; let size: Int }
+    ("    // MARK: - Магазин і налаштування\n", '''    struct ShotWord: Decodable { let x, y: Int; let png: String }
+    struct ShotHome: Decodable { let id, name, file, preview: String; let size: Int }
     @MainActor private func shotSetup() async {
         let d = UserDefaults.standard, lang = d.string(forKey: "shotLang") ?? "en", shot = d.string(forKey: "shot") ?? "home"
         func get(_ p: String) async -> Data? { try? await URLSession.shared.data(from: StoreServer.base!.appendingPathComponent(p)).0 }
@@ -43,6 +44,19 @@ sub("Sources/ContentView.swift",
             storeOpenKey = "arch"
         case "editor":
             if let data = await get("editor-\\(lang).bin"), let p = try? editorStore.importBin(data, name: "ORBIT") {
+                // ORBIT інших мов: в англійський файл із магазину підставляються картинки «субота» і «травень» та їхнє місце
+                if let j = await get("orbit-\\(lang).json").flatMap({ try? JSONDecoder().decode([String: ShotWord].self, from: $0) }),
+                   let res = p.root.first("Resources") {
+                    for def in res.all("DataItemImageValues") {
+                        guard let w = j[def.string("source") ?? ""], let png = Data(base64Encoded: w.png), let name = def.string("name"),
+                              let theme = p.root.all("Theme").first, let lay = theme.all("Layout").first(where: { $0.string("ref") == "@" + name }) else { continue }
+                        lay.set("x", int: w.x); lay.set("y", int: w.y)
+                        for arr in res.all("ImageArray") where "@" + (arr.string("name") ?? "") == def.string("ref") {
+                            for img in arr.all("Image") { if let src = img.string("src") { p.setFile(src, png) } }
+                        }
+                    }
+                    p.save()
+                }
                 tab = .editor
                 try? await Task.sleep(nanoseconds: 800_000_000)
                 editorProject = p
