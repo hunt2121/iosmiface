@@ -5,6 +5,8 @@ name: Icon check
 
 on:
   workflow_dispatch:
+    inputs:
+      only: {description: "Лише ця iOS (18, 26 або 27); порожньо — усі", default: ""}
 
 permissions:
   contents: read
@@ -29,22 +31,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {ios: "18", runner: macos-15, xcode: "26"}
-          - {ios: "26", runner: macos-15, xcode: "26"}
-          - {ios: "27", runner: xcode-27, xcode: "27"}
-    runs-on: ${{ matrix.runner }}
+        ios: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["18","26","27"]') }}
+    runs-on: ${{ matrix.ios == '27' && 'xcode-27' || 'macos-15' }}
     timeout-minutes: 25
     steps:
       - uses: actions/download-artifact@v4
         with: {name: products}
       - name: Home screen
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | sort -V | tail -1)"; xcodebuild -version
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.ios == '27' && '27' || '26' }}*.app | sort -V | tail -1)"; xcodebuild -version
           tar xzf products.tgz; mkdir out
           D=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)['devices']; k=sorted((k for k in d if 'iOS-${{ matrix.ios }}-' in k and d[k]), key=lambda k:[int(x) for x in k.split('iOS-')[1].split('-')])[-1]
+          import json,re,sys
+          d=json.load(sys.stdin)['devices']; k=max((k for k in d if re.search(r'iOS-${{ matrix.ios }}-\d+(-\d+)?$', k) and d[k]), key=lambda k:[int(x) for x in k.split('iOS-')[1].split('-')])
           print(next(x['udid'] for x in d[k] if x['name'].startswith('iPhone')))"); echo "$D"
           xcrun simctl bootstatus $D -b > /dev/null
           xcrun simctl install $D Products/Debug-iphonesimulator/IconStudio.app
