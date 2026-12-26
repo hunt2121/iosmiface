@@ -64,7 +64,7 @@ jobs:
             for s in home store store2 face editor; do
               xcrun simctl terminate $D com.bandface.app 2>/dev/null || true
               xcrun simctl launch $D com.bandface.app -uitest-reset -AppleLanguages "($al)" -AppleLocale $loc -appTheme dark -shot $s -shotLang $l
-              sleep $(case $s in home) echo 12;; editor) echo 35;; *) echo 18;; esac)
+              case $s in home) t=12;; editor) t=35;; *) t=18;; esac; sleep $t
               xcrun simctl io $D screenshot out/$l/$s.png
             done
           done
