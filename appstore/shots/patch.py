@@ -33,6 +33,9 @@ sub("Sources/ContentView.swift",
             if let p = await get(h.preview) { filePreview = UIImage(data: p, scale: 1) }
         }
         switch shot {
+        case "home":   // імітація встановлення: 25 %
+            busy = true; progress = 23.0 / 92.0
+            progressText = String(localized: "Передача \\(String(23))/\\(String(92))")
         case "store", "store2": tab = .store
         case "face":
             tab = .store
