@@ -6,7 +6,8 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import os, sys
 HERE=os.path.dirname(os.path.abspath(__file__)); SRC=os.path.join(HERE,"src"); OUT=sys.argv[1] if len(sys.argv)>1 else HERE
 F="/usr/share/fonts/opentype/inter/InterDisplay-{}.otf"
-def bgfill(W,H):
+def bgfill(W,H,k=3):
+    W,H=W*k,H*k
     bg=Image.new("RGB",(W,H),(0,0,0)); d=ImageDraw.Draw(bg,"RGBA"); s=H/1646
     rings=[(.93,.2,300,100,8),(.93,.2,480,40,6),(.5,1.0,330,70,7),(.5,1.0,520,34,6),(.30,.86,46,96,8),(.70,.1,40,96,8),(.04,.2,130,90,7),(.62,.78,56,90,8)]
     for fx,fy,r,al,wd in rings:
@@ -17,7 +18,7 @@ def bgfill(W,H):
     dots=[(.965,.1,46,(251,191,36)),(.67,.18,30,(244,90,160)),(.35,.88,36,(96,165,250)),(.58,.9,26,(45,212,191)),(.25,.1,26,(139,92,246)),(.05,.78,30,(251,191,36)),(.965,.62,24,(244,90,160)),(.42,.08,20,(45,212,191))]
     for fx,fy,r,c in dots:
         r*=s; cx,cy=W*fx,H*fy; d.ellipse((cx-r,cy-r,cx+r,cy+r),fill=c)
-    return bg
+    return bg.resize((W//k,H//k),Image.LANCZOS)
 def rmask(size,rad,ss=4):
     m=Image.new("L",(size[0]*ss,size[1]*ss),0)
     ImageDraw.Draw(m).rounded_rectangle((0,0,size[0]*ss-1,size[1]*ss-1),radius=rad*ss,fill=255)

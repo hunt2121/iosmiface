@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 """Оформлення скріншотів App Store: фон, підпис зверху, екран із заокругленими кутами й тінню, без рамки телефона.
 Вхід — звичайний знімок екрана iPhone (будь-який розмір тієї ж пропорції), вихід — 1290×2796 (6,7″/6,9″).
@@ -73,6 +74,20 @@ def _rounded(img, r, top_only=False):
     out = img.convert("RGBA"); out.putalpha(m)
     return out
 
+
+MASK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "appstore", "shots", "iphone15pro-mask.png")
+
+def device_masks(w, h, frame, ss=3):
+    """Екран iPhone 15 Pro й рамка навколо нього: контур узято із симулятора (simctl screenshot --mask=alpha),
+    рамка — точний паралельний контур, тож її товщина однакова і на прямих, і в кутах. Повертає (екран w×h, корпус (w+2·frame)×(h+2·frame))."""
+    import numpy as np
+    from scipy.ndimage import distance_transform_edt
+    W2, H2, f = w * ss, h * ss, frame * ss
+    m = np.asarray(Image.open(MASK).convert("L").resize((W2, H2), Image.LANCZOS))
+    big = np.zeros((H2 + 2 * f, W2 + 2 * f), np.uint8); big[f:-f, f:-f] = m
+    d = distance_transform_edt(big < 128)
+    outer = Image.fromarray((np.clip(f + .5 - d, 0, 1) * 255).astype("uint8")).resize((w + 2 * frame, h + 2 * frame), Image.BOX)
+    return Image.fromarray(m).resize((w, h), Image.BOX), outer
 
 def _squircle_mask(w, h, r, n=None, ss=4, smoothing=0.6):
     """Маска зі «безперервним» скругленням Apple (corner smoothing 60 %, як у iOS і SwiftUI .continuous); r — радіус у пікселях.

@@ -11,7 +11,7 @@
 import os, sys
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from appstore_shots import _squircle_mask, wrap, FONT, W, H
+from appstore_shots import device_masks, wrap, FONT, W, H
 
 FRAME = 16
 THEMES = {
@@ -60,10 +60,9 @@ def compose(kind, src, out, title, sub="", badge=""):
     bg = _bg(kind)
     shot = Image.open(src).convert("RGB")
     dx, top, ang, pw = LAYOUT[kind]; x = (W - pw) // 2 + dx
-    ph = round(pw * shot.height / shot.width); R = round(184 * pw / 1090)
+    ph = round(pw * shot.height / shot.width); scr, outer = device_masks(pw, ph, FRAME)
     card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
-    card.putalpha(_squircle_mask(pw, ph, R, n=2.6))
-    outer = _squircle_mask(pw + 2 * FRAME, ph + 2 * FRAME, R + FRAME, n=2.6)
+    card.putalpha(scr)
     win = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     win.paste(Image.new("RGBA", outer.size, T["frame"] + (255,)), (x - FRAME, top - FRAME), outer)
     win.paste(card, (x, top), card)
@@ -99,14 +98,13 @@ def compose(kind, src, out, title, sub="", badge=""):
 def _win(shot, pw, x, top, dim=1.0, alpha=1.0, mix=0.0):
     """Вікно телефона (екран + титанова рамка) на прозорому шарі кадру; dim<1 затемнює (задній план)"""
     from PIL import ImageEnhance
-    ph = round(pw * shot.height / shot.width); R = round(184 * pw / 1090)
+    ph = round(pw * shot.height / shot.width); scr, outer = device_masks(pw, ph, FRAME)
     card = shot.resize((pw, ph), Image.LANCZOS).convert("RGBA")
     if dim < 1: card = Image.merge("RGBA", ImageEnhance.Brightness(card.convert("RGB")).enhance(dim).split() + (Image.new("L", card.size, 255),))
     if mix:   # заднього плану: непрозорий, але «вицвілий» у колір тла
         tint = Image.new("RGB", card.size, T["bot"])
         card = Image.merge("RGBA", Image.blend(card.convert("RGB"), tint, mix).split() + (Image.new("L", card.size, 255),))
-    card.putalpha(_squircle_mask(pw, ph, R, n=2.6))
-    outer = _squircle_mask(pw + 2 * FRAME, ph + 2 * FRAME, R + FRAME, n=2.6)
+    card.putalpha(scr)
     fc = tuple(int(v * dim * (1 - mix) + b * mix) for v, b in zip(T["frame"], T["bot"]))
     win = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     win.paste(Image.new("RGBA", outer.size, fc + (255,)), (x - FRAME, top - FRAME), outer)

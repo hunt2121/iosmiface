@@ -7,12 +7,14 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from appstore_shots import _squircle_mask   # справжній контур екрана iPhone 15 Pro
+from appstore_shots import device_masks   # справжній контур екрана iPhone 15 Pro
 SHOTS = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else HERE
 W, H = 3840, 2560
 
-def bg():
+def bg(k=3):
+    """Тло; малюється втричі більшим і зменшується, щоб кола були гладкі"""
+    W, H = 3840 * k, 2560 * k
     im = Image.new("RGB", (W, H), (0, 0, 0)); d = ImageDraw.Draw(im, "RGBA"); s = H / 1646
     for fx, fy, r, al, wd in [(.93,.2,300,100,8),(.93,.2,480,40,6),(.5,1.0,330,70,7),(.5,1.0,520,34,6),(.30,.86,46,96,8),(.70,.1,40,96,8),(.04,.2,130,90,7),(.62,.78,56,90,8)]:
         r *= s; cx, cy = W*fx, H*fy; d.ellipse((cx-r, cy-r, cx+r, cy+r), outline=(255,255,255,al), width=max(2, int(wd*s)))
@@ -20,14 +22,15 @@ def bg():
         r *= s; cx, cy = W*fx, H*fy; d.ellipse((cx-r, cy-r, cx+r, cy+r), fill=(255,255,255,al))
     for fx, fy, r, c in [(.035,.07,26,(139,92,246)),(.965,.08,46,(251,191,36)),(.04,.93,34,(96,165,250)),(.965,.93,26,(45,212,191)),(.2,.035,24,(244,90,160)),(.8,.965,24,(244,90,160)),(.34,.975,18,(45,212,191)),(.66,.025,18,(251,191,36))]:
         r *= s; cx, cy = W*fx, H*fy; d.ellipse((cx-r, cy-r, cx+r, cy+r), fill=c)
-    return im
+    return im.resize((W // k, H // k), Image.LANCZOS)
 
 def phone(path, h):
     im = Image.open(path).convert("RGB"); w = round(im.width*h/im.height); im = im.resize((w, h), Image.LANCZOS)
-    b = max(8, int(h*.006)); rad = round(184*w/1090)
-    out = Image.new("RGBA", (w+2*b, h+2*b), (0, 0, 0, 0))
-    out.paste(Image.new("RGBA", out.size, (128, 124, 120, 255)), (0, 0), _squircle_mask(w+2*b, h+2*b, rad+b, n=2.6))
-    out.paste(im, (b, b), _squircle_mask(w, h, rad, n=2.6)); return out, rad+b
+    b = max(8, int(h*.006)); rad = round(.14*w)
+    scr, body = device_masks(w, h, b)
+    out = Image.new("RGBA", body.size, (0, 0, 0, 0))
+    out.paste(Image.new("RGBA", out.size, (128, 124, 120, 255)), (0, 0), body)
+    out.paste(im, (b, b), scr); return out, rad+b
 
 def glow(img, x, y, w, h, rad, a=30):
     g = Image.new("RGBA", img.size, (0, 0, 0, 0)); ImageDraw.Draw(g).rounded_rectangle((x-20, y-20, x+w+20, y+h+20), radius=rad+20, fill=(255, 255, 255, a))
