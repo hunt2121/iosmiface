@@ -218,9 +218,9 @@ def compose_fade(src, out, title, sub=""):
 
 # підписи для всіх мов (поки пропозиція)
 CAPTIONS = {
-    "en-US": {"home": ("Install watch faces in one tap", "Right from your iPhone", "For Smart Band 10 & 11"), "store": ("Hundreds of faces in the store", "Pick one and install it"), "face": ("See it before you install", "Preview, details, one tap"), "editor": ("Design your own face", "Edit it right on your iPhone")},
-    "uk": {"home": ("Встановлюйте циферблати одним дотиком", "Прямо з iPhone", "Для Smart Band 10 & 11"), "store": ("Сотні циферблатів у магазині", "Оберіть і встановіть"), "face": ("Дивіться перед встановленням", "Перегляд, подробиці, один дотик"), "editor": ("Створіть свій циферблат", "Редагуйте просто на iPhone")},
-    "ru": {"home": ("Устанавливайте циферблаты одним касанием", "Прямо с iPhone", "Для Smart Band 10 & 11"), "store": ("Сотни циферблатов в магазине", "Выберите и установите"), "face": ("Смотрите перед установкой", "Просмотр, подробности, одно касание"), "editor": ("Создайте свой циферблат", "Редактируйте прямо на iPhone")},
+    "en-US": {"home": ("Install watch faces in one tap", "Right from your iPhone", "For Smart Band 10 & 11"), "store": ("Find your watch face", "Pick one and install it"), "face": ("See it before you install", "Preview, details, one tap"), "editor": ("Design your own face", "Edit it right on your iPhone")},
+    "uk": {"home": ("Встановлюйте циферблати одним дотиком", "Прямо з iPhone", "Для Smart Band 10 & 11"), "store": ("Знайдіть свій циферблат", "Оберіть і встановіть"), "face": ("Дивіться перед встановленням", "Перегляд, подробиці, один дотик"), "editor": ("Створіть свій циферблат", "Редагуйте просто на iPhone")},
+    "ru": {"home": ("Устанавливайте циферблаты одним касанием", "Прямо с iPhone", "Для Smart Band 10 & 11"), "store": ("Найдите свой циферблат", "Выберите и установите"), "face": ("Смотрите перед установкой", "Просмотр, подробности, одно касание"), "editor": ("Создайте свой циферблат", "Редактируйте прямо на iPhone")},
 }
 
 if __name__ == "__main__":
