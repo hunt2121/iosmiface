@@ -58,7 +58,7 @@
               }
             }
           },
-          "glass": true,
+          "glass": false,
           "image-name": "g0-0.svg",
           "name": "g0-0",
           "opacity": 0.97
