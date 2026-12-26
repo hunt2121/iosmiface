@@ -4,6 +4,11 @@ name: Icon glass preview
 
 on:
   workflow_dispatch:
+    inputs:
+      test:
+        description: "Проби налаштувань цифр"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,7 +26,8 @@ jobs:
           T="$XC/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
           [ -x "$T" ] || T=$(find "$XC" -name ictool -type f | head -1)
           echo "$T"; mkdir -p out; { "$T" --version; "$T" --help; } > out/help.txt 2>&1 || true; cat out/help.txt
-          python3 tools/icon_glass/make.py icons
+          python3 tools/icon_glass/make.py icons ${{ inputs.test && 'test' || '' }}
+          if ${{ inputs.test }}; then find "$XC/Contents/Applications/Icon Composer.app" -type f -perm +111 | while read f; do echo "== $f"; strings -a "$f" | grep -iE 'specular|refraction' | sort -u | head -60; done > out/keys.txt; fi
           for i in icons/*.icon; do n=$(basename "$i" .icon)
             "$T" "$i" --export-image --output-file "out/$n.png" --platform iOS --rendition Default --width 1024 --height 1024 --scale 1 \
               || "$T" "$i" --export-preview iOS Light 1024 1024 1 "out/$n.png" || echo "FAILED $n"

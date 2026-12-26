@@ -10,7 +10,7 @@ rgb = lambda h: 'srgb:' + ','.join('%.5f' % (int(h[i:i + 2], 16) / 255) for i in
 # назва: світла тема (темне скло), темна тема (світле скло); у кожній корпус згори й знизу, ремінець згори й знизу, час.
 # Відтінки за свіжими ремінцями Apple Watch
 COLORS = {
-    'graphite': (('2A2A2D', '121214', '4A4A4F', '2E2E32', 'FFFFFF'), ('FFFFFF', 'E4E4E8', 'C4C4CA', '96969D', '141416')),
+    'graphite': (('2A2A2D', '121214', 'A9A9B0', '85858C', 'FFFFFF'), ('FFFFFF', 'E4E4E8', 'C4C4CA', '96969D', '141416')),
     'burgundy': (('8A2C41', '5A1528', 'B4586C', '8C3A4E', 'FFF0F2'), ('F6D3D9', 'E6A9B5', 'B25468', '87374A', '4A0F1E')),
     'olive': (('66733F', '434E27', '94A266', '707D46', 'FAFCEB'), ('E2E8C6', 'C0CA97', '8A9759', '626D3B', '2A3115')),
     'wildflower': (('5470C4', '34499C', '8A9FE0', '6278C4', 'F2F5FF'), ('D2DBFC', 'A8B8F1', '6880D4', '465CAE', '141F4D')),
@@ -37,3 +37,13 @@ for n, themes in COLORS.items():
                    'groups': [group('time', {'solid': rgb(t)}, TIME, .25), LENS_GROUP, group('body', fill(b1, b2), BODY, .5), group('strap', fill(s1, s2), STRAP, .3),
                               {'name': 'bg', 'layers': [{'name': 'bg', 'image-name': bg, 'glass': False}], 'shadow': {'kind': 'none', 'opacity': 0}, 'translucency': {'enabled': False, 'value': 0}, 'specular': False}],
                    'supported-platforms': {'squares': 'shared'}}, open(d + '/icon.json', 'w'), indent=2)
+
+# проби налаштувань цифр на графіті: make.py <куди> test
+if len(sys.argv) > 2:
+    import copy
+    src = os.path.join(sys.argv[1], 'graphite-D.icon')
+    for n, g, op in (('none', {'specular': False, 'shadow': {'kind': 'none', 'opacity': 0}}, 1), ('noshadow', {'shadow': {'kind': 'none', 'opacity': 0}}, 1), ('nospec', {'specular': False}, 1),
+                     ('inside', {'specular': 'inside', 'shadow': {'kind': 'none', 'opacity': 0}}, 1), ('inside2', {'specular-location': 'inside', 'shadow': {'kind': 'none', 'opacity': 0}}, 1),
+                     ('outside', {'specular': 'outside', 'shadow': {'kind': 'none', 'opacity': 0}}, 1)):
+        d = os.path.join(sys.argv[1], 'test-%s.icon' % n); shutil.copytree(src, d); j = json.load(open(d + '/icon.json')); j['groups'][0].update(g); j['groups'][0]['layers'][0]['opacity'] = op
+        json.dump(j, open(d + '/icon.json', 'w'), indent=2)
