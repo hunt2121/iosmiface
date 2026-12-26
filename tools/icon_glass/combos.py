@@ -58,4 +58,61 @@ icon = lambda a, b, l, r: two(lambda th: band(1, 0, th, op=.9, straps=(a[th], b[
 TILT = ((25, 25), (25, 0), (0, 25), (0, 0), (12, 12), (35, 35), (25, -25), (-25, -25))
 COLOR = ((AMBER, AMBER), (TEAL, TEAL), (AMBER, TEAL), (TEAL, AMBER), (SKY, INDIGO), (AMBER, INDIGO), (INDIGO, INDIGO), (GREEN, GREEN), (LILAC, LILAC), (CORAL, CORAL), (SAND, SAND), (GREY, GREY))
 PAIR = ((CORAL, INDIGO), (INDIGO, AMBER), (AMBER, CORAL), (CORAL, AMBER), (CORAL, TEAL), (SAND, INDIGO), (AMBER, GREEN), (AMBER, LILAC), (LILAC, AMBER), (CORAL, LILAC), (SKY, GREEN), (INDIGO, SKY))
-build(sys.argv[1], {'final': icon(CORAL, CORAL, 25, 25)})                 # вибір автора: кораловий, 25°, капсули 95 %; TILT, COLOR, PAIR: попередні добірки
+# --- інші картки збоку. Малюнок у координатах капсули: (0, 0) центр, x > 0 назовні, y > 0 вниз; усе обрізається по капсулі.
+RW, RH = CAP[0] * K / 2, CAP[1] * K / 2; TA = math.radians(25); MX = EDGE - RW - (RH - RW) * math.sin(TA)
+P = lambda gx, gy: ((gx - MX) * math.cos(TA) + gy * math.sin(TA), -(gx - MX) * math.sin(TA) + gy * math.cos(TA))      # точка значка (від центра) -> точка капсули
+arc_ = lambda x, y, r, a, b, k=60: [(x + r * math.cos(math.radians(a + (b - a) * i / k)), y + r * math.sin(math.radians(a + (b - a) * i / k))) for i in range(k + 1)]
+disc = lambda x, y, r: arc_(x, y, r, 0, 360, 90)[:-1]
+HULL = arc_(0, -(RH - RW), RW, 180, 360, 90) + arc_(0, RH - RW, RW, 0, 180, 90)
+def clip(pts, hull=HULL):                                            # обрізання многокутника опуклою капсулою
+    for (ax, ay), (bx, by) in zip(hull, hull[1:] + hull[:1]):
+        if abs(ax - bx) + abs(ay - by) < 1e-6: continue
+        f = lambda q: (bx - ax) * (q[1] - ay) - (by - ay) * (q[0] - ax); out = []
+        for q, w in zip(pts, pts[1:] + pts[:1]):
+            u, v = f(q), f(w)
+            if u >= 0: out.append(q)
+            if (u >= 0) != (v >= 0): t = u / (u - v); out.append((q[0] + (w[0] - q[0]) * t, q[1] + (w[1] - q[1]) * t))
+        pts = out
+    return pts
+ground = lambda f: [(x, f(x)) for x in range(-260, 261, 4)] + [(260, 400), (-260, 400)]
+wave = lambda y, a, l, ph: ground(lambda x: y + a * math.sin(2 * math.pi * x / l + ph))
+def card(sg, sky, *shapes):                                          # shapes: від верхнього шару до нижнього (точки, колір, щільність)
+    tr = 'translate(%.2f 0) rotate(%s 512 512)' % (sg * MX, sg * 25)
+    d = lambda pts: 'M' + 'L'.join('%.2f %.2f' % (512 + sg * x, 512 + y) for x, y in pts) + 'Z'
+    return [(''.join(d(clip(q)) for q in (pts if isinstance(pts[0], list) else [pts])), c, op, tr) for pts, c, op in shapes] + [(d(HULL), sky, .95, tr)]
+def moon(x, y, r):                                                   # серп
+    a = arc_(x, y, r, 40, 320); (x0, y0), (x1, y1) = a[-1], a[0]; cx = x + r * .62; q = math.hypot(x0 - cx, y0 - y); b = math.degrees(math.atan2(y0 - y, x0 - cx))
+    return a + arc_(cx, y, q, b, -360 - b if b < 0 else -b, 60)
+def heart(x, y, k): return [(x + k * 16 * math.sin(t) ** 3, y - k * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))) for t in (2 * math.pi * i / 120 for i in range(120))]
+def bar(x, y0, y1, r): return arc_(x, y0 + r, r, 180, 360) + arc_(x, y1 - r, r, 0, 180)
+def ring(x, y, r, t, a, b):
+    e = lambda g: (x + r * math.cos(math.radians(g)), y + r * math.sin(math.radians(g)))
+    return arc_(x, y, r + t / 2, a, b, 120) + arc_(*e(b), t / 2, b, b + 180, 30) + arc_(x, y, r - t / 2, b, a, 120) + arc_(*e(a), t / 2, a + 180, a + 360, 30)
+def cloud(x, y, k):                                                  # один контур: найдальша точка кіл у кожному напрямку
+    cs = ((-36, 8, 27), (2, -14, 39), (42, 5, 30)); o = []
+    for i in range(240):
+        c_, s_ = math.cos(math.pi * i / 120), math.sin(math.pi * i / 120); R = 0
+        for a, b, q in cs:
+            m = a * c_ + b * s_; e = m * m - a * a - b * b + q * q
+            if e >= 0: R = max(R, m + math.sqrt(e))
+        if s_ > 0: R = max(R, min(35 / s_, 36 / abs(c_) if c_ < 0 else 42 / max(c_, 1e-9)))                             # рівний низ між крайніми колами
+        o.append((x + k * R * c_, y + k * min(R * s_, 35)))
+    return o
+up = lambda pts: [P(*q) for q in pts]                                # малюнок стоїть рівно, хоч капсула нахилена
+star = lambda gx, gy, r: disc(*P(gx, gy), r)
+CREAM, WHITE = ('FBF3DC', 'E6D9B4'), ('FFFFFF', 'E9EEF6')
+CARDS = {
+  'a1': (card(-1, ('F09A78', 'FBDDA8'), (wave(118, 9, 230, 1), ('3F5C94', '263C6C'), .97), (wave(48, 9, 260, 0), ('7F9AC6', '5876AC'), .95), (disc(*P(292, -26), 66), ('FFF0C2', 'FFD27A'), 1)),
+         card(1, ('1E2858', '565EA6'), (ground(lambda x: 150 - 95 * math.exp(-((x - 175) / 62) ** 2)), ('1C2450', '121838'), .97), (ground(lambda x: 120 - 130 * math.exp(-((x - 95) / 75) ** 2)), ('4C579C', '35407E'), .95),
+              (moon(*P(318, -128), 50), CREAM, 1), ([star(262, -178, 9), star(352, -48, 8), star(268, -72, 7)], CREAM, .95))),
+  'a2': (card(-1, ('CDEBF0', 'F2F8F3'), (wave(125, 12, 170, 2), ('256B86', '17485F'), .97), (wave(58, 12, 190, .5), ('4298AE', '2F7F98'), .95), (wave(-12, 12, 210, 3.4), ('86CBD4', '62B2C0'), .92), (disc(*P(318, -140), 42), ('F9D27A', 'F0B248'), 1)),
+         card(1, ('F2BFA8', 'FAE6CF'), (wave(140, 10, 240, 1), ('34566A', '1F3A4C'), .97), (up([(292, -128), (337, -58), (314, -68), (297, -46), (276, -70), (252, -54)]), WHITE, 1),
+              (up([(292, -128), (480, 165), (440, 330), (60, 330), (90, 187)]), ('6F78AE', '4A5288'), .97), (up([(388, -58), (560, 200), (560, 330), (150, 330), (190, 200)]), ('A79CC4', '857BAA'), .95))),
+  'a3': (card(-1, ('FBE4DC', 'F2BFB2'), (up(heart(303, -88, 4.7)), ('EC7264', 'C9453C'), 1)),
+         card(1, ('86B9EA', '4C80C2'), (up(cloud(302, -66, 1.12)), WHITE, 1), (disc(*P(338, -116), 42), ('FAD06A', 'F0AE3C'), 1))),
+  'a4': (card(-1, ('3B8F92', '1F5F69'), ([up(bar(248, -92, 12, 17)), up(bar(296, -138, 12, 17)), up(bar(344, -186, 12, 17))], ('D9F3E6', '9FDCC6'), 1)),
+         card(1, ('4A4F8E', '272B58'), (ring(*P(308, -72), 62, 28, -90, 165), ('F8CB6C', 'EDA93C'), 1), (ring(*P(308, -72), 62, 28, 0, 359.9), 'FFFFFF', .18))),
+  'a5': (card(-1, ('F9DE9E', 'F3C872'), (ground(lambda x: 150 - .75 * x), ('3E7F88', '28616C'), .97), (ground(lambda x: 35 - .75 * x), ('E98C70', 'D06A52'), .95), (ground(lambda x: -80 - .75 * x), ('F5B95E', 'E99F42'), .92)),
+         card(1, ('C9BDEB', 'A99AD8'), (disc(40, 215, 130), ('232B5C', '181E46'), .97), (disc(40, 215, 230), ('4C5AA6', '3A468C'), .95), (disc(40, 215, 335), ('8379C2', '6A62AC'), .92))),
+}
+build(sys.argv[1], {k: two(lambda th: band(1, 0, th, op=.9, straps=(CORAL[th], CORAL[th])) + [G(*l, *r, shadow=.4)]) for k, (l, r) in CARDS.items()})   # вибір автора («день і ніч»): icon(CORAL, CORAL, 25, 25)
