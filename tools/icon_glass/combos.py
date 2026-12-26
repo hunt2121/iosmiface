@@ -16,9 +16,9 @@ def band(s, dy, th, body=None, op=.77):                              # граф�
     c = (('FFFFFF', 'E4E4E8'), ('C4C4CA', '96969D'), '141416') if dark else (('2A2A2D', '121214'), ('A9A9B0', '85858C'), 'FFFFFF')
     return [G((TIME, body[1] if body else c[2], .97, t), spec='inside', shadow=0), G((LENS, 'FFFFFF' if dark else '000000', .22 if dark else .2, t), spec=False, shadow=0),
             G(*(body[0] if body else [(rr(300.4, 180.8, 423.2, 662.4, 211.6), c[0], op, t)]), shadow=.5), G((STRAP, c[1], op if not body else .77, t), shadow=.3)]
-def fan(w, h, cy, a, py):
+def fan(w, h, cy, a, py, k=(.06, .2), sun=(.12, .27, .17)):
     q = lambda s: 'rotate(%s 512 %s)' % (s * a, py)
-    return G(*view(512, cy, w, h, DAY, -1, .06, .2, (.12, .27, .17), q(-1)), *view(512, cy, w, h, NIGHT, 1, .06, .2, (.12, .27, .17), q(1)), shadow=.4)
+    return G(*view(512, cy, w, h, DAY, -1, *k, sun, q(-1)), *view(512, cy, w, h, NIGHT, 1, *k, sun, q(1)), shadow=.4)
 def bare(th):                                                        # три екрани без ремінця
     d = th == 'D'; t = 'translate(512 480) scale(.74) translate(-512 -512)'
     return [G((TIME, '141416' if d else 'FFFFFF', .97, t), spec='inside', shadow=0), G((pill(512, 480, 280, 640), ('FFFFFF', 'DCDCE1') if d else ('3A3A3F', '1B1B1E'), .92), shadow=.5), fan(262, 620, 490, 27, 880)]
@@ -28,7 +28,5 @@ def scene(th):                                                       # пейз�
     return band(1, 0, th, (v, 'FFFFFF' if th == 'D' else '1B1B1E'))
 two = lambda f: tuple(({'L': W, 'D': B}[th], f(th)) for th in 'LD')
 build(sys.argv[1], {
-    'k1': two(lambda th: band(.8, -10, th, op=.9) + [fan(258, 560, 490, 30, 860)]),
-    'k2': two(lambda th: band(.8, -10, th, op=.9) + [fan(258, 560, 490, 30, 860), bg(th)]),
-    'k3': two(bare),
-    'k4': two(lambda th: scene(th) + [bg(th)])})
+    'k5': two(lambda th: band(1, 0, th, op=.9) + [fan(300, 670, 500, 28, 905, (.03, .15), (.09, .275, .16))]),
+    'k6': two(lambda th: band(1, 0, th, op=.77) + [fan(300, 670, 500, 28, 905, (.03, .15), (.09, .275, .16))])})
