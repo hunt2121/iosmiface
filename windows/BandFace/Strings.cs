@@ -144,7 +144,7 @@ namespace BandFace
             ["storeRetry"] = new[] { "Спробувати ще", "Try again", "Попробовать ещё" },
             ["storeNoNetwork"] = new[] { "Немає зв'язку з магазином. Перевірте інтернет.", "Can't reach the store. Check the internet connection.", "Нет связи с магазином. Проверьте интернет." },
             ["storePaidOnly"] = new[] { "Платні циферблати купуються в BandFace для iPhone", "Paid watch faces are bought in BandFace for iPhone", "Платные циферблаты покупаются в BandFace для iPhone" },
-            ["storePaidShort"] = new[] { "Платний · iPhone", "Paid · iPhone", "Платный · iPhone" },
+            ["storePaidShort"] = new[] { "Купити на iPhone", "Buy on iPhone", "Купить на iPhone" },
             ["storeDownloadFail"] = new[] { "Не вдалося завантажити циферблат ({0})", "Couldn't download the watch face ({0})", "Не удалось загрузить циферблат ({0})" },
             ["storeBroken"] = new[] { "Файл циферблата пошкоджено під час завантаження", "The watch face file was damaged while downloading", "Файл циферблата повреждён при загрузке" },
             ["storeDownloading"] = new[] { "Завантаження…", "Downloading…", "Загрузка…" },
