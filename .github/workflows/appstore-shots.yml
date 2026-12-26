@@ -49,7 +49,7 @@ jobs:
           for l in $LANGS; do curl -fsS "https://bandface-store.bfapp.workers.dev/download/orbit/$l" -o "$W/editor-$l.bin"; done
           (cd $W && python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/www.log 2>&1 &)
           R=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and x['platform']=='iOS' and x['version'].startswith('26')]; print(max(r,key=lambda x:[int(i) for i in x['version'].split('.')])['identifier'])")
-          D=$(xcrun simctl create shots com.apple.CoreSimulator.SimDeviceType.iPhone-16-Plus "$R"); echo "$R $D"
+          D=$(xcrun simctl create shots com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro "$R"); echo "$R $D"
           xcrun simctl bootstatus $D -b > /dev/null
           # 24-годинний формат, щоб у рядку стану було 09:55, а не 9:55
           xcrun simctl spawn $D defaults write -g AppleLocale -string uk_UA
@@ -66,6 +66,7 @@ jobs:
               xcrun simctl launch $D com.bandface.app -uitest-reset -AppleLanguages "($al)" -AppleLocale $loc -appTheme dark -shot $s -shotLang $l
               case $s in home) t=12;; editor) t=35;; *) t=18;; esac; sleep $t
               xcrun simctl io $D screenshot out/$l/$s.png
+              [ $s = home ] && xcrun simctl io $D screenshot --mask=alpha out/$l/mask.png || true   # справжній контур екрана
             done
           done
           cat /tmp/www.log | tail -40
