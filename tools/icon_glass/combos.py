@@ -119,9 +119,8 @@ def square(th, k=.8):                                                # Windows: 
     c = 'translate(512 512) scale(%s) translate(-512 -512)' % k
     fg = [([(p, col, op, (c + ' ' + t[0]) if t else c) for p, col, op, *t in ls], sp, sh) for ls, sp, sh in band(1, 0, th, op=.9, straps=(CORAL[th], CORAL[th])) + [sides(25, 25)]]
     e = 512 * k; return fg + [G((rr(512 - e, 512 - e, 2 * e, 2 * e, .01), {'L': W, 'D': B}[th], 1), spec=False, shadow=0)]
-def studio(badge, pen):                                              # BandFace Studio: той самий значок і кружок з олівцем унизу праворуч, як у теперішньому значку Studio
-    u = lambda *q: 'M' + 'L'.join('%.2f %.2f' % (a, b) for a, b in q) + 'Z'; t = 'translate(706 866) rotate(-45)'       # олівець уздовж осі x, вістря в (0, 0)
-    pencil = u((0, 0), (17, -9), (17, 9)) + u((24, -12), (56, -25), (150, -25), (150, 25), (56, 25), (24, 12)) + u((162, -25), (206, -25), (206, 25), (162, 25))
-    return two(lambda th: [G((pencil, pen, 1, t), spec=False, shadow=0), G((circ(781, 791, 151), badge[th], .95), shadow=.5)] + band(1, 0, th, op=.9, straps=(CORAL[th], CORAL[th])) + [sides(25, 25)])
+# BandFace Studio: кружок з олівцем, форма, місце й колір точно з теперішнього значка Studio (icon-light.png, 1024), обидва зі скла
+PENCIL = ''.join('M' + 'L'.join('%s %s' % q for q in p) + 'Z' for p in [[(708.8, 861.8), (713.5, 848.5), (721.5, 856.8)], [(803.4, 736.9), (833.8, 767.2), (755.8, 844.9), (727.2, 855.0), (715.7, 843.8), (726.2, 815.2)], [(825.5, 715.9), (855.1, 745.6), (840.6, 760.0), (811.0, 730.4)]])
+studio = lambda th: [G((PENCIL, ('2A2A2E', '111114'), .97), spec='inside', shadow=.2), G((circ(780.5, 790.5, 150.5), ('FFD633', 'FFC400'), .93), shadow=.5)] + band(1, 0, th, op=.9, straps=(CORAL[th], CORAL[th])) + [sides(25, 25)]
 build(sys.argv[1], {'final': icon(CORAL, CORAL, 25, 25), 'win': two(square),
-    'studio1': studio(one('FFD84A', 'FFC400'), '17171A'), 'studio2': studio(CORAL, 'FFFFFF'), 'studio3': studio({'L': ('FFFFFF', 'E6E6EA'), 'D': ('3C3C42', '222226')}, 'EC8A72')})                 # ВИБІР АВТОРА 26 грудня: «день і ніч», кораловий ремінець, 25°, капсули 95 %. TILT, COLOR, PAIR, CARDS: відхилені добірки
+    'studio': two(studio)})
