@@ -43,5 +43,18 @@ def back(even=False, k_=1):                                          # k_: ро�
     q = move(even); k, sun = ((.06, .16), (.34, .2, .115)) if even else ((.04, .15), (.22, .2, .115))
     return G(*view(512, 512, *cap, DAY, -1, *k, sun, q(-1)), *view(512, 512, *cap, NIGHT, 1, *k, sun, q(1)), shadow=.4)
 TEAL = {'L': ('6FB0B8', '3C7F8A'), 'D': ('6FB6BF', '3F8893')}; AMBER = {'L': ('EDB95A', 'CF8E2E'), 'D': ('F0BE62', 'CF9234')}   # кольори віяла «Кольори»
-build(sys.argv[1], {'%s%d' % (n_, z): two(lambda th: band(1, 0, th, op=.9, straps=(a[th], b[th])) + [back(k_=z / 100)]) for z in (100, 92)
-                    for n_, a, b in (('both', TEAL, AMBER), ('rev', AMBER, TEAL), ('teal', TEAL, TEAL), ('amber', AMBER, AMBER))})
+K, EDGE = .95, 415                                                   # бічні капсули 95 % корпуса; зовнішній край на однаковій відстані за будь-якого нахилу
+def side(pal, sg, a, k=K):                                           # одна бічна капсула; sg: -1 ліворуч, 1 праворуч; a > 0: верх назовні, a < 0: верх до браслета
+    w, h = CAP[0] * k, CAP[1] * k; r, t = w / 2, math.radians(a); half = h / 2 - r; dx = EDGE - r - half * abs(math.sin(t)); v = -h * .2
+    inside = lambda x, y: math.hypot(x - max(-half, min(half, x * math.sin(t) - y * math.cos(t))) * math.sin(t), y + max(-half, min(half, x * math.sin(t) - y * math.cos(t))) * math.cos(t)) <= r
+    out = max(x for x in range(0, 420) if inside(x - dx, v)); sx = (CAP[0] / 2 + out) / 2 - dx                       # сонце посередині видимої смуги
+    lx, ly = sx * math.cos(t) + v * math.sin(t), -sx * math.sin(t) + v * math.cos(t)
+    return view(512, 512, w, h, pal, sg, .04, .15, (lx / w, -ly / h, .115 if a >= 0 else .085), 'translate(%.2f 0) rotate(%s 512 512)' % (sg * dx, sg * a))
+sides = lambda l, r: G(*side(DAY, -1, l), *side(NIGHT, 1, r), shadow=.4)
+one = lambda *c: {'L': c[:2], 'D': c[2:] or c[:2]}
+SKY, INDIGO, GREEN = one('8CBFE8', '5C93C9', '9CCBF0', '6A9FD4'), one('6473B8', '3C4A8E', '7C8BD0', '5160A8'), one('8FC398', '4F9270', '9CCFA4', '5AA07C')
+LILAC, CORAL, SAND, GREY = one('B3A6DC', '8375B8', 'BFB3E6', '9082C6'), one('EE9C86', 'CB6A54', 'F2A691', 'D47561'), one('E9DDBB', 'C9B88A', 'F3E9CC', 'D2C297'), one('A9A9B0', '85858C', 'C4C4CA', '96969D')
+icon = lambda a, b, l, r: two(lambda th: band(1, 0, th, op=.9, straps=(a[th], b[th])) + [sides(l, r)])
+TILT = ((25, 25), (25, 0), (0, 25), (0, 0), (12, 12), (35, 35), (25, -25), (-25, -25))
+COLOR = ((AMBER, AMBER), (TEAL, TEAL), (AMBER, TEAL), (TEAL, AMBER), (SKY, INDIGO), (AMBER, INDIGO), (INDIGO, INDIGO), (GREEN, GREEN), (LILAC, LILAC), (CORAL, CORAL), (SAND, SAND), (GREY, GREY))
+build(sys.argv[1], {**{'t%d' % i: icon(AMBER, AMBER, *t) for i, t in enumerate(TILT, 1)}, **{'c%d' % i: icon(*c, 25, 25) for i, c in enumerate(COLOR, 1)}})
