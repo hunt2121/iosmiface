@@ -2,7 +2,7 @@
 """Макети інших значків застосунку (Icon Composer, справжнє скло Apple). У застосунок не входить.
 
   concepts.py <куди>    шість ідей, кожна для світлої (L) і темної (D) теми. Спільна форма: екран браслета"""
-import json, math, os, sys
+import json, math, os, shutil, sys
 rgb = lambda h: 'srgb:' + ','.join('%.5f' % (int(h[i:i + 2], 16) / 255) for i in (0, 2, 4)) + ',1.00000'
 def fill(c):
     if isinstance(c, str): return {'solid': rgb(c)}
@@ -52,14 +52,18 @@ ICONS = {
     'letter': ((W, letter(('4A6FD0', '3555B0'), ('7FA0EC', '5C80D8'), ('5F86E2', '3F62C2'))), (B, letter(('D5DFFC', 'AFC0F4'), ('8FACF2', '6A8AE0'), ('7898EA', '4F70CC')))),
     'view': ((W, view(('8FC4EA', 'D6EAF4'), ('FAD06A', 'F0AE3C'), ('8CBF8F', '6BA377'), ('4C8F6B', '2F6B50'))), (B, view(('3B4A8C', '8E86C2'), ('FBF3DC', 'E6D9B4'), ('5563A8', '3F4B8A'), ('1E2750', '121834')))),
     'arcs': ((W, arcs(('EDB95A', 'CF8E2E'), ('6FB0B8', '3C7F8A'), '3A3A3F')), (B, arcs(('F3C46C', 'D2963A'), ('78C0CA', '45909B'), 'FFFFFF')))}
-for name, themes in ICONS.items():
-    for th, (bg, groups) in zip('LD', themes):
-        d = os.path.join(sys.argv[1], '%s-%s.icon' % (name, th)); os.makedirs(d + '/Assets'); gs = []
-        for gi, (layers, spec, shadow) in enumerate(groups):
-            ls = []
-            for li, (p, c, op, *rot) in enumerate(layers):
-                f = 'g%d-%d.svg' % (gi, li); t = ' transform="rotate(%s 512 880)"' % rot[0] if rot else ''
-                open(d + '/Assets/' + f, 'w').write('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><path fill-rule="evenodd" fill="#fff"%s d="%s"/></svg>\n' % (t, p))
-                ls.append({'name': f[:-4], 'image-name': f, 'fill': fill(c), 'glass': True, 'opacity': op})
-            gs.append({'name': 'g%d' % gi, 'layers': ls, 'specular': spec, 'shadow': {'kind': 'neutral' if shadow else 'none', 'opacity': shadow}, 'translucency': {'enabled': False, 'value': 0}})
-        json.dump({'fill': fill(bg), 'groups': gs, 'supported-platforms': {'squares': 'shared'}}, open(d + '/icon.json', 'w'), indent=2)
+def build(out, ICONS):
+    for name, themes in ICONS.items():
+        for th, (bg, groups) in zip('LD', themes):
+            d = os.path.join(out, '%s-%s.icon' % (name, th)); os.makedirs(d + '/Assets'); gs = []
+            for gi, (layers, spec, shadow) in enumerate(groups):
+                ls = []
+                for li, (p, c, op, *rot) in enumerate(layers):
+                    if p.endswith('.png'):       # готова картинка тла
+                        shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layers', p), d + '/Assets'); ls.append({'name': 'bg', 'image-name': p, 'glass': False}); continue
+                    f = 'g%d-%d.svg' % (gi, li); t = ' transform="%s"' % (rot[0] if isinstance(rot[0], str) else 'rotate(%s 512 880)' % rot[0]) if rot else ''
+                    open(d + '/Assets/' + f, 'w').write('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><path fill-rule="evenodd" fill="#fff"%s d="%s"/></svg>\n' % (t, p))
+                    ls.append({'name': f[:-4], 'image-name': f, 'fill': fill(c), 'glass': True, 'opacity': op})
+                gs.append({'name': 'g%d' % gi, 'layers': ls, 'specular': spec, 'shadow': {'kind': 'neutral' if shadow else 'none', 'opacity': shadow}, 'translucency': {'enabled': False, 'value': 0}})
+            json.dump({'fill': fill(bg), 'groups': gs, 'supported-platforms': {'squares': 'shared'}}, open(d + '/icon.json', 'w'), indent=2)
+if __name__ == '__main__': build(sys.argv[1], ICONS)

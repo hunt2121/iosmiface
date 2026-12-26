@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Макети: графітовий браслет + «Колекція» + «День і ніч». У застосунок не входить.  combos.py <куди>"""
+import math, os, re, sys
+from concepts import G, W, B, build, circ, n, pill, rr
+L = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layers')
+path = lambda f: re.search(r' d="([^"]+)"', open(os.path.join(L, f)).read()).group(1)
+TIME, STRAP, LENS = path('time.svg'), path('strap.svg'), path('lens.svg')
+DAY = (('8FC4EA', 'D6EAF4'), ('FAD06A', 'F0AE3C'), ('9CCB9F', '7DB389'), ('5C9F7A', '3B7D5E'))
+NIGHT = (('46569C', '9A90CC'), ('FBF3DC', 'E6D9B4'), ('5B69B0', '46529A'), ('2A3568', '1B2450'))
+def view(cx, cy, w, h, pal, side, k1, k2, sun, *rot):                 # екран із пейзажем; side: з якого боку сонце, k1, k2: висота пагорбів
+    r = w / 2; x0, x1, yb = cx - r, cx + r, cy + h / 2 - r
+    def hill(k, a, b): y = cy + h * k; return 'M%sC%sV%.2fA%s 0 0 1 %sZ' % (n(x0, y + a), n(x0 + w * .3, y + a + h * .1, x0 + w * .6, y - h * .1, x1, y + b), yb, n(r, r), n(x0, yb))
+    return [(hill(k2, 0, 0), pal[3], .95, *rot), (hill(k1, 0, -h * .02), pal[2], .92, *rot), (circ(cx + side * w * sun[0], cy - h * sun[1], w * sun[2]), pal[1], 1, *rot), (pill(cx, cy, w, h), pal[0], .95, *rot)]
+def band(s, dy, th, body=None, op=.77):                              # графітовий браслет: цифри, ділянка перетину, корпус, ремінець
+    t = 'translate(512 %s) scale(%s) translate(-512 -512)' % (512 + dy, s); dark = th == 'D'
+    c = (('FFFFFF', 'E4E4E8'), ('C4C4CA', '96969D'), '141416') if dark else (('2A2A2D', '121214'), ('A9A9B0', '85858C'), 'FFFFFF')
+    return [G((TIME, body[1] if body else c[2], .97, t), spec='inside', shadow=0), G((LENS, 'FFFFFF' if dark else '000000', .22 if dark else .2, t), spec=False, shadow=0),
+            G(*(body[0] if body else [(rr(300.4, 180.8, 423.2, 662.4, 211.6), c[0], op, t)]), shadow=.5), G((STRAP, c[1], op if not body else .77, t), shadow=.3)]
+def fan(w, h, cy, a, py):
+    q = lambda s: 'rotate(%s 512 %s)' % (s * a, py)
+    return G(*view(512, cy, w, h, DAY, -1, .06, .2, (.12, .27, .17), q(-1)), *view(512, cy, w, h, NIGHT, 1, .06, .2, (.12, .27, .17), q(1)), shadow=.4)
+def bare(th):                                                        # три екрани без ремінця
+    d = th == 'D'; t = 'translate(512 480) scale(.74) translate(-512 -512)'
+    return [G((TIME, '141416' if d else 'FFFFFF', .97, t), spec='inside', shadow=0), G((pill(512, 480, 280, 640), ('FFFFFF', 'DCDCE1') if d else ('3A3A3F', '1B1B1E'), .92), shadow=.5), fan(262, 620, 490, 27, 880)]
+bg = lambda th: G(('bg-dark.png' if th == 'D' else 'bg-light.png', None, 1), spec=False, shadow=0)
+def scene(th):                                                       # пейзаж на екрані самого браслета
+    v = view(512, 512, 423.2, 662.4, NIGHT if th == 'D' else DAY, 1, .07, .175, (.355, .29, .1))
+    return band(1, 0, th, (v, 'FFFFFF' if th == 'D' else '1B1B1E'))
+two = lambda f: tuple(({'L': W, 'D': B}[th], f(th)) for th in 'LD')
+build(sys.argv[1], {
+    'k1': two(lambda th: band(.8, -10, th, op=.9) + [fan(258, 560, 490, 30, 860)]),
+    'k2': two(lambda th: band(.8, -10, th, op=.9) + [fan(258, 560, 490, 30, 860), bg(th)]),
+    'k3': two(bare),
+    'k4': two(lambda th: scene(th) + [bg(th)])})

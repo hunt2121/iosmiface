@@ -8,7 +8,7 @@ on:
       script:
         description: "Що малювати"
         type: choice
-        options: [make.py, concepts.py]
+        options: [make.py, concepts.py, combos.py]
         default: make.py
 
 permissions:
