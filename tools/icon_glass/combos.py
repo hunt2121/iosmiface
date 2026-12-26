@@ -27,6 +27,17 @@ def scene(th):                                                       # пейз�
     v = view(512, 512, 423.2, 662.4, NIGHT if th == 'D' else DAY, 1, .07, .175, (.355, .29, .1))
     return band(1, 0, th, (v, 'FFFFFF' if th == 'D' else '1B1B1E'))
 two = lambda f: tuple(({'L': W, 'D': B}[th], f(th)) for th in 'LD')
+def full(th):                                                        # пейзаж на весь значок
+    pal = NIGHT if th == 'D' else DAY
+    hill = lambda y, a, b: 'M-20 %dC%s %s %sV1044H-20Z' % (y, n(300, y + a), n(600, y - a), n(1044, y + b))
+    return pal[0], [G((hill(800, 90, -30), pal[3], .97), (hill(640, 110, -60), pal[2], .95), (circ(845, 235, 92), pal[1], 1), shadow=.25)]
+def strips(th):                                                      # кольорові екрани з «Колекції»
+    d = th == 'D'; q = lambda s: 'rotate(%s 512 905)' % (s * 28)
+    return G((pill(512, 500, 300, 670), ('6FB6BF', '3F8893') if d else ('6FB0B8', '3C7F8A'), .88, q(-1)), (pill(512, 500, 300, 670), ('F0BE62', 'CF9234') if d else ('EDB95A', 'CF8E2E'), .88, q(1)), shadow=.4)
+back = lambda: fan(300, 670, 500, 28, 905, (.03, .15), (.09, .275, .16))
 build(sys.argv[1], {
-    'k5': two(lambda th: band(1, 0, th, op=.9) + [fan(300, 670, 500, 28, 905, (.03, .15), (.09, .275, .16))]),
-    'k6': two(lambda th: band(1, 0, th, op=.77) + [fan(300, 670, 500, 28, 905, (.03, .15), (.09, .275, .16))])})
+    'k5': two(lambda th: band(1, 0, th, op=.9) + [back()]),
+    'k6': two(lambda th: band(1, 0, th, op=.77) + [back()]),
+    'k7': tuple((full(th)[0], band(1, 0, th, op=.85) + full(th)[1]) for th in 'LD'),
+    'k8': two(lambda th: band(1, 0, th, op=.85) + [strips(th)]),
+    'k9': tuple((full(th)[0], band(1, 0, th, op=.9) + [strips(th)] + full(th)[1]) for th in 'LD')})
