@@ -29,21 +29,16 @@ def group(name, f, opacity, shadow):
 # світліша ділянка там, де ремінець заходить під корпус; під цифри він не доходить
 LENS_GROUP = {'name': 'lens', 'layers': [{'name': 'lens', 'image-name': 'lens.svg', 'fill': {'solid': rgb('FFFFFF')}, 'glass': False, 'opacity': LENS}],
               'shadow': {'kind': 'none', 'opacity': 0}, 'specular': False, 'translucency': {'enabled': False, 'value': 0}}
+# темні цифри на світлому склі: блік усередині й без тіні, інакше генератор обводить їх сірою каймою і край розмитий
+def time(t, th):
+    g = group('time', {'solid': rgb(t)}, TIME if th == 'L' else .96, .25)
+    if th == 'D': g.update({'specular': 'inside', 'shadow': {'kind': 'none', 'opacity': 0}})
+    return g
 for n, themes in COLORS.items():
     for (b1, b2, s1, s2, t), th, bg in zip(themes, 'LD', ('bg-light.png', 'bg-dark.png')):
         d = os.path.join(sys.argv[1], '%s-%s.icon' % (n, th)); os.makedirs(d + '/Assets')
         for f in (bg, 'body.svg', 'strap.svg', 'lens.svg', 'time.svg'): shutil.copy(os.path.join(L, f), d + '/Assets')
         json.dump({'fill': {'solid': 'extended-gray:%s,1.00000' % ('0.97000' if th == 'L' else '0.10000')},
-                   'groups': [group('time', {'solid': rgb(t)}, TIME, .25), LENS_GROUP, group('body', fill(b1, b2), BODY, .5), group('strap', fill(s1, s2), STRAP, .3),
+                   'groups': [time(t, th), LENS_GROUP, group('body', fill(b1, b2), BODY, .5), group('strap', fill(s1, s2), STRAP, .3),
                               {'name': 'bg', 'layers': [{'name': 'bg', 'image-name': bg, 'glass': False}], 'shadow': {'kind': 'none', 'opacity': 0}, 'translucency': {'enabled': False, 'value': 0}, 'specular': False}],
                    'supported-platforms': {'squares': 'shared'}}, open(d + '/icon.json', 'w'), indent=2)
-
-# проби налаштувань цифр на графіті: make.py <куди> test
-if len(sys.argv) > 2:
-    import copy
-    src = os.path.join(sys.argv[1], 'graphite-D.icon')
-    for n, g, op in (('none', {'specular': False, 'shadow': {'kind': 'none', 'opacity': 0}}, 1), ('noshadow', {'shadow': {'kind': 'none', 'opacity': 0}}, 1), ('nospec', {'specular': False}, 1),
-                     ('inside', {'specular': 'inside', 'shadow': {'kind': 'none', 'opacity': 0}}, 1), ('inside2', {'specular-location': 'inside', 'shadow': {'kind': 'none', 'opacity': 0}}, 1),
-                     ('outside', {'specular': 'outside', 'shadow': {'kind': 'none', 'opacity': 0}}, 1)):
-        d = os.path.join(sys.argv[1], 'test-%s.icon' % n); shutil.copytree(src, d); j = json.load(open(d + '/icon.json')); j['groups'][0].update(g); j['groups'][0]['layers'][0]['opacity'] = op
-        json.dump(j, open(d + '/icon.json', 'w'), indent=2)
