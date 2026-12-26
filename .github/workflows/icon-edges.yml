@@ -1,0 +1,48 @@
+name: Icon edges
+
+# Варіанти граней значка (tools/icon_glass/edges.py) великими картинками: справжній генератор скла Xcode 27.
+# Поруч — системні значки macOS 27 у тому самому розмірі. Застосунок не збирає. Ручний запуск.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          T="$XC/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
+          [ -x "$T" ] || T=$(find "$XC" -name ictool -type f | head -1)
+          mkdir -p out; python3 tools/icon_glass/edges.py
+          cd tools/icon_glass; cp -R AppIcon.icon test/v/V0.icon
+          for i in test/v/*.icon; do n=$(basename "$i" .icon)
+            for r in Default Dark; do
+              "$T" "$i" --export-image --output-file "$GITHUB_WORKSPACE/out/$n-$r-1024.png" --platform iOS --rendition $r --width 1024 --height 1024 --scale 2 || echo "FAILED $n $r"
+              "$T" "$i" --export-image --output-file "$GITHUB_WORKSPACE/out/$n-$r-64.png" --platform iOS --rendition $r --width 64 --height 64 --scale 16 || echo "FAILED $n $r 64"
+            done
+          done
+          cd "$GITHUB_WORKSPACE"
+          cat > sys.swift <<'S'
+          import AppKit
+          for n in ["News", "Preview", "Photos", "Reminders", "Maps", "Music", "Weather", "App Store", "Podcasts", "Home"] {
+              let p = "/System/Applications/\(n).app"
+              guard FileManager.default.fileExists(atPath: p) else { print("no", n); continue }
+              let im = NSWorkspace.shared.icon(forFile: p)
+              let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+              NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: r)
+              im.draw(in: NSRect(x: 0, y: 0, width: 1024, height: 1024))
+              try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "out/sys-\(n).png"))
+          }
+          S
+          swift sys.swift || true
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: icon-edges, path: out, retention-days: 3}
