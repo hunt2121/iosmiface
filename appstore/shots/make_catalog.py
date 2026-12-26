@@ -10,8 +10,8 @@ VAR = {"uk": ("uk", None), "en": ("en", "mdy")}
 SUFFIX = {"uk": "UA", "en": "EN US"}
 # порядок на екрані магазину (перший — найновіший), назва, категорія, ціна, перегляди й завантаження (справжні з сервера)
 FACES = [("arch", "ARCH", "digital", True), ("orbit", "ORBIT", "analog", False), ("band01", "BAND 01", "digital", True),
-         ("glitch", "GLITCH", "digital", False), ("ruler", "VISUAL", "digital", False), ("sun", "SUN", "digital", False)]
-STATS = {"glitch": {"views": 176, "downloads": 23}, "orbit": {"views": 271, "downloads": 36}}
+         ("glitch", "GLITCH", "digital", False), ("ruler", "VISUAL", "digital", False), ("sun", "SUN", "digital", False), ("bigwatch", "BigWatch", "digital", False)]
+STATS = {"glitch": {"views": 176, "downloads": 23}, "orbit": {"views": 271, "downloads": 36}, "bigwatch": {"views": 252, "downloads": 46}}
 CATS = [{"key": "digital", "name": {"uk": "Цифровий", "en": "Digital"}}, {"key": "analog", "name": {"uk": "Аналоговий", "en": "Analog"}}]
 ABOUT = json.load(open(os.path.join(HERE, "about.json")))
 
@@ -24,14 +24,18 @@ os.makedirs(WWW, exist_ok=True)
 for lang, files in json.load(open(sys.argv[1])).items():
     faces = []
     for i, (key, name, kind, paid) in enumerate(FACES):
-        d = open(files[key], "rb").read(); fid = d[0x28:0x68].split(b"\0")[0].decode()
-        main, aod = png(files[key] + ".theme0.png"), png(files[key] + ".theme1.png")
+        f = files[key]
+        if isinstance(f, dict):   # уже опублікований: ID, розмір і превʼю з сервера магазину
+            fid, size, main, aod = f["id"], f["size"], png(f["main"]), png(f["aod"])
+        else:
+            d = open(f, "rb").read(); fid, size = d[0x28:0x68].split(b"\0")[0].decode(), len(d)
+            main, aod = png(f + ".theme0.png"), png(f + ".theme1.png")
         code, date = VAR[lang]
-        v = dict(faceId=fid, size=len(d), sha256="", langs=[code], date=date, download="none", colors=[],
+        v = dict(faceId=fid, size=size, sha256="", langs=[code], date=date, download="none", colors=[],
                  styles=[dict(name=name, previews=[dict(main=main, aod=aod)])])
         faces.append(dict(id=key, version="1.0", updated="2026-12-26", added=f"2026-12-{26 - i}", name={"en": name}, about=ABOUT.get(key, {"en": ""}),
                           kinds=[kind], price=f"com.bandface.app.{key}" if paid else None, bands=[10, 11], variants={lang: v}))
         if key == "band01":
-            json.dump(dict(id=fid, name=name, size=len(d), file=f"BAND01 {SUFFIX[lang]}.bin", preview=main), open(os.path.join(WWW, f"home-{lang}.json"), "w"))
+            json.dump(dict(id=fid, name=name, size=size, file=f"BAND01 {SUFFIX[lang]}.bin", preview=main), open(os.path.join(WWW, f"home-{lang}.json"), "w"))
     json.dump(dict(categories=CATS, faces=faces), open(os.path.join(WWW, f"catalog-{lang}.json"), "w"), ensure_ascii=False)
 json.dump(dict(stats=STATS), open(os.path.join(WWW, "stats.json"), "w"))

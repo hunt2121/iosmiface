@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Header (21:9, 3840×1646) для сторінки продукту App Store.
-Два циферблати по боках (ARCH зі знімка src/arch-uk.jpg, Band 01 з src/band01-*.png), заголовок по центру в безпечній зоні Apple.
-Мови: uk, ru, en. PNG без прозорості. Використання: python3 appstore/product-page/product_page_header.py
-Підпис дати ARCH і «НА СВЯЗИ» в Band 01 для ru/en домальовані шрифтом Inter."""
+Два циферблати по боках (ARCH і BAND 01 мовою сторінки: src/faces/<циферблат>-<мова>.png), заголовок по центру в безпечній зоні Apple.
+Мови: uk, ru, en. PNG без прозорості. Використання: python3 appstore/product-page/product_page_header.py [вихідна_тека]"""
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import os, sys
-HERE=os.path.dirname(os.path.abspath(__file__)); SRC=os.path.join(HERE,"src")
+HERE=os.path.dirname(os.path.abspath(__file__)); SRC=os.path.join(HERE,"src"); OUT=sys.argv[1] if len(sys.argv)>1 else HERE
 F="/usr/share/fonts/opentype/inter/InterDisplay-{}.otf"
 def bgfill(W,H):
     bg=Image.new("RGB",(W,H),(0,0,0)); d=ImageDraw.Draw(bg,"RGBA"); s=H/1646
@@ -65,18 +64,10 @@ SIZES=[("header",3840,1646,(1097,493,1646,661),230,1155)]
 for lang,(t1,t2) in T.items():
     for name,W,H,safe,tsz,fh in SIZES:
         bg=bgfill(W,H)
-        arch=Image.open(os.path.join(SRC,"arch-uk.jpg")).convert("RGB")
-        if lang=="en":
-            d=ImageDraw.Draw(arch); d.rectangle((134,166,282,202),fill=(0,0,0))
-            f=ImageFont.truetype(F.format("SemiBold"),31); d.text((208,185),"SA 30.05",font=f,fill=(255,255,255),anchor="mm")
-        arch=arch.crop((55,78,361,804))
-        band=Image.open(os.path.join(SRC,"band01-en.png" if lang=="en" else "band01-uk.png")).convert("RGB")
-        if lang=="ru":
-            d=ImageDraw.Draw(band); d.rectangle((395,188,628,232),fill=(0,0,0))
-            f=ImageFont.truetype(F.format("Bold"),34); d.text((511,211),"НА СВЯЗИ",font=f,fill=(128,128,132),anchor="mm")
-        band=band.crop((329,69,695,955) if lang=="en" else (331,71,692,953))
-        rw=round(11*fh/1155)
-        put(bg,stadium(arch,fh,rw=rw,cut=9),W*.14,H/2)
-        put(bg,stadium(band,fh,rw=rw,cut=5,w=int(arch.width*fh/arch.height)),W*.86,H/2)
+        # циферблати потрібною мовою: намальовані превʼю 424×1040 (лише картинки)
+        rw=round(11*fh/1155); w=round((fh-2*rw)*424/1040)+2*rw
+        for n,x in (("arch",.14),("band01",.86)):
+            im=Image.open(os.path.join(SRC,"faces",f"{n}-{lang}.png")).convert("RGBA"); k=Image.new("RGBA",im.size,(0,0,0,255)); k.alpha_composite(im)
+            put(bg,stadium(k,fh,rw=rw,cut=0,w=w),W*x,H/2)
         text(bg,safe,t1,t2,tsz)
-        f=os.path.join(HERE,f"{name}-{lang}-{W}x{H}.png"); bg.save(f); print(f)
+        f=os.path.join(OUT,f"{name}-{lang}-{W}x{H}.png"); bg.save(f); print(f)
