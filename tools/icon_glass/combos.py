@@ -38,8 +38,10 @@ move = lambda even: (lambda s: 'translate(%s 0)' % (s * DX) if even else 'transl
 def strips(th, even=False):                                                      # кольорові екрани з «Колекції»
     d = th == 'D'; q = move(even)
     return G((pill(512, 512, *CAP), ('6FB6BF', '3F8893') if d else ('6FB0B8', '3C7F8A'), .88, q(-1)), (pill(512, 512, *CAP), ('F0BE62', 'CF9234') if d else ('EDB95A', 'CF8E2E'), .88, q(1)), shadow=.4)
-def back(even=False):
+def back(even=False, k_=1):                                          # k_: розмір бічних капсул відносно корпуса
+    cap = tuple(v * k_ for v in CAP)
     q = move(even); k, sun = ((.06, .16), (.34, .2, .115)) if even else ((.04, .15), (.22, .2, .115))
-    return G(*view(512, 512, *CAP, DAY, -1, *k, sun, q(-1)), *view(512, 512, *CAP, NIGHT, 1, *k, sun, q(1)), shadow=.4)
+    return G(*view(512, 512, *cap, DAY, -1, *k, sun, q(-1)), *view(512, 512, *cap, NIGHT, 1, *k, sun, q(1)), shadow=.4)
 TEAL = {'L': ('6FB0B8', '3C7F8A'), 'D': ('6FB6BF', '3F8893')}; AMBER = {'L': ('EDB95A', 'CF8E2E'), 'D': ('F0BE62', 'CF9234')}   # кольори віяла «Кольори»
-build(sys.argv[1], {n_: two(lambda th: band(1, 0, th, op=.9, straps=(a[th], b[th])) + [back()]) for n_, a, b in (('both', TEAL, AMBER), ('teal', TEAL, TEAL), ('amber', AMBER, AMBER))})
+build(sys.argv[1], {'%s%d' % (n_, z): two(lambda th: band(1, 0, th, op=.9, straps=(a[th], b[th])) + [back(k_=z / 100)]) for z in (100, 92)
+                    for n_, a, b in (('both', TEAL, AMBER), ('rev', AMBER, TEAL), ('teal', TEAL, TEAL), ('amber', AMBER, AMBER))})
