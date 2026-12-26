@@ -6,8 +6,9 @@
 import hashlib, io, json, os, sys
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); WWW = os.path.join(HERE, "www")
-VAR = {"uk": ("uk", None), "en": ("en", "mdy")}
-SUFFIX = {"uk": "UA", "en": "EN US"}
+LANGS = "uk en ru ja fr de pl zh es pt it tr ko vi id cs ar".split()
+VAR = {l: (l, None) for l in LANGS} | {"en": ("en", "mdy")}
+SUFFIX = {l: l.upper() for l in LANGS} | {"uk": "UA", "en": "EN US"}
 # порядок на екрані магазину (перший — найновіший), назва, категорія, платний (на знімках ціни немає: всюди «Встановити»), перегляди й завантаження (справжні з сервера)
 FACES = [("arch", "ARCH", "digital", True), ("orbit", "ORBIT", "analog", False), ("band01", "BAND 01", "digital", True),
          ("ruler", "VISUAL", "digital", False), ("glitch", "GLITCH", "digital", False), ("sun", "SUN", "digital", False), ("bigwatch", "BigWatch", "digital", False)]
@@ -27,6 +28,7 @@ os.makedirs(WWW, exist_ok=True)
 for lang, files in json.load(open(sys.argv[1])).items():
     faces = []
     for i, (key, name, kind, paid) in enumerate(FACES):
+        if key not in files: continue   # BigWatch є лише uk, en, ru
         f = files[key]
         if isinstance(f, dict):   # уже опублікований: ID, розмір і превʼю з сервера магазину
             fid, size, main, aod = f["id"], f["size"], png(f["main"]), png(f["aod"])
