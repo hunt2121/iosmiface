@@ -146,6 +146,8 @@ class BandPreviewState: ObservableObject {
     /// `keep` — браслет і телефон зберігають картинку на наступні рази
     func show(_ id: String, image: UIImage, keep: Bool) {}
     func hide(_ id: String) {}
+    /// Закрити на браслеті одразу: інший циферблат слідом не відкривають
+    func hideNow(_ id: String) {}
     func setInEditor(_ on: Bool) { inEditor = on }
 }
 

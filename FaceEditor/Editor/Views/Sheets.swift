@@ -817,14 +817,17 @@ struct PreviewView: View {
         }
         // на браслет іде одна картинка — така, якою циферблат є зараз; малюється лише тут, коли показ увімкнено
         .task(id: showsOnBand) {
-            guard showsOnBand else { band.hide(bandID); return }
+            guard showsOnBand else { band.hideNow(bandID); return }
             let r = FaceRenderer(project)
             r.colorVariant = variant
             r.live = true
             band.show(bandID, image: r.render(theme: theme).0, keep: false)
         }
-        .onDisappear { band.hide(bandID) }
-        .onTapGesture { dismiss() }
+        .onDisappear { band.hideNow(bandID) }
+        .onTapGesture {
+            band.hideNow(bandID)   // не чекаємо, поки закриється екран
+            dismiss()
+        }
         .accessibilityLabel("Попередній перегляд. Торкніться, щоб закрити.")
     }
 

@@ -554,6 +554,12 @@ final class BandPreview: BandPreviewState {
         }
     }
 
+    /// Перегляд у редакторі закрито: на браслеті превʼю закривається одразу
+    override func hideNow(_ id: String) {
+        guard target?.id == id else { return }
+        forget()
+    }
+
     /// Перед встановленням чи перемиканням циферблата: на браслеті має бути видно його, а не превʼю
     func pause() async {
         held = true
