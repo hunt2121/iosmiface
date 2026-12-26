@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Тестовий магазин для знімків App Store: www/catalog-<мова>.json, превʼю PNG і дані для Головної.
+Самих циферблатів (.bin) тут немає й не має бути: з них беруться лише ID і розмір, а картинки вже намальовані.
+Використання: python3 appstore/shots/make_catalog.py <файл.json> , де {"uk": {"arch": "/шлях/arch-ua.bin", …}, "en": {…}};
+поруч із кожним .bin лежать <файл>.bin.theme0.png (екран) і theme1.png (AOD)."""
+import hashlib, io, json, os, sys
+from PIL import Image
+HERE = os.path.dirname(os.path.abspath(__file__)); WWW = os.path.join(HERE, "www")
+VAR = {"uk": ("uk", None), "en": ("en", "mdy")}
+SUFFIX = {"uk": "UA", "en": "EN US"}
+# порядок на екрані магазину (перший — найновіший), назва, категорія, ціна, перегляди й завантаження (справжні з сервера)
+FACES = [("arch", "ARCH", "digital", True), ("orbit", "ORBIT", "analog", False), ("band01", "BAND 01", "digital", True),
+         ("glitch", "GLITCH", "digital", False), ("ruler", "VISUAL", "digital", False), ("sun", "SUN", "digital", False)]
+STATS = {"glitch": {"views": 176, "downloads": 23}, "orbit": {"views": 271, "downloads": 36}}
+CATS = [{"key": "digital", "name": {"uk": "Цифровий", "en": "Digital"}}, {"key": "analog", "name": {"uk": "Аналоговий", "en": "Analog"}}]
+ABOUT = json.load(open(os.path.join(HERE, "about.json")))
+
+def png(path):
+    im = Image.open(path).convert("RGBA"); bg = Image.new("RGBA", im.size, (0, 0, 0, 255)); bg.alpha_composite(im)
+    b = io.BytesIO(); bg.convert("RGB").resize((288, 708), Image.LANCZOS).save(b, "PNG", optimize=True)   # піксель у піксель капсули 96×236 @3x
+    n = "b_" + hashlib.sha256(b.getvalue()).hexdigest()[:16] + ".png"; open(os.path.join(WWW, n), "wb").write(b.getvalue()); return n
+
+os.makedirs(WWW, exist_ok=True)
+for lang, files in json.load(open(sys.argv[1])).items():
+    faces = []
+    for i, (key, name, kind, paid) in enumerate(FACES):
+        d = open(files[key], "rb").read(); fid = d[0x28:0x68].split(b"\0")[0].decode()
+        main, aod = png(files[key] + ".theme0.png"), png(files[key] + ".theme1.png")
+        code, date = VAR[lang]
+        v = dict(faceId=fid, size=len(d), sha256="", langs=[code], date=date, download="none", colors=[],
+                 styles=[dict(name=name, previews=[dict(main=main, aod=aod)])])
+        faces.append(dict(id=key, version="1.0", updated="2026-12-26", added=f"2026-12-{26 - i}", name={"en": name}, about=ABOUT.get(key, {"en": ""}),
+                          kinds=[kind], price=f"com.bandface.app.{key}" if paid else None, bands=[10, 11], variants={lang: v}))
+        if key == "band01":
+            json.dump(dict(id=fid, name=name, size=len(d), file=f"BAND01 {SUFFIX[lang]}.bin", preview=main), open(os.path.join(WWW, f"home-{lang}.json"), "w"))
+    json.dump(dict(categories=CATS, faces=faces), open(os.path.join(WWW, f"catalog-{lang}.json"), "w"), ensure_ascii=False)
+json.dump(dict(stats=STATS), open(os.path.join(WWW, "stats.json"), "w"))
