@@ -76,10 +76,10 @@ def compose(kind, src, out, title, sub="", badge=""):
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
     y = max(60, (min(vis_top, 1060) - block) // 2)   # підпис по вертикалі посередині між верхом кадру і верхом телефона
-    for line in tl: d.text((100, y), line, font=ft, fill=T["title"]); y += 150
+    for line in tl: _line(d, (100, y), line, ft, T["title"]); y += 150
     if sl:
         y += 10
-        for line in sl: d.text((100, y), line, font=fs, fill=T["sub"]); y += 74
+        for line in sl: _line(d, (100, y), line, fs, T["sub"]); y += 74
     if badge and kind == "home":   # таблетка сумісності: по центру екрана й посередині між підписом і рамкою телефона
         fb = ImageFont.truetype(FONT.format("Medium"), 52); tw = d.textlength(badge, font=fb)
         cy = ((y - 16) + (top - FRAME)) // 2   # y - 16 ≈ низ підзаголовка
@@ -88,10 +88,11 @@ def compose(kind, src, out, title, sub="", badge=""):
         bx0, by0, bx1, by1 = int(x0) - 4, int(cy - ph_ / 2) - 4, int(x0 + pw_) + 5, int(cy + ph_ / 2) + 5
         pl = Image.new("RGBA", ((bx1 - bx0) * SS, (by1 - by0) * SS), tuple(T["sub"]) + (0,))
         ImageDraw.Draw(pl).rounded_rectangle(((x0 - bx0) * SS, (cy - ph_ / 2 - by0) * SS, (x0 + pw_ - bx0) * SS, (cy + ph_ / 2 - by0) * SS), 50 * SS, outline=T["sub"], width=4 * SS)
-        pl = pl.resize((bx1 - bx0, by1 - by0), Image.LANCZOS); bg.paste(pl, (bx0, by0), pl)
+        _TEXT.append((bx0, by0, bx1, by1)); pl = pl.resize((bx1 - bx0, by1 - by0), Image.LANCZOS); bg.paste(pl, (bx0, by0), pl)
         d = ImageDraw.Draw(bg)
         d.text((W / 2, cy), badge, font=fb, fill=T["sub"], anchor="mm")
     _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
+    _small(bg, kind, [win.getchannel("A")])
     bg.save(out, "PNG", optimize=True)
 
 
@@ -132,6 +133,30 @@ def _aa_ellipse(lay, cx, cy, r, col, width=0):
     else: d.ellipse(box, fill=col)
     lay.alpha_composite(tmp.resize((w, h), Image.LANCZOS), (X0, Y0))
 
+SMALL = 60   # кола до цього радіуса відсуваються від підписів і телефонів (_small)
+_TEXT = []   # рамки рядків тексту поточного екрана
+
+def _line(d, xy, line, font, fill, anchor=None):
+    _TEXT.append(d.textbbox(xy, line, font=font, anchor=anchor)); d.text(xy, line, font=font, fill=fill, anchor=anchor)
+
+def _small(bg, kind, wins):
+    """Дрібні кола поточного екрана: якщо коло торкається тексту чи телефона, воно зсувається на найближче вільне місце"""
+    busy = Image.new("L", (W, H), 0); d = ImageDraw.Draw(busy)
+    for b in _TEXT: d.rectangle(b, fill=255)
+    for m in wins: busy.paste(255, (0, 0), m.point(lambda v: 255 if v > 8 else 0))
+    _TEXT.clear(); lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); spec = BG[kind]
+    items = [(cx, cy, r, T["cc"] + (min(255, int(al * T["amul"])),), w) for cx, cy, r, al, w in spec["rings"] if r <= SMALL]
+    items += [(cx, cy, r, c + ((255,) if f else (240,)), 0 if f else 9) for cx, cy, r, c, f in spec["dots"] if r <= SMALL]
+    shifts = sorted(((x, y) for x in range(-600, 601, 20) for y in range(-300, 301, 20)), key=lambda v: v[0] ** 2 + v[1] ** 2)
+    for cx, cy, r, col, w in items:
+        q = r + 22
+        for sx, sy in shifts:
+            x, y = cx + sx, cy + sy
+            if (sx or sy) and not (q <= x <= W - q and q <= y <= H - q): continue
+            if busy.crop((x - q, y - q, x + q, y + q)).getbbox() is None:
+                _aa_ellipse(lay, x, y, r, col, w); d.ellipse((x - q, y - q, x + q, y + q), fill=255); break
+    bg.paste(lay, (0, 0), lay)
+
 def _pano_layer():
     """Одне суцільне тло на всі екрани поруч (4·W × H): кола, що виходять за край екрана, продовжуються на наступному"""
     key = id(T)
@@ -140,10 +165,12 @@ def _pano_layer():
     for i, name in enumerate(PANO):
         spec, ox = BG[name], i * W
         for cx, cy, r, al, w in spec["rings"]:
+            if r <= SMALL: continue
             _aa_ellipse(lay, ox + cx, cy, r, T["cc"] + (min(255, int(al * T["amul"])),), w)
         for cx, cy, r, al in spec["fills"]:
             _aa_ellipse(lay, ox + cx, cy, r, T["cc"] + (min(255, int(al * T["amul"])),))
         for cx, cy, r, c, f in spec["dots"]:
+            if r <= SMALL: continue
             _aa_ellipse(lay, ox + cx, cy, r, c + ((255,) if f else (240,)), 0 if f else 9)
     _pano[key] = lay
     return lay
@@ -159,10 +186,10 @@ def _text(bg, title, sub, y0, y1):
     tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
     y = y0 + (y1 - y0 - block) // 2
-    for line in tl: d.text((100, y), line, font=ft, fill=T["title"]); y += 150
+    for line in tl: _line(d, (100, y), line, ft, T["title"]); y += 150
     if sl:
         y += 10
-        for line in sl: d.text((100, y), line, font=fs, fill=T["sub"]); y += 74
+        for line in sl: _line(d, (100, y), line, fs, T["sub"]); y += 74
 
 def compose_stack(src, out, title, sub=""):
     """Магазин: основний телефон праворуч, за ним затемнений другий екран магазину зліва (глибина), без поворотів"""
@@ -172,6 +199,7 @@ def compose_stack(src, out, title, sub=""):
     back = Image.open(p2).convert("RGB") if os.path.exists(p2) else shot
     for win in (_win(back, 740, 70, 1230, dim=T["back_dim"], alpha=T["back_alpha"], mix=T["back_mix"]), _win(shot, 900, 310, 1050)):
         _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
+    _small(bg, "stack", _WINS[-2:])
     bg.save(out, "PNG", optimize=True)
 
 def compose_fade(src, out, title, sub=""):
@@ -183,6 +211,7 @@ def compose_fade(src, out, title, sub=""):
     win.putalpha(ImageChops.multiply(a, mask))
     _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
     _text(bg, title, sub, 2130, 2796)
+    _small(bg, "fade", _WINS[-1:])
     bg.save(out, "PNG", optimize=True)
 
 # підписи для всіх мов (поки пропозиція)
