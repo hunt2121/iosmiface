@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Header (21:9, 3840×1646) для сторінки продукту App Store.
 Два циферблати по боках (ARCH і BAND 01 мовою сторінки: src/faces/<циферблат>-<мова>.png), заголовок по центру в безпечній зоні Apple.
-Мови: uk, ru, en. PNG без прозорості. Використання: python3 appstore/product-page/product_page_header.py [вихідна_тека]"""
+17 мов; шрифти ja/zh/ko/ar — див. tools/appstore_text.py. PNG без прозорості. Використання: python3 appstore/product-page/product_page_header.py [вихідна_тека]"""
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import os, sys
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","tools"))
+from appstore_text import Font
 HERE=os.path.dirname(os.path.abspath(__file__)); SRC=os.path.join(HERE,"src"); OUT=sys.argv[1] if len(sys.argv)>1 else HERE
 F="/usr/share/fonts/opentype/inter/InterDisplay-{}.otf"
 def bgfill(W,H,k=3):
@@ -50,19 +52,25 @@ def stadium(img,h,rw=11,cut=7,w=None):
     out.putalpha(o.resize((w,h),Image.BOX)); return out
 def put(bg,im,cx,cy):
     x=int(cx-im.width/2); y=int(cy-im.height/2); glow(bg,x,y,im.width,im.height,int(im.width*.34)); bg.paste(im,(x,y),im)
-def text(bg,safe,title,sub,tsz):
+def text(bg,safe,title,sub,tsz,lang):
     d=ImageDraw.Draw(bg); sx,sy,sw,sh=safe
-    ft=ImageFont.truetype(F.format("Bold"),tsz); fs=ImageFont.truetype(F.format("Medium"),int(tsz*.42))
-    cx=sx+sw/2; cy=sy+sh/2
-    tb=d.textbbox((0,0),title,font=ft,anchor="ls"); sb=d.textbbox((0,0),sub,font=fs,anchor="ls")
+    ft=Font(lang,"Bold",tsz); fs=Font(lang,"Medium",int(tsz*.42)); cx=sx+sw/2; cy=sy+sh/2
+    m=ImageDraw.Draw(Image.new("L",(10,10))); tb=ft.draw(m,0,0,title,0); sb=fs.draw(m,0,0,sub,0)
+    if tb[2]-tb[0]>sw: print("заголовок ширший за безпечну зону",lang,tb[2]-tb[0])
     gap=tsz*.35; tot=(tb[3]-tb[1])+gap+(sb[3]-sb[1]); y=cy-tot/2-tb[1]
-    d.text((cx,y),title,font=ft,fill=(255,255,255),anchor="ms")
-    d.text((cx,y+tb[3]+gap-sb[1]),sub,font=fs,fill=(170,170,178),anchor="ms")
+    ft.draw(d,cx-ft.length(title)/2,y,title,(255,255,255))
+    fs.draw(d,cx-fs.length(sub)/2,y+tb[3]+gap-sb[1],sub,(170,170,178))
 
-T={"en":("Watch faces","in one tap"),"uk":("Циферблати","в один дотик"),"ru":("Циферблаты","в одно касание")}
+T={"en":("Watch faces","in one tap"),"uk":("Циферблати","в один дотик"),"ru":("Циферблаты","в одно касание"),
+   "ja":("文字盤を","ワンタップで"),"fr":("Cadrans","en un geste"),"de":("Zifferblätter","mit einem Tipp"),"pl":("Tarcze","jednym dotknięciem"),
+   "zh":("表盘","一键安装"),"es":("Esferas","con un toque"),"pt":("Mostradores","com um toque"),"it":("Quadranti","con un tocco"),
+   "tr":("Saat yüzleri","tek dokunuşla"),"ko":("워치 페이스","탭 한 번으로"),"vi":("Mặt đồng hồ","chỉ một chạm"),"id":("Tampilan jam","sekali ketuk"),
+   "cs":("Ciferníky","jedním klepnutím"),"ar":("واجهات الساعة","بلمسة واحدة")}
+ONLY=sys.argv[2:]   # лише ці мови
 # (ім'я, W, H, безпечна зона, розмір заголовка, висота циферблатів)
 SIZES=[("header",3840,1646,(1097,493,1646,661),230,1155)]
 for lang,(t1,t2) in T.items():
+    if ONLY and lang not in ONLY: continue
     for name,W,H,safe,tsz,fh in SIZES:
         bg=bgfill(W,H)
         # циферблати потрібною мовою: намальовані превʼю 424×1040 (лише картинки)
@@ -70,5 +78,5 @@ for lang,(t1,t2) in T.items():
         for n,x in (("arch",.14),("band01",.86)):
             im=Image.open(os.path.join(SRC,"faces",f"{n}-{lang}.png")).convert("RGBA"); k=Image.new("RGBA",im.size,(0,0,0,255)); k.alpha_composite(im)
             put(bg,stadium(k,fh,rw=rw,cut=0,w=w),W*x,H/2)
-        text(bg,safe,t1,t2,tsz)
+        text(bg,safe,t1,t2,tsz,lang)
         f=os.path.join(OUT,f"{name}-{lang}-{W}x{H}.png"); bg.save(f); print(f)

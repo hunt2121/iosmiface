@@ -11,7 +11,8 @@
 import os, sys
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from appstore_shots import device_masks, wrap, FONT, W, H
+from appstore_shots import device_masks, W, H
+from appstore_text import Font
 
 FRAME = 16
 THEMES = {
@@ -20,6 +21,7 @@ THEMES = {
     "light": dict(top=(242, 241, 246), bot=(232, 231, 238), title=(18, 18, 22), sub=(110, 110, 122), cc=(86, 86, 128), amul=1.5, frame=(88, 86, 84), back_dim=1.0, back_alpha=1.0, back_mix=0.55),
 }
 T = THEMES["dark"]
+LANG = "en"   # мова підписів: шрифт і напрям письма
 
 def set_theme(name):
     global T
@@ -72,8 +74,8 @@ def compose(kind, src, out, title, sub="", badge=""):
         win = big.resize((W, H), Image.LANCZOS)
     vis_top = win.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox()[1]
     d = ImageDraw.Draw(bg)
-    ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
-    tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
+    ft, fs = Font(LANG, "ExtraBold", 132), Font(LANG, "Medium", 58)
+    tl, sl = ft.wrap(title, W - 200), (fs.wrap(sub, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
     y = max(60, (min(vis_top, 1060) - block) // 2)   # підпис по вертикалі посередині між верхом кадру і верхом телефона
     for line in tl: _line(d, (100, y), line, ft, T["title"]); y += 150
@@ -81,7 +83,7 @@ def compose(kind, src, out, title, sub="", badge=""):
         y += 10
         for line in sl: _line(d, (100, y), line, fs, T["sub"]); y += 74
     if badge and kind == "home":   # таблетка сумісності: по центру екрана й посередині між підписом і рамкою телефона
-        fb = ImageFont.truetype(FONT.format("Medium"), 52); tw = d.textlength(badge, font=fb)
+        fb = Font(LANG, "Medium", 52); tw = fb.length(badge)
         cy = ((y - 16) + (top - FRAME)) // 2   # y - 16 ≈ низ підзаголовка
         pw_, ph_ = tw + 80, 100
         x0 = (W - pw_) / 2
@@ -90,7 +92,7 @@ def compose(kind, src, out, title, sub="", badge=""):
         ImageDraw.Draw(pl).rounded_rectangle(((x0 - bx0) * SS, (cy - ph_ / 2 - by0) * SS, (x0 + pw_ - bx0) * SS, (cy + ph_ / 2 - by0) * SS), 50 * SS, outline=T["sub"], width=4 * SS)
         _TEXT.append((bx0, by0, bx1, by1)); pl = pl.resize((bx1 - bx0, by1 - by0), Image.LANCZOS); bg.paste(pl, (bx0, by0), pl)
         d = ImageDraw.Draw(bg)
-        d.text((W / 2, cy), badge, font=fb, fill=T["sub"], anchor="mm")
+        a, de = fb.inter.getmetrics(); fb.draw(d, (W - tw) / 2, cy + (a - de) / 2, badge, T["sub"])
     _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
     _small(bg, kind, [win.getchannel("A")])
     bg.save(out, "PNG", optimize=True)
@@ -136,8 +138,11 @@ def _aa_ellipse(lay, cx, cy, r, col, width=0):
 SMALL = 60   # кола до цього радіуса відсуваються від підписів і телефонів (_small)
 _TEXT = []   # рамки рядків тексту поточного екрана
 
-def _line(d, xy, line, font, fill, anchor=None):
-    _TEXT.append(d.textbbox(xy, line, font=font, anchor=anchor)); d.text(xy, line, font=font, fill=fill, anchor=anchor)
+def _line(d, xy, line, font, fill):
+    """Рядок підпису; арабською — від правого краю"""
+    x, y = xy
+    if font.rtl: x = W - x - font.length(line)
+    _TEXT.append(font.draw(d, x, y + font.inter.getmetrics()[0], line, fill))
 
 def _small(bg, kind, wins):
     """Дрібні кола поточного екрана: якщо коло заходить на текст чи телефон, воно зсувається на найближче вільне місце"""
@@ -184,8 +189,8 @@ def _bg(kind):
 
 def _text(bg, title, sub, y0, y1):
     d = ImageDraw.Draw(bg)
-    ft, fs = ImageFont.truetype(FONT.format("ExtraBold"), 132), ImageFont.truetype(FONT.format("Medium"), 58)
-    tl, sl = wrap(d, title, ft, W - 200), (wrap(d, sub, fs, W - 240) if sub else [])
+    ft, fs = Font(LANG, "ExtraBold", 132), Font(LANG, "Medium", 58)
+    tl, sl = ft.wrap(title, W - 200), (fs.wrap(sub, W - 240) if sub else [])
     block = len(tl) * 150 + (10 + 74 * len(sl) if sl else 0) - 18
     y = y0 + (y1 - y0 - block) // 2
     for line in tl: _line(d, (100, y), line, ft, T["title"]); y += 150
@@ -216,17 +221,34 @@ def compose_fade(src, out, title, sub=""):
     _small(bg, "fade", _WINS[-1:])
     bg.save(out, "PNG", optimize=True)
 
-# підписи для всіх мов (поки пропозиція)
+# підписи для всіх мов; порядок: заголовок, підзаголовок, (Головна) таблетка сумісності
 CAPTIONS = {
-    "en-US": {"home": ("Install watch faces in one tap", "Right from your iPhone", "For Smart Band 10 & 11"), "store": ("Find your watch face", "Pick one and install it"), "face": ("See it before you install", "Preview, details, one tap"), "editor": ("Design your own face", "Edit it right on your iPhone")},
+    "en": {"home": ("Install watch faces in one tap", "Right from your iPhone", "For Smart Band 10 & 11"), "store": ("Find your watch face", "Pick one and install it"), "face": ("See it before you install", "Preview, details, one tap"), "editor": ("Design your own face", "Edit it right on your iPhone")},
     "uk": {"home": ("Встановлюйте циферблати одним дотиком", "Прямо з iPhone", "Для Smart Band 10 & 11"), "store": ("Знайдіть свій циферблат", "Оберіть і встановіть"), "face": ("Дивіться перед встановленням", "Перегляд, подробиці, один дотик"), "editor": ("Створіть свій циферблат", "Редагуйте просто на iPhone")},
-    "ru": {"home": ("Устанавливайте циферблаты одним касанием", "Прямо с iPhone", "Для Smart Band 10 & 11"), "store": ("Найдите свой циферблат", "Выберите и установите"), "face": ("Смотрите перед установкой", "Просмотр, подробности, одно касание"), "editor": ("Создайте свой циферблат", "Редактируйте прямо на iPhone")},
+    "ru": {"home": ("Устанавливайте циферблаты в одно касание", "Прямо с iPhone", "Для Smart Band 10 & 11"), "store": ("Найдите свой циферблат", "Выберите и установите"), "face": ("Смотрите перед установкой", "Просмотр, детали, одно касание"), "editor": ("Создайте свой циферблат", "Редактируйте прямо на iPhone")},
+    "ja": {"home": ("文字盤を\nワンタップで\nインストール", "iPhoneから直接", "Smart Band 10 & 11対応"), "store": ("お気に入りの\n文字盤を見つけよう", "選んでインストール"), "face": ("インストール前に\nチェック", "プレビュー、詳細、ワンタップ"), "editor": ("自分だけの\n文字盤を作ろう", "iPhoneで直接編集")},
+    "fr": {"home": ("Installez des cadrans en un geste", "Directement depuis l’iPhone", "Pour Smart Band 10 & 11"), "store": ("Trouvez votre cadran", "Choisissez et installez"), "face": ("Regardez avant d’installer", "Aperçu, détails, un geste"), "editor": ("Créez votre propre cadran", "Modifiez-le sur l’iPhone")},
+    "de": {"home": ("Zifferblätter mit einem Tipp installieren", "Direkt vom iPhone", "Für Smart Band 10 & 11"), "store": ("Finde dein Zifferblatt", "Auswählen und installieren"), "face": ("Erst ansehen, dann installieren", "Vorschau, Details, ein Tipp"), "editor": ("Gestalte dein Zifferblatt", "Direkt auf dem iPhone bearbeiten")},
+    "pl": {"home": ("Instaluj tarcze jednym dotknięciem", "Prosto z iPhone’a", "Do Smart Band 10 & 11"), "store": ("Znajdź swoją tarczę", "Wybierz i zainstaluj"), "face": ("Zobacz przed instalacją", "Podgląd, szczegóły, jedno dotknięcie"), "editor": ("Stwórz własną tarczę", "Edytuj prosto na iPhonie")},
+    "zh": {"home": ("一键安装表盘", "直接用 iPhone 操作", "适用于 Smart Band 10 & 11"), "store": ("找到你的表盘", "选择并安装"), "face": ("安装前先预览", "预览、详情、一键安装"), "editor": ("设计你的专属表盘", "直接在 iPhone 上编辑")},
+    "es": {"home": ("Instala esferas con un toque", "Directamente desde el iPhone", "Para Smart Band 10 & 11"), "store": ("Encuentra tu esfera", "Elige e instala"), "face": ("Mírala antes de instalarla", "Vista previa, detalles, un toque"), "editor": ("Crea tu propia esfera", "Edítala en el iPhone")},
+    "pt": {"home": ("Instale mostradores com um toque", "Direto do iPhone", "Para Smart Band 10 & 11"), "store": ("Encontre seu mostrador", "Escolha e instale"), "face": ("Veja antes de instalar", "Prévia, detalhes, um toque"), "editor": ("Crie seu próprio mostrador", "Edite direto no iPhone")},
+    "it": {"home": ("Installa quadranti con un tocco", "Direttamente da iPhone", "Per Smart Band 10 & 11"), "store": ("Trova il tuo quadrante", "Scegli e installa"), "face": ("Guardalo prima di installarlo", "Anteprima, dettagli, un tocco"), "editor": ("Crea il tuo quadrante", "Modificalo su iPhone")},
+    "tr": {"home": ("Saat yüzlerini tek dokunuşla yükleyin", "Doğrudan iPhone’dan", "Smart Band 10 & 11 için"), "store": ("Saat yüzünüzü bulun", "Seçin ve yükleyin"), "face": ("Yüklemeden önce görün", "Önizleme, ayrıntılar, tek dokunuş"), "editor": ("Saat yüzünüzü tasarlayın", "Doğrudan iPhone’da düzenleyin")},
+    "ko": {"home": ("워치 페이스를\n탭 한 번으로 설치", "iPhone에서 바로", "Smart Band 10 & 11용"), "store": ("내게 맞는\n워치 페이스 찾기", "고르고 설치하세요"), "face": ("설치 전에\n미리 보세요", "미리보기, 상세 정보, 탭 한 번"), "editor": ("나만의\n워치 페이스 만들기", "iPhone에서 바로 편집")},
+    "vi": {"home": ("Cài mặt đồng hồ chỉ với một chạm", "Ngay từ iPhone", "Cho Smart Band 10 & 11"), "store": ("Tìm mặt đồng hồ của bạn", "Chọn và cài đặt"), "face": ("Xem trước khi cài", "Hình ảnh, chi tiết, một chạm"), "editor": ("Tạo mặt đồng hồ của bạn", "Chỉnh sửa ngay trên iPhone")},
+    "id": {"home": ("Pasang tampilan jam sekali ketuk", "Langsung dari iPhone", "Untuk Smart Band 10 & 11"), "store": ("Temukan tampilan jam Anda", "Pilih dan pasang"), "face": ("Lihat sebelum memasang", "Pratinjau, detail, sekali ketuk"), "editor": ("Buat tampilan jam Anda", "Edit langsung di iPhone")},
+    "cs": {"home": ("Instalujte ciferníky jedním klepnutím", "Přímo z iPhonu", "Pro Smart Band 10 & 11"), "store": ("Najděte svůj ciferník", "Vyberte a nainstalujte"), "face": ("Prohlédněte si před instalací", "Náhled, podrobnosti, jedno klepnutí"), "editor": ("Vytvořte si vlastní ciferník", "Upravujte přímo na iPhonu")},
+    "ar": {"home": ("ثبّت واجهات الساعة بلمسة واحدة", "مباشرة من iPhone", "لأجهزة Smart Band 10 & 11"), "store": ("اعثر على واجهتك", "اختر وثبّت"), "face": ("شاهدها قبل التثبيت", "معاينة وتفاصيل ولمسة واحدة"), "editor": ("صمّم واجهتك الخاصة", "عدّلها مباشرة على iPhone")},
 }
 
 if __name__ == "__main__":
     if "--light" in sys.argv: sys.argv.remove("--light"); set_theme("light")
     if len(sys.argv) > 1 and sys.argv[1] == "--all":   # --all <папка зі знімками: <lang>/store.png …> <вихід>
+        only = sys.argv[4:]   # лише ці мови
         for lang, caps in CAPTIONS.items():
+            if only and lang not in only: continue
+            LANG = lang
             if not os.path.isdir(os.path.join(sys.argv[2], lang)): continue   # цієї мови ще не знято
             os.makedirs(os.path.join(sys.argv[3], lang), exist_ok=True)
             for i, k in enumerate(("home", "store", "face", "editor"), 1):
