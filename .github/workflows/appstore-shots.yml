@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       langs: {description: "Мови (JSON)", default: '["uk","en","ru","ja","fr","de","pl","zh","es","pt","it","tr","ko","vi","id","cs","ar"]'}
+      screens: {description: "Екрани", default: "home store store2 face editor"}
 
 permissions:
   contents: read
@@ -42,6 +43,7 @@ jobs:
       - name: Shots
         env:
           LANGS: ${{ matrix.lang }}
+          SCREENS: ${{ inputs.screens }}
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; tar xzf app.tgz
           W=appstore/shots/www; mkdir -p out
@@ -68,7 +70,7 @@ jobs:
             esac
             case $l in zh) al=zh-Hans-CN;; *) al=$(echo $loc | tr _ -);; esac
             mkdir -p out/$l
-            for s in home store store2 face editor; do
+            for s in $SCREENS; do
               xcrun simctl terminate $D com.bandface.app 2>/dev/null || true
               xcrun simctl launch $D com.bandface.app -uitest-reset -AppleLanguages "($al)" -AppleLocale $loc -appTheme dark -shot $s -shotLang $l
               case $s in home) t=12;; editor) t=35;; *) t=18;; esac; sleep $t
