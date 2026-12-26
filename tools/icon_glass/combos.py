@@ -58,4 +58,4 @@ icon = lambda a, b, l, r: two(lambda th: band(1, 0, th, op=.9, straps=(a[th], b[
 TILT = ((25, 25), (25, 0), (0, 25), (0, 0), (12, 12), (35, 35), (25, -25), (-25, -25))
 COLOR = ((AMBER, AMBER), (TEAL, TEAL), (AMBER, TEAL), (TEAL, AMBER), (SKY, INDIGO), (AMBER, INDIGO), (INDIGO, INDIGO), (GREEN, GREEN), (LILAC, LILAC), (CORAL, CORAL), (SAND, SAND), (GREY, GREY))
 PAIR = ((CORAL, INDIGO), (INDIGO, AMBER), (AMBER, CORAL), (CORAL, AMBER), (CORAL, TEAL), (SAND, INDIGO), (AMBER, GREEN), (AMBER, LILAC), (LILAC, AMBER), (CORAL, LILAC), (SKY, GREEN), (INDIGO, SKY))
-build(sys.argv[1], {'s1': icon(SKY, SKY, 25, 25)})                       # решта одноколірних є в COLOR; TILT, COLOR, PAIR: попередні добірки
+build(sys.argv[1], {'final': icon(CORAL, CORAL, 25, 25)})                 # вибір автора: кораловий, 25°, капсули 95 %; TILT, COLOR, PAIR: попередні добірки

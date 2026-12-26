@@ -10,6 +10,11 @@ on:
         type: choice
         options: [make.py, concepts.py, combos.py]
         default: make.py
+      scale:
+        description: "Масштаб (1: 1024, 2: 2048); 2 малює ще й прозорий та тонований вигляд"
+        type: choice
+        options: ["1", "2"]
+        default: "1"
 
 permissions:
   contents: read
@@ -29,8 +34,11 @@ jobs:
           echo "$T"; mkdir -p out; { "$T" --version; "$T" --help; } > out/help.txt 2>&1 || true; cat out/help.txt
           python3 tools/icon_glass/${{ inputs.script }} icons
           for i in icons/*.icon; do n=$(basename "$i" .icon)
-            "$T" "$i" --export-image --output-file "out/$n.png" --platform iOS --rendition Default --width 1024 --height 1024 --scale 1 \
+            "$T" "$i" --export-image --output-file "out/$n.png" --platform iOS --rendition Default --width 1024 --height 1024 --scale ${{ inputs.scale }} \
               || "$T" "$i" --export-preview iOS Light 1024 1024 1 "out/$n.png" || echo "FAILED $n"
+            [ "${{ inputs.scale }}" = 2 ] || continue
+            case "$n" in *-D) M=Dark;; *) M=Light;; esac
+            for r in Clear Tinted; do "$T" "$i" --export-image --output-file "out/$n-$r.png" --platform iOS --rendition $r$M --width 1024 --height 1024 --scale 1 || echo "FAILED $n $r$M"; done
           done
           ls -l out
       - uses: actions/upload-artifact@v4
