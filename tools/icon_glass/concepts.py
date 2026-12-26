@@ -36,14 +36,14 @@ def fan(l, r, c, t): return [G((circ(512, 412, 42), t, 1), (circ(512, 548, 42), 
 smile = [(512 + 118 * math.sin(a / 100), 520 + 118 * math.cos(a / 100)) for a in range(-105, 106, 3)]
 def face(b, e): return [G((pill(425, 420, 66, 150), e, 1), (pill(599, 420, 66, 150), e, 1), (stroke(smile, 50), e, 1), spec='inside', shadow=0), G((pill(512, 512, 440, 800), b, .94))]
 def blocks(a, b, c, d):
-    r = 40; return [G((rr(292, 112, 206, 470, 206, r, r, r), a, .92), (rr(526, 112, 206, 262, r, 206, r, r), b, .92), (rr(526, 402, 206, 180, r), c, .92), (rr(292, 610, 440, 302, r, r, 220, 220), d, .92))]
+    r = 40; return [G((rr(292, 112, 206, 470, 166, r, r, r), a, .92), (rr(526, 112, 206, 262, r, 166, r, r), b, .92), (rr(526, 402, 206, 180, r), c, .92), (rr(292, 610, 440, 302, r, r, 220, 220), d, .92))]
 def letter(s, u, l):
     D = lambda x1, y, h, w: rr(262, y, x1 - 262, h, w / 2, h / 2, h / 2, w / 2) + rr(262 + w, y + w, x1 - 262 - 2 * w, h - 2 * w, 30, (h - 2 * w) / 2, (h - 2 * w) / 2, 30)
     return [G((rr(262, 132, 150, 760, 75), s, .86)), G((D(712, 132, 404, 126), u, .86)), G((D(768, 488, 404, 126), l, .86))]
 def view(sky, sun, back, front):
     hill = lambda a, c1, c2, b: 'M282 %d C%s %sV682A230 230 0 0 1 282 682Z' % (a, n(*c1) + ' ' + n(*c2), n(742, b))
     return [G((hill(700, (400, 600), (560, 860), 690), front, .95)), G((hill(560, (400, 700), (560, 440), 540), back, .92)), G((circ(585, 345, 92), sun, 1)), G((pill(512, 512, 460, 800), sky, .95))]
-def arcs(o, i, tr): return [G((stroke(track(236, 556, .56), 104), i, .95), (stroke(track(472, 792, .78), 104), o, .95)), G((stroke(track(236, 556, .9995), 104), tr, .16), (stroke(track(472, 792, .9995), 104), tr, .16), spec=False, shadow=0)]
+def arcs(o, i, tr): return [G((stroke(track(214, 504, .56), 94), i, .95), (stroke(track(428, 718, .78), 94), o, .95)), G((stroke(track(214, 504, .9995), 94), tr, .16), (stroke(track(428, 718, .9995), 94), tr, .16), spec=False, shadow=0)]
 W, B = ('FFFFFF', 'ECEDF1'), ('26262A', '0E0E10')
 ICONS = {
     'fan': ((W, fan(('6FB0B8', '3C7F8A'), ('EDB95A', 'CF8E2E'), ('3A3A3F', '1B1B1E'), 'FFFFFF')), (B, fan(('6FB6BF', '3F8893'), ('F0BE62', 'CF9234'), ('FFFFFF', 'DCDCE1'), '1B1B1E'))),
