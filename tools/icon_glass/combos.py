@@ -11,11 +11,12 @@ def view(cx, cy, w, h, pal, side, k1, k2, sun, *rot):                 # екра
     r = w / 2; x0, x1, yb = cx - r, cx + r, cy + h / 2 - r
     def hill(k, a, b): y = cy + h * k; return 'M%sC%sV%.2fA%s 0 0 1 %sZ' % (n(x0, y + a), n(x0 + w * .3, y + a + h * .1, x0 + w * .6, y - h * .1, x1, y + b), yb, n(r, r), n(x0, yb))
     return [(hill(k2, 0, 0), pal[3], .95, *rot), (hill(k1, 0, -h * .02), pal[2], .92, *rot), (circ(cx + side * w * sun[0], cy - h * sun[1], w * sun[2]), pal[1], 1, *rot), (pill(cx, cy, w, h), pal[0], .95, *rot)]
-def band(s, dy, th, body=None, op=.77):                              # графітовий браслет: цифри, ділянка перетину, корпус, ремінець
+STRAPS = ['M' + q for q in STRAP.split('M')[1:]]                       # верхній і нижній ремінець окремо
+def band(s, dy, th, body=None, op=.77, straps=None):                              # графітовий браслет: цифри, ділянка перетину, корпус, ремінець
     t = 'translate(512 %s) scale(%s) translate(-512 -512)' % (512 + dy, s); dark = th == 'D'
     c = (('FFFFFF', 'E4E4E8'), ('C4C4CA', '96969D'), '141416') if dark else (('2A2A2D', '121214'), ('A9A9B0', '85858C'), 'FFFFFF')
     return [G((TIME, body[1] if body else c[2], .97, t), spec='inside', shadow=0), G((LENS, 'FFFFFF' if dark else '000000', .22 if dark else .2, t), spec=False, shadow=0),
-            G(*(body[0] if body else [(rr(300.4, 180.8, 423.2, 662.4, 211.6), c[0], op, t)]), shadow=.5), G((STRAP, c[1], op if not body else .77, t), shadow=.3)]
+            G(*(body[0] if body else [(rr(300.4, 180.8, 423.2, 662.4, 211.6), c[0], op, t)]), shadow=.5), G(*[(q, k, .9, t) for q, k in zip(STRAPS, straps)] if straps else [(STRAP, c[1], op if not body else .77, t)], shadow=.3)]
 def fan(w, h, cy, a, py, k=(.06, .2), sun=(.12, .27, .17)):
     q = lambda s: 'rotate(%s 512 %s)' % (s * a, py)
     return G(*view(512, cy, w, h, DAY, -1, *k, sun, q(-1)), *view(512, cy, w, h, NIGHT, 1, *k, sun, q(1)), shadow=.4)
@@ -40,4 +41,5 @@ def strips(th, even=False):                                                     
 def back(even=False):
     q = move(even); k, sun = ((.06, .16), (.34, .2, .115)) if even else ((.04, .15), (.22, .2, .115))
     return G(*view(512, 512, *CAP, DAY, -1, *k, sun, q(-1)), *view(512, 512, *CAP, NIGHT, 1, *k, sun, q(1)), shadow=.4)
-build(sys.argv[1], {'%s%d' % (n_, e): two(lambda th: band(1, 0, th, op=.9) + [f(th, e)]) for e in (0,) for n_, f in (('scene', lambda th, e: back(e)), ('color', strips))})
+TEAL = {'L': ('6FB0B8', '3C7F8A'), 'D': ('6FB6BF', '3F8893')}; AMBER = {'L': ('EDB95A', 'CF8E2E'), 'D': ('F0BE62', 'CF9234')}   # кольори віяла «Кольори»
+build(sys.argv[1], {n_: two(lambda th: band(1, 0, th, op=.9, straps=(a[th], b[th])) + [back()]) for n_, a, b in (('both', TEAL, AMBER), ('teal', TEAL, TEAL), ('amber', AMBER, AMBER))})
