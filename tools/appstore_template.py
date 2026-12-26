@@ -140,7 +140,7 @@ def _line(d, xy, line, font, fill, anchor=None):
     _TEXT.append(d.textbbox(xy, line, font=font, anchor=anchor)); d.text(xy, line, font=font, fill=fill, anchor=anchor)
 
 def _small(bg, kind, wins):
-    """Дрібні кола поточного екрана: якщо коло торкається тексту чи телефона, воно зсувається на найближче вільне місце"""
+    """Дрібні кола поточного екрана: якщо коло заходить на текст чи телефон, воно зсувається на найближче вільне місце"""
     busy = Image.new("L", (W, H), 0); d = ImageDraw.Draw(busy)
     for b in _TEXT: d.rectangle(b, fill=255)
     for m in wins: busy.paste(255, (0, 0), m.point(lambda v: 255 if v > 8 else 0))
@@ -153,7 +153,9 @@ def _small(bg, kind, wins):
         for sx, sy in shifts:
             x, y = cx + sx, cy + sy
             if (sx or sy) and not (q <= x <= W - q and q <= y <= H - q): continue
-            if busy.crop((x - q, y - q, x + q, y + q)).getbbox() is None:
+            m = q if sx or sy else r   # схвалене місце лишається, якщо коло не заходить на текст чи телефон; нове — із запасом
+            if busy.crop((x - m, y - m, x + m, y + m)).getbbox() is None:
+                if sx or sy: print(f"{kind}: коло ({cx}, {cy}) зсунуто на ({sx}, {sy})")
                 _aa_ellipse(lay, x, y, r, col, w); d.ellipse((x - q, y - q, x + q, y + q), fill=255); break
     bg.paste(lay, (0, 0), lay)
 
