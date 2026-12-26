@@ -21,14 +21,16 @@ COLORS = {
     'magenta': (('A6437C', '782657', 'D487B3', 'B05F8F', 'FFF0F8'), ('F8D2E6', 'E8A8CA', 'B5578F', '8A3B6B', '471032')),
     'teal': (('277C8A', '12525E', '70B3BD', '4A8D98', 'EDFCFE'), ('CAEBEF', '9AD1D8', '4692A0', '2C6D79', '0C353D')),
     'amber': (('35302A', '191613', 'F2C245', 'CF962B', 'FFD45C'), ('F9DA74', 'E5B23F', '6B5326', '463617', '2A1E08'))}
-BODY, STRAP, LENS, TIME = .77, .77, .22, .96
+BODY, STRAP, LENS, TIME = .77, .77, {'L': .2, 'D': .22}, .96
 fill = lambda a, b: {'linear-gradient': [rgb(a), rgb(b)], 'orientation': {'start': {'x': .5, 'y': 0}, 'stop': {'x': .5, 'y': 1}}}
 def group(name, f, opacity, shadow):
     return {'name': name, 'layers': [{'name': name, 'image-name': name + '.svg', 'fill': f, 'glass': True, 'opacity': opacity}],
             'shadow': {'kind': 'neutral', 'opacity': shadow}, 'specular': True, 'translucency': {'enabled': False, 'value': 0}}
-# світліша ділянка там, де ремінець заходить під корпус; під цифри він не доходить
-LENS_GROUP = {'name': 'lens', 'layers': [{'name': 'lens', 'image-name': 'lens.svg', 'fill': {'solid': rgb('FFFFFF')}, 'glass': False, 'opacity': LENS}],
-              'shadow': {'kind': 'none', 'opacity': 0}, 'specular': False, 'translucency': {'enabled': False, 'value': 0}}
+# ділянка, де ремінець заходить під корпус; під цифри він не доходить. На темному тлі вона світліша за корпус, на світлому темніша:
+# так видно крізь скло, що ремінець під корпусом, а не над ним
+def lens(th):
+    return {'name': 'lens', 'layers': [{'name': 'lens', 'image-name': 'lens.svg', 'fill': {'solid': rgb('000000' if th == 'L' else 'FFFFFF')}, 'glass': False, 'opacity': LENS[th]}],
+            'shadow': {'kind': 'none', 'opacity': 0}, 'specular': False, 'translucency': {'enabled': False, 'value': 0}}
 # цифри: блік усередині й без тіні в обох темах, інакше генератор обводить їх каймою зовні (край розмитий, а білі здаються більшими за темні)
 def time(t):
     g = group('time', {'solid': rgb(t)}, TIME, 0); g.update({'specular': 'inside', 'shadow': {'kind': 'none', 'opacity': 0}})
@@ -38,6 +40,6 @@ for n, themes in COLORS.items():
         d = os.path.join(sys.argv[1], '%s-%s.icon' % (n, th)); os.makedirs(d + '/Assets')
         for f in (bg, 'body.svg', 'strap.svg', 'lens.svg', 'time.svg'): shutil.copy(os.path.join(L, f), d + '/Assets')
         json.dump({'fill': {'solid': 'extended-gray:%s,1.00000' % ('0.97000' if th == 'L' else '0.10000')},
-                   'groups': [time(t), LENS_GROUP, group('body', fill(b1, b2), BODY, .5), group('strap', fill(s1, s2), STRAP, .3),
+                   'groups': [time(t), lens(th), group('body', fill(b1, b2), BODY, .5), group('strap', fill(s1, s2), STRAP, .3),
                               {'name': 'bg', 'layers': [{'name': 'bg', 'image-name': bg, 'glass': False}], 'shadow': {'kind': 'none', 'opacity': 0}, 'translucency': {'enabled': False, 'value': 0}, 'specular': False}],
                    'supported-platforms': {'squares': 'shared'}}, open(d + '/icon.json', 'w'), indent=2)
