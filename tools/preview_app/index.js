@@ -1,6 +1,7 @@
 // Сторінка міні-застосунку «превʼю на браслеті»: картинка з телефона на весь екран.
-// Поки вантажиться — кільце точно по центру екрана, а попередня картинка затемнена; до першої картинки — start.jpg
-// (значок і назва, без кільця).
+// Поки вантажиться — кільце точно по центру екрана: на чорному, а якщо картинка вже була — на ній, затемненій.
+// start.jpg (значок і назва) — лише коли застосунок відкрили на браслеті вручну. Хто відкрив, браслет не каже, тож дивимось,
+// чи озвався телефон: після запуску він пише одразу (S або P0 раз на 0,5 с), а мовчить довше за MANUAL мс — відкрили вручну.
 // Телефон → браслет (текст):
 //   S<n>:<ключ>                    показати збережену картинку (немає — відповідь m<n>)
 //   I<n>:<ext>:<байтів>[:<ключ>]   початок картинки; з ключем вона зберігається на наступні рази
@@ -47,15 +48,15 @@ export default function (g, e2, m3, exp, a5) {
     return at
   }
 
-  var DIR = 'internal://files/', KEEP = 40, START = '/common/start.jpg', SILENCE = 11000, LOST = 4000, none = function () {}
+  var DIR = 'internal://files/', KEEP = 40, START = '/common/start.jpg', SILENCE = 11000, MANUAL = 1200, LOST = 4000, none = function () {}
 
   function vm(mod) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
     Object.defineProperty(mod.exports, '__esModule', { value: true })
     mod.exports.default = {
-      private: { src: START, shown: false, busy: false, percent: 0, note: '' },
+      private: { src: '', start: false, shown: false, busy: false, percent: 0, note: '' },
       onInit() {
-        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = START; this.due = false; this.gone = false; this.tick = 0; this.hold = 0
+        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = ''; this.due = false; this.called = false; this.gone = false; this.tick = 0; this.hold = 0
         this.heard = Date.now()
         if (!link || !file) { this.note = 'no ' + fails.join(' '); return }
         try {
@@ -69,6 +70,7 @@ export default function (g, e2, m3, exp, a5) {
           this.say('hello')
         } catch (x) { this.note = '' + x }
         this.watch()
+        later(() => { if (!this.called) this.start = true }, MANUAL)
         later(() => this.tidy(), 5000)
       },
       onShow() { this.on = true; this.awake(true) },
@@ -92,11 +94,11 @@ export default function (g, e2, m3, exp, a5) {
         if (typeof d !== 'string') d = d && d.t !== undefined ? d.t : JSON.stringify(d)
         if (d[0] === '{') d = JSON.parse(d).t
         var k = d[0], p = d.indexOf(':')
+        if (!this.called && 'SIPD'.indexOf(k) >= 0) { this.called = true; this.start = false; this.busy = true }
         if (k === 'D') return this.part(d, p)
         if (k === 'K') { this.hold = 0; return }
         if (k === 'H') { this.hold = d.slice(1) * 1000; return this.say('h' + d.slice(1)) }
         if (k === 'X') return this.quit()
-        if (!this.shown) this.busy = true
         if (k === 'P') return this.say('p' + d.slice(1, p) + ':' + d.length)
         var h = d.slice(1).split(':')
         this.n = h[0]
@@ -143,7 +145,7 @@ export default function (g, e2, m3, exp, a5) {
         this.due = true
         this.src = uri; this.shown = true
       },
-      // «завантажено» приходить і для start.jpg, і для картинки, до якої повернулись: на них не відповідаємо
+      // «завантажено» приходить і для картинки, до якої повернулись: на неї не відповідаємо
       done() {
         if (!this.due) return
         this.due = false
@@ -154,11 +156,11 @@ export default function (g, e2, m3, exp, a5) {
       settle() { this.percent = 0; this.busy = false },
       // пошкоджений збережений файл прибираємо й повертаємо попередню картинку: телефон надішле його знову
       bad() {
-        if (this.src === START) return
+        if (!this.src) return
         this.due = false
         this.drop(this.src)
         this.temp = this.old; this.old = ''
-        this.src = this.back; this.shown = this.src !== START; this.back = START
+        this.src = this.back; this.shown = !!this.src; this.back = ''; this.busy = !this.shown
         this.say('e' + this.n + ':image')
       },
       drop(uri) { if (uri) try { file.delete({ uri: uri, success: none, fail: none }) } catch (x) {} },
@@ -188,17 +190,17 @@ export default function (g, e2, m3, exp, a5) {
   function template(t) {
     var e = t || this
     var el = function (tag, opts, kids) { return aiot.__ce__(tag, { __vm__: e, __opts__: opts }, kids || []) }
-    // кільце на затемненій попередній картинці; на start.jpg його немає
-    var wait = aiot.__ci__({ __vm__: e, __opts__: { shown: function () { return e.busy && e.shown } } }, function () {
-      return [el('div', { classList: ['mid', 'dim'] }, [
-        el('div', { classList: ['plate'] }, [el('progress', { classList: ['ring'], type: 'arc', percent: function () { return e.percent } })])
-      ])]
-    })
+    var when = function (test, kids) { return aiot.__ci__({ __vm__: e, __opts__: { shown: test } }, kids) }
     return el('stack', { classList: ['page'] }, [
       el('image', { classList: ['pic'], src: function () { return e.src },
         events: { complete: function (x) { return e.done(x) }, error: function (x) { return e.bad(x) } } }),
-      wait,
-      aiot.__ci__({ __vm__: e, __opts__: { shown: function () { return !!e.note } } }, function () {
+      when(function () { return e.start }, function () { return [el('image', { classList: ['pic'], src: START })] }),
+      when(function () { return e.busy }, function () {
+        return [el('div', { classList: ['mid', 'dim'] }, [
+          el('div', { classList: ['plate'] }, [el('progress', { classList: ['ring'], type: 'arc', percent: function () { return e.percent } })])
+        ])]
+      }),
+      when(function () { return !!e.note }, function () {
         return [el('div', { classList: ['mid'] }, [el('text', { classList: ['note'], value: function () { return e.note } })])]
       })
     ])
