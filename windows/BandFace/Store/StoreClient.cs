@@ -322,20 +322,31 @@ namespace BandFace.Store
     /// <summary>Вибір варіанта, як в iOS: пристрій → мова Windows → «для всіх інших»; серед них — збіг формату часу</summary>
     static class StoreVariants
     {
-        /// <summary>Мови користувача: мова інтерфейсу Windows, далі мова регіону</summary>
+        /// <summary>Мови користувача: мова програми, далі мови з налаштувань Windows по порядку (не читаються — мова регіону)</summary>
         public static List<string> Languages
         {
             get
             {
                 var r = new List<string>();
-                foreach (var c in new[] { CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture })
+                foreach (var tag in new[] { CultureInfo.CurrentUICulture.Name }.Concat(SystemLanguages.Value))
                 {
-                    var code = c.TwoLetterISOLanguageName.ToLowerInvariant();
-                    if (code.Length == 2 && !r.Contains(code)) r.Add(code);
+                    var code = tag.Split('-')[0].ToLowerInvariant();
+                    if (code.Length > 0 && !r.Contains(code)) r.Add(code);
                 }
                 return r;
             }
         }
+
+        static readonly Lazy<string[]> SystemLanguages = new Lazy<string[]>(() =>
+        {
+            try
+            {
+                var l = Windows.System.UserProfile.GlobalizationPreferences.Languages.ToArray();
+                if (l.Length > 0) return l;
+            }
+            catch { }
+            return new[] { CultureInfo.CurrentCulture.Name };
+        });
 
         /// <summary>Порядок дати: "mdy" (місяць перед днем, як у США) або "dmy". За короткою датою Windows; якщо вона
         /// починається з року (Швеція, Канада) — за датою словами («26 грудня» чи «December 26»)</summary>
@@ -379,10 +390,9 @@ namespace BandFace.Store
             var variants = ForBand(e, band);
             if (!band.HasValue) { var b10 = ForBand(e, 10); if (b10.Count > 0) variants = b10; }
             var all = variants.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
-            // мова програми; немає такої версії — англійська з тим порядком дати, що у Windows; одна англійська — для всіх
+            // мова програми, далі друга мова; немає таких версій — англійська з тим порядком дати, що у Windows; одна англійська — для всіх
             var english = DateOrder == "mdy" ? new[] { "en-US", "en" } : new[] { "en", "en-US" };
-            string lang = Languages.FirstOrDefault() ?? "en";
-            foreach (var g in lang == "en" ? english : new[] { lang }.Concat(english))
+            foreach (var g in Languages.Take(2).Append("en").SelectMany(l => l == "en" ? english : new[] { l }))
             {
                 var match = all.Where(k => Group(variants[k]) == g).ToList();
                 if (match.Count == 0) match = all.Where(k => variants[k].Langs.Contains(g) && Group(variants[k]) != "en-US").ToList();   // додаткові мови варіанта
