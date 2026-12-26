@@ -21,7 +21,7 @@ jobs:
           T="$XC/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
           [ -x "$T" ] || T=$(find "$XC" -name ictool -type f | head -1)
           mkdir -p out; python3 tools/icon_glass/edges.py
-          cd tools/icon_glass; cp -R AppIcon.icon test/v/V0.icon
+          cd tools/icon_glass
           for i in test/v/*.icon; do n=$(basename "$i" .icon)
             for r in Default Dark; do
               "$T" "$i" --export-image --output-file "$GITHUB_WORKSPACE/out/$n-$r-1024.png" --platform iOS --rendition $r --width 1024 --height 1024 --scale 2 || echo "FAILED $n $r"

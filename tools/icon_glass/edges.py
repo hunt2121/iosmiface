@@ -27,13 +27,18 @@ def seams(n):                                    # зовнішній конту
         put(n, far, f'{top}V{low}')
         m = re.fullmatch(r'M.*?A(\S+) \S+ 0 0 1 (\S+) (\S+)V.*', path(n, sky)); r, y = float(m[1]), float(m[3])
         put(n, sky, f'M{x0} {y}A{r} {r} 0 0 1 {x0 + r:.2f} {y - r:.2f}H{x1 - r:.2f}A{r} {r} 0 0 1 {x1} {y}V{hill}')
+CUT = {'g4-1': (691.7 - 438.5) / (816 - 438.5), 'g4-3': (629 - 208) / (816 - 208),      # нова висота шару / стара: градієнт іде по висоті шару,
+       'g4-5': (691.5 - 449.9) / (816 - 449.9), 'g4-7': (617.4 - 208) / (816 - 208)}     # тож кінцевий колір беремо той, що був на місці зрізу
+def tone(J):
+    for l in J['groups'][3]['layers']:
+        if l['name'] in CUT:
+            g = l['fill']['linear-gradient']; a, b = ([float(x) for x in c[5:].split(',')] for c in g)
+            g[1] = 'srgb:' + ','.join(f'{p + (q - p) * CUT[l["name"]]:.5f}' for p, q in zip(a, b))
 def path(n, name): return re.search(r' d="([^"]*)"', open(f'test/v/{n}.icon/Assets/{name}.svg').read())[1]
 def put(n, name, d):
     f = f'test/v/{n}.icon/Assets/{name}.svg'; s = open(f).read(); open(f, 'w').write(re.sub(r' d="[^"]*"', f' d="{d}"', s))
-V = {'V1': [colour], 'V2': [colour, solid], 'V3': [colour, solid, details], 'V4': [colour, solid, details, flat(2, 3)],
-     'V5': [colour, solid, details, flat(1, 2, 3)], 'V6': [flat(1, 2, 3)],
-     'V7': [colour, solid], 'V8': [colour, solid, flat(2, 3)], 'V9': [colour, solid, details]}
-SEAMS = {'V7', 'V8', 'V9'}
+V = {'V0': [], 'V3': [colour, solid, details], 'V5': [colour, solid, flat(1, 2, 3), tone], 'V8': [colour, solid, flat(2, 3), tone]}
+SEAMS = {'V5', 'V8'}
 shutil.rmtree('test/v', ignore_errors=True); os.makedirs('test/v')
 t = names = ''
 for n, fs in V.items():
