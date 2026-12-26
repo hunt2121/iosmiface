@@ -30,7 +30,9 @@ public sealed class FakeBand : IBandTransport
     // застосунки .rpk і превʼю
     public readonly Dictionary<string, uint> Rpk = new Dictionary<string, uint>();
     public int RpkResult, AckDelayMs, AppDelayMs;
-    public bool AppRunning; public int Holds;
+    /// <summary>Застосунок відкривається не одразу (команди чекають у черзі); збережену картинку показує не одразу</summary>
+    public int AppStartMs, ShowDelayMs; List<string> _waiting;
+    public bool AppRunning; public int Holds, Launches;
     public readonly List<byte[]> Previews = new List<byte[]>();
     readonly Dictionary<string, byte[]> _cache = new Dictionary<string, byte[]>();
     string _installing, _picKey, _picNo; uint _installingVersion; byte[] _pic; int _got;
@@ -43,11 +45,12 @@ public sealed class FakeBand : IBandTransport
     /// <summary>Те, що робить міні-застосунок на браслеті</summary>
     void AppMessage(string t)
     {
+        if (_waiting != null) { _waiting.Add(t); return; }
         if (!AppRunning) return;
         if (t == "X") { AppRunning = false; return; }
-        if (t == "P0:") { Say("p0:"); return; }
+        if (t[0] == 'P') { Say("p" + t.Substring(1)); return; }
         if (t[0] == 'H') { Holds++; Say("h" + t.Substring(1)); return; }
-        if (t[0] == 'S') { var p = t.Substring(1).Split(':'); Say((_cache.ContainsKey(p[1]) ? "c" : "m") + p[0]); return; }
+        if (t[0] == 'S') { var p = t.Substring(1).Split(':'); var a = (_cache.ContainsKey(p[1]) ? "c" : "m") + p[0]; if (ShowDelayMs > 0) Task.Delay(ShowDelayMs).ContinueWith(_ => { lock (_parser) Say(a); }); else Say(a); return; }
         if (t[0] == 'I') { var p = t.Substring(1).Split(':'); _picNo = p[0]; _pic = new byte[int.Parse(p[2])]; _picKey = p.Length > 3 ? p[3] : null; _got = 0; return; }
         if (t[0] != 'D') return;
         int c = t.IndexOf(':'), at = int.Parse(t.Substring(1, c - 1));
@@ -141,7 +144,12 @@ public sealed class FakeBand : IBandTransport
                 _installing = c.Root.MessageAt(22, 2).String(1); _installingVersion = (uint)c.Root.VarintAt(22, 2, 2);
                 return Build(20, 1, w => w.WriteMessage(22, r => r.WriteMessage(3, m => m.WriteVarint(1, 0))));
             case "20/3": Rpk.Remove(c.Root.MessageAt(22, 5).String(1)); return null;
-            case "20/4": AppRunning = true; Say("p0:"); return null;
+            case "20/4":
+                Launches++; AppRunning = true;
+                if (AppStartMs == 0) { Say("p0:"); return null; }
+                _waiting = new List<string>();
+                Task.Delay(AppStartMs).ContinueWith(_ => { lock (_parser) { var all = _waiting; _waiting = null; Say("hello"); all.ForEach(AppMessage); } });
+                return null;
             case "20/7": return null;
             default: return Build(c.Type, c.Subtype);
         }
@@ -380,6 +388,25 @@ public class BandLinkTests
         await Faces(link);
         Assert.Equal(2, port.Opens);
         Assert.Equal(2, band.Opens);
+    }
+
+    /// <summary>Картинка вже збережена на браслеті: вдруге не передається, хоч застосунок відкривається повільно
+    /// (запізніла відповідь «відкрито» — не «картинки немає») і показує її не одразу</summary>
+    [Theory]
+    [InlineData(700, 60, false)]
+    [InlineData(0, 300, false)]
+    [InlineData(0, 300, true)]
+    public async Task SavedPreviewIsNotSentAgain(int startMs, int showMs, bool open)
+    {
+        var band = new FakeBand(Key); band.Rpk[BandLink.PreviewAppId] = 6; var link = Link(band); link.PreviewPingMs = 100;
+        await link.ShowPreviewAsync(new byte[3000], "a", Key);
+        if (open) await link.ShowPreviewAsync(new byte[2000], "b", Key); else await link.ClosePreviewAsync(Key);
+        int sent = band.Previews.Count, launches = band.Launches;
+        band.AppStartMs = startMs; band.ShowDelayMs = showMs;
+        await link.ShowPreviewAsync(new byte[3000], "a", Key);
+        await Task.Delay(400);
+        Assert.Equal(sent, band.Previews.Count);
+        Assert.Equal(launches + (open ? 0 : 1), band.Launches);
     }
 
     /// <summary>Band 11: після входу пауза, і лише тоді перша команда; у вже відкритому каналі паузи немає</summary>

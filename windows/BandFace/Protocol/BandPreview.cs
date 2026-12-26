@@ -42,9 +42,11 @@ namespace BandFace.Protocol
             bool alive = false;
             if (open)
             {
-                // ключ сам є перевіркою, що застосунок відкритий; без ключа — коротке запитання
-                await SayAsync(key != null ? "S" + Number + ":" + key : "P0:").ConfigureAwait(false);
+                // разом із ключем питаємо, чи застосунок відкритий: на це він відповідає одразу, навіть коли ще готує картинку
+                if (key != null) await SayAsync("S" + Number + ":" + key).ConfigureAwait(false);
+                await SayAsync("P" + Number + ":").ConfigureAwait(false);
                 var a = await AnswerAsync(PingWaitMs, "cmep").ConfigureAwait(false);
+                if (a != null && a[0] == 'p' && key != null) a = await SavedAsync(key, false).ConfigureAwait(false);
                 if (a != null) { if (a[0] == 'c') return; alive = true; }
             }
             Check();
@@ -54,8 +56,7 @@ namespace BandFace.Protocol
                 Check();
                 if (key != null)
                 {
-                    await SayAsync("S" + Number + ":" + key).ConfigureAwait(false);
-                    var a = await AnswerAsync(PingWaitMs, "cmep").ConfigureAwait(false);
+                    var a = await SavedAsync(key, true).ConfigureAwait(false);
                     if (a != null && a[0] == 'c') return;
                     Check();
                 }
@@ -70,6 +71,20 @@ namespace BandFace.Protocol
                 if (r == null) break;   // «e…» — картинка зіпсувалась у дорозі: ще раз
             }
             throw new PreviewException(PreviewFailure.NotShown);
+        }
+
+        /// <summary>Чи є картинка на браслеті: «c…» — уже видно, «m…» — немає, «e…» — зіпсована. Застосунок відкритий, тож мовчання
+        /// ще не означає, що картинки немає: питаємо знову, а не передаємо її вдруге. null — так і не відповів</summary>
+        async Task<string> SavedAsync(string key, bool ask)
+        {
+            for (int i = 0; i < 4; i++, ask = true)
+            {
+                if (ask) await SayAsync("S" + Number + ":" + key).ConfigureAwait(false);
+                var a = await AnswerAsync(PingWaitMs, "cme").ConfigureAwait(false);
+                if (a != null) return a;
+                Check();
+            }
+            return null;
         }
 
         void Check() { if (!IsCurrent()) throw new PreviewException(PreviewFailure.Superseded); }
@@ -107,7 +122,7 @@ namespace BandFace.Protocol
             throw new PreviewException(PreviewFailure.NotShown);
         }
 
-        /// <summary>Відповідь саме про цю картинку: «c&lt;n&gt;», «m&lt;n&gt;», «e&lt;n&gt;:…», а на «P0:» — «p0:…»</summary>
+        /// <summary>Відповідь саме про цю картинку: «c&lt;n&gt;», «m&lt;n&gt;», «e&lt;n&gt;:…», «p&lt;n&gt;:…»</summary>
         async Task<string> AnswerAsync(int timeoutMs, string kinds)
         {
             int end = Environment.TickCount + timeoutMs, left;
@@ -116,7 +131,7 @@ namespace BandFace.Protocol
                 var text = await NextAsync(left).ConfigureAwait(false);
                 if (string.IsNullOrEmpty(text)) { if (text == null) return null; continue; }
                 var id = text.Substring(1).Split(':')[0];
-                if (kinds.IndexOf(text[0]) >= 0 && (id == Number.ToString() || text.StartsWith("p0:", StringComparison.Ordinal))) return text;
+                if (kinds.IndexOf(text[0]) >= 0 && id == Number.ToString()) return text;
             }
             return null;
         }
