@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
 namespace BandFace
@@ -80,6 +81,26 @@ namespace BandFace
             if (h == IntPtr.Zero) return;
             int v = dark ? 1 : 0;
             DwmSetWindowAttribute(h, 20, ref v, 4);
+            var icon = WindowIcon();
+            if (window.Icon != icon) window.Icon = icon;
         }
+
+        static BitmapFrame iconDark, iconLight;
+
+        /// <summary>Значок вікна й панелі завдань: світлий чи темний за темою самої Windows (не за вибором у застосунку).
+        /// Файл програми та ярлики завжди з темним: їхній значок Windows за темою не міняє.</summary>
+        static BitmapFrame WindowIcon()
+        {
+            bool light = false;
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                    light = k != null && Convert.ToInt32(k.GetValue("SystemUsesLightTheme", 0)) == 1;
+            }
+            catch (Exception) { }
+            return light ? (iconLight ??= LoadIcon("app-light.ico")) : (iconDark ??= LoadIcon("app.ico"));
+        }
+
+        static BitmapFrame LoadIcon(string name) => BitmapFrame.Create(new Uri("pack://application:,,,/Assets/" + name), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
     }
 }
