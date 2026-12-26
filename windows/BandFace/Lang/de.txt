@@ -89,7 +89,6 @@ app.installOnDevice=Auf Gerät installieren
 app.openInEditor=Im Editor öffnen
 app.stopScan=Suche beenden
 app.about=Über
-app.signal=Signal vom Armband
 app.keyDesc=Geräteschlüssel: einfügen, in einer Datei suchen oder per QR holen
 app.logDesc=Verbindung und Installation, Entwicklermodus
 app.themeDesc=Hell, dunkel oder wie Windows

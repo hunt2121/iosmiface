@@ -102,7 +102,6 @@ namespace BandFace
             ["openInEditor"] = new[] { "Відкрити в редакторі", "Open in editor", "Открыть в редакторе" },
             ["stopScan"] = new[] { "Зупинити пошук", "Stop search", "Остановить поиск" },
             ["about"] = new[] { "Про застосунок", "About", "О приложении" },
-            ["signal"] = new[] { "Сигнал від браслета", "Signal from the band", "Сигнал от браслета" },
             ["keyDesc"] = new[] { "Auth key пристрою: вставити, знайти у файлі або отримати через QR", "Device auth key: paste, find in a file or get via QR", "Auth key устройства: вставить, найти в файле или получить через QR" },
             ["logDesc"] = new[] { "Події підключення й встановлення, режим розробника", "Connection and install events, developer mode", "События подключения и установки, режим разработчика" },
             ["themeDesc"] = new[] { "Світла, темна або як у Windows", "Light, dark or same as Windows", "Светлая, тёмная или как в Windows" },

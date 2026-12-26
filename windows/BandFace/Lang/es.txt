@@ -89,7 +89,6 @@ app.installOnDevice=Instalar en el dispositivo
 app.openInEditor=Abrir en el editor
 app.stopScan=Detener
 app.about=Acerca de
-app.signal=Señal de la pulsera
 app.keyDesc=Clave del dispositivo: pégala, búscala en un archivo u obtenla por QR
 app.logDesc=Conexión e instalación, modo desarrollador
 app.themeDesc=Claro, oscuro o como en Windows

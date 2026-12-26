@@ -38,8 +38,7 @@ public sealed class FakeBand : IBandTransport
     public FakeBand(byte[] key) { _key = key; }
 
     static ProtoWriter Id(ProtoWriter m, string id) => m.WriteMessage(1, a => a.WriteString(1, id).WriteBytes(2, new byte[] { 1, 2 }));
-    public void SayFrom(string app, string text) { lock (_parser) Say(text, app); }
-    void Say(string text, string app = BandLink.PreviewAppId) => SendCommand(Build(20, 9, w => w.WriteMessage(22, r => r.WriteMessage(9, m => Id(m, app).WriteString(2, "{\"t\":\"" + text + "\"}")))), true);
+    void Say(string text) => SendCommand(Build(20, 9, w => w.WriteMessage(22, r => r.WriteMessage(9, m => Id(m, BandLink.PreviewAppId).WriteString(2, "{\"t\":\"" + text + "\"}")))), true);
 
     /// <summary>Те, що робить міні-застосунок на браслеті</summary>
     void AppMessage(string t)
@@ -381,26 +380,6 @@ public class BandLinkTests
         await Faces(link);
         Assert.Equal(2, port.Opens);
         Assert.Equal(2, band.Opens);
-    }
-
-    /// <summary>Лампочка «Сигнал від браслета»: канал лишається відкритим, команда застосунку доходить; далі закривається сам</summary>
-    [Fact]
-    public async Task HeldPortReceivesSignal()
-    {
-        var band = new FakeBand(Key); var port = new FakePort(); var link = PortLink(band, port);
-        var got = new List<string>();
-        await link.RunAsync(Key, (s, reused) => { s.Incoming += c => { if (c.TextFromApp("test") is string t) got.Add(t); }; link.Hold(true); return Task.FromResult(0); });
-        await Task.Delay(300);
-        Assert.Equal(0, port.Closes);
-        await Faces(link);
-        band.SayFrom(BandLink.PreviewAppId, "p0:");
-        band.SayFrom("test", "signal");
-        for (int i = 0; i < 100 && got.Count == 0; i++) await Task.Delay(20);   // дані розбирає окремий потік
-        Assert.Equal(new[] { "signal" }, got);
-        Assert.Equal(1, port.Opens);
-        link.Hold(false);
-        await Task.Delay(300);
-        Assert.Equal(1, port.Closes);
     }
 
     /// <summary>Band 11: після входу пауза, і лише тоді перша команда; у вже відкритому каналі паузи немає</summary>

@@ -89,7 +89,6 @@ app.installOnDevice=Cihaza yükle
 app.openInEditor=Düzenleyicide aç
 app.stopScan=Aramayı durdur
 app.about=Hakkında
-app.signal=Bileklik sinyali
 app.keyDesc=Cihaz anahtarı: yapıştırın, dosyada bulun veya QR ile alın
 app.logDesc=Bağlantı ve yükleme, geliştirici modu
 app.themeDesc=Açık, koyu veya Windows gibi

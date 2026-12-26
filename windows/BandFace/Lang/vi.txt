@@ -89,7 +89,6 @@ app.installOnDevice=Cài lên thiết bị
 app.openInEditor=Mở trong trình sửa
 app.stopScan=Dừng tìm
 app.about=Giới thiệu
-app.signal=Tín hiệu từ vòng đeo
 app.keyDesc=Khóa thiết bị: dán, tìm trong tệp hoặc lấy qua QR
 app.logDesc=Kết nối và cài đặt, chế độ nhà phát triển
 app.themeDesc=Sáng, tối hoặc theo Windows

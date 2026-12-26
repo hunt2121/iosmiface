@@ -89,7 +89,6 @@ app.installOnDevice=Instalovat do zařízení
 app.openInEditor=Otevřít v editoru
 app.stopScan=Zastavit hledání
 app.about=O aplikaci
-app.signal=Signál z náramku
 app.keyDesc=Klíč zařízení: vložte, najděte v souboru nebo získejte přes QR
 app.logDesc=Připojení a instalace, režim vývojáře
 app.themeDesc=Světlý, tmavý nebo podle Windows

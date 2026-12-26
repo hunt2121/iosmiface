@@ -89,7 +89,6 @@ app.installOnDevice=デバイスにインストール
 app.openInEditor=エディタで開く
 app.stopScan=検索を停止
 app.about=アプリ情報
-app.signal=バンドからの信号
 app.keyDesc=デバイスの Auth key: 貼り付け、ファイルから検索、QR で取得
 app.logDesc=接続とインストールの記録、デベロッパモード
 app.themeDesc=ライト、ダーク、Windows と同じ

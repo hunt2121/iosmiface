@@ -89,7 +89,6 @@ app.installOnDevice=Zainstaluj na urządzeniu
 app.openInEditor=Otwórz w edytorze
 app.stopScan=Zatrzymaj
 app.about=O aplikacji
-app.signal=Sygnał z opaski
 app.keyDesc=Klucz urządzenia: wklej, znajdź w pliku lub pobierz przez QR
 app.logDesc=Połączenie i instalacja, tryb programisty
 app.themeDesc=Jasny, ciemny lub jak w Windows

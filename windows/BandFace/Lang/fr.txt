@@ -89,7 +89,6 @@ app.installOnDevice=Installer sur l'appareil
 app.openInEditor=Ouvrir dans l'éditeur
 app.stopScan=Arrêter
 app.about=À propos
-app.signal=Signal du bracelet
 app.keyDesc=Clé de l'appareil : coller, chercher dans un fichier ou obtenir par QR
 app.logDesc=Connexion et installation, mode développeur
 app.themeDesc=Clair, sombre ou comme Windows

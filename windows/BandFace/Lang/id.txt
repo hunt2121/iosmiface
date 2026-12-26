@@ -89,7 +89,6 @@ app.installOnDevice=Pasang di perangkat
 app.openInEditor=Buka di editor
 app.stopScan=Berhenti mencari
 app.about=Tentang
-app.signal=Sinyal dari gelang
 app.keyDesc=Kunci perangkat: tempel, cari di file, atau ambil lewat QR
 app.logDesc=Koneksi dan pemasangan, mode pengembang
 app.themeDesc=Terang, gelap, atau seperti Windows
