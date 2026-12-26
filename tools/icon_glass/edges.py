@@ -38,8 +38,19 @@ def path(n, name): return re.search(r' d="([^"]*)"', open(f'test/v/{n}.icon/Asse
 def put(n, name, d):
     f = f'test/v/{n}.icon/Assets/{name}.svg'; s = open(f).read(); open(f, 'w').write(re.sub(r' d="[^"]*"', f' d="{d}"', s))
 # Системна грань (specular) — живий відблиск, що рухається з нахилом телефона: лишається на всіх шарах
-V = {'V0': [], 'K1': [tone], 'K2': [colour, solid, tone]}
-SEAMS = {'K1', 'K2'}
+def shade(J): J['groups'][3]['shadow']['opacity'] = .7                   # після обрізання шарів тінь капсул слабша, ніж на макеті
+def light(mode, *n):                                                     # освітлення групи: одним шматком скла (combined) чи кожен шар окремо
+    def f(J):
+        for i in n: J['groups'][i]['lighting'] = mode
+    return f
+def nodark(J):                                                           # у темній темі без сірої тіні
+    for g in J['groups'][1:]:
+        s = g.pop('shadow'); g['shadow-specializations'] = [{'value': s}, {'appearance': 'dark', 'value': {'kind': 'none', 'opacity': 0}}]
+def frost(J):
+    for g in J['groups'][2:]: g['translucency'] = {'enabled': True, 'value': .4}
+V = {'T1': [tone, shade, light('combined', 3)], 'T2': [tone, shade, light('combined', 1, 2, 3)], 'T3': [tone, shade, light('combined', 1, 2, 3), nodark],
+     'T4': [tone, shade, light('combined', 1, 2, 3), frost], 'T5': [tone, shade, light('individual', 1, 2, 3)], 'T6': [light('combined', 1, 2, 3)]}
+SEAMS = {'T1', 'T2', 'T3', 'T4', 'T5'}
 shutil.rmtree('test/v', ignore_errors=True); os.makedirs('test/v')
 t = names = ''
 for n, fs in V.items():
