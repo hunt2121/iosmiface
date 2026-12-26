@@ -37,8 +37,9 @@ def tone(J):
 def path(n, name): return re.search(r' d="([^"]*)"', open(f'test/v/{n}.icon/Assets/{name}.svg').read())[1]
 def put(n, name, d):
     f = f'test/v/{n}.icon/Assets/{name}.svg'; s = open(f).read(); open(f, 'w').write(re.sub(r' d="[^"]*"', f' d="{d}"', s))
-V = {'V0': [], 'V3': [colour, solid, details], 'V5': [colour, solid, flat(1, 2, 3), tone], 'V8': [colour, solid, flat(2, 3), tone]}
-SEAMS = {'V5', 'V8'}
+# Системна грань (specular) — живий відблиск, що рухається з нахилом телефона: лишається на всіх шарах
+V = {'V0': [], 'K1': [tone], 'K2': [colour, solid, tone]}
+SEAMS = {'K1', 'K2'}
 shutil.rmtree('test/v', ignore_errors=True); os.makedirs('test/v')
 t = names = ''
 for n, fs in V.items():
