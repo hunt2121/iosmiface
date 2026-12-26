@@ -59,21 +59,7 @@
           "image-name": "g0-0.svg",
           "name": "g0-0",
           "opacity": 0.97
-        }
-      ],
-      "name": "g0",
-      "shadow": {
-        "kind": "none",
-        "opacity": 0
-      },
-      "specular": false,
-      "translucency": {
-        "enabled": false,
-        "value": 0
-      }
-    },
-    {
-      "layers": [
+        },
         {
           "fill-specializations": [
             {
