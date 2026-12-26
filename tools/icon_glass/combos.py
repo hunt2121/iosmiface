@@ -33,11 +33,11 @@ def full(th):                                                        # пейз�
     return pal[0], [G((hill(800, 90, -30), pal[3], .97), (hill(640, 110, -60), pal[2], .95), (circ(845, 235, 92), pal[1], 1), shadow=.25)]
 CAP = (423.2, 662.4)                                                 # капсула браслета: екрани позаду точно такі самі
 A, PIVOT, DX = 25, 905, 196                                          # віяло: кут і точка повороту; рівно: зсув убік
-move = lambda even: (lambda s: 'translate(%s 0)' % (s * DX) if even else 'rotate(%s 512 %s)' % (s * A, PIVOT))
+move = lambda even: (lambda s: 'translate(%s 0)' % (s * DX) if even else 'translate(0 %.2f) rotate(%s 512 %s)' % (-(PIVOT - 512) * (1 - math.cos(math.radians(A))), s * A, PIVOT))   # підняті: центр на рівні центра браслета
 def strips(th, even=False):                                                      # кольорові екрани з «Колекції»
     d = th == 'D'; q = move(even)
     return G((pill(512, 512, *CAP), ('6FB6BF', '3F8893') if d else ('6FB0B8', '3C7F8A'), .88, q(-1)), (pill(512, 512, *CAP), ('F0BE62', 'CF9234') if d else ('EDB95A', 'CF8E2E'), .88, q(1)), shadow=.4)
 def back(even=False):
     q = move(even); k, sun = ((.06, .16), (.34, .2, .115)) if even else ((.04, .15), (.22, .2, .115))
     return G(*view(512, 512, *CAP, DAY, -1, *k, sun, q(-1)), *view(512, 512, *CAP, NIGHT, 1, *k, sun, q(1)), shadow=.4)
-build(sys.argv[1], {'%s%d' % (n_, e): two(lambda th: band(1, 0, th, op=.9) + [f(th, e)]) for e in (0, 1) for n_, f in (('scene', lambda th, e: back(e)), ('color', strips))})
+build(sys.argv[1], {'%s%d' % (n_, e): two(lambda th: band(1, 0, th, op=.9) + [f(th, e)]) for e in (0,) for n_, f in (('scene', lambda th, e: back(e)), ('color', strips))})
