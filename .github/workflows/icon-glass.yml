@@ -1,0 +1,35 @@
+name: Icon glass preview
+
+# Макет значка справжнім генератором скла Apple (Icon Composer з Xcode 27). Застосунок не збирає й не змінює. Ручний запуск.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -1)
+          T="$XC/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
+          [ -x "$T" ] || T=$(find "$XC" -name ictool -type f | head -1)
+          echo "$T"; mkdir -p out; { "$T" --version; "$T" --help; } > out/help.txt 2>&1 || true; cat out/help.txt
+          python3 tools/icon_glass/make.py icons
+          for i in icons/*.icon; do n=$(basename "$i" .icon)
+            "$T" "$i" --export-image --output-file "out/$n.png" --platform iOS --rendition Default --width 1024 --height 1024 --scale 1 \
+              || "$T" "$i" --export-preview iOS Light 1024 1024 1 "out/$n.png" || echo "FAILED $n"
+          done
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: icon-glass
+          path: out
+          retention-days: 3
