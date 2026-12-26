@@ -218,15 +218,15 @@ enum StoreVersions {
     }
 }
 
-/// Вибір варіанта: спершу пристрій, потім мова телефона (перша в налаштуваннях або задана для BandFace).
-/// Англійська або мова, якої в циферблаті немає, — англійська з тим порядком дати, що на телефоні
+/// Вибір варіанта: спершу пристрій, потім мова телефона (перша в налаштуваннях або задана для BandFace), потім друга.
+/// Англійська або мови, яких у циферблаті немає, — англійська з тим порядком дати, що на телефоні
 /// (місяць перед днем — «США»); якщо англійська одна, вона для всіх. Формат часу циферблати перемикають самі
 enum StoreVariants {
     /// Мови телефона в порядку налаштувань: ["uk", "en"]
     static var phoneLanguages: [String] {
         var out: [String] = []
         for id in Locale.preferredLanguages {
-            let code = String(id.prefix(2)).lowercased()
+            let code = String(id.prefix { $0 != "-" && $0 != "_" }).lowercased()
             if !out.contains(code) { out.append(code) }
         }
         return out
@@ -277,8 +277,9 @@ enum StoreVariants {
         if band == nil { let b10 = forBand(all, 10, faceBands: faceBands); if !b10.isEmpty { variants = b10 } }
         let keys = variants.keys.sorted()
         let english = phoneDate == "mdy" ? ["en-US", "en"] : ["en", "en-US"]
-        let lang = phoneLanguages.first ?? "en"
-        let order = lang == "en" ? english : [lang] + english
+        // перша мова телефона, друга, англійська; англійська — завжди з порядком дати
+        let langs: [String] = Array(phoneLanguages.prefix(2)) + ["en"]
+        let order: [String] = langs.flatMap { $0 == "en" ? english : [$0] }
         for g in order {
             var match = keys.filter { group($0, variants[$0]!) == g }
             // додаткові мови варіанта
