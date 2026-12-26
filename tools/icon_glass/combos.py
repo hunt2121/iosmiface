@@ -115,4 +115,8 @@ CARDS = {
   'a5': (card(-1, ('F9DE9E', 'F3C872'), (ground(lambda x: 150 - .75 * x), ('3E7F88', '28616C'), .97), (ground(lambda x: 35 - .75 * x), ('E98C70', 'D06A52'), .95), (ground(lambda x: -80 - .75 * x), ('F5B95E', 'E99F42'), .92)),
          card(1, ('C9BDEB', 'A99AD8'), (disc(40, 215, 130), ('232B5C', '181E46'), .97), (disc(40, 215, 230), ('4C5AA6', '3A468C'), .95), (disc(40, 215, 335), ('8379C2', '6A62AC'), .92))),
 }
-build(sys.argv[1], {'final': icon(CORAL, CORAL, 25, 25)})                 # ВИБІР АВТОРА 26 грудня: «день і ніч», кораловий ремінець, 25°, капсули 95 %. TILT, COLOR, PAIR, CARDS: відхилені добірки
+def square(th, k=.8):                                                # Windows: той самий малюнок зменшено до k, під ним квадрат тла k×1024; з рендера вирізається цей квадрат
+    c = 'translate(512 512) scale(%s) translate(-512 -512)' % k
+    fg = [([(p, col, op, (c + ' ' + t[0]) if t else c) for p, col, op, *t in ls], sp, sh) for ls, sp, sh in band(1, 0, th, op=.9, straps=(CORAL[th], CORAL[th])) + [sides(25, 25)]]
+    e = 512 * k; return fg + [G((rr(512 - e, 512 - e, 2 * e, 2 * e, .01), {'L': W, 'D': B}[th], 1), spec=False, shadow=0)]
+build(sys.argv[1], {'final': icon(CORAL, CORAL, 25, 25), 'win': two(square)})                 # ВИБІР АВТОРА 26 грудня: «день і ніч», кораловий ремінець, 25°, капсули 95 %. TILT, COLOR, PAIR, CARDS: відхилені добірки
