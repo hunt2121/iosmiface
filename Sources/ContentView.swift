@@ -25,8 +25,8 @@ struct ContentView: View {
     /// Остання відома модель Smart Band (0 — ще не підключали)
     @AppStorage("lastBand") private var lastBand = 0
     @State private var storeFaces: [StoreFace] = []
-    /// Варіанти, вибрані вручну на сторінці циферблата: «запис=варіант», через кому
-    @AppStorage("storeVariants") private var variantRaw = ""
+    /// Варіанти, вибрані вручну на сторінці циферблата (запис: варіант). Лише до закриття застосунку: головна — мова телефона
+    @State private var variantOverrides: [String: String] = [:]
     @State private var installingID: String?
     /// Встановлення з вкладки «Редактор» — прогрес під карткою циферблата
     @StateObject private var editorInstall = EditorInstallStatus()
@@ -328,9 +328,11 @@ struct ContentView: View {
     /// Системне меню «Встановлені» (було в магазині): оновити, циферблати на пристрої, сам пристрій
     private var installedMenu: some View {
         InstalledMenu(onRefresh: { Task { await refreshCatalog(); await syncDeviceFaces(force: true) } },
-                      menuFaces: storeFaces.filter { InstalledFaces.parse(installedRaw)[$0.id] != nil },
+                      menuFaces: installedStoreFaces,
                       activeID: activeFaceID,
                       onOpen: { item in
+                          // сторінка саме тієї версії, що на браслеті
+                          if let key = item.variantKey { chooseVariant(item, key) }
                           tab = .store
                           storeOpenKey = item.storeKey
                       },
@@ -590,20 +592,18 @@ struct ContentView: View {
 
     // MARK: - Каталог з сервера
 
-    private var variantOverrides: [String: String] {
-        var map: [String: String] = [:]
-        for part in variantRaw.split(separator: ",") {
-            let pair = part.split(separator: "=")
-            if pair.count == 2 { map[String(pair[0])] = String(pair[1]) }
-        }
-        return map
-    }
-
     /// Циферблати з каталогу — вибраними варіантами, з уже завантаженими превʼю
     private func applyCatalog() {
         guard let c = storeCatalog else { return }
         storeFaces = StoreCatalog.faces(c, installed: InstalledFaces.parse(installedRaw), overrides: variantOverrides,
                                         band: knownBand, prices: purchases.prices, owned: purchases.owned)
+    }
+
+    /// Циферблати магазину на браслеті — саме тими варіантами, що встановлено (мова може бути інша, ніж у магазині)
+    private var installedStoreFaces: [StoreFace] {
+        guard let c = storeCatalog else { return [] }
+        return StoreCatalog.faces(c, installed: InstalledFaces.parse(installedRaw), overrides: [:], band: knownBand,
+                                  prices: purchases.prices, owned: purchases.owned, onBand: true)
     }
 
     /// Модель підключеного Smart Band (10, 11); немає підключення чи невідома — nil
@@ -618,7 +618,7 @@ struct ContentView: View {
 
     /// На головній — основне превʼю й анімація вибраних варіантів (інші стилі й кольори — на сторінці циферблата)
     private func loadStorePreviews() async {
-        if await StorePreviewCache.shared.loadGrid(storeFaces) { applyCatalog() }
+        if await StorePreviewCache.shared.loadGrid(storeFaces + installedStoreFaces) { applyCatalog() }
     }
 
     private func refreshCatalog() async {
@@ -641,11 +641,9 @@ struct ContentView: View {
         }
     }
 
-    /// Інший варіант на сторінці циферблата (мова, формат часу)
+    /// Інша мова на сторінці циферблата
     private func chooseVariant(_ item: StoreFace, _ key: String) {
-        var map = variantOverrides
-        map[item.storeKey] = key
-        variantRaw = map.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+        variantOverrides[item.storeKey] = key
         applyCatalog()
         Task { await loadStorePreviews() }
     }

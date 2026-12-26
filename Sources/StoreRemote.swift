@@ -218,8 +218,9 @@ enum StoreVersions {
     }
 }
 
-/// Вибір варіанта: пристрій, потім мова телефона (за списком мов у налаштуваннях), інакше «для всіх інших»
-/// ("*"); серед них — той, де збігаються формат часу й порядок дати з налаштуваннями телефона (час важливіший)
+/// Вибір варіанта: спершу пристрій, потім мова телефона (перша в налаштуваннях або задана для BandFace).
+/// Англійська або мова, якої в циферблаті немає, — англійська з тим порядком дати, що на телефоні
+/// (місяць перед днем — «США»); якщо англійська одна, вона для всіх. Формат часу циферблати перемикають самі
 enum StoreVariants {
     /// Мови телефона в порядку налаштувань: ["uk", "en"]
     static var phoneLanguages: [String] {
@@ -231,15 +232,17 @@ enum StoreVariants {
         return out
     }
 
-    /// 12-годинний формат часу на телефоні (з урахуванням перемикача «24-годинний час»)
-    static var phoneClock: String {
-        let f = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? ""
-        return f.contains("a") ? "12h" : "24h"
-    }
-
-    /// Порядок дати на телефоні: "mdy" (місяць перед днем, як у США) або "dmy"
+    /// Порядок дати на телефоні: "mdy" (місяць перед днем, як у США) або "dmy". За короткою датою з налаштувань;
+    /// якщо вона починається з року (Швеція, Канада) — за датою словами («26 грудня» чи «December 26»)
     static var phoneDate: String {
-        let f = DateFormatter.dateFormat(fromTemplate: "dM", options: 0, locale: .current) ?? ""
+        let short = DateFormatter()
+        short.locale = .current
+        short.dateStyle = .short
+        short.timeStyle = .none
+        var f = short.dateFormat ?? ""
+        if let y = f.firstIndex(of: "y"), let m = f.firstIndex(of: "M"), y < m {
+            f = DateFormatter.dateFormat(fromTemplate: "dMMMM", options: 0, locale: .current) ?? ""
+        }
         guard let m = f.firstIndex(of: "M"), let d = f.firstIndex(of: "d") else { return "dmy" }
         return m < d ? "mdy" : "dmy"
     }
@@ -256,16 +259,10 @@ enum StoreVariants {
         (v.bands ?? faceBands).sorted().map { "B\($0)" }.joined(separator: " · ")
     }
 
-    /// Серед варіантів мови: збігаються і час, і порядок дати → лише час → лише дата → будь-який.
-    /// «Будь-який» формат часу і «не важливо» для дати підходять до всього; точний збіг важливіший
+    /// Серед варіантів однієї мови: збігається порядок дати → не важливий → будь-який
     static func best(_ variants: [String: RemoteCatalog.Variant], _ keys: [String]) -> String? {
-        let clock = phoneClock, date = phoneDate
-        func score(_ k: String) -> Int {
-            let v = variants[k]!
-            let c = v.clock == clock ? 2 : (v.clock == nil ? 1 : 0)
-            let d = v.date == date ? 2 : (v.date == nil ? 1 : 0)
-            return (c > 0 ? 100 : 0) + (d > 0 ? 10 : 0) + 2 * (c + d) + (d == 2 ? 1 : 0)   // нічия — за точним порядком дати
-        }
+        let date = phoneDate
+        func score(_ k: String) -> Int { variants[k]!.date == date ? 2 : (variants[k]!.date == nil ? 1 : 0) }
         return keys.max { score($0) < score($1) || (score($0) == score($1) && $0 > $1) }
     }
 
@@ -278,13 +275,18 @@ enum StoreVariants {
         // невідома модель: беремо варіанти для Band 10, якщо є, інакше будь-які
         var variants = forBand(all, band, faceBands: faceBands)
         if band == nil { let b10 = forBand(all, 10, faceBands: faceBands); if !b10.isEmpty { variants = b10 } }
-        func pick(_ keys: [String]) -> String? { best(variants, keys) }
         let keys = variants.keys.sorted()
-        for lang in phoneLanguages {
-            let match = keys.filter { variants[$0]!.langs.contains(lang) }
-            if !match.isEmpty { return pick(match) }
+        let english = phoneDate == "mdy" ? ["en-US", "en"] : ["en", "en-US"]
+        let lang = phoneLanguages.first ?? "en"
+        let order = lang == "en" ? english : [lang] + english
+        for g in order {
+            var match = keys.filter { group($0, variants[$0]!) == g }
+            // додаткові мови варіанта
+            if match.isEmpty { match = keys.filter { variants[$0]!.langs.contains(g) && group($0, variants[$0]!) != "en-US" } }
+            if !match.isEmpty { return best(variants, match) }
         }
-        return pick(keys.filter { variants[$0]!.langs.contains("*") }) ?? pick(keys)
+        // англійської немає зовсім: «усі інші мови», інакше будь-який
+        return best(variants, keys.filter { variants[$0]!.langs.contains("*") }) ?? best(variants, keys)
     }
 
     /// Пункт вибору: мова; англійська з датою місяць/день — окремий пункт «en-US» («Англійська (США)»)
@@ -293,7 +295,7 @@ enum StoreVariants {
         return l == "en" && v.date == "mdy" ? "en-US" : l
     }
 
-    /// Лише мова («Українська») мовою інтерфейсу: формат часу й порядок дати телефон підбирає сам
+    /// Лише мова («Українська») мовою інтерфейсу
     static func label(_ key: String, _ v: RemoteCatalog.Variant) -> String { groupName(group(key, v)) }
 
     static func groupName(_ g: String) -> String {
@@ -375,23 +377,20 @@ extension StoreFace {
 }
 
 extension StoreCatalog {
-    /// Записи з сервера, кожен — вибраним варіантом. Вибір: ручний (override) → той, що вже на браслеті →
-    /// автоматичний (пристрій, мова, формат часу)
+    /// Записи з сервера, кожен — вибраним варіантом: ручний вибір (override), інакше автоматичний (пристрій, мова, порядок дати).
+    /// onBand — для меню браслета: кожен варіант, що на ньому встановлено
     @MainActor
     static func faces(_ catalog: RemoteCatalog, installed: [String: String], overrides: [String: String], band: Int?,
-                      prices: [String: String], owned: Set<String>) -> [StoreFace] {
+                      prices: [String: String], owned: Set<String>, onBand: Bool = false) -> [StoreFace] {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.timeZone = TimeZone(identifier: "UTC")
         day.dateFormat = "yyyy-MM-dd"
         let kinds = Dictionary(catalog.categories.map { ($0.key, StoreVariants.text($0.name, variant: nil)) }, uniquingKeysWith: { a, _ in a })
         let cache = StorePreviewCache.shared
-        return catalog.faces.compactMap { e in
-            // відома модель: чужих циферблатів не показуємо взагалі
-            if let band, !e.bands.contains(band) || StoreVariants.forBand(e.variants, band, faceBands: e.bands).isEmpty { return nil }
-            let onBand = e.variants.first { installed[$0.value.faceId] != nil }?.key
-            guard let key = overrides[e.id].flatMap({ e.variants[$0] != nil ? $0 : nil }) ?? onBand
-                    ?? StoreVariants.choose(e.variants, band: band, faceBands: e.bands), let v = e.variants[key] else { return nil }
+        /// Запис вибраним варіантом
+        func make(_ e: RemoteCatalog.Entry, _ key: String) -> StoreFace? {
+            guard let v = e.variants[key] else { return nil }
             var item = StoreFace(id: v.faceId, name: StoreVariants.text(e.name, variant: v),
                                  kinds: e.kinds.compactMap { kinds[$0] }, version: e.version,
                                  about: StoreVariants.text(e.about, variant: v), price: e.price, preview: nil)
@@ -411,7 +410,7 @@ extension StoreCatalog {
                 item.priceText = prices[p]
                 item.owned = owned.contains(p)
             }
-            // один пункт на мову; яку з версій мови (12/24 год, порядок дати) взяти — підбирає телефон
+            // один пункт на мову
             let options = StoreVariants.forBand(e.variants, band, faceBands: e.bands)
             let groups = Dictionary(grouping: options.keys) { StoreVariants.group($0, options[$0]!) }
             let current = StoreVariants.group(key, v)
@@ -433,6 +432,14 @@ extension StoreCatalog {
                 item.previews.append(FacePreview(title: String(localized: "Завжди на екрані"), image: cache.image(a)))
             }
             return item
+        }
+        return catalog.faces.flatMap { e -> [StoreFace] in
+            if onBand { return e.variants.filter { installed[$0.value.faceId] != nil }.keys.sorted().compactMap { make(e, $0) } }
+            // відома модель: чужих циферблатів не показуємо взагалі
+            if let band, !e.bands.contains(band) || StoreVariants.forBand(e.variants, band, faceBands: e.bands).isEmpty { return [] }
+            let manual = overrides[e.id].flatMap { e.variants[$0] != nil ? $0 : nil }
+            guard let key = manual ?? StoreVariants.choose(e.variants, band: band, faceBands: e.bands) else { return [] }
+            return make(e, key).map { [$0] } ?? []
         }
     }
 }
