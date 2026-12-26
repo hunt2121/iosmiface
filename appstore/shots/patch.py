@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Лише для знімків App Store в CI: змінює КОПІЮ коду на машині збірки (у репозиторій ці зміни не потрапляють).
-Показує підключений Band 10, циферблат на Головній (картинкою), магазин із локального сервера, ціну $2.99 і відкриває потрібний екран."""
+Показує підключений Band 10, циферблат на Головній (картинкою), магазин із локального сервера і відкриває потрібний екран."""
 import re
 def sub(path, *pairs):
     s = open(path, encoding="utf-8").read()
@@ -11,7 +11,6 @@ def sub(path, *pairs):
 
 sub("project.yml", ('BandFaceStoreURL: "https://bandface-store.bfapp.workers.dev"',
     'BandFaceStoreURL: "http://127.0.0.1:8765"\n        NSAppTransportSecurity: {NSAllowsArbitraryLoads: true, NSAllowsLocalNetworking: true}'))
-sub("Sources/StorePurchases.swift", ("func load(_ ids: Set<String>) async {", 'func load(_ ids: Set<String>) async {\n        for i in ids { prices[i] = "$2.99" }\n        if !ids.isEmpty { return }'))
 sub("Sources/StoreRemote.swift", ('base.appendingPathComponent("catalog.json")', 'base.appendingPathComponent("catalog\\(UserDefaults.standard.string(forKey: "shot") == "store2" ? "2" : "")-\\(UserDefaults.standard.string(forKey: "shotLang") ?? "en").json")'))
 sub("Sources/BLEManager.swift", ("central = CBCentralManager(delegate: self, queue: .main)",
     "central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])"))

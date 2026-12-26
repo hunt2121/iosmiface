@@ -8,7 +8,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); WWW = os.path.join(HERE, "www")
 VAR = {"uk": ("uk", None), "en": ("en", "mdy")}
 SUFFIX = {"uk": "UA", "en": "EN US"}
-# порядок на екрані магазину (перший — найновіший), назва, категорія, ціна, перегляди й завантаження (справжні з сервера)
+# порядок на екрані магазину (перший — найновіший), назва, категорія, платний (на знімках ціни немає: всюди «Встановити»), перегляди й завантаження (справжні з сервера)
 FACES = [("arch", "ARCH", "digital", True), ("orbit", "ORBIT", "analog", False), ("band01", "BAND 01", "digital", True),
          ("glitch", "GLITCH", "digital", False), ("ruler", "VISUAL", "digital", False), ("sun", "SUN", "digital", False), ("bigwatch", "BigWatch", "digital", False)]
 STATS = {"glitch": {"views": 176, "downloads": 23}, "orbit": {"views": 271, "downloads": 36}, "bigwatch": {"views": 252, "downloads": 46}}
@@ -38,7 +38,7 @@ for lang, files in json.load(open(sys.argv[1])).items():
             [("uk", None), ("ru", None), ("en", "dmy"), ("en", "mdy"), ("fr", None), ("de", None), ("pl", None), ("es", None), ("pt", None), ("it", None),
              ("tr", None), ("cs", None), ("vi", None), ("id", None), ("ja", None), ("zh", None), ("ko", None), ("ar", None)]) if (l, dt) != (code, date)}
         faces.append(dict(id=key, version="1.0", updated="2026-12-26", added=f"2026-12-{26 - i}", name={"en": name}, about=ABOUT.get(key, {"en": ""}),
-                          kinds=[kind], price=f"com.bandface.app.{key}" if paid else None, bands=[10, 11], variants={(code + '-US' if date == 'mdy' else code): v} | others))
+                          kinds=[kind], price=None, bands=[10, 11], variants={(code + '-US' if date == 'mdy' else code): v} | others))
         if key == "band01":
             json.dump(dict(id=fid, name=name, size=size, file=f"BAND01 {SUFFIX[lang]}.bin", preview=main), open(os.path.join(WWW, f"home-{lang}.json"), "w"))
     json.dump(dict(categories=CATS, faces=faces), open(os.path.join(WWW, f"catalog-{lang}.json"), "w"), ensure_ascii=False)
