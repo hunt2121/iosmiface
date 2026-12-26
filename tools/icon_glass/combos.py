@@ -57,4 +57,5 @@ LILAC, CORAL, SAND, GREY = one('B3A6DC', '8375B8', 'BFB3E6', '9082C6'), one('EE9
 icon = lambda a, b, l, r: two(lambda th: band(1, 0, th, op=.9, straps=(a[th], b[th])) + [sides(l, r)])
 TILT = ((25, 25), (25, 0), (0, 25), (0, 0), (12, 12), (35, 35), (25, -25), (-25, -25))
 COLOR = ((AMBER, AMBER), (TEAL, TEAL), (AMBER, TEAL), (TEAL, AMBER), (SKY, INDIGO), (AMBER, INDIGO), (INDIGO, INDIGO), (GREEN, GREEN), (LILAC, LILAC), (CORAL, CORAL), (SAND, SAND), (GREY, GREY))
-build(sys.argv[1], {**{'t%d' % i: icon(AMBER, AMBER, *t) for i, t in enumerate(TILT, 1)}, **{'c%d' % i: icon(*c, 25, 25) for i, c in enumerate(COLOR, 1)}})
+PAIR = ((CORAL, INDIGO), (INDIGO, AMBER), (AMBER, CORAL), (CORAL, AMBER), (CORAL, TEAL), (SAND, INDIGO), (AMBER, GREEN), (AMBER, LILAC), (LILAC, AMBER), (CORAL, LILAC), (SKY, GREEN), (INDIGO, SKY))
+build(sys.argv[1], {'p%d' % i: icon(*c, 25, 25) for i, c in enumerate(PAIR, 1)})                                        # TILT і COLOR: попередні добірки
