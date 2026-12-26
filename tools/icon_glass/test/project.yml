@@ -1,0 +1,19 @@
+name: IconTest
+options: {bundleIdPrefix: test.icon, deploymentTarget: {iOS: "16.0"}}
+settings: {base: {CODE_SIGNING_ALLOWED: "NO", GENERATE_INFOPLIST_FILE: "YES", SWIFT_VERSION: "5.0"}}
+targets:
+  IconTest:
+    type: application
+    platform: iOS
+    sources: [App.swift, {path: ../AppIcon.icon, type: file, buildPhase: resources}]
+    settings: {base: {PRODUCT_BUNDLE_IDENTIFIER: test.icon.app, INFOPLIST_KEY_CFBundleDisplayName: IconTest, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon, INFOPLIST_KEY_UILaunchScreen_Generation: "YES"}}
+  IconUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UI.swift]
+    dependencies: [{target: IconTest}]
+    settings: {base: {PRODUCT_BUNDLE_IDENTIFIER: test.icon.ui, TEST_TARGET_NAME: IconTest}}
+schemes:
+  IconTest:
+    build: {targets: {IconTest: all, IconUI: [test]}}
+    test: {targets: [IconUI]}

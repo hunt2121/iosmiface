@@ -1,0 +1,52 @@
+name: Icon check in Xcode 26
+
+# Перевірка нового значка: Xcode 26 і головний екран симуляторів. Збирає лише порожній тестовий застосунок, не BandFace. Ручний запуск.
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        ios: ["18", "26"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode 26
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
+          xcrun simctl list runtimes; which xcodegen || brew install -q xcodegen; mkdir out
+      - name: Glass render by Xcode 26
+        if: matrix.ios == '26'
+        run: |
+          T="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"; "$T" --version || true
+          for r in Default Dark ClearLight ClearDark TintedLight TintedDark; do
+            "$T" tools/icon_glass/AppIcon.icon --export-image --output-file "out/x26-$r.png" --platform iOS --rendition $r --width 1024 --height 1024 --scale 1 || "$T" tools/icon_glass/AppIcon.icon --export-preview iOS $r 1024 1024 1 "out/x26-$r.png" || echo "FAILED $r"
+          done
+      - name: Build
+        run: |
+          cd tools/icon_glass/test && xcodegen generate
+          xcodebuild build-for-testing -project IconTest.xcodeproj -scheme IconTest -destination 'generic/platform=iOS Simulator' -derivedDataPath dd > build.log 2>&1 || { tail -60 build.log; exit 1; }
+          grep -iE "warning|error" build.log | grep -i icon || echo "без попереджень про значок"
+          A=dd/Build/Products/Debug-iphonesimulator/IconTest.app; ls -l $A; cp $A/AppIcon*.png "$GITHUB_WORKSPACE/out/" || true
+          xcrun assetutil --info $A/Assets.car > "$GITHUB_WORKSPACE/out/assets-${{ matrix.ios }}.json"
+      - name: Home screen
+        run: |
+          D=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; k=sorted((k for k in d if 'iOS-${{ matrix.ios }}-' in k and d[k]), key=lambda k:[int(x) for x in k.split('iOS-')[1].split('-')])[-1]
+          print(next(x['udid'] for x in d[k] if x['name'].startswith('iPhone')))"); echo "$D"
+          xcrun simctl bootstatus $D -b > /dev/null
+          for m in light dark; do
+            xcrun simctl ui $D appearance $m; sleep 3
+            (cd tools/icon_glass/test && xcodebuild test-without-building -project IconTest.xcodeproj -scheme IconTest -destination "id=$D" -derivedDataPath dd -resultBundlePath r-$m.xcresult > t.log 2>&1 || tail -30 t.log
+             xcrun xcresulttool export attachments --path r-$m.xcresult --output-path "$GITHUB_WORKSPACE/out/${{ matrix.ios }}-$m")
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "icon-app-${{ matrix.ios }}", path: out, retention-days: 3}
