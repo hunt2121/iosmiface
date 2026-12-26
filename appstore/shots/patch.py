@@ -12,7 +12,7 @@ def sub(path, *pairs):
 sub("project.yml", ('BandFaceStoreURL: "https://bandface-store.bfapp.workers.dev"',
     'BandFaceStoreURL: "http://127.0.0.1:8765"\n        NSAppTransportSecurity: {NSAllowsArbitraryLoads: true, NSAllowsLocalNetworking: true}'))
 sub("Sources/StorePurchases.swift", ("func load(_ ids: Set<String>) async {", 'func load(_ ids: Set<String>) async {\n        for i in ids { prices[i] = "$2.99" }\n        if !ids.isEmpty { return }'))
-sub("Sources/StoreRemote.swift", ('base.appendingPathComponent("catalog.json")', 'base.appendingPathComponent("catalog-\\(UserDefaults.standard.string(forKey: "shotLang") ?? "en").json")'))
+sub("Sources/StoreRemote.swift", ('base.appendingPathComponent("catalog.json")', 'base.appendingPathComponent("catalog\\(UserDefaults.standard.string(forKey: "shot") == "store2" ? "2" : "")-\\(UserDefaults.standard.string(forKey: "shotLang") ?? "en").json")'))
 sub("Sources/BLEManager.swift", ("central = CBCentralManager(delegate: self, queue: .main)",
     "central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])"))
 sub("Sources/ContentView.swift",
@@ -33,7 +33,7 @@ sub("Sources/ContentView.swift",
             if let p = await get(h.preview) { filePreview = UIImage(data: p, scale: 1) }
         }
         switch shot {
-        case "store": tab = .store
+        case "store", "store2": tab = .store
         case "face":
             tab = .store
             try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -52,7 +52,7 @@ sub("Sources/ContentView.swift",
 '''))
 sub("FaceEditor/Editor/Views/EditorView.swift", ("            if project.reloadFromDisk() { dropMissingSelection() }\n        }\n", '''            if project.reloadFromDisk() { dropMissingSelection() }
             // виділено день тижня (y ≈ 290)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 selected = project.themes.first?.elements.filter { $0.tag == "Layout" }.min { abs($0.int("y") - 290) < abs($1.int("y") - 290) }
                 tab = .position
             }

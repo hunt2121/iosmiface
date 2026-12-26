@@ -167,10 +167,12 @@ def _text(bg, title, sub, y0, y1):
         for line in sl: d.text((100, y), line, font=fs, fill=T["sub"]); y += 74
 
 def compose_stack(src, out, title, sub=""):
-    """Магазин: основний телефон праворуч, за ним затемнена копія зліва (глибина), без поворотів"""
+    """Магазин: основний телефон праворуч, за ним затемнений другий екран магазину зліва (глибина), без поворотів"""
     shot = Image.open(src).convert("RGB"); bg = _bg("stack")
     _text(bg, title, sub, 0, 1060)
-    for win in (_win(shot, 740, 70, 1230, dim=T["back_dim"], alpha=T["back_alpha"], mix=T["back_mix"]), _win(shot, 900, 310, 1050)):
+    p2 = os.path.join(os.path.dirname(src), "store2.png")   # задній телефон: інші циферблати, якщо такий знімок є
+    back = Image.open(p2).convert("RGB") if os.path.exists(p2) else shot
+    for win in (_win(back, 740, 70, 1230, dim=T["back_dim"], alpha=T["back_alpha"], mix=T["back_mix"]), _win(shot, 900, 310, 1050)):
         _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
     bg.save(out, "PNG", optimize=True)
 
@@ -196,6 +198,7 @@ if __name__ == "__main__":
     if "--light" in sys.argv: sys.argv.remove("--light"); set_theme("light")
     if len(sys.argv) > 1 and sys.argv[1] == "--all":   # --all <папка зі знімками: <lang>/store.png …> <вихід>
         for lang, caps in CAPTIONS.items():
+            if not os.path.isdir(os.path.join(sys.argv[2], lang)): continue   # цієї мови ще не знято
             os.makedirs(os.path.join(sys.argv[3], lang), exist_ok=True)
             for i, k in enumerate(("home", "store", "face", "editor"), 1):
                 compose(k, os.path.join(sys.argv[2], lang, k + ".png"), os.path.join(sys.argv[3], lang, f"{i}_{k}.png"), *caps[k])

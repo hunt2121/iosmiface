@@ -6,15 +6,15 @@ name: App Store screenshots
 on:
   workflow_dispatch:
     inputs:
-      langs: {description: "Мови", default: "uk en"}
+      langs: {description: "Мови (JSON)", default: '["uk","en"]'}
 
 permissions:
   contents: read
 
 jobs:
-  shots:
+  build:
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -23,10 +23,27 @@ jobs:
           which xcodegen || brew install -q xcodegen
           python3 appstore/shots/patch.py && xcodegen generate
           xcodebuild build -project BandFace.xcodeproj -scheme BandFace -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -n -A6 'error:' build.log | head -60; exit 1; }
+          tar czf app.tgz -C dd/Build/Products/Debug-iphonesimulator BandFace.app
+      - uses: actions/upload-artifact@v4
+        with: {name: app, path: app.tgz, retention-days: 1}
+  shots:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        lang: ${{ fromJSON(inputs.langs) }}
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: app}
       - name: Shots
         env:
-          LANGS: ${{ inputs.langs }}
+          LANGS: ${{ matrix.lang }}
         run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; tar xzf app.tgz
           W=appstore/shots/www; mkdir -p out
           # редактор: безкоштовний ORBIT, який і так лежить у магазині
           for l in $LANGS; do curl -fsS "https://bandface-store.bfapp.workers.dev/download/orbit/$l" -o "$W/editor-$l.bin"; done
@@ -34,20 +51,24 @@ jobs:
           R=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and x['platform']=='iOS' and x['version'].startswith('26')]; print(max(r,key=lambda x:[int(i) for i in x['version'].split('.')])['identifier'])")
           D=$(xcrun simctl create shots com.apple.CoreSimulator.SimDeviceType.iPhone-16-Plus "$R"); echo "$R $D"
           xcrun simctl bootstatus $D -b > /dev/null
+          # 24-годинний формат, щоб у рядку стану було 09:55, а не 9:55
+          xcrun simctl spawn $D defaults write -g AppleLocale -string uk_UA
+          xcrun simctl spawn $D defaults write -g AppleICUForce24HourTime -bool true
+          xcrun simctl shutdown $D; xcrun simctl boot $D; xcrun simctl bootstatus $D -b > /dev/null
           xcrun simctl ui $D appearance dark
-          xcrun simctl status_bar $D override --time 09:55 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
-          xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/BandFace.app
+          xcrun simctl status_bar $D override --time 09:55 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
+          xcrun simctl install $D BandFace.app
           for l in $LANGS; do
             loc=$([ $l = uk ] && echo uk_UA || echo en_US); al=$([ $l = uk ] && echo uk-UA || echo en-US)
             mkdir -p out/$l
-            for s in home store face editor; do
+            for s in home store store2 face editor; do
               xcrun simctl terminate $D com.bandface.app 2>/dev/null || true
               xcrun simctl launch $D com.bandface.app -uitest-reset -AppleLanguages "($al)" -AppleLocale $loc -appTheme dark -shot $s -shotLang $l
-              sleep $([ $s = home ] && echo 12 || echo 16)
+              sleep $(case $s in home) echo 12;; editor) echo 35;; *) echo 18;; esac)
               xcrun simctl io $D screenshot out/$l/$s.png
             done
           done
           cat /tmp/www.log | tail -40
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: appstore-shots, path: out, retention-days: 3}
+        with: {name: "shots-${{ matrix.lang }}", path: out, retention-days: 3}

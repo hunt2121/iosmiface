@@ -33,9 +33,17 @@ for lang, files in json.load(open(sys.argv[1])).items():
         code, date = VAR[lang]
         v = dict(faceId=fid, size=size, sha256="", langs=[code], date=date, download="none", colors=[],
                  styles=[dict(name=name, previews=[dict(main=main, aod=aod)])])
+        # решта мов циферблата: лише для рядка «Мова» на картці
+        others = {f"{l}{'-US' if dt == 'mdy' else ''}": dict(v, langs=[l], date=dt, faceId=f"{fid}{n}") for n, (l, dt) in enumerate(
+            [("uk", None), ("ru", None), ("en", "dmy"), ("en", "mdy"), ("fr", None), ("de", None), ("pl", None), ("es", None), ("pt", None), ("it", None),
+             ("tr", None), ("cs", None), ("vi", None), ("id", None), ("ja", None), ("zh", None), ("ko", None), ("ar", None)]) if (l, dt) != (code, date)}
         faces.append(dict(id=key, version="1.0", updated="2026-12-26", added=f"2026-12-{26 - i}", name={"en": name}, about=ABOUT.get(key, {"en": ""}),
-                          kinds=[kind], price=f"com.bandface.app.{key}" if paid else None, bands=[10, 11], variants={lang: v}))
+                          kinds=[kind], price=f"com.bandface.app.{key}" if paid else None, bands=[10, 11], variants={lang: v} | others))
         if key == "band01":
             json.dump(dict(id=fid, name=name, size=size, file=f"BAND01 {SUFFIX[lang]}.bin", preview=main), open(os.path.join(WWW, f"home-{lang}.json"), "w"))
     json.dump(dict(categories=CATS, faces=faces), open(os.path.join(WWW, f"catalog-{lang}.json"), "w"), ensure_ascii=False)
+    # другий екран магазину (задній телефон на картинці): інші циферблати попереду
+    order = ["ruler", "bigwatch", "sun", "glitch", "arch", "orbit", "band01"]
+    second = [dict(f, added=f"2026-12-{26 - order.index(f['id'])}") for f in faces]
+    json.dump(dict(categories=CATS, faces=second), open(os.path.join(WWW, f"catalog2-{lang}.json"), "w"), ensure_ascii=False)
 json.dump(dict(stats=STATS), open(os.path.join(WWW, "stats.json"), "w"))
