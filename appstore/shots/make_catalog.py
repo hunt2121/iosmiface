@@ -10,7 +10,7 @@ VAR = {"uk": ("uk", None), "en": ("en", "mdy")}
 SUFFIX = {"uk": "UA", "en": "EN US"}
 # порядок на екрані магазину (перший — найновіший), назва, категорія, платний (на знімках ціни немає: всюди «Встановити»), перегляди й завантаження (справжні з сервера)
 FACES = [("arch", "ARCH", "digital", True), ("orbit", "ORBIT", "analog", False), ("band01", "BAND 01", "digital", True),
-         ("glitch", "GLITCH", "digital", False), ("ruler", "VISUAL", "digital", False), ("sun", "SUN", "digital", False), ("bigwatch", "BigWatch", "digital", False)]
+         ("ruler", "VISUAL", "digital", False), ("glitch", "GLITCH", "digital", False), ("sun", "SUN", "digital", False), ("bigwatch", "BigWatch", "digital", False)]
 # справжні числа з сервера (26.12)
 STATS = {"glitch": {"views": 176, "downloads": 23}, "orbit": {"views": 275, "downloads": 45}, "bigwatch": {"views": 253, "downloads": 47},
          # ще не опубліковані: числа вигадані лише для знімків (прохання автора), після публікації замінити справжніми
@@ -46,7 +46,7 @@ for lang, files in json.load(open(sys.argv[1])).items():
             json.dump(dict(id=fid, name=name, size=size, file=f"BAND01 {SUFFIX[lang]}.bin", preview=main), open(os.path.join(WWW, f"home-{lang}.json"), "w"))
     json.dump(dict(categories=CATS, faces=faces), open(os.path.join(WWW, f"catalog-{lang}.json"), "w"), ensure_ascii=False)
     # другий екран магазину (задній телефон на картинці): інші циферблати попереду
-    order = ["ruler", "bigwatch", "sun", "glitch", "arch", "orbit", "band01"]
+    order = ["bigwatch", "glitch", "sun", "ruler", "arch", "orbit", "band01"]
     second = [dict(f, added=f"2026-12-{26 - order.index(f['id'])}") for f in faces]
     json.dump(dict(categories=CATS, faces=second), open(os.path.join(WWW, f"catalog2-{lang}.json"), "w"), ensure_ascii=False)
 json.dump(dict(stats=STATS), open(os.path.join(WWW, "stats.json"), "w"))
