@@ -32,11 +32,11 @@ namespace BandFace.Store
         public string Anim;
     }
 
-    /// <summary>Варіант запису (мова, формат часу, пристрій): окремий файл з власним ID на браслеті</summary>
+    /// <summary>Варіант запису (мова, пристрій): окремий файл з власним ID на браслеті</summary>
     sealed class StoreVariant
     {
-        public string Key, FaceId, Sha256, Download, Clock;
-        /// <summary>Порядок дати на циферблаті: "dmy", "mdy" (США) або null — не важливо</summary>
+        public string Key, FaceId, Sha256, Download;
+        /// <summary>"mdy" — англійська, де місяць перед днем (США)</summary>
         public string Date;
         public int Size;
         public List<string> Langs = new List<string>();
@@ -135,7 +135,7 @@ namespace BandFace.Store
                         if (!(kv.Value is Dictionary<string, object> v)) continue;
                         var variant = new StoreVariant
                         {
-                            Key = kv.Key, FaceId = Str(v, "faceId"), Sha256 = Str(v, "sha256"), Download = Str(v, "download"), Clock = Str(v, "clock"), Date = Str(v, "date"),
+                            Key = kv.Key, FaceId = Str(v, "faceId"), Sha256 = Str(v, "sha256"), Download = Str(v, "download"), Date = Str(v, "date"),
                             Size = int.TryParse(Str(v, "size"), out var n) ? n : 0,
                             Langs = List(v, "langs").OfType<string>().ToList(),
                             Bands = v.TryGetValue("bands", out var b) && b is List<object> bl ? Ints(bl) : null,
@@ -319,7 +319,7 @@ namespace BandFace.Store
         }
     }
 
-    /// <summary>Вибір варіанта, як в iOS: пристрій → мова Windows → «для всіх інших»; серед них — збіг формату часу</summary>
+    /// <summary>Вибір варіанта, як в iOS: пристрій → перша мова → друга мова → англійська з порядком дати Windows</summary>
     static class StoreVariants
     {
         /// <summary>Мови користувача: мова програми, далі мови з налаштувань Windows по порядку (не читаються — мова регіону)</summary>
@@ -330,12 +330,31 @@ namespace BandFace.Store
                 var r = new List<string>();
                 foreach (var tag in new[] { CultureInfo.CurrentUICulture.Name }.Concat(SystemLanguages.Value))
                 {
-                    var code = tag.Split('-')[0].ToLowerInvariant();
+                    var code = Base(tag);
                     if (code.Length > 0 && !r.Contains(code)) r.Add(code);
                 }
                 return r;
             }
         }
+
+        /// <summary>Мова без регіону; норвезька — завжди «nb»</summary>
+        static string Base(string tag)
+        {
+            var code = tag.Split('-')[0].ToLowerInvariant();
+            return code == "no" || code == "nn" ? "nb" : code;
+        }
+
+        /// <summary>Регіональна форма, що має власні циферблати, за мовами Windows: португальська Португалії, традиційна китайська. Інакше null</summary>
+        static string Regional(string code)
+        {
+            var tag = SystemLanguages.Value.FirstOrDefault(t => Base(t) == code) ?? "";
+            if (code == "pt" && tag.Contains('-') && !tag.EndsWith("-BR", StringComparison.OrdinalIgnoreCase)) return "pt-PT";
+            if (code == "zh" && tag.Split('-').Any(x => x == "Hant" || x == "TW" || x == "HK" || x == "MO")) return "zh-Hant";
+            return null;
+        }
+
+        /// <summary>Мови з регіональною формою попереду: «pt-PT», «pt»</summary>
+        static IEnumerable<string> WithRegions(IEnumerable<string> langs) => langs.SelectMany(l => Regional(l) is string r ? new[] { r, l } : new[] { l });
 
         static readonly Lazy<string[]> SystemLanguages = new Lazy<string[]>(() =>
         {
@@ -377,13 +396,6 @@ namespace BandFace.Store
         /// <summary>Примітка до варіанта для нового користувача: для яких браслетів файл («B10», «B11», «B10 · B11»)</summary>
         public static string BandNote(StoreEntry e, StoreVariant v) => string.Join(" · ", (v.Bands ?? e.Bands).OrderBy(n => n).Select(n => "B" + n));
 
-        /// <summary>Серед варіантів однієї мови: збігається порядок дати → не важливий → будь-який (як в iOS)</summary>
-        public static string Best(Dictionary<string, StoreVariant> variants, IEnumerable<string> keys)
-        {
-            string date = DateOrder;
-            return keys.OrderByDescending(k => variants[k].Date == date ? 2 : variants[k].Date == null ? 1 : 0).ThenBy(k => k, StringComparer.Ordinal).FirstOrDefault();
-        }
-
         public static string Choose(StoreEntry e, int? band)
         {
             // невідома модель: варіанти для Band 10, якщо є, інакше будь-які
@@ -392,20 +404,19 @@ namespace BandFace.Store
             var all = variants.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
             // мова програми, далі друга мова; немає таких версій — англійська з тим порядком дати, що у Windows; одна англійська — для всіх
             var english = DateOrder == "mdy" ? new[] { "en-US", "en" } : new[] { "en", "en-US" };
-            foreach (var g in Languages.Take(2).Append("en").SelectMany(l => l == "en" ? english : new[] { l }))
+            foreach (var g in WithRegions(Languages.Take(2).Append("en")).SelectMany(l => l == "en" ? english : new[] { l }))
             {
-                var match = all.Where(k => Group(variants[k]) == g).ToList();
-                if (match.Count == 0) match = all.Where(k => variants[k].Langs.Contains(g) && Group(variants[k]) != "en-US").ToList();   // додаткові мови варіанта
-                if (match.Count > 0) return Best(variants, match);
+                var key = all.FirstOrDefault(k => Group(variants[k]) == g)
+                    ?? all.FirstOrDefault(k => g != "en" && Base(Group(variants[k])) == g);   // є лише інший регіон цієї мови
+                if (key != null) return key;
             }
-            // англійської немає зовсім: «усі інші мови», інакше будь-який
-            return Best(variants, all.Where(k => variants[k].Langs.Contains("*"))) ?? Best(variants, all);
+            return all.FirstOrDefault();
         }
 
-        /// <summary>Мова циферблата — перша мова з правил варіанта (не «*»); для старих записів — з ключа</summary>
+        /// <summary>Мова циферблата — перша мова з правил варіанта; немає — з ключа</summary>
         public static string Lang(StoreVariant v)
         {
-            var l = v.Langs.FirstOrDefault(x => x != "*");
+            var l = v.Langs.FirstOrDefault();
             return !string.IsNullOrEmpty(l) ? l : v.Key.Length >= 2 ? v.Key.Substring(0, 2) : v.Key;
         }
 
@@ -427,7 +438,7 @@ namespace BandFace.Store
             {
                 var n = new CultureInfo(code).NativeName;
                 int p = n.IndexOf(" (", StringComparison.Ordinal);
-                if (p > 0) n = n.Substring(0, p);
+                if (p > 0 && !code.Contains('-')) n = n.Substring(0, p);
                 return n.Length > 0 ? char.ToUpper(n[0]) + n.Substring(1) : code;
             }
             catch (Exception) { return code; }
@@ -437,7 +448,7 @@ namespace BandFace.Store
         public static string Text(Dictionary<string, string> dict, StoreVariant v)
         {
             if (dict == null) return "";
-            var order = Languages.Concat(v?.Langs.Where(l => l != "*") ?? Enumerable.Empty<string>()).Concat(new[] { "en", "uk" }).ToList();
+            var order = WithRegions(Languages).Concat(v?.Langs ?? Enumerable.Empty<string>()).Concat(new[] { "en", "uk" }).ToList();
             // англійська США (дата місяць/день) — свій опис «en-US», якщо автор його написав; стоїть перед звичайною англійською
             int en = order.IndexOf("en");
             if (v != null && v.Date == "mdy" && v.Langs.Contains("en") && en >= 0) order.Insert(en, "en-US");

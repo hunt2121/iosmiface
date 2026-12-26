@@ -697,7 +697,7 @@ namespace BandFace.Store
                 {
                     var keys = g.Select(kv => kv.Key).ToList();
                     // у поточній мові лишається поточний варіант, в іншій — найкращий для телефона
-                    string key = g.Key == cur ? v.Key : StoreVariants.Best(options, keys);
+                    string key = g.Key == cur ? v.Key : keys[0];
                     // позначки B10/B11 лише для нового користувача (модель невідома)
                     string note = Host?.BandModel == null && options.TryGetValue(key, out var ov) ? " · " + StoreVariants.BandNote(e, ov) : "";
                     combo.Items.Add(new ComboBoxItem { Content = StoreVariants.GroupName(g.Key) + note, Tag = key });
@@ -872,9 +872,8 @@ namespace BandFace.Store
             }
             else lookNote = new TextBlock { Text = S.Get("storeNoColors"), FontSize = 12, Foreground = BrushOf("Sub") };
             tiles.Add(Tile("palette", S.Get("storeLook"), Plural(Math.Max(1, v.Styles.Count), "storeStyle"), lookNote));
-            var lang = v.Langs.FirstOrDefault(l => l != "*");
-            tiles.Add(Tile("globe", S.Get("language"), lang == null ? S.Get("storeAllLangs") : StoreVariants.LanguageName(lang),
-                new TextBlock { Text = S.Get(v.Clock == "12h" ? "storeClock12" : v.Clock == "24h" ? "storeClock24" : "storeAnyClock"), FontSize = 12, Foreground = BrushOf("Sub") }));
+            tiles.Add(Tile("globe", S.Get("language"), StoreVariants.LanguageName(StoreVariants.Lang(v)),
+                new TextBlock { Text = S.Get("storeAnyClock"), FontSize = 12, Foreground = BrushOf("Sub") }));
             var day = Day(e.Updated ?? e.Added);
             if (day != null)
                 tiles.Add(Tile("calendar", S.Get("storeUpdated"), day.Value.ToString("d MMMM", System.Globalization.CultureInfo.CurrentUICulture),
