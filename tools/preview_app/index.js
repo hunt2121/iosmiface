@@ -1,5 +1,6 @@
 // Сторінка міні-застосунку «превʼю на браслеті»: картинка з телефона на весь екран.
-// Поки вантажиться — кільце точно по центру екрана, а попередня картинка затемнена; до першої картинки — start.jpg.
+// Поки вантажиться — кільце точно по центру екрана, а попередня картинка затемнена; до першої картинки — start.jpg
+// (значок і назва, без кільця).
 // Телефон → браслет (текст):
 //   S<n>:<ключ>                    показати збережену картинку (немає — відповідь m<n>)
 //   I<n>:<ext>:<байтів>[:<ключ>]   початок картинки; з ключем вона зберігається на наступні рази
@@ -187,18 +188,16 @@ export default function (g, e2, m3, exp, a5) {
   function template(t) {
     var e = t || this
     var el = function (tag, opts, kids) { return aiot.__ce__(tag, { __vm__: e, __opts__: opts }, kids || []) }
-    // кільце: на затемненій картинці або на start.jpg без затемнення
-    var wait = function (dim) {
-      return aiot.__ci__({ __vm__: e, __opts__: { shown: function () { return e.busy && e.shown === dim } } }, function () {
-        return [el('div', { classList: dim ? ['mid', 'dim'] : ['mid'] }, [
-          el('div', { classList: ['plate'] }, [el('progress', { classList: ['ring'], type: 'arc', percent: function () { return e.percent } })])
-        ])]
-      })
-    }
+    // кільце на затемненій попередній картинці; на start.jpg його немає
+    var wait = aiot.__ci__({ __vm__: e, __opts__: { shown: function () { return e.busy && e.shown } } }, function () {
+      return [el('div', { classList: ['mid', 'dim'] }, [
+        el('div', { classList: ['plate'] }, [el('progress', { classList: ['ring'], type: 'arc', percent: function () { return e.percent } })])
+      ])]
+    })
     return el('stack', { classList: ['page'] }, [
       el('image', { classList: ['pic'], src: function () { return e.src },
         events: { complete: function (x) { return e.done(x) }, error: function (x) { return e.bad(x) } } }),
-      wait(false), wait(true),
+      wait,
       aiot.__ci__({ __vm__: e, __opts__: { shown: function () { return !!e.note } } }, function () {
         return [el('div', { classList: ['mid'] }, [el('text', { classList: ['note'], value: function () { return e.note } })])]
       })
