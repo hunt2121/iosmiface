@@ -1,6 +1,6 @@
 // Сторінка міні-застосунку «превʼю на браслеті»: картинка з телефона на весь екран.
-// Поки вантажиться — кільце точно по центру екрана: на чорному, а якщо картинка вже була — на ній, затемненій.
-// start.jpg (значок і назва) — лише коли застосунок відкрили на браслеті вручну. Хто відкрив, браслет не каже, тож дивимось,
+// Поки вантажиться — кільце точно по центру екрана: на тлі start.jpg, а якщо картинка вже була — на ній, затемненій.
+// Значок і назва (title.png) — лише коли застосунок відкрили на браслеті вручну. Хто відкрив, браслет не каже, тож дивимось,
 // чи озвався телефон: після запуску він пише одразу (S або P0 раз на 0,5 с), а мовчить довше за MANUAL мс — відкрили вручну.
 // Телефон → браслет (текст):
 //   S<n>:<ключ>                    показати збережену картинку (немає — відповідь m<n>)
@@ -24,6 +24,7 @@ export default function (g, e2, m3, exp, a5) {
   var style = [
     [[[0, 'page']], { width: '100%', height: '100%', backgroundColor: '#000000' }],
     [[[0, 'pic']], { width: '100%', height: '100%', objectFit: 'contain' }],
+    [[[0, 'title']], { width: '160px', height: '200px' }],
     [[[0, 'mid']], { width: '100%', height: '100%', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }],
     [[[0, 'dim']], { backgroundColor: 'rgba(0,0,0,0.45)' }],
     [[[0, 'plate']], { width: '68px', height: '68px', borderRadius: '34px', backgroundColor: 'rgba(0,0,0,0.6)' }],
@@ -48,13 +49,13 @@ export default function (g, e2, m3, exp, a5) {
     return at
   }
 
-  var DIR = 'internal://files/', KEEP = 40, START = '/common/start.jpg', SILENCE = 11000, MANUAL = 1200, LOST = 4000, none = function () {}
+  var DIR = 'internal://files/', KEEP = 40, START = '/common/start.jpg', TITLE = '/common/title.png', SILENCE = 11000, MANUAL = 1200, LOST = 4000, none = function () {}
 
   function vm(mod) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
     Object.defineProperty(mod.exports, '__esModule', { value: true })
     mod.exports.default = {
-      private: { src: '', start: false, shown: false, busy: false, percent: 0, note: '' },
+      private: { src: '', ground: true, title: false, shown: false, busy: false, percent: 0, note: '' },
       onInit() {
         this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = ''; this.due = false; this.called = false; this.gone = false; this.tick = 0; this.hold = 0
         this.heard = Date.now()
@@ -70,7 +71,7 @@ export default function (g, e2, m3, exp, a5) {
           this.say('hello')
         } catch (x) { this.note = '' + x }
         this.watch()
-        later(() => { if (!this.called) this.start = true }, MANUAL)
+        later(() => { if (!this.called) this.title = true }, MANUAL)
         later(() => this.tidy(), 5000)
       },
       onShow() { this.on = true; this.awake(true) },
@@ -94,7 +95,7 @@ export default function (g, e2, m3, exp, a5) {
         if (typeof d !== 'string') d = d && d.t !== undefined ? d.t : JSON.stringify(d)
         if (d[0] === '{') d = JSON.parse(d).t
         var k = d[0], p = d.indexOf(':')
-        if (!this.called && 'SIPD'.indexOf(k) >= 0) { this.called = true; this.start = false; this.busy = true }
+        if (!this.called && 'SIPD'.indexOf(k) >= 0) { this.called = true; this.title = false; this.busy = true }
         if (k === 'D') return this.part(d, p)
         if (k === 'K') { this.hold = 0; return }
         if (k === 'H') { this.hold = d.slice(1) * 1000; return this.say('h' + d.slice(1)) }
@@ -148,7 +149,7 @@ export default function (g, e2, m3, exp, a5) {
       // «завантажено» приходить і для картинки, до якої повернулись: на неї не відповідаємо
       done() {
         if (!this.due) return
-        this.due = false
+        this.due = false; this.ground = false
         this.say('c' + this.n)
         this.drop(this.old); this.old = ''
         this.settle()
@@ -160,7 +161,7 @@ export default function (g, e2, m3, exp, a5) {
         this.due = false
         this.drop(this.src)
         this.temp = this.old; this.old = ''
-        this.src = this.back; this.shown = !!this.src; this.back = ''; this.busy = !this.shown
+        this.src = this.back; this.shown = !!this.src; this.back = ''; this.busy = this.ground = !this.shown
         this.say('e' + this.n + ':image')
       },
       drop(uri) { if (uri) try { file.delete({ uri: uri, success: none, fail: none }) } catch (x) {} },
@@ -191,15 +192,21 @@ export default function (g, e2, m3, exp, a5) {
     var e = t || this
     var el = function (tag, opts, kids) { return aiot.__ce__(tag, { __vm__: e, __opts__: opts }, kids || []) }
     var when = function (test, kids) { return aiot.__ci__({ __vm__: e, __opts__: { shown: test } }, kids) }
-    return el('stack', { classList: ['page'] }, [
-      el('image', { classList: ['pic'], src: function () { return e.src },
-        events: { complete: function (x) { return e.done(x) }, error: function (x) { return e.bad(x) } } }),
-      when(function () { return e.start }, function () { return [el('image', { classList: ['pic'], src: START })] }),
-      when(function () { return e.busy }, function () {
-        return [el('div', { classList: ['mid', 'dim'] }, [
+    var wait = function (ground) {
+      return when(function () { return e.busy && e.ground === ground }, function () {
+        return [el('div', { classList: ground ? ['mid'] : ['mid', 'dim'] }, [
           el('div', { classList: ['plate'] }, [el('progress', { classList: ['ring'], type: 'arc', percent: function () { return e.percent } })])
         ])]
+      })
+    }
+    return el('stack', { classList: ['page'] }, [
+      when(function () { return e.ground }, function () { return [el('image', { classList: ['pic'], src: START })] }),
+      el('image', { classList: ['pic'], src: function () { return e.src },
+        events: { complete: function (x) { return e.done(x) }, error: function (x) { return e.bad(x) } } }),
+      when(function () { return e.title }, function () {
+        return [el('div', { classList: ['mid'] }, [el('image', { classList: ['title'], src: TITLE })])]
       }),
+      wait(true), wait(false),
       when(function () { return !!e.note }, function () {
         return [el('div', { classList: ['mid'] }, [el('text', { classList: ['note'], value: function () { return e.note } })])]
       })

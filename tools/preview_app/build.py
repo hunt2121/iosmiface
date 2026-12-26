@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory() as t:
         z.write(os.path.join(HERE, 'index.js'), 'pages/index/index.js')
         z.write(o.icon, 'common/logo.png')
         z.write(os.path.join(HERE, 'start.jpg'), 'common/start.jpg')
+        z.write(os.path.join(HERE, 'title.png'), 'common/title.png')
         z.writestr('i18n/defaults.json', '{"a":{"b":"BandFace"}}')
         z.writestr('i18n/en.json', '{"a":{"b":"BandFace"}}')
         z.writestr('META-INF/build.txt', 'originType=undefined\n' + ''.join('%s=%s\n' % (k, str(v).lower() if v is True else v) for k, v in build.items()))
