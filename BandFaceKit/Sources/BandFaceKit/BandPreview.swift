@@ -34,20 +34,20 @@ struct PreviewShow {
     func run(_ jpeg: Data, key: String?, open: Bool) async throws {
         var alive = false
         if open {
-            // ключ сам є перевіркою, що застосунок відкритий; без ключа — коротке запитання
-            try await say(key.map { "S\(number):\($0)" } ?? "P0:")
-            if let answer = await answer(timeout: pingWait) {
-                if answer.hasPrefix("c") { return }
-                alive = true
-            }
+            // разом із ключем питаємо, чи застосунок відкритий: на це він відповідає одразу, навіть коли ще готує картинку
+            if let key { try await say("S\(number):\(key)") }
+            try await say("P\(number):")
+            var reply = await answer(timeout: pingWait)
+            if let key, reply?.hasPrefix("p") == true { reply = try await saved(key, ask: false) }
+            if reply?.hasPrefix("c") == true { return }
+            alive = reply != nil
         }
         try await check()
         if !alive {
             try await launch()
             try await check()
             if let key {
-                try await say("S\(number):\(key)")
-                if let answer = await answer(timeout: pingWait), answer.hasPrefix("c") { return }
+                if try await saved(key, ask: true)?.hasPrefix("c") == true { return }
                 try await check()
             }
         }
@@ -62,6 +62,17 @@ struct PreviewShow {
             guard result != nil, attempt == 0 else { break }   // «e…» — картинка зіпсувалась у дорозі: ще раз
         }
         throw BandPreview.Failure.notShown
+    }
+
+    /// Чи є картинка на браслеті: «c…» — уже видно, «m…» — немає, «e…» — зіпсована. Застосунок відкритий, тож мовчання
+    /// ще не означає, що картинки немає: питаємо знову, а не передаємо її вдруге. nil — так і не відповів
+    private func saved(_ key: String, ask: Bool) async throws -> String? {
+        for attempt in 0..<4 {
+            if ask || attempt > 0 { try await say("S\(number):\(key)") }
+            if let answer = await answer(timeout: pingWait, where: { "cme".contains($0.prefix(1)) }) { return answer }
+            try await check()
+        }
+        return nil
     }
 
     private func check() async throws { if await !isCurrent() { throw BandLink.LinkError.superseded } }
@@ -83,13 +94,13 @@ struct PreviewShow {
         throw BandPreview.Failure.notShown
     }
 
-    /// Відповідь саме про цю картинку: «c<n>», «m<n>», «e<n>:…», а на «P0:» — «p0:…»
+    /// Відповідь саме про цю картинку: «c<n>», «m<n>», «e<n>:…», «p<n>:…»
     private func answer(timeout: Duration, where matches: (String) -> Bool = { "cmep".contains($0.prefix(1)) }) async -> String? {
         let end = ContinuousClock.now + timeout
         while ContinuousClock.now < end {
             guard let text = await next(timeout: end - .now) else { return nil }
             let id = text.dropFirst().prefix { $0 != ":" }
-            if matches(text), id == "\(number)" || text.hasPrefix("p0:") { return text }
+            if matches(text), id == "\(number)" { return text }
         }
         return nil
     }
