@@ -30,7 +30,7 @@ struct StoreInfoTiles: View {
                     }
                 }
                 tile(.globe, String(localized: "Мова"), language) {
-                    InkText(clock, font: InfoFont.note, color: .secondary)
+                    InkText(String(localized: "Будь-який формат часу"), font: InfoFont.note, color: .secondary)
                 }
                 if let d = item.updated ?? item.added {
                     tile(.calendar, String(localized: "Оновлено"), Self.dayMonth(d)) {
@@ -71,20 +71,10 @@ struct StoreInfoTiles: View {
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Self.tileFill))
     }
 
-    /// Мова варіанта мовою інтерфейсу: «Українська»; варіант для всіх мов — «Усі мови»
+    /// Мова варіанта мовою інтерфейсу: «Українська»
     private var language: String {
-        guard let code = item.remote?.langs.first(where: { $0 != "*" }) ?? item.variantKey.map({ String($0.prefix(2)) }),
-              code != "*" else { return String(localized: "Усі мови") }
-        let name = Locale.current.localizedString(forLanguageCode: code) ?? code
-        return name.prefix(1).uppercased() + name.dropFirst()
-    }
-
-    private var clock: String {
-        switch item.remote?.clock {
-        case "12h": return String(localized: "12-годинний формат")
-        case "24h": return String(localized: "24-годинний формат")
-        default: return String(localized: "Будь-який формат часу")
-        }
+        guard let v = item.remote else { return "—" }
+        return StoreVariants.languageName(StoreVariants.lang(item.variantKey ?? "", v))
     }
 
     private static var interfaceLocale: Locale {

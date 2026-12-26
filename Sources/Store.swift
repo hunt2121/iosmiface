@@ -451,7 +451,7 @@ struct StoreDetailView: View {
                 .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
                     .fill(Color(.secondarySystemGroupedBackground)))
 
-                // Кілька варіантів (мови, 12/24 год) — вибір; за замовчуванням підібрано під телефон
+                // Кілька мов — вибір; за замовчуванням підібрано під телефон
                 if item.variantOptions.count > 1 {
                     HStack(spacing: 0) {
                         // назва варіанта — завжди в один рядок; якщо тісно — обрізається трикрапкою лише вона

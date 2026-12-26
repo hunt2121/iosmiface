@@ -4,7 +4,7 @@ import CryptoKit
 import BandFaceKit
 
 /// Каталог магазину з сервера (catalog.json, формат 3). Запис має варіанти — окремий .bin на мову,
-/// формат часу й пристрій; телефон сам вибирає підхожий (див. StoreVariants). У варіанта — кольори
+/// порядок дати й пристрій; телефон сам вибирає підхожий (див. StoreVariants). У варіанта — кольори
 /// циферблата й стилі з превʼю для кожного кольору.
 struct RemoteCatalog: Codable {
     let categories: [Category]
@@ -34,7 +34,6 @@ struct RemoteCatalog: Codable {
         let size: Int
         let sha256: String
         let langs: [String]
-        let clock: String?
         /// Порядок дати на циферблаті: "dmy", "mdy" (США) або nil — не важливо
         let date: String?
         let bands: [Int]?
@@ -222,14 +221,28 @@ enum StoreVersions {
 /// Англійська або мови, яких у циферблаті немає, — англійська з тим порядком дати, що на телефоні
 /// (місяць перед днем — «США»); якщо англійська одна, вона для всіх. Формат часу циферблати перемикають самі
 enum StoreVariants {
-    /// Мови телефона в порядку налаштувань: ["uk", "en"]
+    /// Мови телефона в порядку налаштувань, без регіонів: ["uk", "en"]
     static var phoneLanguages: [String] {
         var out: [String] = []
-        for id in Locale.preferredLanguages {
-            let code = String(id.prefix { $0 != "-" && $0 != "_" }).lowercased()
-            if !out.contains(code) { out.append(code) }
-        }
+        for id in Locale.preferredLanguages where !out.contains(base(id)) { out.append(base(id)) }
         return out
+    }
+
+    /// Мова без регіону; норвезька — завжди «nb»
+    private static func base(_ id: String) -> String {
+        let code = String(id.prefix { $0 != "-" && $0 != "_" }).lowercased()
+        return code == "no" || code == "nn" ? "nb" : code
+    }
+
+    /// Мови з регіональною формою попереду, якщо вона має власні циферблати й описи:
+    /// португальська Португалії — ["pt-PT", "pt"], традиційна китайська — ["zh-Hant", "zh"]
+    private static func withRegions(_ langs: [String]) -> [String] {
+        langs.flatMap { code -> [String] in
+            let parts = (Locale.preferredLanguages.first { base($0) == code } ?? "").split { $0 == "-" || $0 == "_" }.dropFirst()
+            if code == "pt", !parts.isEmpty, !parts.contains("BR") { return ["pt-PT", code] }
+            if code == "zh", parts.contains(where: { ["Hant", "TW", "HK", "MO"].contains($0) }) { return ["zh-Hant", code] }
+            return [code]
+        }
     }
 
     /// Порядок дати на телефоні: "mdy" (місяць перед днем, як у США) або "dmy". За короткою датою з налаштувань;
@@ -259,17 +272,8 @@ enum StoreVariants {
         (v.bands ?? faceBands).sorted().map { "B\($0)" }.joined(separator: " · ")
     }
 
-    /// Серед варіантів однієї мови: збігається порядок дати → не важливий → будь-який
-    static func best(_ variants: [String: RemoteCatalog.Variant], _ keys: [String]) -> String? {
-        let date = phoneDate
-        func score(_ k: String) -> Int { variants[k]!.date == date ? 2 : (variants[k]!.date == nil ? 1 : 0) }
-        return keys.max { score($0) < score($1) || (score($0) == score($1) && $0 > $1) }
-    }
-
-    /// Мова циферблата: перша мова правил варіанта (не «*»); для старих записів — з ключа
-    static func lang(_ key: String, _ v: RemoteCatalog.Variant) -> String {
-        v.langs.first { $0 != "*" } ?? String(key.prefix(2))
-    }
+    /// Мова циферблата: перша мова правил варіанта; немає — з ключа
+    static func lang(_ key: String, _ v: RemoteCatalog.Variant) -> String { v.langs.first ?? String(key.prefix(2)) }
 
     static func choose(_ all: [String: RemoteCatalog.Variant], band: Int?, faceBands: [Int] = [10]) -> String? {
         // невідома модель: беремо варіанти для Band 10, якщо є, інакше будь-які
@@ -278,16 +282,13 @@ enum StoreVariants {
         let keys = variants.keys.sorted()
         let english = phoneDate == "mdy" ? ["en-US", "en"] : ["en", "en-US"]
         // перша мова телефона, друга, англійська; англійська — завжди з порядком дати
-        let langs: [String] = Array(phoneLanguages.prefix(2)) + ["en"]
-        let order: [String] = langs.flatMap { $0 == "en" ? english : [$0] }
+        let order: [String] = withRegions(Array(phoneLanguages.prefix(2)) + ["en"]).flatMap { $0 == "en" ? english : [$0] }
         for g in order {
-            var match = keys.filter { group($0, variants[$0]!) == g }
-            // додаткові мови варіанта
-            if match.isEmpty { match = keys.filter { variants[$0]!.langs.contains(g) && group($0, variants[$0]!) != "en-US" } }
-            if !match.isEmpty { return best(variants, match) }
+            if let key = keys.first(where: { group($0, variants[$0]!) == g }) { return key }
+            // є лише інший регіон цієї мови
+            if g != "en", let key = keys.first(where: { base(group($0, variants[$0]!)) == g }) { return key }
         }
-        // англійської немає зовсім: «усі інші мови», інакше будь-який
-        return best(variants, keys.filter { variants[$0]!.langs.contains("*") }) ?? best(variants, keys)
+        return keys.first
     }
 
     /// Пункт вибору: мова; англійська з датою місяць/день — окремий пункт «en-US» («Англійська (США)»)
@@ -296,21 +297,20 @@ enum StoreVariants {
         return l == "en" && v.date == "mdy" ? "en-US" : l
     }
 
-    /// Лише мова («Українська») мовою інтерфейсу
-    static func label(_ key: String, _ v: RemoteCatalog.Variant) -> String { groupName(group(key, v)) }
-
     static func groupName(_ g: String) -> String {
         g == "en-US" ? languageName("en") + " (" + String(localized: "США") + ")" : languageName(g)
     }
 
+    /// «Українська»; регіональна — з уточненням: «Португальська (Португалія)»
     static func languageName(_ code: String) -> String {
-        let name = Locale.current.localizedString(forLanguageCode: code) ?? code
+        let name = (code.contains("-") ? Locale.current.localizedString(forIdentifier: code)
+                                       : Locale.current.localizedString(forLanguageCode: code)) ?? code
         return name.prefix(1).uppercased() + name.dropFirst()
     }
 
     /// Текст мовою телефона, інакше першою мовою варіанта, інакше англійською чи українською
     static func text(_ dict: [String: String], variant: RemoteCatalog.Variant?) -> String {
-        var order = phoneLanguages + (variant?.langs.filter { $0 != "*" } ?? []) + ["en", "uk"]
+        var order = withRegions(phoneLanguages) + (variant?.langs ?? []) + ["en", "uk"]
         // англійська США (дата місяць/день) — свій опис «en-US», якщо автор його написав; стоїть перед звичайною англійською
         if variant?.date == "mdy", variant?.langs.contains("en") == true, let i = order.firstIndex(of: "en") { order.insert("en-US", at: i) }
         for l in order { if let s = dict[l], !s.isEmpty { return s } }
@@ -420,7 +420,7 @@ extension StoreCatalog {
                 let la = StoreVariants.phoneLanguages.contains(String(a.prefix(2))), lb = StoreVariants.phoneLanguages.contains(String(b.prefix(2)))
                 return la != lb ? la : StoreVariants.groupName(a) < StoreVariants.groupName(b)
             }.map { lang in
-                let optKey = lang == current ? key : (StoreVariants.best(options, groups[lang]!) ?? groups[lang]![0])
+                let optKey = lang == current ? key : groups[lang]!.min()!
                 // позначки B10/B11 лише для нового користувача (модель невідома)
                 let note = band == nil ? " · " + StoreVariants.bandNote(options[optKey] ?? v, faceBands: e.bands) : ""
                 return StoreVariantOption(key: optKey, label: StoreVariants.groupName(lang) + note)
