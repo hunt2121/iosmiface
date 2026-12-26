@@ -11,7 +11,10 @@ SUFFIX = {"uk": "UA", "en": "EN US"}
 # порядок на екрані магазину (перший — найновіший), назва, категорія, платний (на знімках ціни немає: всюди «Встановити»), перегляди й завантаження (справжні з сервера)
 FACES = [("arch", "ARCH", "digital", True), ("orbit", "ORBIT", "analog", False), ("band01", "BAND 01", "digital", True),
          ("glitch", "GLITCH", "digital", False), ("ruler", "VISUAL", "digital", False), ("sun", "SUN", "digital", False), ("bigwatch", "BigWatch", "digital", False)]
-STATS = {"glitch": {"views": 176, "downloads": 23}, "orbit": {"views": 271, "downloads": 36}, "bigwatch": {"views": 252, "downloads": 46}}
+# справжні числа з сервера (26.12)
+STATS = {"glitch": {"views": 176, "downloads": 23}, "orbit": {"views": 275, "downloads": 45}, "bigwatch": {"views": 253, "downloads": 47},
+         # ще не опубліковані: числа вигадані лише для знімків (прохання автора), після публікації замінити справжніми
+         "arch": {"views": 214, "downloads": 38}, "band01": {"views": 231, "downloads": 41}, "ruler": {"views": 168, "downloads": 27}, "sun": {"views": 149, "downloads": 21}}
 CATS = [{"key": "digital", "name": {"uk": "Цифровий", "en": "Digital"}}, {"key": "analog", "name": {"uk": "Аналоговий", "en": "Analog"}}]
 ABOUT = json.load(open(os.path.join(HERE, "about.json")))
 

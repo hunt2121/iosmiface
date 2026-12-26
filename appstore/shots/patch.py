@@ -15,6 +15,7 @@ sub("Sources/StoreRemote.swift", ('base.appendingPathComponent("catalog.json")',
 sub("Sources/BLEManager.swift", ("central = CBCentralManager(delegate: self, queue: .main)",
     "central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])"))
 sub("Sources/ContentView.swift",
+    ("                                    NewBadge()", "                                    EmptyView()"),   # без позначки NEW на знімках
     ('KeychainStore.load(account: "authKey") ?? ""', 'String(repeating: "0a", count: 16)'),
     ("private func syncDeviceFaces(force: Bool = false, retryOnce: Bool = false) async {", "private func syncDeviceFaces(force: Bool = false, retryOnce: Bool = false) async {\n        if Bool(true) { return }"),
     ("            bandPreview.attach(ble) { authKey }\n            autoFindKey()\n", "            Task { @MainActor in await shotSetup() }\n"),
