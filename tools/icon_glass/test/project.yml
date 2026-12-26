@@ -5,12 +5,12 @@ targets:
   IconTest:
     type: application
     platform: iOS
-    sources: [App.swift, Icons.xcassets]
+    sources: [App.swift, {path: ../AppIcon.icon, type: file, buildPhase: resources}]
     settings: {base: {PRODUCT_BUNDLE_IDENTIFIER: test.icon.app, INFOPLIST_KEY_CFBundleDisplayName: IconTest, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon, INFOPLIST_KEY_UILaunchScreen_Generation: "YES"}}
   IconStudio:
     type: application
     platform: iOS
-    sources: [App.swift, Icons.xcassets]
+    sources: [App.swift, {path: ../Studio.icon, type: file, buildPhase: resources}]
     settings: {base: {PRODUCT_BUNDLE_IDENTIFIER: test.icon.studio, INFOPLIST_KEY_CFBundleDisplayName: IconStudio, ASSETCATALOG_COMPILER_APPICON_NAME: Studio, INFOPLIST_KEY_UILaunchScreen_Generation: "YES"}}
   IconUI:
     type: bundle.ui-testing

@@ -1,52 +1,56 @@
-name: Icon check in Xcode 26
+name: Icon check
 
-# Перевірка нового значка: Xcode 26 і головний екран симуляторів. Збирає лише порожній тестовий застосунок, не BandFace. Ручний запуск.
+# Перевірка нового значка: тестовий застосунок збирає Xcode 26 (як BandFace), знімки головного екрана — на iOS 18, 26 і 27.
+# Збирає лише порожній тестовий застосунок, не BandFace. Ручний запуск.
 
 on:
   workflow_dispatch:
-    inputs:
-      runner:
-        type: choice
-        options: [macos-26, macos-15]
-        default: macos-26
 
 permissions:
   contents: read
 
 jobs:
-  check:
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 25
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build by Xcode 26
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
+          which xcodegen || brew install -q xcodegen
+          cd tools/icon_glass/test && xcodegen generate
+          xcodebuild build-for-testing -project IconTest.xcodeproj -scheme IconTest -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ONLY_ACTIVE_ARCH=NO > build.log 2>&1 || { grep -n -A12 'com.apple.actool\|error:' build.log | cut -c1-600; exit 1; }
+          tar czf products.tgz -C dd/Build Products
+      - uses: actions/upload-artifact@v4
+        with: {name: products, path: tools/icon_glass/test/products.tgz, retention-days: 1}
+  home:
+    needs: build
     strategy:
       fail-fast: false
       matrix:
-        ios: ["18", "26"]
+        include:
+          - {ios: "18", runner: macos-15, xcode: "26"}
+          - {ios: "26", runner: macos-15, xcode: "26"}
+          - {ios: "27", runner: xcode-27, xcode: "27"}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - name: Xcode 26
-        run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
-          sw_vers; xcrun simctl list runtimes; which xcodegen || brew install -q xcodegen; mkdir out
-      - name: Build
-        run: |
-          cd tools/icon_glass/test && xcodegen generate
-          xcodebuild build-for-testing -project IconTest.xcodeproj -scheme IconTest -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ONLY_ACTIVE_ARCH=NO > build.log 2>&1 || { grep -n -A12 'com.apple.actool\|error:' build.log | cut -c1-600; exit 1; }
-          grep -iE "warning|error" build.log | grep -i icon || echo "без попереджень про значок"
-          A=dd/Build/Products/Debug-iphonesimulator/IconTest.app; ls -l $A; cp $A/AppIcon*.png "$GITHUB_WORKSPACE/out/" || true; cp $A/../IconStudio.app/Studio*.png "$GITHUB_WORKSPACE/out/" || true
-          xcrun assetutil --info $A/Assets.car > "$GITHUB_WORKSPACE/out/assets-${{ matrix.ios }}.json"
+      - uses: actions/download-artifact@v4
+        with: {name: products}
       - name: Home screen
         run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | sort -V | tail -1)"; xcodebuild -version
+          tar xzf products.tgz; mkdir out
           D=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']; k=sorted((k for k in d if 'iOS-${{ matrix.ios }}-' in k and d[k]), key=lambda k:[int(x) for x in k.split('iOS-')[1].split('-')])[-1]
           print(next(x['udid'] for x in d[k] if x['name'].startswith('iPhone')))"); echo "$D"
           xcrun simctl bootstatus $D -b > /dev/null
-          xcrun simctl install $D tools/icon_glass/test/dd/Build/Products/Debug-iphonesimulator/IconStudio.app
-          for m in light; do
-            xcrun simctl ui $D appearance $m; sleep 3
-            (cd tools/icon_glass/test && xcodebuild test-without-building -project IconTest.xcodeproj -scheme IconTest -destination "id=$D" -derivedDataPath dd -resultBundlePath r-$m.xcresult > t.log 2>&1 || tail -30 t.log
-             xcrun xcresulttool export attachments --path r-$m.xcresult --output-path "$GITHUB_WORKSPACE/out/${{ matrix.ios }}-$m")
-          done
+          xcrun simctl install $D Products/Debug-iphonesimulator/IconStudio.app
+          xcodebuild test-without-building -xctestrun "$(ls Products/*.xctestrun | head -1)" -destination "id=$D" -resultBundlePath r.xcresult > t.log 2>&1 || true
+          tail -5 t.log; grep -m40 "Button" t.log || true
+          xcrun xcresulttool export attachments --path r.xcresult --output-path out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "icon-app-${{ matrix.ios }}", path: out, retention-days: 3}
+        with: {name: "icon-home-${{ matrix.ios }}", path: out, retention-days: 3}
