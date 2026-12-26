@@ -1,20 +1,9 @@
 name: Icon glass preview
 
-# Макет значка справжнім генератором скла Apple (Icon Composer з Xcode 27). Застосунок не збирає й не змінює. Ручний запуск.
+# Готові картинки значків BandFace і Studio справжнім генератором скла Apple (Icon Composer з Xcode 27). Застосунок не збирає й не змінює. Ручний запуск.
 
 on:
   workflow_dispatch:
-    inputs:
-      script:
-        description: "Що малювати"
-        type: choice
-        options: [make.py, concepts.py, combos.py]
-        default: make.py
-      scale:
-        description: "Масштаб (1: 1024, 2: 2048); 2 малює ще й прозорий та тонований вигляд"
-        type: choice
-        options: ["1", "2"]
-        default: "1"
 
 permissions:
   contents: read
@@ -27,23 +16,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Render
         run: |
-          ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -1)
+          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
           T="$XC/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
           [ -x "$T" ] || T=$(find "$XC" -name ictool -type f | head -1)
-          echo "$T"; mkdir -p out; { "$T" --version; "$T" --help; } > out/help.txt 2>&1 || true; cat out/help.txt
-          python3 tools/icon_glass/${{ inputs.script }} icons
-          for i in icons/*.icon; do n=$(basename "$i" .icon)
-            "$T" "$i" --export-image --output-file "out/$n.png" --platform iOS --rendition Default --width 1024 --height 1024 --scale ${{ inputs.scale }} \
-              || "$T" "$i" --export-preview iOS Light 1024 1024 1 "out/$n.png" || echo "FAILED $n"
-            [ "${{ inputs.scale }}" = 2 ] || continue
-            case "$n" in *-D) M=Dark;; *) M=Light;; esac
-            for r in Clear Tinted; do "$T" "$i" --export-image --output-file "out/$n-$r.png" --platform iOS --rendition $r$M --width 1024 --height 1024 --scale 1 || echo "FAILED $n $r$M"; done
-          done
+          mkdir -p out
+          for p in AppIcon:BandFace Studio:Studio; do for r in Default:light Dark:dark; do
+            i=tools/icon_glass/${p%:*}.icon; o="$GITHUB_WORKSPACE/out/${p#*:}-${r#*:}"
+            "$T" "$i" --export-image --output-file "$o.png" --platform iOS --rendition ${r%:*} --width 1024 --height 1024 --scale 2
+            "$T" "$i" --export-image --output-file "$o-home.png" --platform iOS --rendition ${r%:*} --width 64 --height 64 --scale 16
+          done; done
           ls -l out
       - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: icon-glass
-          path: out
-          retention-days: 3
+        with: {name: icon-glass, path: out, retention-days: 3}

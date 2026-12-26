@@ -7,7 +7,6 @@ on:
   workflow_dispatch:
     inputs:
       only: {description: "Лише ця iOS (18, 26 або 27); порожньо — усі", default: ""}
-      edges: {description: "Додати варіанти граней (edges.py)", type: boolean, default: false}
 
 permissions:
   contents: read
@@ -22,7 +21,6 @@ jobs:
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
           which xcodegen || brew install -q xcodegen
-          if [ '${{ inputs.edges }}' = true ]; then python3 tools/icon_glass/edges.py && mv tools/icon_glass/test/edges.yml tools/icon_glass/test/project.yml; fi
           cd tools/icon_glass/test && xcodegen generate
           xcodebuild build-for-testing -project IconTest.xcodeproj -scheme IconTest -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ONLY_ACTIVE_ARCH=NO > build.log 2>&1 || { grep -n -A12 'com.apple.actool\|error:' build.log | cut -c1-600; exit 1; }
           tar czf products.tgz -C dd/Build Products
@@ -48,7 +46,7 @@ jobs:
           d=json.load(sys.stdin)['devices']; k=max((k for k in d if re.search(r'iOS-${{ matrix.ios }}-\d+(-\d+)?$', k) and d[k]), key=lambda k:[int(x) for x in k.split('iOS-')[1].split('-')])
           print(next(x['udid'] for x in d[k] if x['name'].startswith('iPhone')))"); echo "$D"
           xcrun simctl bootstatus $D -b > /dev/null
-          for a in Products/Debug-iphonesimulator/{IconStudio,V?}.app; do [ -d "$a" ] && xcrun simctl install $D "$a"; done
+          for a in Products/Debug-iphonesimulator/IconStudio.app; do [ -d "$a" ] && xcrun simctl install $D "$a"; done
           xcodebuild test-without-building -xctestrun "$(ls Products/*.xctestrun | head -1)" -destination "id=$D" -resultBundlePath r.xcresult > t.log 2>&1 || true
           tail -5 t.log; grep -m40 "Button" t.log || true
           xcrun xcresulttool export attachments --path r.xcresult --output-path out
