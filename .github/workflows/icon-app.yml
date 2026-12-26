@@ -30,10 +30,12 @@ jobs:
       - name: Glass render by Xcode 26
         if: matrix.ios == '26'
         run: |
-          T="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"; "$T" --version || true
+          T="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"; "$T" --version || true; "$T" --help || true
+          python3 tools/icon_glass/combos.py m
+          for v in 0 1; do python3 tools/icon_glass/app.py m/final-L.icon m/final-D.icon v$v.icon $v
           for r in Default Dark ClearLight ClearDark TintedLight TintedDark; do
-            "$T" tools/icon_glass/AppIcon.icon --export-image --output-file "out/x26-$r.png" --platform iOS --rendition $r --width 1024 --height 1024 --scale 1 || "$T" tools/icon_glass/AppIcon.icon --export-preview iOS $r 1024 1024 1 "out/x26-$r.png" || echo "FAILED $r"
-          done
+            "$T" v$v.icon --export-image --output-file "out/x26-$v-$r.png" --platform iOS --rendition $r --width 1024 --height 1024 --scale 1 || echo "FAILED $v $r"
+          done; done
       - name: Build
         run: |
           cd tools/icon_glass/test && xcodegen generate
