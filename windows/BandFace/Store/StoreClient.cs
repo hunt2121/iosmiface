@@ -337,15 +337,16 @@ namespace BandFace.Store
             }
         }
 
-        /// <summary>12- чи 24-годинний час у регіональних параметрах Windows</summary>
-        public static string Clock => CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains("h") ? "12h" : "24h";
-
-        /// <summary>Порядок дати в регіональних параметрах Windows: "mdy" (місяць перед днем, як у США) або "dmy"</summary>
+        /// <summary>Порядок дати: "mdy" (місяць перед днем, як у США) або "dmy". За короткою датою Windows; якщо вона
+        /// починається з року (Швеція, Канада) — за датою словами («26 грудня» чи «December 26»)</summary>
         public static string DateOrder
         {
             get
             {
-                var p = CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern;
+                var f = CultureInfo.CurrentCulture.DateTimeFormat;
+                var p = f.ShortDatePattern;
+                int y = p.IndexOf('y');
+                if (y >= 0 && y < p.IndexOf('M')) p = f.MonthDayPattern;
                 int m = p.IndexOf('M'), d = p.IndexOf('d');
                 return m >= 0 && d >= 0 && m < d ? "mdy" : "dmy";
             }
@@ -365,17 +366,11 @@ namespace BandFace.Store
         /// <summary>Примітка до варіанта для нового користувача: для яких браслетів файл («B10», «B11», «B10 · B11»)</summary>
         public static string BandNote(StoreEntry e, StoreVariant v) => string.Join(" · ", (v.Bands ?? e.Bands).OrderBy(n => n).Select(n => "B" + n));
 
-        /// <summary>Найкращий варіант серед keys: збігаються і час, і порядок дати → лише час → лише дата → будь-який (як в iOS)</summary>
+        /// <summary>Серед варіантів однієї мови: збігається порядок дати → не важливий → будь-який (як в iOS)</summary>
         public static string Best(Dictionary<string, StoreVariant> variants, IEnumerable<string> keys)
         {
-            string clock = Clock, date = DateOrder;
-            Func<string, int> score = k =>
-            {
-                var v = variants[k];
-                int c = v.Clock == clock ? 2 : v.Clock == null ? 1 : 0, d = v.Date == date ? 2 : v.Date == null ? 1 : 0;
-                return (c > 0 ? 100 : 0) + (d > 0 ? 10 : 0) + 2 * (c + d) + (d == 2 ? 1 : 0);
-            };
-            return keys.OrderByDescending(score).ThenBy(k => k, StringComparer.Ordinal).FirstOrDefault();
+            string date = DateOrder;
+            return keys.OrderByDescending(k => variants[k].Date == date ? 2 : variants[k].Date == null ? 1 : 0).ThenBy(k => k, StringComparer.Ordinal).FirstOrDefault();
         }
 
         public static string Choose(StoreEntry e, int? band)
@@ -383,14 +378,18 @@ namespace BandFace.Store
             // невідома модель: варіанти для Band 10, якщо є, інакше будь-які
             var variants = ForBand(e, band);
             if (!band.HasValue) { var b10 = ForBand(e, 10); if (b10.Count > 0) variants = b10; }
-            Func<List<string>, string> best = keys => Best(variants, keys);
             var all = variants.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
-            foreach (var lang in Languages)
+            // мова програми; немає такої версії — англійська з тим порядком дати, що у Windows; одна англійська — для всіх
+            var english = DateOrder == "mdy" ? new[] { "en-US", "en" } : new[] { "en", "en-US" };
+            string lang = Languages.FirstOrDefault() ?? "en";
+            foreach (var g in lang == "en" ? english : new[] { lang }.Concat(english))
             {
-                var match = all.Where(k => variants[k].Langs.Contains(lang)).ToList();
-                if (match.Count > 0) return best(match);
+                var match = all.Where(k => Group(variants[k]) == g).ToList();
+                if (match.Count == 0) match = all.Where(k => variants[k].Langs.Contains(g) && Group(variants[k]) != "en-US").ToList();   // додаткові мови варіанта
+                if (match.Count > 0) return Best(variants, match);
             }
-            return best(all.Where(k => variants[k].Langs.Contains("*")).ToList()) ?? best(all);
+            // англійської немає зовсім: «усі інші мови», інакше будь-який
+            return Best(variants, all.Where(k => variants[k].Langs.Contains("*"))) ?? Best(variants, all);
         }
 
         /// <summary>Мова циферблата — перша мова з правил варіанта (не «*»); для старих записів — з ключа</summary>
@@ -409,7 +408,7 @@ namespace BandFace.Store
 
         public static string GroupName(string g) => g == "en-US" ? LanguageName("en") + " (" + S.Get("usShort") + ")" : LanguageName(g);
 
-        /// <summary>Лише мова («Українська»): формат часу й порядок дати телефон підбирає сам</summary>
+        /// <summary>Лише мова («Українська»)</summary>
         public static string Label(StoreVariant v) => GroupName(Group(v));
 
         public static string LanguageName(string code)

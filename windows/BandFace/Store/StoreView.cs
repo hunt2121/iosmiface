@@ -99,23 +99,25 @@ namespace BandFace.Store
             if (_mainCapsule != null) _mainCapsule.Background = shown != null && shown == LiveLook?.Id ? PreviewCapsule.Live : PreviewCapsule.Ring(false);
         }
 
-        /// <summary>Циферблати магазину, які зараз на браслеті</summary>
-        public List<StoreEntry> InstalledEntries()
+        /// <summary>Циферблати магазину, які зараз на браслеті: кожна встановлена мовна версія окремо</summary>
+        public List<KeyValuePair<StoreEntry, StoreVariant>> InstalledEntries()
         {
             if (_catalog == null) { _catalogBand = Host?.BandModel; _catalog = StoreClient.Cached(_catalogBand); }
-            return _catalog == null ? new List<StoreEntry>() : _catalog.Faces.Where(OnBand).ToList();
+            return _catalog == null || Host == null ? new List<KeyValuePair<StoreEntry, StoreVariant>>()
+                : _catalog.Faces.SelectMany(e => e.Variants.Values.Where(v => Host.InstalledIds.Contains(v.FaceId)).Select(v => new KeyValuePair<StoreEntry, StoreVariant>(e, v))).ToList();
         }
 
-        public string NameOf(StoreEntry e) => StoreVariants.Text(e.Name, Variant(e));
-        public string InstalledId(StoreEntry e) => e.Variants.Values.First(v => Host.InstalledIds.Contains(v.FaceId)).FaceId;
-        public string InstalledVersion(StoreEntry e) => StoreClient.Installed().TryGetValue(InstalledId(e), out var v) ? v : e.Version;
-        public void OpenEntry(StoreEntry e) => Open(e);
+        public string NameOf(StoreEntry e, StoreVariant v) => StoreVariants.Text(e.Name, v);
+        public string InstalledVersion(StoreEntry e, StoreVariant v) => StoreClient.Installed().TryGetValue(v.FaceId, out var ver) ? ver : e.Version;
+
+        /// <summary>Сторінка саме тієї версії, що на браслеті</summary>
+        public void OpenEntry(StoreEntry e, StoreVariant v) { _variantOverride[e.Id] = v.Key; Open(e); }
 
         /// <summary>Мініатюра для меню браслета</summary>
-        public FrameworkElement MenuThumb(StoreEntry e, bool active)
+        public FrameworkElement MenuThumb(StoreVariant v, bool active)
         {
             var c = PreviewCapsule.Make(20, 49, active, out var img, 2);
-            _ = LoadImage(img, StoreVariants.Look(Variant(e), 0, 0)?.Main);
+            _ = LoadImage(img, StoreVariants.Look(v, 0, 0)?.Main);
             return c;
         }
 
@@ -166,17 +168,16 @@ namespace BandFace.Store
 
         string VariantKey(StoreEntry e)
         {
+            // вибрана на сторінці мова (до закриття програми), інакше — за мовою програми, навіть якщо на браслеті інша версія
             if (_variantOverride.TryGetValue(e.Id, out var k) && e.Variants.ContainsKey(k)) return k;
-            // на браслеті вже стоїть один з варіантів — він
-            var installed = Host?.InstalledIds ?? new string[0];
-            var onBand = e.Variants.FirstOrDefault(kv => installed.Contains(kv.Value.FaceId)).Key;
-            return onBand ?? StoreVariants.Choose(e, Host?.BandModel);
+            return StoreVariants.Choose(e, Host?.BandModel);
         }
 
         StoreVariant Variant(StoreEntry e) => e.Variants.TryGetValue(VariantKey(e) ?? "", out var v) ? v : e.Variants.Values.First();
 
-        bool OnBand(StoreEntry e) => Host != null && e.Variants.Values.Any(v => Host.InstalledIds.Contains(v.FaceId));
-        bool IsActive(StoreEntry e) => Host?.ActiveId != null && e.Variants.Values.Any(v => v.FaceId == Host.ActiveId);
+        /// <summary>На браслеті саме показана мовна версія</summary>
+        bool OnBand(StoreEntry e) => Host != null && Host.InstalledIds.Contains(Variant(e).FaceId);
+        bool IsActive(StoreEntry e) => Host?.ActiveId != null && Variant(e).FaceId == Host.ActiveId;
 
         /// <summary>Встановлено з магазину старішу версію</summary>
         bool HasUpdate(StoreEntry e)
@@ -684,7 +685,7 @@ namespace BandFace.Store
             stripBox.Children.Add(StatsLine(e));
             sp.Children.Add(new Border { Style = StyleOf("CardBox"), Padding = new Thickness(0, 14, 0, 0), Child = stripBox });
 
-            // мова циферблата: один рядок на мову; який з варіантів мови взяти, вирішує телефон (формат часу, порядок дати)
+            // мова циферблата: один рядок на мову
             var options = StoreVariants.ForBand(e, Host?.BandModel);
             var groups = options.GroupBy(kv => StoreVariants.Group(kv.Value)).ToList();
             if (groups.Count > 1)
@@ -769,7 +770,7 @@ namespace BandFace.Store
                 {
                     if (MessageBox.Show(Window.GetWindow(this), S.Get("storeDeleteAsk", name), "BandFace", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
                     del.IsEnabled = false;
-                    var id = e.Variants.Values.First(x => Host.InstalledIds.Contains(x.FaceId)).FaceId;
+                    var id = v.FaceId;
                     _actionError = await Host.DeleteAsync(id);
                     if (_actionError == null) StoreClient.SetInstalled(id, null);
                     RenderPage();
@@ -813,8 +814,7 @@ namespace BandFace.Store
                     sel.Click += async (s, ev) =>
                     {
                         sel.IsEnabled = false;
-                        var id = e.Variants.Values.First(x => Host.InstalledIds.Contains(x.FaceId)).FaceId;
-                        _actionError = await Host.ActivateAsync(id);
+                        _actionError = await Host.ActivateAsync(v.FaceId);
                         RenderPage();
                     };
                 }

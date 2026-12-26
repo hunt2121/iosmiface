@@ -281,15 +281,15 @@ namespace BandFace
                     Style = (Style)FindResource("BandMenuItem"), IsHitTestVisible = false, Focusable = false });
             foreach (var entry in store)
             {
-                var e = entry; var id = StoreTab.InstalledId(e); var name = StoreTab.NameOf(e);
+                var e = entry.Key; var v = entry.Value; var id = v.FaceId; var name = StoreTab.NameOf(e, v);
                 bool on = id == active;
-                var row = MenuRow(StoreTab.MenuThumb(e, on), name, "v" + StoreTab.InstalledVersion(e) + (on ? " · " + S.Get("onScreen") : ""), null, null);
-                Ui.MenuAdd(row, S.Get("menuOpenPage"), "\uE8A7", () => { NavStore.IsChecked = true; StoreTab.OpenEntry(e); });
+                var row = MenuRow(StoreTab.MenuThumb(v, on), name, "v" + StoreTab.InstalledVersion(e, v) + (on ? " · " + S.Get("onScreen") : ""), null, null);
+                Ui.MenuAdd(row, S.Get("menuOpenPage"), "\uE8A7", () => { NavStore.IsChecked = true; StoreTab.OpenEntry(e, v); });
                 FaceActions(row, id, name, on, true, "storeDeleteAsk");
                 items.Add(row);
             }
 
-            var known = new HashSet<string>(store.SelectMany(e => e.Variants.Values).Select(v => v.FaceId));
+            var known = new HashSet<string>(store.Select(e => e.Value.FaceId));
             var others = _bandFaces.Where(f => !known.Contains(f.Id)).ToList();
             // стандартний циферблат браслет інколи не повертає у списку, хоча він є завжди
             if (_bandFaces.Count > 0 && _bandFaces.All(f => f.Id != StandardFace)) others.Insert(0, new WatchfaceEntry { Id = StandardFace });
