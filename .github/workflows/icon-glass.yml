@@ -20,7 +20,7 @@ jobs:
           T="$XC/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
           [ -x "$T" ] || T=$(find "$XC" -name ictool -type f | head -1)
           mkdir -p out
-          for p in AppIcon:BandFace Studio:Studio; do for r in Default:light Dark:dark; do
+          for p in BandFace:BandFace Studio:Studio; do for r in Default:light Dark:dark; do
             i=tools/icon_glass/${p%:*}.icon; o="$GITHUB_WORKSPACE/out/${p#*:}-${r#*:}"
             "$T" "$i" --export-image --output-file "$o.png" --platform iOS --rendition ${r%:*} --width 1024 --height 1024 --scale 2
             "$T" "$i" --export-image --output-file "$o-home.png" --platform iOS --rendition ${r%:*} --width 64 --height 64 --scale 16

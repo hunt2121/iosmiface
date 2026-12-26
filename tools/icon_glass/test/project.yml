@@ -5,8 +5,8 @@ targets:
   IconTest:
     type: application
     platform: iOS
-    sources: [App.swift, {path: ../AppIcon.icon, type: file, buildPhase: resources}]
-    settings: {base: {PRODUCT_BUNDLE_IDENTIFIER: test.icon.app, INFOPLIST_KEY_CFBundleDisplayName: IconTest, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon, INFOPLIST_KEY_UILaunchScreen_Generation: "YES"}}
+    sources: [App.swift, {path: ../BandFace.icon, type: file, buildPhase: resources}]
+    settings: {base: {PRODUCT_BUNDLE_IDENTIFIER: test.icon.app, INFOPLIST_KEY_CFBundleDisplayName: IconTest, ASSETCATALOG_COMPILER_APPICON_NAME: BandFace, INFOPLIST_KEY_UILaunchScreen_Generation: "YES"}}
   IconStudio:
     type: application
     platform: iOS

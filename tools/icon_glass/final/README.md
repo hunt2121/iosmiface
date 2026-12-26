@@ -1,9 +1,10 @@
 # Значки: вихідні файли (вибір автора, 26 грудня: варіант 1)
 
-- `../AppIcon.icon` (BandFace), `../Studio.icon` (Studio) — вихідні файли зі склом Apple: векторні шари SVG, світла й темна тема в одному файлі. Відкриваються в Icon Composer, збираються Xcode 26 (не більше 4 груп шарів). Правити саме їх.
+- `../BandFace.icon` (BandFace), `../Studio.icon` (Studio) — вихідні файли зі склом Apple: векторні шари SVG, світла й темна тема в одному файлі. Відкриваються в Icon Composer, збираються Xcode 26 (не більше 4 груп шарів). Правити саме їх.
 - Грані системні (`specular`) на корпусі, ремінці й капсулах: відблиск рухається з нахилом телефона. Не домальовувати й не вимикати.
 - У капсулах кожен нижній шар закінчується трохи під верхнім, щоб зовнішній контур був один (інакше край зубчастий).
 - `BandFace-*.png`, `Studio-*.png` — готові картинки 2048×2048 з цих файлів, малює `.github/workflows/icon-glass.yml`.
 - `Windows-*.icon`, `Windows-*.png`, `Windows-*.ico` — квадратний значок Windows; `.ico` ті самі, що в застосунку.
 - Перевірка на домашньому екрані iOS 18, 26 і 27: `.github/workflows/icon-app.yml` (тестовий застосунок у `../test`).
-- Старі значки застосунків: `Sources/Assets.xcassets/AppIcon.appiconset`; Windows — `windows/BandFace/tools/icon-old` (гілка `windows`).
+- У збірку ці два файли потрапляють прямо звідси (`project.yml` обох застосунків).
+- Старі значки застосунків (збережені, у збірці не вживаються): `Sources/Assets.xcassets/AppIcon.appiconset`; Windows — `windows/BandFace/tools/icon-old` (гілка `windows`).
