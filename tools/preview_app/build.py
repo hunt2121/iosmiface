@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Збирає міні-застосунок «превʼю на браслеті» (com.bandface.preview).
 
-  build.py out.rpk --key key.pem --cert cert.pem --icon logo.png [--version 1.4.9 --code 15]
+  build.py out.rpk --key key.pem --cert cert.pem --icon logo.png [--version 1.4.6 --code 12]
 
 Ключ і готовий .rpk у репозиторій не кладемо. Структура пакета й підпис — як у RPK.md."""
 import argparse, json, os, subprocess, sys, tempfile, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 a = argparse.ArgumentParser()
 a.add_argument('out'); a.add_argument('--key', required=True); a.add_argument('--cert', required=True); a.add_argument('--icon', required=True)
-a.add_argument('--version', default='1.4.9'); a.add_argument('--code', type=int, default=15)
+a.add_argument('--version', default='1.4.6'); a.add_argument('--code', type=int, default=12)
 o = a.parse_args()
 jpg = open(os.path.join(HERE, 'start.jpg'), 'rb').read()
 assert jpg[jpg.index(b'\xff\xc0') + 11] == 0x22, 'start.jpg має бути JPEG 4:2:0'

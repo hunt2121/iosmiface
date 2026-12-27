@@ -1,7 +1,7 @@
 // Сторінка міні-застосунку «превʼю на браслеті»: картинка з телефона на весь екран.
 // Поки вантажиться — кільце точно по центру екрана: на тлі start.jpg, а якщо картинка вже була — на ній, затемненій.
-// Значок і назва (title.png) видно одразу після відкриття: так вони продовжують заставку браслета без порожнього тла між ними.
-// Щойно телефон озветься (S, I, P, D), вони зникають і лишається кільце.
+// Значок і назва (title.png) — лише коли застосунок відкрили на браслеті вручну. Хто відкрив, браслет не каже, тож дивимось,
+// чи озвався телефон: після запуску він пише одразу (S або P0 раз на 0,5 с), а мовчить довше за MANUAL мс — відкрили вручну.
 // Телефон → браслет (текст):
 //   S<n>:<ключ>                    показати збережену картинку (немає — відповідь m<n>)
 //   I<n>:<ext>:<байтів>[:<ключ>]   початок картинки; з ключем вона зберігається на наступні рази
@@ -49,7 +49,7 @@ export default function (g, e2, m3, exp, a5) {
     return at
   }
 
-  var DIR = 'internal://files/', KEEP = 40, START = '/common/start.jpg', TITLE = '/common/title.png', SILENCE = 11000, LOST = 4000, none = function () {}
+  var DIR = 'internal://files/', KEEP = 40, START = '/common/start.jpg', TITLE = '/common/title.png', SILENCE = 11000, MANUAL = 1200, LOST = 4000, none = function () {}
 
   function vm(mod) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
@@ -68,10 +68,10 @@ export default function (g, e2, m3, exp, a5) {
           }
           c.onopen = () => this.say('hello')
           c.onclose = () => { if (!this.hold) this.heard = Math.min(this.heard, Date.now() - SILENCE + LOST) }
-          this.title = true
           this.say('hello')
-        } catch (x) { this.title = false; this.note = '' + x }
+        } catch (x) { this.note = '' + x }
         this.watch()
+        later(() => { if (!this.called) this.title = true }, MANUAL)
         later(() => this.tidy(), 5000)
       },
       onShow() { this.on = true; this.awake(true) },
