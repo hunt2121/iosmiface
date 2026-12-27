@@ -1,5 +1,5 @@
 // Сторінка міні-застосунку «превʼю на браслеті»: картинка з телефона на весь екран.
-// Поки вантажиться — кільце точно по центру екрана: на тлі start.jpg, а якщо картинка вже була — на ній, затемненій.
+// Поки вантажиться — кільце точно по центру екрана: на тлі ground.jpg, а якщо картинка вже була — на ній, затемненій.
 // Значок і назва (title.png) — лише коли застосунок відкрили на браслеті вручну. Хто відкрив, браслет не каже, тож дивимось,
 // чи озвався телефон: після запуску він пише одразу (S або P0 раз на 0,5 с), а мовчить довше за MANUAL мс — відкрили вручну.
 // Телефон → браслет (текст):
@@ -24,6 +24,8 @@ export default function (g, e2, m3, exp, a5) {
   var style = [
     [[[0, 'page']], { width: '100%', height: '100%', backgroundColor: '#000000' }],
     [[[0, 'pic']], { width: '100%', height: '100%', objectFit: 'contain' }],
+    // 224, а не 212: браслет читає рядки такої картинки кроком 224 (кратно 16), і вужча розсипається на смуги; зайві 12 px — за екраном
+    [[[0, 'ground']], { width: '224px', height: '520px', objectFit: 'cover' }],
     [[[0, 'title']], { width: '160px', height: '200px' }],
     [[[0, 'mid']], { width: '100%', height: '100%', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }],
     [[[0, 'dim']], { backgroundColor: 'rgba(0,0,0,0.45)' }],
@@ -49,15 +51,15 @@ export default function (g, e2, m3, exp, a5) {
     return at
   }
 
-  var DIR = 'internal://files/', KEEP = 40, START = '/common/start.jpg', TITLE = '/common/title.png', SILENCE = 11000, MANUAL = 1200, LOST = 4000, none = function () {}
+  var DIR = 'internal://files/', KEEP = 40, GROUND = '/common/ground.jpg', TITLE = '/common/title.png', SILENCE = 11000, MANUAL = 1200, LOST = 4000, none = function () {}
 
   function vm(mod) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
     Object.defineProperty(mod.exports, '__esModule', { value: true })
     mod.exports.default = {
-      private: { src: START, ground: true, title: false, shown: false, busy: false, percent: 0, note: '' },
+      private: { src: '', ground: true, title: false, shown: false, busy: false, percent: 0, note: '' },
       onInit() {
-        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = START; this.due = false; this.called = false; this.gone = false; this.tick = 0; this.hold = 0
+        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = ''; this.due = false; this.called = false; this.gone = false; this.tick = 0; this.hold = 0
         this.heard = Date.now()
         if (!link || !file) { this.note = 'no ' + fails.join(' '); return }
         try {
@@ -146,7 +148,7 @@ export default function (g, e2, m3, exp, a5) {
         this.due = true
         this.src = uri; this.shown = true
       },
-      // «завантажено» приходить і для start.jpg, і для картинки, до якої повернулись: на них не відповідаємо
+      // «завантажено» приходить і для картинки, до якої повернулись: на неї не відповідаємо
       done() {
         if (!this.due) return
         this.due = false; this.ground = false
@@ -157,11 +159,11 @@ export default function (g, e2, m3, exp, a5) {
       settle() { this.percent = 0; this.busy = false },
       // пошкоджений збережений файл прибираємо й повертаємо попередню картинку: телефон надішле його знову
       bad() {
-        if (this.src === START) return
+        if (!this.src) return
         this.due = false
         this.drop(this.src)
         this.temp = this.old; this.old = ''
-        this.src = this.back; this.shown = this.src !== START; this.back = START; this.busy = this.ground = !this.shown
+        this.src = this.back; this.shown = !!this.src; this.back = ''; this.busy = this.ground = !this.shown
         this.say('e' + this.n + ':image')
       },
       drop(uri) { if (uri) try { file.delete({ uri: uri, success: none, fail: none }) } catch (x) {} },
@@ -200,7 +202,7 @@ export default function (g, e2, m3, exp, a5) {
       })
     }
     return el('stack', { classList: ['page'] }, [
-      // тло start.jpg і превʼю показує той самий елемент; картинку з порожнім src не лишати — замість неї на екрані сміття з памʼяті
+      when(function () { return e.ground }, function () { return [el('image', { classList: ['ground'], src: GROUND })] }),
       el('image', { classList: ['pic'], src: function () { return e.src },
         events: { complete: function (x) { return e.done(x) }, error: function (x) { return e.bad(x) } } }),
       when(function () { return e.title }, function () {
