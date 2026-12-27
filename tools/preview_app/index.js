@@ -1,5 +1,5 @@
 // Сторінка міні-застосунку «превʼю на браслеті»: картинка з телефона на весь екран.
-// Поки вантажиться — кільце точно по центру екрана: на тлі ground.jpg, а якщо картинка вже була — на ній, затемненій.
+// Поки вантажиться — кільце точно по центру екрана: на тлі start.jpg, а якщо картинка вже була — на ній, затемненій.
 // Значок і назва (title.png) — лише коли застосунок відкрили на браслеті вручну. Хто відкрив, браслет не каже, тож дивимось,
 // чи озвався телефон: після запуску він пише одразу (S або P0 раз на 0,5 с), а мовчить довше за MANUAL мс — відкрили вручну.
 // Телефон → браслет (текст):
@@ -24,8 +24,6 @@ export default function (g, e2, m3, exp, a5) {
   var style = [
     [[[0, 'page']], { width: '100%', height: '100%', backgroundColor: '#000000' }],
     [[[0, 'pic']], { width: '100%', height: '100%', objectFit: 'contain' }],
-    // 224, а не 212: браслет читає рядки такої картинки кроком 224 (кратно 16), і вужча розсипається на смуги; зайві 12 px — за екраном
-    [[[0, 'ground']], { width: '224px', height: '520px', objectFit: 'cover' }],
     [[[0, 'title']], { width: '160px', height: '200px' }],
     [[[0, 'mid']], { width: '100%', height: '100%', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }],
     [[[0, 'dim']], { backgroundColor: 'rgba(0,0,0,0.45)' }],
@@ -51,7 +49,7 @@ export default function (g, e2, m3, exp, a5) {
     return at
   }
 
-  var DIR = 'internal://files/', KEEP = 40, GROUND = '/common/ground.jpg', TITLE = '/common/title.png', SILENCE = 11000, MANUAL = 1200, LOST = 4000, none = function () {}
+  var DIR = 'internal://files/', KEEP = 40, START = '/common/start.jpg', TITLE = '/common/title.png', SILENCE = 11000, MANUAL = 1200, LOST = 4000, none = function () {}
 
   function vm(mod) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
@@ -202,7 +200,7 @@ export default function (g, e2, m3, exp, a5) {
       })
     }
     return el('stack', { classList: ['page'] }, [
-      when(function () { return e.ground }, function () { return [el('image', { classList: ['ground'], src: GROUND })] }),
+      when(function () { return e.ground }, function () { return [el('image', { classList: ['pic'], src: START })] }),
       el('image', { classList: ['pic'], src: function () { return e.src },
         events: { complete: function (x) { return e.done(x) }, error: function (x) { return e.bad(x) } } }),
       when(function () { return e.title }, function () {

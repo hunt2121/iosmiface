@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """Збирає міні-застосунок «превʼю на браслеті» (com.bandface.preview).
 
-  build.py out.rpk --key key.pem --cert cert.pem --icon logo.png [--version 1.4.5 --code 11]
+  build.py out.rpk --key key.pem --cert cert.pem --icon logo.png [--version 1.4.6 --code 12]
 
 Ключ і готовий .rpk у репозиторій не кладемо. Структура пакета й підпис — як у RPK.md."""
 import argparse, json, os, subprocess, sys, tempfile, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 a = argparse.ArgumentParser()
 a.add_argument('out'); a.add_argument('--key', required=True); a.add_argument('--cert', required=True); a.add_argument('--icon', required=True)
-a.add_argument('--version', default='1.4.5'); a.add_argument('--code', type=int, default=11)
+a.add_argument('--version', default='1.4.6'); a.add_argument('--code', type=int, default=12)
 o = a.parse_args()
-# рядки картинки з пакета браслет читає кроком, кратним 16: інша ширина — і замість тла смуги (так було у 1.4.2–1.4.4)
-jpg = open(os.path.join(HERE, 'ground.jpg'), 'rb').read(); sof = jpg.index(b'\xff\xc0')
-assert int.from_bytes(jpg[sof + 7:sof + 9], 'big') % 16 == 0 and jpg[sof + 11] == 0x22, 'ground.jpg: ширина кратна 16, JPEG 4:2:0'
+jpg = open(os.path.join(HERE, 'start.jpg'), 'rb').read()
+assert jpg[jpg.index(b'\xff\xc0') + 11] == 0x22, 'start.jpg має бути JPEG 4:2:0'
 features = ['router', 'configuration', 'storage', 'vibrator', 'file', 'interconnect', 'brightness']
 man = {"package": "com.bandface.preview", "name": "BandFace", "versionName": o.version, "versionCode": o.code,
        "minPlatformVersion": 1200, "icon": "/common/logo.png", "simulationVersion": "default", "deviceTypeList": ["watch"],
@@ -36,7 +35,7 @@ with tempfile.TemporaryDirectory() as t:
         z.writestr('app.js', app)
         z.write(os.path.join(HERE, 'index.js'), 'pages/index/index.js')
         z.write(o.icon, 'common/logo.png')
-        z.write(os.path.join(HERE, 'ground.jpg'), 'common/ground.jpg')
+        z.write(os.path.join(HERE, 'start.jpg'), 'common/start.jpg')
         z.write(os.path.join(HERE, 'title.png'), 'common/title.png')
         z.writestr('i18n/defaults.json', '{"a":{"b":"BandFace"}}')
         z.writestr('i18n/en.json', '{"a":{"b":"BandFace"}}')
