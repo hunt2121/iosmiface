@@ -1,1 +1,1 @@
-watch face,band 10,band 11,smart band,editor,bluetooth,fitness,tracker,custom,designer
+watch face,band 10,11,mi band,xiaomi smart band,editor,bluetooth,fitness,tracker,custom,designer

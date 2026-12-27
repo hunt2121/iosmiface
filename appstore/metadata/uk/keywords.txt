@@ -1,1 +1,1 @@
-циферблат,браслет,band 10,band 11,годинник,редактор,bluetooth,фітнес,smart band
+циферблат,браслет,band 10,band 11,годинник,редактор,bluetooth,фітнес,mi band,xiaomi smart band
