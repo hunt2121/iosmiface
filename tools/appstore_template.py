@@ -13,6 +13,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from appstore_shots import device_masks, W, H
 from appstore_text import Font
+import appstore_layers as L
 
 FRAME = 16
 THEMES = {
@@ -90,15 +91,22 @@ def compose(kind, src, out, title, sub="", badge=""):
         bx0, by0, bx1, by1 = int(x0) - 4, int(cy - ph_ / 2) - 4, int(x0 + pw_) + 5, int(cy + ph_ / 2) + 5
         pl = Image.new("RGBA", ((bx1 - bx0) * SS, (by1 - by0) * SS), tuple(T["sub"]) + (0,))
         ImageDraw.Draw(pl).rounded_rectangle(((x0 - bx0) * SS, (cy - ph_ / 2 - by0) * SS, (x0 + pw_ - bx0) * SS, (cy + ph_ / 2 - by0) * SS), 50 * SS, outline=T["sub"], width=4 * SS)
-        _TEXT.append((bx0, by0, bx1, by1)); pl = pl.resize((bx1 - bx0, by1 - by0), Image.LANCZOS); bg.paste(pl, (bx0, by0), pl)
+        _TEXT.append((bx0, by0, bx1, by1)); pl = pl.resize((bx1 - bx0, by1 - by0), Image.LANCZOS); L.put(bg, "Таблетка", pl, bx0, by0)
         d = ImageDraw.Draw(bg)
-        a, de = fb.inter.getmetrics(); fb.draw(d, (W - tw) / 2, cy + (a - de) / 2, badge, T["sub"])
-    _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
+        a, de = fb.inter.getmetrics(); pos = ((W - tw) / 2, cy + (a - de) / 2); fb.draw(d, *pos, badge, T["sub"])
+        L.text((W, H), "Напис у таблетці", T["sub"], lambda d, c: fb.draw(d, *pos, badge, c))
+    _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win); _rec_win("", card, scr, outer, T["frame"], x, top)
     _small(bg, kind, [win.getchannel("A")])
     bg.save(out, "PNG", optimize=True)
 
 
-def _win(shot, pw, x, top, dim=1.0, alpha=1.0, mix=0.0):
+def _rec_win(name, card, scr, outer, col, x, top):
+    """Для .psd: рамка й знімок екрана окремими шарами"""
+    if not L.on(): return
+    f = L.frame(outer, col)
+    L.add(name + "Рамка телефона", f, x - FRAME, top - FRAME); L.add(name + "Знімок екрана", card, x, top)
+
+def _win(shot, pw, x, top, dim=1.0, alpha=1.0, mix=0.0, name=""):
     """Вікно телефона (екран + титанова рамка) на прозорому шарі кадру; dim<1 затемнює (задній план)"""
     from PIL import ImageEnhance
     ph = round(pw * shot.height / shot.width); scr, outer = device_masks(pw, ph, FRAME)
@@ -112,6 +120,7 @@ def _win(shot, pw, x, top, dim=1.0, alpha=1.0, mix=0.0):
     win = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     win.paste(Image.new("RGBA", outer.size, fc + (255,)), (x - FRAME, top - FRAME), outer)
     win.paste(card, (x, top), card)
+    _rec_win(name, card, scr, outer, fc, x, top)
     if alpha < 1: win.putalpha(win.getchannel("A").point(lambda v: int(v * alpha)))
     return win
 
@@ -142,7 +151,8 @@ def _line(d, xy, line, font, fill):
     """Рядок підпису; арабською — від правого краю"""
     x, y = xy
     if font.rtl: x = W - x - font.length(line)
-    _TEXT.append(font.draw(d, x, y + font.inter.getmetrics()[0], line, fill))
+    base = y + font.inter.getmetrics()[0]; _TEXT.append(font.draw(d, x, base, line, fill))
+    L.text((W, H), "Заголовок" if fill == T["title"] else "Підзаголовок", fill, lambda d, c: font.draw(d, x, base, line, c))
 
 def _small(bg, kind, wins):
     """Дрібні кола поточного екрана: якщо коло заходить на текст чи телефон, воно зсувається на найближче вільне місце"""
@@ -162,7 +172,7 @@ def _small(bg, kind, wins):
             if busy.crop((x - m, y - m, x + m, y + m)).getbbox() is None:
                 if sx or sy: print(f"{kind}: коло ({cx}, {cy}) зсунуто на ({sx}, {sy})")
                 _aa_ellipse(lay, x, y, r, col, w); d.ellipse((x - q, y - q, x + q, y + q), fill=255); break
-    bg.paste(lay, (0, 0), lay)
+    L.put(bg, "Малі кола", lay)
 
 def _pano_layer():
     """Одне суцільне тло на всі екрани поруч (4·W × H): кола, що виходять за край екрана, продовжуються на наступному"""
@@ -185,7 +195,7 @@ def _pano_layer():
 def _bg(kind):
     bg = _canvas(); i = PANO.index(kind)
     lay = _pano_layer().crop((i * W, 0, (i + 1) * W, H))
-    bg.paste(lay, (0, 0), lay); return bg
+    L.put(bg, "Великі кола", lay); return bg
 
 def _text(bg, title, sub, y0, y1):
     d = ImageDraw.Draw(bg)
@@ -204,7 +214,7 @@ def compose_stack(src, out, title, sub=""):
     _text(bg, title, sub, 0, 1060)
     p2 = os.path.join(os.path.dirname(src), "store2.png")   # задній телефон: інші циферблати, якщо такий знімок є
     back = Image.open(p2).convert("RGB") if os.path.exists(p2) else shot
-    for win in (_win(back, 740, 70, 1230, dim=T["back_dim"], alpha=T["back_alpha"], mix=T["back_mix"]), _win(shot, 900, 310, 1050)):
+    for win in (_win(back, 740, 70, 1230, dim=T["back_dim"], alpha=T["back_alpha"], mix=T["back_mix"], name="Задній: "), _win(shot, 900, 310, 1050)):
         _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
     _small(bg, "stack", _WINS[-2:])
     bg.save(out, "PNG", optimize=True)
@@ -215,6 +225,8 @@ def compose_fade(src, out, title, sub=""):
     win = _win(shot, 1000, 145, 150)
     a = win.getchannel("A"); fade = Image.linear_gradient("L").resize((W, 700)).transpose(Image.FLIP_TOP_BOTTOM)  # 255 зверху → 0 унизу
     mask = Image.new("L", (W, H), 255); mask.paste(fade, (0, 1450)); mask.paste(0, (0, 2150, W, H))
+    if L.on():   # у .psd телефон цілий, а зверху — чорне згасання
+        g = Image.new("RGBA", (W, H), T["bot"] + (0,)); g.putalpha(ImageChops.multiply(ImageChops.invert(mask), a.point(lambda v: 255 if v else 0))); L.add("Згасання внизу", g)
     win.putalpha(ImageChops.multiply(a, mask))
     _WINS.append(win.getchannel("A")); bg.paste(win, (0, 0), win)
     _text(bg, title, sub, 2130, 2796)
@@ -245,6 +257,8 @@ CAPTIONS = {
 if __name__ == "__main__":
     if "--light" in sys.argv: sys.argv.remove("--light"); set_theme("light")
     if len(sys.argv) > 1 and sys.argv[1] == "--all":   # --all <папка зі знімками: <lang>/store.png …> <вихід>
+        psd = sys.argv[sys.argv.index("--psd") + 1] if "--psd" in sys.argv else None   # --psd <тека>: ще й вихідні файли з шарами
+        if psd: i = sys.argv.index("--psd"); del sys.argv[i:i + 2]
         only = sys.argv[4:]   # лише ці мови
         for lang, caps in CAPTIONS.items():
             if only and lang not in only: continue
@@ -252,7 +266,12 @@ if __name__ == "__main__":
             if not os.path.isdir(os.path.join(sys.argv[2], lang)): continue   # цієї мови ще не знято
             os.makedirs(os.path.join(sys.argv[3], lang), exist_ok=True)
             for i, k in enumerate(("home", "store", "face", "editor"), 1):
-                compose(k, os.path.join(sys.argv[2], lang, k + ".png"), os.path.join(sys.argv[3], lang, f"{i}_{k}.png"), *caps[k])
+                out = os.path.join(sys.argv[3], lang, f"{i}_{k}.png")
+                if psd: L.start()
+                compose(k, os.path.join(sys.argv[2], lang, k + ".png"), out, *caps[k])
+                if psd:
+                    os.makedirs(os.path.join(psd, lang), exist_ok=True)
+                    print(lang, k, "відмінність .psd від PNG:", L.save(os.path.join(psd, lang, f"{i}_{k}.psd"), Image.open(out)))
     elif len(sys.argv) > 4 and sys.argv[1] in LAYOUT:
         compose(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "", sys.argv[6] if len(sys.argv) > 6 else "")
     else: sys.exit(__doc__)

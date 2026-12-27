@@ -6,7 +6,10 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import os, sys
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","tools"))
 from appstore_text import Font
-HERE=os.path.dirname(os.path.abspath(__file__)); SRC=os.path.join(HERE,"src"); OUT=sys.argv[1] if len(sys.argv)>1 else HERE
+import appstore_layers as L
+HERE=os.path.dirname(os.path.abspath(__file__)); SRC=os.path.join(HERE,"src"); PSD=None
+if "--psd" in sys.argv: i=sys.argv.index("--psd"); PSD=sys.argv[i+1]; del sys.argv[i:i+2]; os.makedirs(PSD,exist_ok=True)   # --psd <тека>: ще й вихідні файли з шарами
+OUT=sys.argv[1] if len(sys.argv)>1 else HERE
 F="/usr/share/fonts/opentype/inter/InterDisplay-{}.otf"
 def bgfill(W,H,k=3):
     W,H=W*k,H*k
@@ -25,9 +28,9 @@ def rmask(size,rad,ss=4):
     m=Image.new("L",(size[0]*ss,size[1]*ss),0)
     ImageDraw.Draw(m).rounded_rectangle((0,0,size[0]*ss-1,size[1]*ss-1),radius=rad*ss,fill=255)
     return m.resize(size,Image.LANCZOS)
-def glow(bg,x,y,w,h,rad,col=(255,255,255),a=40):
+def glow(bg,name,x,y,w,h,rad,col=(255,255,255),a=40):
     g=Image.new("RGBA",bg.size,(0,0,0,0)); ImageDraw.Draw(g).rounded_rectangle((x-20,y-20,x+w+20,y+h+20),radius=rad+20,fill=col+(a,))
-    g=g.filter(ImageFilter.GaussianBlur(60*bg.size[1]//1646)); bg.paste(g,(0,0),g)
+    g=g.filter(ImageFilter.GaussianBlur(60*bg.size[1]//1646)); L.put(bg,name+": сяйво",g)
 def face(img,h,ring=10,k=.34):
     w=int(img.width*h/img.height); im=img.resize((w,h),Image.LANCZOS).convert("RGB")
     m=rmask((w,h),w//2-2 if False else int(w*k))
@@ -50,16 +53,16 @@ def stadium(img,h,rw=11,cut=7,w=None):
     # зовнішня форма: альфа = зовнішній контур
     o=Image.new("L",(w*SS,h*SS),0); ImageDraw.Draw(o).rounded_rectangle((0,0,w*SS-1,h*SS-1),radius=w*SS//2,fill=255)
     out.putalpha(o.resize((w,h),Image.BOX)); return out
-def put(bg,im,cx,cy):
-    x=int(cx-im.width/2); y=int(cy-im.height/2); glow(bg,x,y,im.width,im.height,int(im.width*.34)); bg.paste(im,(x,y),im)
+def put(bg,name,im,cx,cy):
+    x=int(cx-im.width/2); y=int(cy-im.height/2); glow(bg,name,x,y,im.width,im.height,int(im.width*.34)); L.put(bg,name,im,x,y)
 def text(bg,safe,title,sub,tsz,lang):
     d=ImageDraw.Draw(bg); sx,sy,sw,sh=safe
     ft=Font(lang,"Bold",tsz); fs=Font(lang,"Medium",int(tsz*.42)); cx=sx+sw/2; cy=sy+sh/2
     m=ImageDraw.Draw(Image.new("L",(10,10))); tb=ft.draw(m,0,0,title,0); sb=fs.draw(m,0,0,sub,0)
     if tb[2]-tb[0]>sw: print("заголовок ширший за безпечну зону",lang,tb[2]-tb[0])
     gap=tsz*.35; tot=(tb[3]-tb[1])+gap+(sb[3]-sb[1]); y=cy-tot/2-tb[1]
-    ft.draw(d,cx-ft.length(title)/2,y,title,(255,255,255))
-    fs.draw(d,cx-fs.length(sub)/2,y+tb[3]+gap-sb[1],sub,(170,170,178))
+    for name,f,t,by,c in (("Заголовок",ft,title,y,(255,255,255)),("Підзаголовок",fs,sub,y+tb[3]+gap-sb[1],(170,170,178))):
+        f.draw(d,cx-f.length(t)/2,by,t,c); L.text(bg.size,name,c,lambda d,v: f.draw(d,cx-f.length(t)/2,by,t,v))
 
 T={"en":("Watch faces","in one tap"),"uk":("Циферблати","в один дотик"),"ru":("Циферблаты","в одно касание"),
    "ja":("文字盤を","ワンタップで"),"fr":("Cadrans","en un geste"),"de":("Zifferblätter","mit einem Tipp"),"pl":("Tarcze","jednym dotknięciem"),
@@ -72,11 +75,13 @@ SIZES=[("header",3840,1646,(1097,493,1646,661),230,1155)]
 for lang,(t1,t2) in T.items():
     if ONLY and lang not in ONLY: continue
     for name,W,H,safe,tsz,fh in SIZES:
-        bg=bgfill(W,H)
+        if PSD: L.start()
+        bg=bgfill(W,H); L.add("Кола",bg.convert("RGBA"))
         # циферблати потрібною мовою: намальовані превʼю 424×1040 (лише картинки)
         rw=round(11*fh/1155); w=round((fh-2*rw)*424/1040)+2*rw
         for n,x in (("arch",.14),("band01",.86)):
             im=Image.open(os.path.join(SRC,"faces",f"{n}-{lang}.png")).convert("RGBA"); k=Image.new("RGBA",im.size,(0,0,0,255)); k.alpha_composite(im)
-            put(bg,stadium(k,fh,rw=rw,cut=0,w=w),W*x,H/2)
+            put(bg,{"arch":"ARCH","band01":"BAND 01"}[n],stadium(k,fh,rw=rw,cut=0,w=w),W*x,H/2)
         text(bg,safe,t1,t2,tsz,lang)
         f=os.path.join(OUT,f"{name}-{lang}-{W}x{H}.png"); bg.save(f); print(f)
+        if PSD: print(lang,"відмінність .psd від PNG:",L.save(os.path.join(PSD,f"{name}-{lang}.psd"),bg))

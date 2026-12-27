@@ -7,13 +7,16 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+import appstore_layers as L
 from appstore_shots import device_masks   # справжній контур екрана iPhone 15 Pro
+PSD = None
+if "--psd" in sys.argv: i = sys.argv.index("--psd"); PSD = sys.argv[i + 1]; del sys.argv[i:i + 2]; os.makedirs(PSD, exist_ok=True)   # --psd <тека>: ще й вихідні файли з шарами
 SHOTS = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else HERE
 W, H = 3840, 2560
 
 def bg(k=3):
-    """Тло; малюється втричі більшим і зменшується, щоб кола були гладкі"""
+    """Тло з колами; малюється втричі більшим і зменшується, щоб кола були гладкі"""
     W, H = 3840 * k, 2560 * k
     im = Image.new("RGB", (W, H), (0, 0, 0)); d = ImageDraw.Draw(im, "RGBA"); s = H / 1646
     for fx, fy, r, al, wd in [(.93,.2,300,100,8),(.93,.2,480,40,6),(.5,1.0,330,70,7),(.5,1.0,520,34,6),(.30,.86,46,96,8),(.70,.1,40,96,8),(.04,.2,130,90,7),(.62,.78,56,90,8)]:
@@ -30,21 +33,24 @@ def phone(path, h):
     scr, body = device_masks(w, h, b)
     out = Image.new("RGBA", body.size, (0, 0, 0, 0))
     out.paste(Image.new("RGBA", out.size, (128, 124, 120, 255)), (0, 0), body)
-    out.paste(im, (b, b), scr); return out, rad+b
+    out.paste(im, (b, b), scr); im.putalpha(scr); return out, rad+b, body, im, b
 
-def glow(img, x, y, w, h, rad, a=30):
+def glow(img, x, y, w, h, rad, name, a=30):
     g = Image.new("RGBA", img.size, (0, 0, 0, 0)); ImageDraw.Draw(g).rounded_rectangle((x-20, y-20, x+w+20, y+h+20), radius=rad+20, fill=(255, 255, 255, a))
-    g = g.filter(ImageFilter.GaussianBlur(60)); img.paste(g, (0, 0), g)
+    g = g.filter(ImageFilter.GaussianBlur(60)); L.put(img, name + ": сяйво", g)
 
 os.makedirs(OUT, exist_ok=True)
 for code in sorted(os.listdir(SHOTS)):
     d = os.path.join(SHOTS, code)
     if not all(os.path.exists(os.path.join(d, n + ".png")) for n in ("home", "store", "editor")): continue
-    im = bg()
+    if PSD: L.start()
+    im = bg(); L.add("Кола", im.convert("RGBA"))
     hs, hc = int(2060*.95), int(2280*.95)          # бокові й центральний: -5%
     cw = int(1290*hc/2796); sw = int(1290*hs/2796)
     off = (cw + sw)//2 - 110                         # бокові трохи заходять під центральний
-    for n, cx, h in [("home", W/2-off, hs), ("editor", W/2+off, hs), ("store", W/2, hc)]:
-        p, r = phone(os.path.join(d, n + ".png"), h); x = int(cx-p.width/2); y = int(H/2-p.height/2)
-        glow(im, x, y, p.width, p.height, r); im.paste(p, (x, y), p)
+    for n, cx, h, t in [("home", W/2-off, hs, "Головна"), ("editor", W/2+off, hs, "Редактор"), ("store", W/2, hc, "Магазин")]:
+        p, r, body, shot, b = phone(os.path.join(d, n + ".png"), h); x = int(cx-p.width/2); y = int(H/2-p.height/2)
+        glow(im, x, y, p.width, p.height, r, t); im.paste(p, (x, y), p)
+        fr = L.frame(body, (128, 124, 120)); L.add(t + ": рамка", fr, x, y); L.add(t + ": знімок екрана", shot, x+b, y+b)
     f = os.path.join(OUT, f"search-{code}-3840x2560.png"); im.save(f); print(f)
+    if PSD: print(code, "відмінність .psd від PNG:", L.save(os.path.join(PSD, f"search-{code}.psd"), im))
