@@ -55,9 +55,9 @@ export default function (g, e2, m3, exp, a5) {
     var fails = [], file = use('system.file', fails), link = use('system.interconnect', fails), light = use('system.brightness', fails)
     Object.defineProperty(mod.exports, '__esModule', { value: true })
     mod.exports.default = {
-      private: { src: '', ground: true, title: false, shown: false, busy: false, percent: 0, note: '' },
+      private: { src: START, ground: true, title: false, shown: false, busy: false, percent: 0, note: '' },
       onInit() {
-        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = ''; this.due = false; this.called = false; this.gone = false; this.tick = 0; this.hold = 0
+        this.got = null; this.n = 0; this.temp = ''; this.old = ''; this.back = START; this.due = false; this.called = false; this.gone = false; this.tick = 0; this.hold = 0
         this.heard = Date.now()
         if (!link || !file) { this.note = 'no ' + fails.join(' '); return }
         try {
@@ -146,7 +146,7 @@ export default function (g, e2, m3, exp, a5) {
         this.due = true
         this.src = uri; this.shown = true
       },
-      // «завантажено» приходить і для картинки, до якої повернулись: на неї не відповідаємо
+      // «завантажено» приходить і для start.jpg, і для картинки, до якої повернулись: на них не відповідаємо
       done() {
         if (!this.due) return
         this.due = false; this.ground = false
@@ -157,11 +157,11 @@ export default function (g, e2, m3, exp, a5) {
       settle() { this.percent = 0; this.busy = false },
       // пошкоджений збережений файл прибираємо й повертаємо попередню картинку: телефон надішле його знову
       bad() {
-        if (!this.src) return
+        if (this.src === START) return
         this.due = false
         this.drop(this.src)
         this.temp = this.old; this.old = ''
-        this.src = this.back; this.shown = !!this.src; this.back = ''; this.busy = this.ground = !this.shown
+        this.src = this.back; this.shown = this.src !== START; this.back = START; this.busy = this.ground = !this.shown
         this.say('e' + this.n + ':image')
       },
       drop(uri) { if (uri) try { file.delete({ uri: uri, success: none, fail: none }) } catch (x) {} },
@@ -200,7 +200,7 @@ export default function (g, e2, m3, exp, a5) {
       })
     }
     return el('stack', { classList: ['page'] }, [
-      when(function () { return e.ground }, function () { return [el('image', { classList: ['pic'], src: START })] }),
+      // тло start.jpg і превʼю показує той самий елемент; картинку з порожнім src не лишати — замість неї на екрані сміття з памʼяті
       el('image', { classList: ['pic'], src: function () { return e.src },
         events: { complete: function (x) { return e.done(x) }, error: function (x) { return e.bad(x) } } }),
       when(function () { return e.title }, function () {
