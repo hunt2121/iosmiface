@@ -11,7 +11,7 @@ a.add_argument('out'); a.add_argument('--key', required=True); a.add_argument('-
 a.add_argument('--version', default='1.4.3'); a.add_argument('--code', type=int, default=9)
 o = a.parse_args()
 # браслет правильно показує лише JPEG 4:2:0; з 4:4:4 замість тла смуги й уламки (так зламалось тло у 1.4.2)
-jpg = open(os.path.join(HERE, 'start.jpg'), 'rb').read(); sof = jpg.index(b'ÿÀ')
+jpg = open(os.path.join(HERE, 'start.jpg'), 'rb').read(); sof = jpg.index(b'\xff\xc0')
 assert jpg[sof + 11] == 0x22, 'start.jpg має бути 4:2:0'
 features = ['router', 'configuration', 'storage', 'vibrator', 'file', 'interconnect', 'brightness']
 man = {"package": "com.bandface.preview", "name": "BandFace", "versionName": o.version, "versionCode": o.code,
