@@ -150,7 +150,7 @@ namespace BandFace.Faces
             NewFlavor = w.Str("exeFlavor") == "2";
             if (w.Has("hdr14")) { var h14 = Num.ToInt(w.Raw("hdr14")); if (h14 != null) Bytes.Put32(header, 0x14, (uint)h14.Value); }
             if (w.Has("hdr8")) { var h8 = Num.ToInt(w.Raw("hdr8")); if (h8 != null) Bytes.Put32(header, 8, (uint)h8.Value); }
-            if (w.Has("hdr4")) { var h4 = Num.ToInt(w.Raw("hdr4")); if (h4 != null) Bytes.Put32(header, 4, (uint)h4.Value); }
+            if (w.Has("hdr4")) { var h4 = Num.ToInt(w.Raw("hdr4")); if (h4 != null && h4.Value != 0) Bytes.Put32(header, 4, (uint)h4.Value); }
             if (w.Has("hdr10")) { var h10 = Num.ToInt(w.Raw("hdr10")); if (h10 != null) Bytes.Put32(header, 0x10, (uint)h10.Value); }
             Ext = (Get32(header, 4) & 0xFFFF) >= 3; Esz = Ext ? 0xB0 : 0xA0; FO = Ext ? 0xAC : 0x9C; NO = Ext ? 0x68 : 0x58;
             registry.Clear(); byName.Clear(); usedIds.Clear(); counters.Clear(); lists.Clear(); themes.Clear();

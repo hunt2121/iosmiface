@@ -861,4 +861,50 @@ public class FaceKitTests
         Assert.Equal(new[] { "regular", "demibold" }, BandFontRules.WorkingWeights("misans"));
         Assert.Equal(new[] { "regular" }, BandFontRules.WorkingWeights("notosans"));
     }
+
+    /// <summary>Старий формат (версія 0, запис теми 0x58): після збереження циферблат знову відкривається й нічого не губить;
+    /// відкривається й файл, який редактор раніше зберіг із версією 0 і записами 0xA0.</summary>
+    [Fact]
+    public void OldFormatReopensAfterSave()
+    {
+        var manifest = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Watchface id=""123456789"" name=""Old"">
+    <Resources><Image name=""a"" src=""a.png"" compressMethod=""none"" format=""indexed8"" recolorEnable=""false""/></Resources>
+    <Theme type=""normal"" name=""main"" bgColor=""#000000"" preview=""@a""><Layout ref=""@a"" x=""3"" y=""4""/></Theme>
+    <Theme type=""AOD"" name=""AOD"" bgColor=""#000000""><Layout ref=""@a"" x=""5"" y=""6""/></Theme>
+</Watchface>";
+        var px = new byte[8 * 6 * 4];
+        for (int i = 0; i < px.Length; i++) px[i] = (byte)(i % 4 == 3 ? 255 : i);
+        var modern = WatchfaceCompiler.Build(new MemoryStorage(new Dictionary<string, byte[]> { ["manifest.xml"] = U(manifest), ["a.png"] = Png.Encode(8, 6, px) }));
+        var broken = (byte[])modern.Clone(); Bytes.Put32(broken, 4, 0);
+        // справжній старий файл: записи тем по 0x58, усі зміщення менші на 2 × 0x48
+        const int cut = 2 * 0x48;
+        var old = modern.Take(0xA8 + 0x58).Concat(modern.Skip(0xA8 + 0xA0).Take(0x58)).Concat(modern.Skip(0xA8 + 2 * 0xA0)).ToArray();
+        void Move(int o) { if (old.U32(o) != 0) Bytes.Put32(old, o, old.U32(o) - cut); }
+        Bytes.Put32(old, 4, 0); Move(0x20);
+        for (int t = 0; t < 2; t++)
+        {
+            int e = 0xA8 + 0x58 * t; Move(e + 4);
+            for (int k = 0; k < 10; k++)
+            {
+                Move(e + 12 + 8 * k);
+                for (int i = 0; i < (int)old.U32(e + 8 + 8 * k); i++) Move((int)old.U32(e + 12 + 8 * k) + 16 * i + 8);
+            }
+        }
+        foreach (var src in new[] { old, broken })
+        {
+            var first = new MemoryStorage(); WatchfaceCompiler.Unpack(src, first);
+            var saved = WatchfaceCompiler.Build(first);
+            Assert.Equal(0x10000u, saved.U32(4));
+            var again = new MemoryStorage(); WatchfaceCompiler.Unpack(saved, again);
+            var m = Encoding.UTF8.GetString(again.Files["manifest.xml"]);
+            Assert.Contains("type=\"AOD\"", m); Assert.Contains("x=\"3\" y=\"4\"", m); Assert.Contains("x=\"5\" y=\"6\"", m);
+            foreach (var f in first.Files.Where(f => f.Key.EndsWith(".png"))) Assert.Equal(f.Value, again.Files[f.Key]);
+            Assert.Equal(saved, WatchfaceCompiler.Build(again));
+        }
+        // проєкт, збережений раніше з hdr4="0x0", теж збирається правильно
+        var p = new MemoryStorage(); WatchfaceCompiler.Unpack(modern, p);
+        p.Files["manifest.xml"] = U(Encoding.UTF8.GetString(p.Files["manifest.xml"]).Replace("<Watchface ", "<Watchface hdr4=\"0x0\" "));
+        Assert.Equal(modern, WatchfaceCompiler.Build(p));
+    }
 }

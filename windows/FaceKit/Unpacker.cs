@@ -43,8 +43,11 @@ namespace BandFace.Faces
             int ncol = n + (int)b.U32(0x18);   // recolorTable (0x1D) + colorGroupTable (0x18)
             if (ncol < 0 || ncol > 4096) throw new FaceCompilerException("Invalid colour table");
             colors = Enumerable.Range(0, ncol).Select(i => b.U32(0xA8 + 4 * i)).ToArray();
-            Ext = (b.U32(4) & 0xFFFF) >= 3; esize = Ext ? 0xB0 : (b.U32(4) != 0 ? 0xA0 : 0x58);
             int off = 0xA8 + 4 * ncol;
+            // старий формат (версія 0): запис теми 0x58. Редактор із 17 до 28 грудня зберігав такі циферблати з версією 0, але записами 0xA0:
+            // розмір видно з місця першої таблиці, вона одразу за записами тем
+            bool old = b.U32(4) == 0 && (int)b.U32(off + 12) < off + 0xA0 * b.U8(0x1C);
+            Ext = (b.U32(4) & 0xFFFF) >= 3; esize = Ext ? 0xB0 : (old ? 0x58 : 0xA0);
             for (int t = 0; t < b.U8(0x1C); t++)
             {
                 int k = esize >= 0xA0 ? (int)((b.U32(off + (Ext ? 0xAC : 0x9C)) >> 2) & 0xFF) : 0;
@@ -118,7 +121,7 @@ namespace BandFace.Faces
             if (b.U32(0x68) != 0xFFFFFFFF) root.Set("name", b.CStr(0x68, 0x40)); else root.Set("name", "@Translation_" + b.U32(0x6C));
             // u32@8 заголовка: у деяких оригіналів 0 (не 0x10000) — зберігаємо, щоб збирання без змін давало той самий файл
             if (NewFlavor) root.Set("exeFlavor", "2");
-            if (!Ext && b.U32(4) != 0x10000) root.Set("hdr4", "0x" + b.U32(4).ToString("X"));   // версія формату 0x10001 (Gallery з recolorTable)
+            if (!Ext && b.U32(4) != 0x10000 && b.U32(4) != 0) root.Set("hdr4", "0x" + b.U32(4).ToString("X"));   // версія формату 0x10001 (Gallery з recolorTable); стару (0) збираємо як звичайну 0x10000
             if (Ext) { root.Set("hdr4", "0x" + b.U32(4).ToString("X")); root.Set("hdr10", "0x" + b.U32(0x10).ToString("X")); }
             if (b.U32(8) != 0x10000) root.Set("hdr8", "0x" + b.U32(8).ToString("X"));
             if (b.U32(0x14) != 0) root.Set("hdr14", "0x" + b.U32(0x14).ToString("X"));
