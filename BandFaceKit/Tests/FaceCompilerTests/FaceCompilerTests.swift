@@ -336,4 +336,57 @@ final class FaceCompilerTests: XCTestCase {
         XCTAssertEqual(BandFontRules.workingWeights(fontId: "misans"), ["regular", "demibold"])
         XCTAssertEqual(BandFontRules.workingWeights(fontId: "notosans"), ["regular"])
     }
+
+    /// Старий формат (версія 0, запис теми 0x58): після збереження циферблат знову відкривається й нічого не губить;
+    /// відкривається й файл, який редактор раніше зберіг із версією 0 і записами 0xA0.
+    func testOldFormatReopensAfterSave() throws {
+        let manifest = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Watchface id="123456789" name="Old">
+            <Resources><Image name="a" src="a.png" compressMethod="none" format="indexed8" recolorEnable="false"/></Resources>
+            <Theme type="normal" name="main" bgColor="#000000" preview="@a"><Layout ref="@a" x="3" y="4"/></Theme>
+            <Theme type="AOD" name="AOD" bgColor="#000000"><Layout ref="@a" x="5" y="6"/></Theme>
+        </Watchface>
+        """
+        var px = [UInt8](repeating: 0, count: 8 * 6 * 4)
+        for i in 0..<px.count { px[i] = i % 4 == 3 ? 255 : UInt8(i) }
+        let modern = [UInt8](try WatchfaceCompiler.build(from: MemoryStorage(["manifest.xml": Data(manifest.utf8), "a.png": Data(PNG.encode(8, 6, px))])))
+        var broken = modern
+        put32(&broken, 4, 0)
+        // справжній старий файл: записи тем по 0x58, усі зміщення менші на 2 × 0x48
+        let cut: UInt32 = 2 * 0x48
+        var old = [UInt8](modern[0..<(0xA8 + 0x58)])
+        old += modern[(0xA8 + 0xA0)..<(0xA8 + 0xA0 + 0x58)]
+        old += modern[(0xA8 + 2 * 0xA0)...]
+        func move(_ o: Int) { let v = old.u32(o); if v != 0 { put32(&old, o, v - cut) } }
+        put32(&old, 4, 0)
+        move(0x20)
+        for t in 0..<2 {
+            let e = 0xA8 + 0x58 * t
+            move(e + 4)
+            for k in 0..<10 {
+                move(e + 12 + 8 * k)
+                let table = Int(old.u32(e + 12 + 8 * k))
+                for i in 0..<Int(old.u32(e + 8 + 8 * k)) { move(table + 16 * i + 8) }
+            }
+        }
+        for src in [old, broken] {
+            let first = MemoryStorage()
+            try WatchfaceCompiler.unpack(Data(src), to: first)
+            let saved = try WatchfaceCompiler.build(from: first)
+            XCTAssertEqual([UInt8](saved).u32(4), 0x10000)
+            let again = MemoryStorage()
+            try WatchfaceCompiler.unpack(saved, to: again)
+            let m = String(decoding: again.files["manifest.xml"] ?? Data(), as: UTF8.self)
+            XCTAssertTrue(m.contains("type=\"AOD\"") && m.contains("x=\"3\" y=\"4\"") && m.contains("x=\"5\" y=\"6\""))
+            for (k, v) in first.files where k.hasSuffix(".png") { XCTAssertEqual(again.files[k], v) }
+            XCTAssertEqual(try WatchfaceCompiler.build(from: again), saved)
+        }
+        // проєкт, збережений раніше з hdr4="0x0", теж збирається правильно
+        let p = MemoryStorage()
+        try WatchfaceCompiler.unpack(Data(modern), to: p)
+        let xml = String(decoding: p.files["manifest.xml"] ?? Data(), as: UTF8.self).replacingOccurrences(of: "<Watchface ", with: "<Watchface hdr4=\"0x0\" ")
+        p.files["manifest.xml"] = Data(xml.utf8)
+        XCTAssertEqual([UInt8](try WatchfaceCompiler.build(from: p)), modern)
+    }
 }

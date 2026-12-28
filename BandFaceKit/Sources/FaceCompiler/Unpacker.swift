@@ -43,9 +43,12 @@ public final class FaceUnpacker {
         colors = (0..<ncol).map { b.u32(0xA8 + 4 * $0) }
         let ext = (b.u32(4) & 0xFFFF) >= 3
         self.ext = ext
-        let esize = ext ? 0xB0 : (b.u32(4) != 0 ? 0xA0 : 0x58)
-        self.esize = esize
         var off = 0xA8 + 4 * ncol
+        // старий формат (версія 0): запис теми 0x58. Редактор із 17 до 28 грудня зберігав такі циферблати з версією 0, але записами 0xA0:
+        // розмір видно з місця першої таблиці, вона одразу за записами тем
+        let old = b.u32(4) == 0 && Int(b.u32(off + 12)) < off + 0xA0 * Int(b.u8(0x1C))
+        let esize = ext ? 0xB0 : (old ? 0x58 : 0xA0)
+        self.esize = esize
         for _ in 0..<Int(b.u8(0x1C)) {
             let k = esize >= 0xA0 ? Int((b.u32(off + (ext ? 0xAC : 0x9C)) >> 2) & 0xFF) : 0
             let tables = (0..<(ext ? 12 : 10)).map { (Int(b.u32(off + 8 + 8 * $0)), Int(b.u32(off + 12 + 8 * $0))) }
@@ -106,7 +109,7 @@ public final class FaceUnpacker {
         if b.u32(0x68) != 0xFFFF_FFFF { root.set("name", b.cstr(0x68, 0x40)) } else { root.set("name", "@Translation_\(b.u32(0x6C))") }
         // u32@8 заголовка: у деяких оригіналах 0 (не 0x10000) — зберігаємо, щоб збирання без змін давало той самий файл
         if newFlavor { root.set("exeFlavor", "2") }
-        if !ext, b.u32(4) != 0x10000 { root.set("hdr4", "0x" + hexUpper(b.u32(4))) }   // версія формату 0x10001 (Gallery з recolorTable)
+        if !ext, b.u32(4) != 0x10000, b.u32(4) != 0 { root.set("hdr4", "0x" + hexUpper(b.u32(4))) }   // версія формату 0x10001 (Gallery з recolorTable); стару (0) збираємо як звичайну 0x10000
         if ext { root.set("hdr4", "0x" + hexUpper(b.u32(4))); root.set("hdr10", "0x" + hexUpper(b.u32(0x10))) }
         if b.u32(8) != 0x10000 { root.set("hdr8", "0x" + hexUpper(b.u32(8))) }
         if b.u32(0x14) != 0 { root.set("hdr14", "0x" + hexUpper(b.u32(0x14))) }

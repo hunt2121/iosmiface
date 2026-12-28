@@ -124,7 +124,7 @@ public final class FaceBuilder {
         newFlavor = w.string("exeFlavor") == "2"
         if w.has("hdr14"), let v = toInt(w.raw("hdr14")) { put32(&header, 0x14, UInt32(bitPattern: v)) }
         if w.has("hdr8"), let v = toInt(w.raw("hdr8")) { put32(&header, 8, UInt32(bitPattern: v)) }
-        if w.has("hdr4"), let v = toInt(w.raw("hdr4")) { put32(&header, 4, UInt32(bitPattern: v)) }
+        if w.has("hdr4"), let v = toInt(w.raw("hdr4")), v != 0 { put32(&header, 4, UInt32(bitPattern: v)) }
         if w.has("hdr10"), let v = toInt(w.raw("hdr10")) { put32(&header, 0x10, UInt32(bitPattern: v)) }
         ext = (get32(header, 4) & 0xFFFF) >= 3; esz = ext ? 0xB0 : 0xA0; fo = ext ? 0xAC : 0x9C; no = ext ? 0x68 : 0x58
         registry = [:]; byName = [:]; usedIds = []; counters = [:]; lists = [:]; themes = []
