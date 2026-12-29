@@ -1,0 +1,34 @@
+name: Test editor
+# Тимчасово: один запуск, щоб дізнатися, як iOS округлює пікселі прев'ю. Після запуску файл прибирається.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    # звичайна машина: для публічного репозиторію безкоштовна
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simulator
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "DEV=$DEV" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/out" && chmod 777 "$RUNNER_TEMP/out"
+          xcrun simctl bootstatus "$DEV" -b
+      - name: Pixels
+        run: |
+          cd probe
+          xcrun --sdk iphonesimulator swiftc -O -swift-version 5 -target arm64-apple-ios17.0-simulator Probe.swift main.swift -o probe
+          xcrun simctl spawn "$DEV" "$PWD/probe" "$RUNNER_TEMP/out"
+          ls -la "$RUNNER_TEMP/out" | tail -5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pixels
+          path: ${{ runner.temp }}/out
+          retention-days: 1
