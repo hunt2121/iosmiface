@@ -1,17 +1,15 @@
-BandFace installs watch faces on the Xiaomi Smart Band 10 and 11 straight from your iPhone, over Bluetooth, with no computer and no Android phone.
+BandFace installs watch faces on the Xiaomi Smart Band 10 and 11 straight from your iPhone over Bluetooth.
 
 FEATURES
 • One-tap install: pick a watch face file (.bin or .face) and tap Install. The band receives the file and switches to the new face on its own.
-• Watch face store: a catalog with previews and animations. The variant that matches your iPhone’s language and time format is picked automatically. Many watch faces are free; some are paid and bought through In-App Purchase, with Restore Purchases.
+• Watch face catalog: pick a watch face, see how it looks, try it on your band and install it.
 • Editor: create your own watch faces with time, date, steps, heart rate, weather and more, layers, colors, fonts, several styles and an Always-On screen.
-• Preview before installing: the watch face image, name, ID and size.
-• Remembers your band and reconnects by itself.
-• Works alongside Mi Fitness: if it starts syncing, the install waits for it and carries on.
-• Reliable transfer: the band confirms every chunk of the file, and lost chunks are resent.
+• Preview before installing: image, animation, name, colors and styles.
+• Reliable install: BandFace checks every step.
 • 17 languages; light and dark themes.
 
 PRIVACY
-No accounts. The network is only used by the store, which keeps only anonymous view and download counters. For a paid watch face the app sends the server only the App Store transaction ID to verify the purchase; nothing else about you or your band is sent. Installing from a file works fully offline. The key is stored in the iOS Keychain and never leaves your phone.
+No accounts: your band’s key is protected in the Keychain.
 
 REQUIREMENTS
 • iPhone with iOS 16 or later
