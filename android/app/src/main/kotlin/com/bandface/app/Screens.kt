@@ -16,6 +16,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -44,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -278,7 +282,8 @@ private fun InstallSection(vm: MainViewModel) {
     } } }
 }
 
-/** Вибір стилю й кольору під капсулою, як в iOS */
+/** Вибір стилю й кольору під капсулою. Відступи як в iOS: між капсулою, стилями, кольорами й літерами підпису — однакові;
+ *  від літер підпису до низу картки — стільки ж, скільки від верху картки до капсули */
 @Composable
 private fun LookPicker(looks: FaceLooks, vm: MainViewModel) {
     val styles = looks.styles
@@ -292,7 +297,8 @@ private fun LookPicker(looks: FaceLooks, vm: MainViewModel) {
             val widths = with(LocalDensity.current) { names.map { measurer.measure(it, font, maxLines = 1).size.width.toDp() + 10.dp } }
             // рівна ширина; якщо якась назва не вміщається — ширина за довжиною назв
             val equal = widths.max() <= (maxWidth - gap * (styles.size - 1)) / styles.size
-            Row(Modifier.selectableGroup(), Arrangement.spacedBy(gap)) {
+            // без прозорого поля 4 dp над і під кнопками: відступ — до самої кнопки (натискати можна й поруч)
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) { Row(Modifier.selectableGroup(), Arrangement.spacedBy(gap)) {
                 names.forEachIndexed { i, name ->
                     ToggleButton(i == vm.lookStyle, { vm.pickStyle(i) }, Modifier.weight(if (equal) 1f else widths[i].value).semantics { role = Role.RadioButton },
                         shapes = when (i) {
@@ -303,7 +309,7 @@ private fun LookPicker(looks: FaceLooks, vm: MainViewModel) {
                         Text(name, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                 }
-            }
+            } }
         }
         if (colors.size > 1) {
             // до 7 кольорів — один ряд; більше — перший ряд 5, решта на другому
@@ -313,7 +319,19 @@ private fun LookPicker(looks: FaceLooks, vm: MainViewModel) {
             }
         }
         Text(stringResource(if (styles.size > 1 && colors.size > 1) R.string.look_both else if (styles.size > 1) R.string.look_style else R.string.look_color),
-            style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Modifier.lettersOnly(MaterialTheme.typography.bodySmall), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
+/** Висота тексту — від верху великих літер першого рядка до низу літер останнього: порожнє місце рядка не додається до відступів */
+@Composable
+private fun Modifier.lettersOnly(style: TextStyle): Modifier {
+    val size = with(LocalDensity.current) { style.fontSize.toPx() }
+    val capital = remember(size) { android.graphics.Rect().also { android.graphics.Paint().apply { textSize = size }.getTextBounds("H", 0, 1, it) }.height() }
+    return layout { text, limits ->
+        val p = text.measure(limits)
+        val top = p[FirstBaseline] - capital
+        layout(p.width, p[LastBaseline] - top) { p.place(0, -top) }
     }
 }
 
