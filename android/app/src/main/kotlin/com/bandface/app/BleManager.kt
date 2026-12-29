@@ -150,7 +150,7 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
             log("classic: виклик $calls, $took мс: $error")
             // швидка відмова — канал зайнятий, повторюємо; довге мовчання — браслет далеко, повторювати нема чого
             if (took > SILENT_MS) throw BandError(ErrorKind.NOT_CONNECTED, "silent")
-            delay(if (route.hold) 20 else RETRY_PAUSE_MS)
+            delay(RETRY_PAUSE_MS)
         }
         throw BandError(ErrorKind.NOT_CONNECTED, "busy")
     }

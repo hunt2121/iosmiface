@@ -107,7 +107,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      *  На екрані лишається «Підключено»; якщо браслет мовчить, про це каже рядок під назвою, а спроби тривають */
     private var keeper: Job? = null
     /** Лише щоб не крутити порожній цикл, коли Bluetooth вимкнено: сам виклик і так триває довше */
-    private val HOLD_PAUSE_MS = 100L
+    private val HOLD_PAUSE_MS = 250L
     private fun holdOn() {
         if (away || keeper?.isActive == true) return
         val band = target ?: return
