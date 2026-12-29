@@ -1,0 +1,18 @@
+BandFace instaluje ciferníky na Xiaomi Smart Band 10 a 11 přímo z iPhonu přes Bluetooth.
+
+FUNKCE
+• Instalace jedním klepnutím: vyberte soubor ciferníku (.bin nebo .face) a klepněte na „Instalovat“. Náramek soubor přijme a sám zapne nový ciferník.
+• Katalog ciferníků: vyberte ciferník, podívejte se, jak vypadá, vyzkoušejte ho na náramku a nainstalujte.
+• Editor: vytvářejte vlastní ciferníky — čas, datum, kroky, tep, počasí a další prvky, vrstvy, barvy, písma, více stylů a režim „Stále zapnuto“.
+• Náhled před instalací: obrázek, animace, název, barvy a styly.
+• Spolehlivá instalace: BandFace kontroluje každý krok.
+• 17 jazyků; světlý a tmavý motiv.
+
+SOUKROMÍ
+Bez účtů: klíč náramku je chráněn v Klíčence.
+
+POŽADAVKY
+• iPhone s iOS 16 nebo novějším
+• Xiaomi Smart Band 10 nebo 11 spárovaný s Mi Fitness na stejném iPhonu
+
+BandFace je nezávislá aplikace a není spojena se společností Xiaomi. Xiaomi a Mi Fitness jsou ochranné známky příslušných vlastníků.

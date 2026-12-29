@@ -1,0 +1,18 @@
+BandFace cài mặt đồng hồ lên Xiaomi Smart Band 10 và 11 ngay từ iPhone qua Bluetooth.
+
+TÍNH NĂNG
+• Cài đặt chỉ với một chạm: chọn tệp mặt đồng hồ (.bin hoặc .face) rồi chạm “Cài đặt”. Vòng tay nhận tệp và tự chuyển sang mặt đồng hồ mới.
+• Danh mục mặt đồng hồ: chọn một mặt đồng hồ, xem giao diện, thử trên vòng tay rồi cài đặt.
+• Trình chỉnh sửa: tự tạo mặt đồng hồ với giờ, ngày, bước chân, nhịp tim, thời tiết và các thành phần khác, lớp, màu sắc, phông chữ, nhiều kiểu và chế độ “Luôn bật”.
+• Xem trước khi cài: hình ảnh, ảnh động, tên, màu sắc và kiểu.
+• Cài đặt đáng tin cậy: BandFace kiểm tra từng bước.
+• 17 ngôn ngữ; giao diện sáng và tối.
+
+QUYỀN RIÊNG TƯ
+Không cần tài khoản: khóa của vòng tay được bảo vệ trong Chuỗi khóa.
+
+YÊU CẦU
+• iPhone chạy iOS 16 trở lên
+• Xiaomi Smart Band 10 hoặc 11 đã ghép đôi với Mi Fitness trên cùng iPhone
+
+BandFace là ứng dụng độc lập và không liên kết với Xiaomi. Xiaomi và Mi Fitness là nhãn hiệu của các chủ sở hữu tương ứng.

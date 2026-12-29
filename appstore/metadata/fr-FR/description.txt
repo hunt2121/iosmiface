@@ -1,0 +1,18 @@
+BandFace installe des cadrans sur les Xiaomi Smart Band 10 et 11 directement depuis l’iPhone, en Bluetooth.
+
+FONCTIONNALITÉS
+• Installation en un geste : choisissez un fichier de cadran (.bin ou .face) et touchez « Installer ». Le bracelet reçoit le fichier et active lui-même le nouveau cadran.
+• Catalogue de cadrans : choisissez un cadran, regardez à quoi il ressemble, essayez-le sur le bracelet et installez-le.
+• Éditeur : créez vos propres cadrans avec l’heure, la date, les pas, le pouls, la météo et d’autres éléments, des calques, des couleurs, des polices, plusieurs styles et le mode « Toujours actif ».
+• Aperçu avant l’installation : image, animation, nom, couleurs et styles.
+• Installation fiable : BandFace vérifie chaque étape.
+• 17 langues ; thèmes clair et sombre.
+
+CONFIDENTIALITÉ
+Sans compte : la clé du bracelet est protégée dans le trousseau.
+
+CONFIGURATION REQUISE
+• iPhone avec iOS 16 ou version ultérieure
+• Xiaomi Smart Band 10 ou 11 associé à Mi Fitness sur le même iPhone
+
+BandFace est une app indépendante, sans lien avec Xiaomi. Xiaomi et Mi Fitness sont des marques de leurs propriétaires respectifs.

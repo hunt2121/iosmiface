@@ -1,0 +1,18 @@
+BandFace installiert Zifferblätter auf dem Xiaomi Smart Band 10 und 11 direkt vom iPhone über Bluetooth.
+
+FUNKTIONEN
+• Installation mit einem Tipp: Wähle eine Zifferblattdatei (.bin oder .face) und tippe auf „Installieren“. Das Armband empfängt die Datei und wechselt von selbst zum neuen Zifferblatt.
+• Zifferblatt-Katalog: Wähle ein Zifferblatt, sieh dir an, wie es aussieht, probiere es auf dem Armband aus und installiere es.
+• Editor: Gestalte eigene Zifferblätter mit Uhrzeit, Datum, Schritten, Puls, Wetter und weiteren Elementen, Ebenen, Farben, Schriften, mehreren Stilen und Always-On.
+• Vorschau vor der Installation: Bild, Animation, Name, Farben und Stile.
+• Zuverlässige Installation: BandFace prüft jeden Schritt.
+• 17 Sprachen; helles und dunkles Design.
+
+DATENSCHUTZ
+Ohne Konto: Der Schlüssel des Armbands ist im Schlüsselbund geschützt.
+
+VORAUSSETZUNGEN
+• iPhone mit iOS 16 oder neuer
+• Xiaomi Smart Band 10 oder 11, mit Mi Fitness auf demselben iPhone gekoppelt
+
+BandFace ist eine unabhängige App und steht in keiner Verbindung zu Xiaomi. Xiaomi und Mi Fitness sind Marken ihrer jeweiligen Inhaber.

@@ -1,0 +1,18 @@
+BandFace memasang tampilan jam di Xiaomi Smart Band 10 dan 11 langsung dari iPhone melalui Bluetooth.
+
+FITUR
+• Pemasangan sekali ketuk: pilih file tampilan jam (.bin atau .face), lalu ketuk “Pasang”. Gelang menerima file dan otomatis beralih ke tampilan jam baru.
+• Katalog tampilan jam: pilih tampilan jam, lihat seperti apa rupanya, coba di gelang, lalu pasang.
+• Editor: buat tampilan jam Anda sendiri dengan waktu, tanggal, langkah, detak jantung, cuaca, dan elemen lainnya, lapisan, warna, font, beberapa gaya, serta mode “Selalu aktif”.
+• Pratinjau sebelum memasang: gambar, animasi, nama, warna, dan gaya.
+• Pemasangan andal: BandFace memeriksa setiap langkah.
+• 17 bahasa; tema terang dan gelap.
+
+PRIVASI
+Tanpa akun: kunci gelang dilindungi di Rantai Kunci.
+
+PERSYARATAN
+• iPhone dengan iOS 16 atau lebih baru
+• Xiaomi Smart Band 10 atau 11 yang telah dipasangkan dengan Mi Fitness di iPhone yang sama
+
+BandFace adalah aplikasi independen dan tidak terafiliasi dengan Xiaomi. Xiaomi dan Mi Fitness adalah merek dagang dari pemiliknya masing-masing.

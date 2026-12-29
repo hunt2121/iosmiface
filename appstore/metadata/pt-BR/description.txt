@@ -1,0 +1,18 @@
+O BandFace instala mostradores na Xiaomi Smart Band 10 e 11 direto do iPhone por Bluetooth.
+
+RECURSOS
+• Instalação com um toque: escolha um arquivo de mostrador (.bin ou .face) e toque em “Instalar”. A pulseira recebe o arquivo e ativa sozinha o novo mostrador.
+• Catálogo de mostradores: escolha um mostrador, veja como ele é, experimente na pulseira e instale.
+• Editor: crie seus próprios mostradores com hora, data, passos, batimentos, clima e outros elementos, camadas, cores, fontes, vários estilos e o modo “Sempre ativa”.
+• Prévia antes de instalar: imagem, animação, nome, cores e estilos.
+• Instalação confiável: o BandFace verifica cada etapa.
+• 17 idiomas; temas claro e escuro.
+
+PRIVACIDADE
+Sem contas: a chave da pulseira fica protegida nas Chaves do iPhone.
+
+REQUISITOS
+• iPhone com iOS 16 ou posterior
+• Xiaomi Smart Band 10 ou 11 vinculada ao Mi Fitness no mesmo iPhone
+
+O BandFace é um app independente e não tem ligação com a Xiaomi. Xiaomi e Mi Fitness são marcas de seus respectivos proprietários.

@@ -1,0 +1,18 @@
+BandFace instala esferas en la Xiaomi Smart Band 10 y 11 directamente desde el iPhone por Bluetooth.
+
+FUNCIONES
+• Instalación con un toque: elige un archivo de esfera (.bin o .face) y toca «Instalar». La pulsera recibe el archivo y activa sola la nueva esfera.
+• Catálogo de esferas: elige una esfera, mira cómo es, pruébala en la pulsera e instálala.
+• Editor: crea tus propias esferas con hora, fecha, pasos, pulso, tiempo y otros elementos, capas, colores, tipos de letra, varios estilos y el modo «Siempre activa».
+• Vista previa antes de instalar: imagen, animación, nombre, colores y estilos.
+• Instalación fiable: BandFace comprueba cada paso.
+• 17 idiomas; temas claro y oscuro.
+
+PRIVACIDAD
+Sin cuentas: la clave de la pulsera está protegida en el llavero.
+
+REQUISITOS
+• iPhone con iOS 16 o posterior
+• Xiaomi Smart Band 10 u 11 vinculada a Mi Fitness en el mismo iPhone
+
+BandFace es una app independiente y no está relacionada con Xiaomi. Xiaomi y Mi Fitness son marcas comerciales de sus respectivos propietarios.

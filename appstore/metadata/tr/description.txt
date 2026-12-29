@@ -1,0 +1,18 @@
+BandFace, Xiaomi Smart Band 10 ve 11’e saat yüzlerini Bluetooth üzerinden doğrudan iPhone’dan yükler.
+
+ÖZELLİKLER
+• Tek dokunuşla yükleme: bir saat yüzü dosyası (.bin veya .face) seçin ve “Yükle”ye dokunun. Bileklik dosyayı alır ve yeni saat yüzünü kendisi açar.
+• Saat yüzü kataloğu: bir saat yüzü seçin, nasıl göründüğüne bakın, bileklikte deneyin ve yükleyin.
+• Düzenleyici: saat, tarih, adım, nabız, hava durumu ve diğer öğeler, katmanlar, renkler, yazı tipleri, birden çok stil ve “Her zaman açık” moduyla kendi saat yüzlerinizi oluşturun.
+• Yüklemeden önce önizleme: görsel, animasyon, ad, renkler ve stiller.
+• Güvenilir yükleme: BandFace her adımı kontrol eder.
+• 17 dil; açık ve koyu tema.
+
+GİZLİLİK
+Hesap gerekmez: bileklik anahtarı Anahtar Zinciri’nde korunur.
+
+GEREKSİNİMLER
+• iOS 16 veya sonraki bir sürümü yüklü iPhone
+• Aynı iPhone’da Mi Fitness ile eşlenmiş Xiaomi Smart Band 10 veya 11
+
+BandFace bağımsız bir uygulamadır ve Xiaomi ile bağlantılı değildir. Xiaomi ve Mi Fitness, ilgili sahiplerinin ticari markalarıdır.

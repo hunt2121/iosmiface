@@ -1,0 +1,18 @@
+BandFace instaluje tarcze na Xiaomi Smart Band 10 i 11 prosto z iPhone’a przez Bluetooth.
+
+MOŻLIWOŚCI
+• Instalacja jednym dotknięciem: wybierz plik tarczy (.bin lub .face) i stuknij „Zainstaluj”. Opaska odbierze plik i sama włączy nową tarczę.
+• Katalog tarcz: wybierz tarczę, zobacz, jak wygląda, przymierz ją na opasce i zainstaluj.
+• Edytor: twórz własne tarcze — godzina, data, kroki, tętno, pogoda i inne elementy, warstwy, kolory, czcionki, kilka stylów i tryb „Zawsze włączony”.
+• Podgląd przed instalacją: obraz, animacja, nazwa, kolory i style.
+• Niezawodna instalacja: BandFace sprawdza każdy krok.
+• 17 języków; jasny i ciemny motyw.
+
+PRYWATNOŚĆ
+Bez kont: klucz opaski jest chroniony w Pęku kluczy.
+
+WYMAGANIA
+• iPhone z systemem iOS 16 lub nowszym
+• Xiaomi Smart Band 10 lub 11 sparowany z Mi Fitness na tym samym iPhonie
+
+BandFace to niezależna aplikacja, niezwiązana z Xiaomi. Xiaomi i Mi Fitness są znakami towarowymi ich właścicieli.

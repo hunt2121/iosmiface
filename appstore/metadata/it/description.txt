@@ -1,0 +1,18 @@
+BandFace installa quadranti su Xiaomi Smart Band 10 e 11 direttamente da iPhone via Bluetooth.
+
+FUNZIONI
+• Installazione con un tocco: scegli il file di un quadrante (.bin o .face) e tocca “Installa”. Il bracciale riceve il file e attiva da solo il nuovo quadrante.
+• Catalogo di quadranti: scegli un quadrante, guarda com’è, provalo sul bracciale e installalo.
+• Editor: crea i tuoi quadranti con ora, data, passi, battito, meteo e altri elementi, livelli, colori, font, più stili e la modalità “Sempre attivo”.
+• Anteprima prima dell’installazione: immagine, animazione, nome, colori e stili.
+• Installazione affidabile: BandFace controlla ogni passaggio.
+• 17 lingue; tema chiaro e scuro.
+
+PRIVACY
+Senza account: la chiave del bracciale è protetta nel Portachiavi.
+
+REQUISITI
+• iPhone con iOS 16 o versioni successive
+• Xiaomi Smart Band 10 o 11 abbinato a Mi Fitness sullo stesso iPhone
+
+BandFace è un’app indipendente e non è affiliata a Xiaomi. Xiaomi e Mi Fitness sono marchi dei rispettivi proprietari.
