@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 package com.bandface.kit
 
 /** Повідомлення «Команда» (protobuf) і конструктори потрібних команд. */

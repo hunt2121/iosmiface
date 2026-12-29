@@ -4,7 +4,7 @@
 
 **Установка своих циферблатов на Xiaomi Smart Band 10 прямо с iPhone.**
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: All rights reserved](https://img.shields.io/badge/license-All%20rights%20reserved-lightgrey.svg)](LICENSE)
 ![iOS 16+](https://img.shields.io/badge/iOS-16%2B-black?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-5.9-orange?logo=swift)
 [![Build IPA](https://github.com/hunt2121/iosmiface/actions/workflows/build.yml/badge.svg)](https://github.com/hunt2121/iosmiface/actions/workflows/build.yml)
@@ -57,7 +57,7 @@ BandFace пока нет в App Store, поэтому он устанавлив�
 
 ## Как это работает
 
-Протокол Bluetooth вынесен в отдельный Swift-пакет **[BandFaceKit](BandFaceKit)** (MIT). Он написан с нуля по текстовому описанию протокола без кода и уточнён по записям обмена самого браслета:
+Протокол Bluetooth вынесен в отдельный Swift-пакет **[BandFaceKit](BandFaceKit)**. Он написан с нуля по текстовому описанию протокола без кода и уточнён по записям обмена самого браслета:
 
 - кадры поверх GATT-сервиса `FE95` (TX `0x5F`, RX `0x5E`), CRC-16, подтверждение каждого кадра;
 - открытие сессии и аутентификация ключом браслета (HKDF/HMAC-SHA256, AES-CCM, AES-CTR);
@@ -75,14 +75,14 @@ open BandFace.xcodeproj
 
 ```
 Sources/            приложение iOS (SwiftUI)
-BandFaceKit/        библиотека протокола (Swift-пакет, MIT)
+BandFaceKit/        библиотека протокола (Swift-пакет)
 .github/workflows/  CI: тесты библиотеки и неподписанный IPA
 ```
 
 ## Лицензия
 
-- **BandFace** — [MIT](LICENSE).
-- **BandFaceKit** — [MIT](BandFaceKit/LICENSE).
+- **BandFace** — [все права защищены](LICENSE).
+- **BandFaceKit** — [все права защищены](BandFaceKit/LICENSE).
 - Приложение использует только системные фреймворки Apple (SwiftUI, CoreBluetooth, CryptoKit, CommonCrypto, SQLite); сторонних зависимостей нет.
 - Версии до перехода на BandFaceKit (история git до коммита `67755ea`) содержали код, перенесённый из Gadgetbridge, и остаются под **AGPL-3.0**.
 - Файлы циферблатов принадлежат их авторам. Устанавливайте только те, которые имеете право использовать.

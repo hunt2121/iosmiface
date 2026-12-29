@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Мінімальний кодувальник і розбирач Protocol Buffers: varint, length-delimited, fixed32, fixed64.
 // Схема повідомлень описана номерами полів у Commands.swift.

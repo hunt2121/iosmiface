@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // BandFaceKit — відкрита реалізація протоколу встановлення циферблатів на Xiaomi Smart Band 10.
 
 import Foundation

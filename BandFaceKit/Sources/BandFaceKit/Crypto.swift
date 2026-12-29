@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Криптографія протоколу. Блоковий шифр AES-128 береться із системної CommonCrypto,
 // HMAC-SHA256 і MD5 — з CryptoKit. Режими CTR і CCM зібрано поверх одного блоку AES,
