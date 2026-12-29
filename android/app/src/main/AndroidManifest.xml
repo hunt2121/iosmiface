@@ -24,5 +24,13 @@
         </activity>
         <!-- вхід на сайті Xiaomi для ключа браслета -->
         <activity android:name=".LoginActivity" android:exported="false" />
+        <!-- «Поділитися файлом» у журналі -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />
+        </provider>
     </application>
 </manifest>

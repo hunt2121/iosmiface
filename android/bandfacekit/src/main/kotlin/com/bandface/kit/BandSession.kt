@@ -174,6 +174,7 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
         phoneInfo: ByteArray? = null,
     ) = withContext(dispatcher) {
         if (authKey.size != 16) throw BandError(ErrorKind.INVALID_AUTH_KEY)
+        if (state == SessionState.CLOSED) throw BandError(ErrorKind.DISCONNECTED)
         if (state != SessionState.OPEN) throw BandError(ErrorKind.SESSION_NOT_OPEN)
 
         val phoneNonce = ByteArray(16).also { random.nextBytes(it) }
@@ -217,6 +218,8 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
         redact: Boolean = false,
         matches: (Command) -> Boolean,
     ): Command = withContext(dispatcher) {
+        // обрив стирає ключі сеансу: це «зв'язок перервано», а не «ключ не підходить»
+        if (state == SessionState.CLOSED) throw BandError(ErrorKind.DISCONNECTED)
         if (encrypted && keys == null) throw BandError(ErrorKind.NOT_AUTHENTICATED)
         val waiter = Waiter(matches, CompletableDeferred())
         waiters.add(waiter)
@@ -259,6 +262,7 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
 
     suspend fun sendFileParts(parts: List<ByteArray>, progress: ((Int, Int) -> Unit)? = null) =
         withContext(dispatcher) {
+            if (state == SessionState.CLOSED) throw BandError(ErrorKind.DISCONNECTED)
             if (state != SessionState.AUTHENTICATED) throw BandError(ErrorKind.NOT_AUTHENTICATED)
             log { "file: sending ${parts.size} parts" }
             unacked.clear()
@@ -359,7 +363,8 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
             log { "← data ${frame.sequence}: undecodable command" }
             return
         }
-        val redact = command.type == Command.AUTH
+        // без особистого: ключі входу, міста погоди, серійний номер браслета
+        val redact = command.type == Command.AUTH || command.type == 10L || (command.type == 2L && command.subtype == 2L)
         log { "← cmd ${command.name} seq ${frame.sequence}" + if (redact) "" else " ${body.hexString()}" }
 
         val waiter = waiters.firstOrNull { it.matches(command) && !it.result.isCompleted }

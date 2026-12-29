@@ -69,10 +69,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var bandError by mutableStateOf<String?>(null)
     var statusIsError by mutableStateOf(false)
     /** Вибраний спосіб (null — ще не вибирали: класичний, а якщо його в браслета немає — BLE) */
-    private var chosen by mutableStateOf(Route.entries.firstOrNull { it.name == prefs.getString("route2", null) })
+    private var chosen by mutableStateOf(Route.entries.firstOrNull { it.name == prefs.getString("route3", null) })
     /** Браслет, з яким працюємо */
     var target by mutableStateOf(prefs.getString("target", null)?.let { FoundDevice(prefs.getString("targetName", null) ?: it, it) })
     val route: Route get() = chosen ?: if (target?.let { ble.hasClassic(it.address) } != false) Route.CLASSIC else Route.BLE
+    /** Способи для цього браслета: з класичним каналом BLE не потрібен, без нього — навпаки */
+    val routes: List<Route> get() = if (target?.let { ble.hasClassic(it.address) } != false) listOf(Route.CLASSIC, Route.GATT_CLASSIC) else listOf(Route.BLE)
     /** Чим закінчилась остання спроба кожного способу */
     val routeResults = androidx.compose.runtime.mutableStateMapOf<Route, RouteResult>()
     /** Застосунок згорнули під час підключення: відпустити браслет, щойно воно скінчиться */
@@ -87,20 +89,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val ble = BleManager(app) { addLog(it) }
     private var job: Job? = null
-    private var revivedAt = 0L
-    /** Зв'язок між діями перехопив Mi Fitness або браслет відійшов: один раз підключаємося знову, далі чесно «не підключено» */
+    private val revived = ArrayDeque<Long>()
+    /** Канал між діями перехопив Mi Fitness: підключаємося знову. Він пробує через 2, 4 і 8 секунд і затихає,
+     *  тому п'ять повернень за хвилину; якщо не допомогло, чесно «не підключено» */
     private val lost: () -> Unit = {
         viewModelScope.launch {
-            if (connectedName == null || busy || ble.isConnected || route.short) return@launch
+            if (connectedName == null || busy || ble.isConnected) return@launch
             connectedName = null
             bandInfo = null
             val now = System.nanoTime() / 1_000_000
-            if (!away && !userDisconnected && now - revivedAt > 20_000) { revivedAt = now; target?.let { connect(it) } }
+            while (revived.isNotEmpty() && now - revived.first() > 60_000) revived.removeFirst()
+            if (!away && !userDisconnected && revived.size < 5) { revived.addLast(now); target?.let { connect(it) } }
         }
     }
     private val time = SimpleDateFormat("HH:mm:ss", Locale.US)
 
+    private val logStore = LogFile(app)
     init {
+        log.addAll(logStore.load())
+        addLog("== BandFace $versionLabel, ${SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())}, Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}")
         ble.onFound = { d -> if (devices.none { it.address == d.address }) devices.add(d) }
         ble.onDisconnect = lost
         listBonded()
@@ -121,6 +128,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         cm.setPrimaryClip(ClipData.newPlainText("log", log.joinToString("\n")))
     }
 
+    fun clearLog() { log.clear(); logStore.clear() }
+
+    /** Меню «Поділитися» з файлом журналу */
+    fun shareLog(activity: android.content.Context) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", logStore.ready())
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri("", uri)
+        activity.startActivity(android.content.Intent.createChooser(send, null))
+    }
+
     /** Рядок під кнопками ключа, як в iOS: завжди заповнений */
     val keyLine: String get() = keyMessage ?: s(if (keyValid) R.string.key_manual else R.string.key_enter)
 
@@ -139,7 +157,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addLog(text: String) {
-        viewModelScope.launch { log.add("${time.format(Date())}  $text") }
+        val line = "${time.format(Date())}  $text"
+        logStore.add(line)
+        viewModelScope.launch { log.add(line) }
     }
 
     private fun s(id: Int, vararg a: Any) = ctx.getString(id, *a)
@@ -182,7 +202,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ble.disconnect()
         connectedName = null
         chosen = r
-        prefs.edit().putString("route2", r.name).apply()
+        prefs.edit().putString("route3", r.name).apply()
         connect(d)
     }
 
@@ -232,7 +252,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      *  Якщо зв'язок перехопили посередині, дія починається знову; передачу файла браслет продовжує з того ж місця */
     private suspend fun <T> withBand(action: suspend (BandSession) -> T): T {
         var last: Exception? = null
-        for (attempt in 1..3) {
+        var silent = 0
+        for (attempt in 1..8) {
             val session = BandSession(ble, SessionConfig().apply { if (devMode) log = { addLog(it) } })
             var broken = false
             try {
@@ -245,12 +266,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 last = e
                 // до браслета не додзвонились (усі повтори вже були) або він сам відмовив — повторювати нема чого
                 val again = e.kind == ErrorKind.DISCONNECTED || e.kind == ErrorKind.TIMEOUT || e.kind == ErrorKind.SESSION_OPEN_FAILED
-                if (!again || attempt == 3) throw e
+                // обрив від Mi Fitness минає сам, а мовчання браслета довго перевіряти нема чого
+                if (e.kind != ErrorKind.DISCONNECTED) silent++
+                if (!again || attempt == 8 || silent == 3) throw e
                 addLog("зв'язок перервано, спроба ${attempt + 1}: $e")
                 broken = true
             } finally {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { finish(session) }
-                if (route.short || broken) ble.disconnect()
+                if (broken) ble.disconnect()
             }
         }
         throw last!!
@@ -378,14 +401,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             installer.phoneInfo = phoneInfo()
             try {
                 var already = false
+                var sent = false
+                addLog("== ${s(R.string.install)}: ${s(route.title)}, ${target?.name}, ${fileName ?: f.id}, ${f.size} байт")
                 began = System.nanoTime()
                 withBand { session -> installer.install(f, key, session) { phase ->
                     when (phase) {
                         is InstallPhase.Uploading -> {
+                            sent = true
                             if (phase.total > 0) progress = phase.sent.toFloat() / phase.total
                             progressText = s(R.string.progress, phase.sent, phase.total)
                         }
-                        is InstallPhase.Done -> already = phase.alreadyInstalled
+                        is InstallPhase.Done -> already = phase.alreadyInstalled && !sent
                         else -> Unit
                     }
                 } }
@@ -424,8 +450,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ErrorKind.NOT_CONNECTED -> when {
                 e.detail == "off" -> s(R.string.bluetooth_off)
                 e.detail == "unseen" -> s(R.string.err_unseen)
-                e.detail == "nochannel" -> s(R.string.err_nochannel)
-                e.detail == "unshared" -> s(R.string.err_unshared)
                 e.detail == "unpaired" -> s(R.string.err_unpaired)
                 e.detail == "busy" -> s(R.string.err_busy)
                 e.detail == "silent" -> s(R.string.err_silent)

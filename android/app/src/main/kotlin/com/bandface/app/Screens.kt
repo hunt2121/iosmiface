@@ -328,12 +328,12 @@ private fun RoutesPage(vm: MainViewModel) {
     val target = vm.target
     val name = target?.let { model(it.name) }
     Section(name ?: stringResource(R.string.route_no_band), stringResource(R.string.route_note)) {
-        Route.entries.forEachIndexed { i, r ->
+        vm.routes.forEachIndexed { i, r ->
             val result = vm.routeResults[r]
             val steps = listOf(R.string.step_link, R.string.step_session, R.string.step_key, R.string.step_data, R.string.step_face)
             SegmentedListItem(
                 { wanted = r; launcher.launch(permissions) },
-                ListItemDefaults.segmentedShapes(i, Route.entries.size), Modifier.heightIn(min = 64.dp), enabled = !vm.busy,
+                ListItemDefaults.segmentedShapes(i, vm.routes.size), Modifier.heightIn(min = 64.dp), enabled = !vm.busy,
                 leadingContent = { RadioButton(vm.route == r, null) },
                 trailingContent = if (result == null) null else { {
                     if (result.running) LoadingIndicator(Modifier.size(32.dp))
@@ -357,12 +357,14 @@ private fun RoutesPage(vm: MainViewModel) {
 
 @Composable
 private fun LogPage(vm: MainViewModel) = Section(stringResource(R.string.activity)) {
+    val ctx = LocalContext.current
     Item(0, 1, stringResource(R.string.dev_mode), trailing = { Switch(vm.devMode, { vm.setDev(it) }) })
     Spacer(Modifier.height(8.dp))
     Block { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Primary(stringResource(R.string.share_log), Modifier.fillMaxWidth()) { vm.shareLog(ctx) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Tonal(stringResource(R.string.copy), Modifier.weight(1f)) { vm.copyLog() }
-            Tonal(stringResource(R.string.clear), Modifier.weight(1f), danger = true) { vm.log.clear() }
+            Tonal(stringResource(R.string.clear), Modifier.weight(1f), danger = true) { vm.clearLog() }
         }
         if (vm.log.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (line in vm.log.takeLast(200)) Text(line, style = MaterialTheme.typography.bodySmall)
