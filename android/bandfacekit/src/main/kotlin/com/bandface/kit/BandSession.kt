@@ -49,10 +49,14 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
     private val ackSignal = Channel<Unit>(Channel.CONFLATED)
     private val random = SecureRandom()
 
-    var state = SessionState.IDLE
+    @Volatile var state = SessionState.IDLE
         private set
     var installStatus: Long? = null
         private set
+    /** Браслет сам закрив сеанс: далі ним не користуємося */
+    @Volatile var closedByBand = false
+        private set
+    val isReady: Boolean get() = state == SessionState.AUTHENTICATED && !closedByBand
 
     private val parser = FrameParser()
     private var phoneSequence = 0
@@ -327,6 +331,7 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
     private fun handleSession(frame: Frame) {
         val control = SessionControl.parse(frame.payload) ?: return
         log { "← session code ${control.code}" }
+        if (control.code == SessionControl.CLOSE_REQUEST) closedByBand = true
         val waiter = sessionWaiter
         if (waiter == null || waiter.first != control.code) {
             noteOtherApp("session code ${control.code} without our request")

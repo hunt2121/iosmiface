@@ -4,72 +4,46 @@ package com.bandface.kit
 import kotlinx.coroutines.delay
 
 sealed class InstallPhase {
-    object Connecting : InstallPhase()
-    object Authenticating : InstallPhase()
     object RequestingInstall : InstallPhase()
     object RemovingOldVersion : InstallPhase()
     data class Uploading(val sent: Int, val total: Int) : InstallPhase()
     object Activating : InstallPhase()
-    object Closing : InstallPhase()
-    data class Done(val alreadyInstalled: Boolean) : InstallPhase()
 }
 
 /**
- * Повний сценарій: відкриття сесії → автентифікація → 2/2, 2/1 → 4/4 → 22/0 → файл → закриття.
+ * Встановлення у спільному відкритому сеансі: 4/4 → 22/0 → файл.
  * Прийнявши файл, браслет сам вмикає циферблат і повідомляє 4/5.
  */
 class WatchfaceInstaller {
-    var phoneModel = "Android"
-    var region = "UK"
-    var phoneInfo: ByteArray? = null
-    var commandsAfterAuth: List<ByteArray> = emptyList()
-    var pauseAfterAuthMs = 500L
-    var pauseBeforeInstallMs = 300L
     var waitForInstallStatusMs = 1500L
     var activationTimeoutMs = 4000L
     var activationAttempts = 2
 
     private enum class Check { NEEDS_UPLOAD, ALREADY_INSTALLED, ALREADY_ACTIVE }
 
-    suspend fun install(face: FaceFile, authKey: ByteArray, session: BandSession, onPhase: (InstallPhase) -> Unit = {}) {
-        onPhase(InstallPhase.Connecting)
-        session.open()
-        try {
-            onPhase(InstallPhase.Authenticating)
-            session.authenticate(authKey, phoneModel, region, phoneInfo)
-            for (body in commandsAfterAuth) runCatching { session.command(body, 3000) }
-
-            delay(pauseAfterAuthMs)
-            runCatching { session.command(Command.deviceInfoRequest()) }
-            runCatching { session.command(Command.batteryRequest()) }
-            delay(pauseBeforeInstallMs)
-
-            val check = requestInstall(face, session, onPhase)
-            when (check) {
-                Check.NEEDS_UPLOAD -> {
-                    upload(face, session, onPhase)
-                    confirmInstalled(session)
-                }
-                Check.ALREADY_INSTALLED -> {
-                    onPhase(InstallPhase.Activating)
-                    activate(face, session)
-                }
-                Check.ALREADY_ACTIVE -> Unit
+    /** Встановлення у відкритому сеансі після входу (4/4 → 22/0 → файл → 4/5); сеанс лишається відкритим.
+     *  firstTimeoutMs — скільки чекати відповіді на перший запит; true — циферблат уже був на браслеті */
+    suspend fun install(face: FaceFile, session: BandSession, firstTimeoutMs: Long? = null, onPhase: (InstallPhase) -> Unit = {}): Boolean {
+        val check = requestInstall(face, session, firstTimeoutMs, onPhase)
+        when (check) {
+            Check.NEEDS_UPLOAD -> {
+                upload(face, session, onPhase)
+                confirmInstalled(session)
             }
-            onPhase(InstallPhase.Closing)
-            session.close()
-            onPhase(InstallPhase.Done(check != Check.NEEDS_UPLOAD))
-        } catch (e: Throwable) {
-            session.close()
-            throw e
+            Check.ALREADY_INSTALLED -> {
+                onPhase(InstallPhase.Activating)
+                activate(face, session)
+            }
+            Check.ALREADY_ACTIVE -> Unit
         }
+        return check != Check.NEEDS_UPLOAD
     }
 
-    private suspend fun requestInstall(face: FaceFile, session: BandSession, onPhase: (InstallPhase) -> Unit): Check {
+    private suspend fun requestInstall(face: FaceFile, session: BandSession, firstTimeoutMs: Long?, onPhase: (InstallPhase) -> Unit): Check {
         onPhase(InstallPhase.RequestingInstall)
         var removedOld = false
         while (true) {
-            val response = session.command(Command.installRequest(face.id, face.size))
+            val response = session.command(Command.installRequest(face.id, face.size), if (removedOld) null else firstTimeoutMs)
             val status = response.root.varint(listOf(6, 5)) ?: 0L
             when (status) {
                 0L -> return Check.NEEDS_UPLOAD
