@@ -132,14 +132,14 @@ class Sheet(val width: Int, val height: Int) {
     fun clipSector(x: Double, y: Double, r: Double, start: Double, span: Double) {
         if (abs(span) >= 360) return clipCircle(x, y, r)
         val o = Outline()
-        o.add(px(x, y), py(x, y))
+        o.add(short(px(x, y)), up(py(x, y)))
         arc(o, x, y, r, start, span)
         clip(o)
     }
     /** Багатокутник x, y, x, y… */
     fun clipPath(points: DoubleArray) {
         val o = Outline()
-        for (i in points.indices step 2) o.add(px(points[i], points[i + 1]), py(points[i], points[i + 1]))
+        for (i in points.indices step 2) o.add(short(px(points[i], points[i + 1])), up(py(points[i], points[i + 1])))
         clip(o)
     }
 
@@ -191,8 +191,8 @@ class Sheet(val width: Int, val height: Int) {
         if (whole) o.n--   // остання точка — та сама, що перша
     }
     private fun curve(o: Outline, ax: Double, ay: Double, bx: Double, by: Double, cx: Double, cy: Double, dx: Double, dy: Double, depth: Int) {
-        val off = max(max(abs(bx - (2 * ax + dx) / 3), abs(cx - (ax + 2 * dx) / 3)), max(abs(by - (2 * ay + dy) / 3), abs(cy - (ay + 2 * dy) / 3)))
-        if (off <= FLAT || depth > 12) return o.add(dx, dy)
+        val bend = max(max(abs(ax - 2 * bx + cx), abs(bx - 2 * cx + dx)), max(abs(ay - 2 * by + cy), abs(by - 2 * cy + dy)))
+        if (bend <= FLAT || depth > 12) return o.add(dx, dy)
         val ex = (ax + bx) / 2; val ey = (ay + by) / 2; val mx = (bx + cx) / 2; val my = (by + cy) / 2; val hx = (cx + dx) / 2; val hy = (cy + dy) / 2
         val fx = (ex + mx) / 2; val fy = (ey + my) / 2; val gx = (mx + hx) / 2; val gy = (my + hy) / 2
         val x = (fx + gx) / 2; val y = (fy + gy) / 2
@@ -202,7 +202,7 @@ class Sheet(val width: Int, val height: Int) {
 
     /**
      * Площа кожного пікселя всередині контуру. Як в iOS: усе в цілих числах із кроком 1/4096, вісь y — знизу вгору,
-     * нахил краю відкинуто до 1/4096, перехід у сусідній піксель береться з оберненого нахилу.
+     * нахил краю відкинуто до 1/4096, перехід у сусідній піксель береться з оберненого нахилу; рядки ріжуться висотами всіх вершин.
      */
     private fun clip(outline: Outline) {
         val p = outline.cut(false, 0.0, 1).cut(false, width.toDouble(), -1).cut(true, 0.0, 1).cut(true, height.toDouble(), -1)
@@ -214,19 +214,39 @@ class Sheet(val width: Int, val height: Int) {
         val w = x1 - x0
         if (w <= 0 || high <= low) return clip(0, 0, 0, 0, ByteArray(0))
         val levels = py.copyOf().apply { sort() }
-        var turn = 0L
-        for (i in 0 until n) { val j = if (i + 1 == n) 0 else i + 1; turn += px[i].toLong() * py[j] - px[j].toLong() * py[i] }
         // зміна покриття в рядку зліва направо, подвоєна площа
         val sum = IntArray((w + 2) * (high - low))
+        // відрізки в рядках, розрізаних вершиною: їх рахуємо парами «лівий — правий край»
+        var cuts = IntArray(64); var count = 0
+        /** Один край у межах одного рядка; `other`, `end` — пікселі правого краю цієї ж пари */
+        fun piece(i: Int, y: Int, h: Int, from: Int, to: Int, opens: Boolean, other: Int, end: Int) {
+            val j = if (i + 1 == n) 0 else i + 1
+            val sign = if (py[i] < py[j]) 1 else -1
+            val a = if (sign > 0) i else j; val b = if (sign > 0) j else i
+            val dx = (px[b] - px[a]).toLong(); val back = if (dx == 0L) 0L else ((py[b] - py[a]).toLong() shl BITS) / dx
+            val at = ((y shr BITS) - low) * (w + 2) - x0
+            val first = min(from, to) shr BITS; var last = max(from, to) shr BITS
+            if (to > from && to and (ONE - 1) == 0) last--   // лише торкнувся межі — у сусідній піксель не перейшов
+            var u = 0; var x = from
+            var cell = if (to > from) first else last
+            val way = if (to > from) 1 else -1
+            for (step in first..last) {
+                val edge = if (step == last) to else (if (way > 0) cell + 1 else cell) shl BITS
+                val v = if (step == last) h else py[a] - y + ((edge - px[a]) * back shr BITS).toInt()
+                var area = (v - u) * (((cell + 1) shl (BITS + 1)) - x - edge)
+                // iOS відкидає дріб прямокутника ліворуч від кінця відрізка, якщо правого краю в цьому пікселі немає
+                if (opens && (cell < other || cell > end)) area += 2 * (v * (edge - (cell shl BITS)) and ONE - 1)
+                area *= sign
+                val c = min(cell, x1)
+                sum[at + c] += area; sum[at + c + 1] += (v - u) * sign * (2 * ONE) - area
+                u = v; x = edge; cell += way
+            }
+        }
         for (i in 0 until n) {
             val j = if (i + 1 == n) 0 else i + 1
             if (py[i] == py[j]) continue
-            val sign = if (py[i] < py[j]) 1 else -1
-            val a = if (sign > 0) i else j; val b = if (sign > 0) j else i
-            // край, з якого фігура починається зліва
-            val opens = (sign > 0) == (turn < 0)
-            val dx = (px[b] - px[a]).toLong(); val dy = (py[b] - py[a]).toLong()
-            val slope = (dx shl BITS) / dy; val back = if (dx == 0L) 0L else (dy shl BITS) / dx
+            val a = if (py[i] < py[j]) i else j; val b = if (a == i) j else i
+            val slope = ((px[b] - px[a]).toLong() shl BITS) / (py[b] - py[a])
             var y = py[a]; var level = 0
             var from = px[a]
             while (y < py[b]) {
@@ -234,25 +254,29 @@ class Sheet(val width: Int, val height: Int) {
                 var next = min(py[b], ((y shr BITS) + 1) shl BITS)
                 if (level < n) next = min(next, levels[level])
                 val to = px[a] + ((next - py[a]) * slope shr BITS).toInt()
-                val at = ((y shr BITS) - low) * (w + 2) - x0
-                val first = min(from, to) shr BITS; val last = max(from, to) shr BITS
-                var u = 0; var x = from
-                var cell = if (to > from) first else last
-                val way = if (to > from) 1 else -1
-                val loose = opens && next - y != ONE
-                for (step in first..last) {
-                    val edge = if (step == last) to else (if (way > 0) cell + 1 else cell) shl BITS
-                    val v = if (step == last) next - y else py[a] - y + ((edge - px[a]) * back shr BITS).toInt()
-                    var area = (v - u) * (((cell + 1) shl (BITS + 1)) - x - edge)
-                    // у рядку, розрізаному вершиною, iOS відкидає дріб прямокутника ліворуч від кінця відрізка
-                    if (loose) area += 2 * ((v - u) * (edge - (cell shl BITS)) and ONE - 1)
-                    area *= sign
-                    val c = min(cell, x1)
-                    sum[at + c] += area; sum[at + c + 1] += (v - u) * sign * (2 * ONE) - area
-                    u = v; x = edge; cell += way
+                if (next - y == ONE) piece(i, y, ONE, from, to, false, 0, 0)
+                else {
+                    if (count + 5 > cuts.size) cuts = cuts.copyOf(count * 2)
+                    cuts[count] = i; cuts[count + 1] = y; cuts[count + 2] = next - y; cuts[count + 3] = from; cuts[count + 4] = to; count += 5
                 }
                 from = to; y = next
             }
+        }
+        // рядок, далі зліва направо, далі номер відрізка
+        val order = LongArray(count / 5) { k -> (cuts[k * 5 + 1].toLong() shl 40) or ((cuts[k * 5 + 3] + cuts[k * 5 + 4]).toLong() shl 16) or k.toLong() }
+        order.sort()
+        var turn = 0; var left = 0
+        for (k in order.indices) {
+            val c = (order[k] and 0xFFFF).toInt() * 5
+            val i = cuts[c]
+            val opens = turn == 0
+            if (opens) left = c
+            turn += if (py[i] < py[if (i + 1 == n) 0 else i + 1]) 1 else -1
+            if (turn == 0) {
+                val l = left
+                piece(cuts[l], cuts[l + 1], cuts[l + 2], cuts[l + 3], cuts[l + 4], true, min(cuts[c + 3], cuts[c + 4]) shr BITS, max(cuts[c + 3], cuts[c + 4]) shr BITS)
+            }
+            if (!opens) piece(i, cuts[c + 1], cuts[c + 2], cuts[c + 3], cuts[c + 4], false, 0, 0)
         }
         val y0 = height - high
         val m = ByteArray(w * (high - low))
@@ -434,8 +458,8 @@ class Sheet(val width: Int, val height: Int) {
         /** Точність країв вирізу: 1/4096 пікселя */
         private const val BITS = 12
         private const val ONE = 1 shl BITS
-        /** Найбільше відхилення кривої від прямої, яке iOS ще вважає прямою */
-        private const val FLAT = 0.0637
+        /** Найбільший вигин кривої (друга різниця її точок), який iOS ще вважає прямою */
+        private const val FLAT = 1.0 / 15
         /** Дробова частина сторони, яку враховує iOS: 15 бітів */
         private const val FINE = 32768.0
         /** Вага сусідньої точки (з 16) за місцем із кроком 1/8; +16 — головна з двох точок друга, а сусідня — перша */
