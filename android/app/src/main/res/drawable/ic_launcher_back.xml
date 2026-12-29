@@ -1,0 +1,8 @@
+<!-- Тло значка: той самий перехід, що в iOS, на видимій частині (72 із 108), далі — крайні кольори -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="18" android:endX="54" android:endY="90" android:startColor="#FFFFFF" android:endColor="#ECEDF1" />
+        </aapt:attr>
+    </path>
+</vector>
