@@ -89,8 +89,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val ble = BleManager(app) { addLog(it) }
     private var job: Job? = null
-    private var revivedAt = 0L
-    /** Зв'язок між діями зник. Звичайні способи: одне видиме повторне підключення; «короткі сеанси» й так відкривають канал щоразу */
+    private val revived = ArrayDeque<Long>()
+    /** Зв'язок між діями зник. Звичайні способи: видиме повторне підключення, до п'яти за хвилину (Mi Fitness обриває через 2, 4 і 8 с); «короткі сеанси» й так відкривають канал щоразу */
     private val lost: () -> Unit = { viewModelScope.launch { keep() } }
 
     private fun keep() {
@@ -99,7 +99,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         connectedName = null
         bandInfo = null
         val now = System.nanoTime() / 1_000_000
-        if (!away && !userDisconnected && now - revivedAt > 20_000) { revivedAt = now; target?.let { connect(it) } }
+        while (revived.isNotEmpty() && now - revived.first() > 60_000) revived.removeFirst()
+        if (!away && !userDisconnected && revived.size < 5) { revived.addLast(now); target?.let { connect(it) } }
     }
 
     /** «Постійне підключення»: Mi Fitness забирає канал, ми одразу повертаємо його у фоні, без ліміту спроб.
@@ -292,7 +293,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val cut = e.kind == ErrorKind.DISCONNECTED || e.kind == ErrorKind.TIMEOUT || e.kind == ErrorKind.SESSION_OPEN_FAILED
                 val unreachable = e.kind == ErrorKind.NOT_CONNECTED
                 val again = if (route.hold) cut || (unreachable && !away && e.detail != "unpaired" && (attempt > 1 || e.detail != "off"))
-                else cut && attempt < 3
+                else attempt < 8 && (cut || (attempt > 1 && (e.detail == "busy" || e.detail == "silent")))
                 if (!again) throw e
                 if (unreachable) kotlinx.coroutines.delay(HOLD_PAUSE_MS)
                 addLog("зв'язок перервано, спроба ${attempt + 1}: $e")
