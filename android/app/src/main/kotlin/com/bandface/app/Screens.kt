@@ -15,6 +15,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -293,30 +295,37 @@ private fun SettingsTab(vm: MainViewModel, open: (Page) -> Unit) {
     }
 }
 
-/** Де взяти файли з ключем: сторінка Mi Fitness із обведеною іконкою і три кроки */
+/** Де взяти файли з ключем: велика сторінка Mi Fitness із обведеною іконкою і три кроки; екран сам прокручується до неї */
 @Composable
-private fun KeyHelp() = Section(stringResource(R.string.help_title), stringResource(R.string.key_note)) {
-    Block { Row(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        // сторінка «Детальніше про цю програму» завжди темна, як у самому Mi Fitness
-        Column(Modifier.size(108.dp, 176.dp).background(Color.Black, MaterialTheme.shapes.large).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth(0.7f).height(5.dp).align(Alignment.Start).background(Color(0xFFBBBBBB), MaterialTheme.shapes.small))
-            androidx.compose.foundation.Canvas(Modifier.padding(top = 6.dp).size(84.dp)) {
-                val side = 48.dp.toPx(); val c = center
-                drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(c.x - side / 2, c.y - side / 2), androidx.compose.ui.geometry.Size(side, side), androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()))
-                drawCircle(Color(0xFFFF6A2B), 12.5.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx()))
-                drawCircle(Color(0xFFFF3B30), 39.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+private fun KeyHelp() {
+    val view = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val bar = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }   // низ екрана закриває панель вкладок
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        // удруге — коли заголовок уже згорнувся
+        repeat(2) { kotlinx.coroutines.delay(100); view.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, size.width.toFloat(), size.height + bar)) }
+    }
+    Column(Modifier.bringIntoViewRequester(view).onSizeChanged { size = it }) { Section(stringResource(R.string.help_title)) {
+        Block { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+            // сторінка завжди темна, як у самому Mi Fitness
+            Column(Modifier.fillMaxWidth().background(Color.Black, MaterialTheme.shapes.large).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.help_page), Modifier.fillMaxWidth(), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                androidx.compose.foundation.Canvas(Modifier.padding(vertical = 8.dp).size(156.dp)) {
+                    val side = 92.dp.toPx(); val c = center
+                    drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(c.x - side / 2, c.y - side / 2), androidx.compose.ui.geometry.Size(side, side), androidx.compose.ui.geometry.CornerRadius(23.dp.toPx()))
+                    drawCircle(Color(0xFFFF6A2B), 24.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(13.dp.toPx()))
+                    drawCircle(Color(0xFFFF3B30), 74.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
+                }
+                Text("Mi Fitness", color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                for (w in listOf(0.4f, 0.55f)) Box(Modifier.padding(top = 14.dp).fillMaxWidth(w).height(6.dp).align(Alignment.Start).background(Color(0xFF555555), MaterialTheme.shapes.small))
             }
-            Text("Mi Fitness", color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-            for (w in listOf(0.5f, 0.75f, 0.62f)) Box(Modifier.padding(top = 9.dp).fillMaxWidth(w).height(4.dp).align(Alignment.Start).background(Color(0xFF666666), MaterialTheme.shapes.small))
-        }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
             listOf(R.string.help_1, R.string.help_2, R.string.help_3).forEachIndexed { i, t ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${i + 1}.", style = MaterialTheme.typography.bodyMedium, color = scheme.primary)
                     Text(stringResource(t), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-        }
+        } }
     } }
 }
 
@@ -330,7 +339,7 @@ private fun KeyPage(vm: MainViewModel) {
     val storage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.keyAccess() }
     val ctx = LocalContext.current
     val gray = scheme.onSurfaceVariant
-    Section(stringResource(R.string.key_title), if (vm.keyHelp) null else stringResource(R.string.key_note)) {
+    Section(stringResource(R.string.key_title), stringResource(R.string.key_note)) {
         Block { Column(Modifier.padding(16.dp)) {
             TextField(vm.keyText, { vm.editKey(it) }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true,
                 shape = TextFieldDefaults.roundedShape, colors = TextFieldDefaults.tonalColors(),

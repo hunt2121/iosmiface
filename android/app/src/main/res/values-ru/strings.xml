@@ -104,11 +104,12 @@
     <string name="route_open">Классический без защиты</string>
     <string name="route_hold">Постоянное подключение</string>
     <string name="band_waiting">Браслет не отвечает, пробую дальше</string>
-    <string name="key_files">Найти ключ автоматически</string>
+    <string name="key_files">Найти автоматически</string>
     <string name="key_files_empty">Ключ не найден</string>
     <string name="key_access">Чтобы найти ключ, разрешите доступ к файлам</string>
     <string name="help_title">Как получить ключ</string>
     <string name="help_1">Откройте Mi Fitness: «Профиль» → «О приложении».</string>
     <string name="help_2">Быстро нажмите на обведённый значок больше 10 раз.</string>
     <string name="help_3">Вернитесь сюда: ключ найдётся сам.</string>
+    <string name="help_page">О приложении</string>
 </resources>
