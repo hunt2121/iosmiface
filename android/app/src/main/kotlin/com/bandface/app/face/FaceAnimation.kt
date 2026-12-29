@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.nio.IntBuffer
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -127,7 +128,7 @@ class FaceAnimation(private val file: ByteArray) {
         }
 
         /** Файл анімації теми; null — на екрані нічого не рухається. Кадри з кроком першого Sprite, не більше 120, як в iOS */
-        fun file(p: FaceProject, height: Int, theme: Int = 0, color: Int = 0): ByteArray? {
+        suspend fun file(p: FaceProject, height: Int, theme: Int = 0, color: Int = 0): ByteArray? {
             val r = FaceRenderer(p).apply { colorVariant = color }
             val layers = p.layouts(theme)
             val sprites = layers.mapNotNull { p.resourceRef(it.string("ref")) }.filter { it.tag == "Sprite" }
@@ -150,14 +151,29 @@ class FaceAnimation(private val file: ByteArray) {
             val still = c.pixels.copyOf()
             val total = (count + stride - 1) / stride
             val gif = GifEncoder(c.width, c.height, still, total)
-            var last = Sheet.Area()
-            for (i in 0 until total) {
-                r.timeMs = Math.floor((i * stride + 0.5) * step / 1000 * 1000)
-                c.copy(still, last)
-                last = c.reach { for (l in layers.indices) if (moving[l]) r.draw(c, layers[l]) }
-                c.copy(under, last)
-                c.within(last) { for (l in from until layers.size) r.draw(c, layers[l]) }
-                gif.add(c.pixels, last, step * stride)
+            // Кадри не залежать один від одного: їх малюють кілька ядер, у кожного своє полотно
+            val turn = AtomicInteger()
+            fun draw(r: FaceRenderer, c: Sheet) {
+                var last = Sheet.Area(0, 0, c.width, c.height)
+                while (true) {
+                    val i = turn.getAndIncrement()
+                    if (i >= total) return
+                    r.timeMs = Math.floor((i * stride + 0.5) * step / 1000 * 1000)
+                    c.copy(still, last)
+                    last = c.reach { for (l in layers.indices) if (moving[l]) r.draw(c, layers[l]) }
+                    c.copy(under, last)
+                    c.within(last) { for (l in from until layers.size) r.draw(c, layers[l]) }
+                    gif.add(i, c.pixels, last, step * stride)
+                }
+            }
+            coroutineScope {
+                repeat(GifEncoder.cores - 1) {
+                    launch(Dispatchers.Default) {
+                        val other = FaceRenderer(p).apply { colorVariant = color; reuseSpriteFrames = r.reuseSpriteFrames }
+                        draw(other, other.sheet(height / FaceRenderer.HEIGHT.toDouble()))
+                    }
+                }
+                draw(r, c)
             }
             return gif.encode(count * step)
         }

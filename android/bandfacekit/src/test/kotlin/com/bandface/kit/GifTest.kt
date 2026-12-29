@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-BandFace
 package com.bandface.kit
 
+import kotlinx.coroutines.runBlocking
 import com.bandface.kit.face.GifEncoder
 import com.bandface.kit.face.GifReader
 import com.bandface.kit.face.Sheet
@@ -19,8 +20,8 @@ class GifTest {
         for (i in 1..5) frames.add(frames[i - 1].copyOf().also { f -> if (i != 2) for (k in 3000 + i * 500 until 9000) f[k] = colors[random.nextInt(200)] })
         // перший кадр — і тло; решта відрізняється від нього лише в рядках 30…92
         val area = Sheet.Area(0, 30, w, 93)
-        val file = GifEncoder(w, h, frames[0], 6).apply { frames.forEach { add(it, area.copy(), 17) } }.encode(6 * 17)
-        assertEquals(true, file.contentEquals(GifEncoder(w, h, frames[0], 6).apply { frames.forEach { add(it, Sheet.Area(0, 0, w, h), 17) } }.encode(6 * 17)))
+        val file = runBlocking { GifEncoder(w, h, frames[0], 6).apply { frames.forEachIndexed { n, it -> add(n, it, area.copy(), 17) } }.encode(6 * 17) }
+        assertEquals(true, file.contentEquals(runBlocking { GifEncoder(w, h, frames[0], 6).apply { frames.forEachIndexed { n, it -> add(n, it, Sheet.Area(0, 0, w, h), 17) } }.encode(6 * 17) }))
         val gif = GifReader(file)
         assertEquals(5, gif.count)
         assertEquals(102.0, gif.ends.last(), 1e-9)
