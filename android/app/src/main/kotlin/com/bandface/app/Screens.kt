@@ -28,6 +28,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -328,25 +334,38 @@ private fun ColorDot(hex: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun FaceCapsule(preview: FacePreview?) =
     Surface(Modifier.size(102.dp, 242.dp), shape = CircleShape, color = scheme.outlineVariant) {
-        Surface(Modifier.padding(3.dp), shape = CircleShape, color = Color.Black) {
+        Surface(Modifier.padding(3.dp), shape = CircleShape, color = if (preview == null) Color.Black else Color.Transparent) {
             if (preview == null) Box(contentAlignment = Alignment.Center) { RowIcon(R.drawable.ic_tab_watch, 30.dp, scheme.outline) }
             else {
                 val still = remember(preview) { preview.image.asImageBitmap() }
                 val owner = LocalLifecycleOwner.current
                 LaunchedEffect(preview, owner) { preview.animation?.let { a -> owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { a.play() } } }
+                val inside = remember { Path() }
                 Canvas(Modifier.fillMaxSize()) {
                     // кадр читається тут, тож нова картинка лише перемальовує капсулу
                     val image = preview.animation?.shown ?: still
-                    if (image.height == size.height.roundToInt()) drawImage(image, Offset(((size.width - image.width) / 2).roundToInt().toFloat(), 0f))
-                    else {
-                        val k = maxOf(size.width / image.width, size.height / image.height)
-                        val w = (image.width * k).roundToInt(); val h = (image.height * k).roundToInt()
-                        drawImage(image, dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()), dstSize = IntSize(w, h), filterQuality = FilterQuality.High)
-                    }
+                    // У деяких циферблатів свої чорні заокруглені кути: щоб їхній край не проступав уздовж рамки, останні 2 пікселі
+                    // біля неї беруть колір трохи глибше (та сама картинка, більша на 4 пікселі з кожного боку), решта — піксель у піксель
+                    val rim = 2f
+                    face(image, 4)
+                    inside.rewind()
+                    inside.addRoundRect(RoundRect(rim, rim, size.width - rim, size.height - rim, CornerRadius(size.width / 2 - rim)))
+                    clipPath(inside) { face(image, 0) }
                 }
             }
         }
     }
+
+/** Картинка по центру капсули; `grow` — на скільки пікселів більша з кожного боку */
+private fun DrawScope.face(image: ImageBitmap, grow: Int) {
+    if (grow == 0 && image.height == size.height.roundToInt()) {
+        drawImage(image, Offset(((size.width - image.width) / 2).roundToInt().toFloat(), 0f))
+        return
+    }
+    val k = maxOf(size.width / image.width, size.height / image.height)
+    val w = (image.width * k).roundToInt() + 2 * grow; val h = (image.height * k).roundToInt() + 2 * grow
+    drawImage(image, dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()), dstSize = IntSize(w, h), filterQuality = FilterQuality.High)
+}
 
 @Composable
 private fun SettingsTab(vm: MainViewModel, open: (Page) -> Unit) {
