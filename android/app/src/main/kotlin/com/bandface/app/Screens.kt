@@ -1,0 +1,388 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package com.bandface.app
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+// Увесь вигляд — з бібліотеки Material 3 Expressive: кольори системи, форми, шрифти й елементи без власних значень
+private val scheme @Composable get() = MaterialTheme.colorScheme
+
+private enum class Page { KEY, ROUTES, LOG }
+
+@Composable
+fun App(vm: MainViewModel) {
+    val dark = when (vm.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+    val activity = LocalContext.current as? ComponentActivity
+    SideEffect {
+        // значки рядка стану й нижньої смуги — темні на світлому, світлі на темному
+        val none = android.graphics.Color.TRANSPARENT
+        val style = if (dark) SystemBarStyle.dark(none) else SystemBarStyle.light(none, none)
+        activity?.enableEdgeToEdge(style, style)
+    }
+    val ctx = LocalContext.current
+    // Android 12+ — кольори системи (Material You), раніше — стандартні кольори бібліотеки
+    val colors = when {
+        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        dark -> darkColorScheme()
+        else -> expressiveLightColorScheme()
+    }
+    MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive()) {
+        var tab by remember { mutableIntStateOf(0) }
+        var page by remember { mutableStateOf<Page?>(null) }
+        BackHandler(page != null) { page = null }
+        BackHandler(page == null && tab != 0) { tab = 0 }
+        val open = page.takeIf { tab == 3 }
+        key(tab, open) {
+            val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+            val title = when { open == Page.KEY -> R.string.tab_key; open == Page.LOG -> R.string.tab_log; open == Page.ROUTES -> R.string.routes; tab == 0 -> R.string.tab_home; else -> R.string.settings }
+            Scaffold(
+                Modifier.nestedScroll(scroll.nestedScrollConnection),
+                containerColor = scheme.surfaceContainer,
+                topBar = {
+                    LargeFlexibleTopAppBar(
+                        title = { Text(stringResource(title), maxLines = 1) },
+                        navigationIcon = {
+                            if (open != null) FilledTonalIconButton({ page = null }, IconButtonDefaults.shapes(), Modifier.padding(start = 8.dp)) {
+                                Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), Modifier.size(24.dp))
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surfaceContainer, scrolledContainerColor = scheme.surfaceContainer),
+                        scrollBehavior = scroll,
+                    )
+                },
+                bottomBar = { TabBar(tab, !vm.keyValid) { if (it == tab) page = null; tab = it } },
+            ) { inset ->
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inset).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+                    when {
+                        open == Page.KEY -> KeyPage(vm)
+                        open == Page.LOG -> LogPage(vm)
+                        open == Page.ROUTES -> RoutesPage(vm)
+                        tab == 0 -> HomeTab(vm) { tab = 3; page = Page.KEY }
+                        else -> SettingsTab(vm) { page = it }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Нижнє меню; магазин і редактор поки недоступні */
+@Composable
+private fun TabBar(selected: Int, noKey: Boolean, onSelect: (Int) -> Unit) {
+    val items = listOf(
+        Triple(R.string.tab_home, R.drawable.ic_tab_watch, true), Triple(R.string.tab_store, R.drawable.ic_tab_store, false),
+        Triple(R.string.tab_editor, R.drawable.ic_tab_editor, false), Triple(R.string.tab_more, R.drawable.ic_tab_more, true),
+    )
+    ShortNavigationBar {
+        items.forEachIndexed { i, (label, icon, on) ->
+            ShortNavigationBarItem(selected == i, { onSelect(i) }, {
+                // ключа немає — на «Ще» знак «!», як в iOS
+                BadgedBox({ if (i == 3 && noKey) Badge { Text("!") } }) { Icon(painterResource(icon), null, Modifier.size(24.dp)) }
+            },
+                { Text(stringResource(label), maxLines = 1) }, enabled = on)
+        }
+    }
+}
+
+/** Розділ: назва, група рядків Material (`SegmentedListItem`), пояснення під нею */
+@Composable
+private fun Section(title: String, footer: String? = null, footerColor: Color = scheme.onSurfaceVariant, content: @Composable ColumnScope.() -> Unit) {
+    Text(title, style = MaterialTheme.typography.titleSmallEmphasized, color = scheme.primary, maxLines = 1,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap), content = content)
+    if (footer != null) Text(footer, style = MaterialTheme.typography.bodyMedium, color = footerColor, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp))
+}
+
+/** Рядок групи: `index` із `count` — кути групи заокруглені більше; під час натискання форма плавно змінюється */
+@Composable
+private fun Item(index: Int, count: Int, title: String, onClick: (() -> Unit)? = null, color: Color = Color.Unspecified,
+                 leading: @Composable (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) =
+    Item(index, count, listOf(title), onClick, color, leading, trailing)
+
+@Composable
+private fun Item(index: Int, count: Int, titles: List<String>, onClick: (() -> Unit)? = null, color: Color = Color.Unspecified,
+                 leading: @Composable (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) {
+    // один рядок — уся картка велика; у бібліотеці для одного рядка форма звичайного списку
+    val big = MaterialTheme.shapes.large
+    val shapes = if (count == 1) ListItemDefaults.shapes(shape = big) else ListItemDefaults.segmentedShapes(index, count)
+    val colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceBright)
+    val text = @Composable { FitText(titles, color) }
+    if (onClick != null) SegmentedListItem(onClick, shapes, Modifier.heightIn(min = 64.dp), leadingContent = leading, trailingContent = trailing,
+        verticalAlignment = Alignment.CenterVertically, colors = colors, content = text)
+    else SegmentedListItem(shapes, Modifier.heightIn(min = 64.dp), leadingContent = leading, trailingContent = trailing,
+        verticalAlignment = Alignment.CenterVertically, colors = colors, content = text)
+}
+
+/** Картка з кнопками чи полем: форма й колір ті самі, що в рядків групи */
+@Composable
+private fun Block(content: @Composable ColumnScope.() -> Unit) =
+    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = scheme.surfaceBright), content = content)
+
+@Composable
+private fun RowIcon(@DrawableRes icon: Int, size: Dp = 16.dp, tint: Color = scheme.onSurfaceVariant) =
+    Icon(painterResource(icon), null, Modifier.size(size), tint = tint)
+
+@Composable
+private fun ValueAndIcon(value: String?, @DrawableRes icon: Int?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (value != null) Text(value, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant, maxLines = 1)
+    if (icon != null) RowIcon(icon, 18.dp)
+}
+
+@Composable
+private fun Tonal(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) =
+    FilledTonalButton(onClick, ButtonDefaults.shapes(), modifier, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp),
+        colors = if (danger) ButtonDefaults.filledTonalButtonColors(scheme.errorContainer, scheme.onErrorContainer) else ButtonDefaults.filledTonalButtonColors()) { Text(text, maxLines = 1) }
+
+@Composable
+private fun Primary(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
+    Button(onClick, ButtonDefaults.shapes(), modifier, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(text, maxLines = 1) }
+
+/** «Xiaomi Smart Band 10 E3B4» → «Xiaomi Smart Band 10» */
+private fun model(name: String) = name.replace(Regex(" [0-9A-Fa-f]{4}$"), "")
+
+@Composable
+private fun HomeTab(vm: MainViewModel, openKey: () -> Unit) {
+    if (!vm.keyValid) Section(stringResource(R.string.tab_key), stringResource(R.string.add_key_note)) {
+        Item(0, 1, stringResource(R.string.add_key), openKey, leading = { RowIcon(R.drawable.ic_key_line, 26.dp, scheme.primary) })
+    }
+    DeviceSection(vm)
+    InstallSection(vm)
+}
+
+@Composable
+private fun DeviceSection(vm: MainViewModel) {
+    val permissions = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (it.values.all { ok -> ok }) vm.scan() }
+    val ctx = LocalContext.current
+    val name = vm.connectedName
+    val connecting = vm.connecting
+    val error = vm.bandError
+    Section(stringResource(R.string.device),
+        footer = if (name != null) vm.bandInfo else if (error != null) error + (if (vm.bandBusy) ".\n" + stringResource(R.string.busy_hint) else "") else null) {
+        when {
+            name != null -> Item(0, 1, model(name), leading = { RowIcon(R.drawable.ic_tab_watch, 26.dp, scheme.primary) },
+                trailing = { Disconnect(R.string.disconnect, enabled = !vm.busy) { vm.disconnect() } })
+            connecting != null -> Item(0, 1, model(connecting).removePrefix("Xiaomi ").let { m ->
+                // не вміщається — коротший текст, як в iOS: без «Smart», далі без назви
+                listOf(stringResource(R.string.connecting, m), stringResource(R.string.connecting, m.replace("Smart ", "")), stringResource(R.string.connecting_short))
+            }, leading = { LoadingIndicator(Modifier.size(32.dp)) },
+                trailing = { Disconnect(R.string.cancel_connect) { vm.cancelConnect() } })
+            else -> {
+                val count = 1 + vm.devices.size + if (vm.bandBusy) 1 else 0
+                Item(0, count, stringResource(if (vm.scanning) R.string.stop_scan else R.string.scan), { if (vm.scanning) vm.stopScan() else launcher.launch(permissions) }, scheme.primary)
+                vm.devices.forEachIndexed { i, d -> Item(i + 1, count, d.name, { vm.connect(d) }, leading = { RowIcon(R.drawable.ic_tab_watch, 26.dp) }) }
+                if (vm.bandBusy) Item(count - 1, count, stringResource(R.string.open_mifitness), {
+                    // сторінка Mi Fitness; якщо її немає — список усіх застосунків
+                    runCatching {
+                        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:com.xiaomi.wearable")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.onFailure { runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)) } }
+                }, scheme.primary, trailing = { RowIcon(R.drawable.ic_out, 18.dp) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun Disconnect(label: Int, enabled: Boolean = true, onClick: () -> Unit) =
+    IconButton(onClick, IconButtonDefaults.shapes(), enabled = enabled) {
+        Icon(painterResource(R.drawable.ic_disconnect), stringResource(label), Modifier.size(26.dp), tint = scheme.error)
+    }
+
+@Composable
+private fun InstallSection(vm: MainViewModel) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) vm.pickFace(it) }
+    val gray = scheme.onSurfaceVariant
+    Section(stringResource(R.string.install_card)) { Block {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            FaceCapsule(vm.preview)
+            // місце під назву, кнопки й прогрес постійне: нічого не стрибає
+            Column(Modifier.weight(1f)) {
+                Column(Modifier.fillMaxWidth().height(74.dp).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(vm.faceName ?: stringResource(R.string.no_face), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (vm.face != null) vm.faceInfo else stringResource(R.string.format_hint), style = MaterialTheme.typography.bodySmall, color = gray, maxLines = 1)
+                    Text(if (vm.face != null) vm.fileName ?: " " else stringResource(R.string.pick_hint), style = MaterialTheme.typography.bodySmall, color = gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (vm.face == null) Primary(stringResource(R.string.pick_face), Modifier.fillMaxWidth()) { vm.picking = true; picker.launch(arrayOf("*/*")) }
+                else Tonal(stringResource(R.string.pick_other), Modifier.fillMaxWidth(), !vm.busy) { vm.picking = true; picker.launch(arrayOf("*/*")) }
+                Primary(stringResource(R.string.install), Modifier.fillMaxWidth(), !vm.busy && vm.face != null && vm.connectedName != null) { vm.install() }
+                Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(36.dp).padding(horizontal = 14.dp)) {
+                    val p = vm.progress
+                    if (p != null) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LinearWavyProgressIndicator({ p }, Modifier.fillMaxWidth())
+                        Row {
+                            Text(vm.progressText, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = gray, maxLines = 1)
+                            Text("${(p * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = gray)
+                        }
+                    } else vm.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (vm.statusIsError) scheme.error else scheme.primary, maxLines = 2) }
+                }
+            }
+        }
+    } }
+}
+
+/** Циферблат 96×236 з рамкою 3 dp назовні; форма — CircleShape з бібліотеки */
+@Composable
+private fun FaceCapsule(image: android.graphics.Bitmap?) =
+    Surface(Modifier.size(102.dp, 242.dp), shape = CircleShape, color = scheme.outlineVariant) {
+        Surface(Modifier.padding(3.dp), shape = CircleShape, color = Color.Black) {
+            if (image != null) Image(image.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Box(contentAlignment = Alignment.Center) { RowIcon(R.drawable.ic_tab_watch, 30.dp, scheme.outline) }
+        }
+    }
+
+@Composable
+private fun SettingsTab(vm: MainViewModel, open: (Page) -> Unit) {
+    val ctx = LocalContext.current
+    Section(stringResource(R.string.device)) {
+        Item(0, 3, stringResource(R.string.tab_key), { open(Page.KEY) }, leading = { TileIcon(SettingsTile.KEY) },
+            trailing = { RowIcon(if (vm.keyValid) R.drawable.ic_ok else R.drawable.ic_bad, 24.dp, if (vm.keyValid) scheme.primary else scheme.error) })
+        Item(1, 3, stringResource(R.string.routes), { open(Page.ROUTES) }, leading = { TileIcon(SettingsTile.LINK) })
+        Item(2, 3, stringResource(R.string.tab_log), { open(Page.LOG) }, leading = { TileIcon(SettingsTile.LOG) })
+    }
+    Section(stringResource(R.string.app_section)) {
+        var menu by remember { mutableStateOf(false) }
+        val themes = listOf("system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark)
+        Item(0, 4, stringResource(R.string.theme), { menu = true }, leading = { TileIcon(SettingsTile.THEME) }, trailing = {
+            ValueAndIcon(stringResource(themes.first { it.first == vm.theme }.second), R.drawable.ic_updown)
+            DropdownMenuPopup(menu, { menu = false }) {
+                DropdownMenuGroup(MenuDefaults.groupShape(0, 1)) {
+                    themes.forEachIndexed { i, (id, label) ->
+                        SelectableDropdownMenuItem(id == vm.theme, { vm.chooseTheme(id); menu = false }, { Text(stringResource(label)) }, MenuDefaults.itemShape(i, themes.size))
+                    }
+                }
+            }
+        })
+        Item(1, 4, stringResource(R.string.language), {
+            // мова застосунку в системних налаштуваннях (Android 13+), раніше — мова телефона
+            val intent = if (Build.VERSION.SDK_INT >= 33) Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + ctx.packageName)) else Intent(Settings.ACTION_LOCALE_SETTINGS)
+            runCatching { ctx.startActivity(intent) }
+        }, leading = { TileIcon(SettingsTile.LANGUAGE) }, trailing = { ValueAndIcon(stringResource(R.string.language_name), R.drawable.ic_out) })
+        Item(2, 4, stringResource(R.string.privacy), {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/hunt2121/bandface/blob/main/PRIVACY.md"))) }
+        }, leading = { TileIcon(SettingsTile.PRIVACY) }, trailing = { ValueAndIcon(null, R.drawable.ic_out) })
+        Item(3, 4, stringResource(R.string.version), leading = { TileIcon(SettingsTile.VERSION) }, trailing = { ValueAndIcon(vm.versionLabel, null) })
+    }
+}
+
+@Composable
+private fun KeyPage(vm: MainViewModel) {
+    // вхід на сайті Xiaomi (окреме вікно з браузером) → кукі акаунта → ключі з хмари Mi Fitness
+    val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val cookies = r.data?.getStringExtra(LoginActivity.COOKIES)
+        if (r.resultCode == android.app.Activity.RESULT_OK && !cookies.isNullOrEmpty()) vm.loadCloud(cookies)
+    }
+    val ctx = LocalContext.current
+    val gray = scheme.onSurfaceVariant
+    Section(stringResource(R.string.key_title), stringResource(R.string.key_note)) {
+        Block { Column(Modifier.padding(16.dp)) {
+            TextField(vm.keyText, { vm.editKey(it) }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true,
+                shape = TextFieldDefaults.roundedShape, colors = TextFieldDefaults.tonalColors(),
+                placeholder = { Text(stringResource(R.string.key_hint), maxLines = 1) },
+                trailingIcon = { RowIcon(if (vm.keyValid) R.drawable.ic_ok else R.drawable.ic_bad, 24.dp, if (vm.keyValid) scheme.primary else gray) })
+            Primary(stringResource(if (vm.cloudLoading) R.string.cloud_loading else R.string.xiaomi_login), Modifier.fillMaxWidth(), !vm.cloudLoading) {
+                vm.picking = true; login.launch(Intent(ctx, LoginActivity::class.java))
+            }
+            Tonal(stringResource(R.string.paste), Modifier.fillMaxWidth()) { vm.pasteKey() }
+            // стан ключа: рядок завжди заповнений, як в iOS
+            Text(vm.keyLine, Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, minLines = 1,
+                color = if (vm.keyMessage != null && vm.keyMessageIsError) scheme.error else if (vm.keyValid) scheme.primary else gray)
+        } }
+    }
+}
+
+/** Способи підключення: дотик вибирає спосіб і одразу проходить ним увесь шлях; під назвою — до якого кроку дійшло */
+@Composable
+private fun RoutesPage(vm: MainViewModel) {
+    val permissions = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()
+    var wanted by remember { mutableStateOf<Route?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (it.values.all { ok -> ok }) wanted?.let(vm::tryRoute) }
+    val target = vm.target
+    val name = target?.let { model(it.name) }
+    Section(name ?: stringResource(R.string.route_no_band), stringResource(R.string.route_note)) {
+        Route.entries.forEachIndexed { i, r ->
+            val result = vm.routeResults[r]
+            val steps = listOf(R.string.step_link, R.string.step_session, R.string.step_key, R.string.step_data, R.string.step_face)
+            SegmentedListItem(
+                { wanted = r; if (permissions.isEmpty()) vm.tryRoute(r) else launcher.launch(permissions) },
+                ListItemDefaults.segmentedShapes(i, Route.entries.size), Modifier.heightIn(min = 64.dp), enabled = !vm.busy,
+                leadingContent = { RadioButton(vm.route == r, null) },
+                trailingContent = if (result == null) null else { {
+                    if (result.running) LoadingIndicator(Modifier.size(32.dp))
+                    else if (result.step >= 4) RowIcon(R.drawable.ic_ok, 24.dp, scheme.primary) else RowIcon(R.drawable.ic_bad, 24.dp, scheme.error)
+                } },
+                supportingContent = if (result == null) null else { {
+                    val at = result.step
+                    val sec = stringResource(R.string.seconds, result.seconds)
+                    Text(when {
+                        result.running -> stringResource(R.string.step_now, stringResource(steps[at.coerceAtMost(4)]))
+                        at >= 5 -> stringResource(R.string.route_all_done) + " · " + sec
+                        at == 4 -> stringResource(R.string.route_works) + " · " + sec
+                        else -> stringResource(R.string.step_failed, stringResource(steps[at])) + " · " + sec
+                    }, color = if (!result.running && at >= 4) scheme.primary else if (result.running) scheme.onSurfaceVariant else scheme.error)
+                } },
+                verticalAlignment = Alignment.CenterVertically, colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceBright),
+            ) { Text(stringResource(r.title), maxLines = 1, style = MaterialTheme.typography.bodyLarge) }
+        }
+    }
+}
+
+@Composable
+private fun LogPage(vm: MainViewModel) = Section(stringResource(R.string.activity)) {
+    Item(0, 1, stringResource(R.string.dev_mode), trailing = { Switch(vm.devMode, { vm.setDev(it) }) })
+    Spacer(Modifier.height(8.dp))
+    Block { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Tonal(stringResource(R.string.copy), Modifier.weight(1f)) { vm.copyLog() }
+            Tonal(stringResource(R.string.clear), Modifier.weight(1f), danger = true) { vm.log.clear() }
+        }
+        if (vm.log.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (line in vm.log.takeLast(200)) Text(line, style = MaterialTheme.typography.bodySmall)
+        }
+    } }
+}
+
+/** Перший із текстів, що вміщається в один рядок (як ViewThatFits в iOS) */
+@Composable
+private fun FitText(options: List<String>, color: Color) {
+    val style = MaterialTheme.typography.bodyLarge
+    if (options.size == 1) { Text(options[0], color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style); return }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        val fits = options.firstOrNull { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth } ?: options.last()
+        Text(fits, color = color, maxLines = 1, style = style)
+    }
+}

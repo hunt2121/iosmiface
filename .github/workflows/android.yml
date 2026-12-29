@@ -24,7 +24,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "9.6.0"
       - name: Unit tests
         working-directory: android
         run: gradle :bandfacekit:test --no-daemon
@@ -45,10 +45,6 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE не задано — підпис debug-ключем"
           fi
           gradle :app:assembleRelease --no-daemon 2>&1 | tee build.log || { grep -E "^e: |error:" build.log | head -20 | sed 's/^/::error::/' ; exit 1; }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BandFace-android
-          path: android/app/build/outputs/apk/release/*.apk
       - name: Release
         if: ${{ inputs.release || github.ref == 'refs/heads/android' }}
         env:

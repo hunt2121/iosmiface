@@ -9,7 +9,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /** Браслет з акаунта Xiaomi і його ключ */
-data class CloudDevice(val name: String, val model: String, val key: String)
+data class CloudDevice(val name: String, val model: String, val key: String, val mac: String = "")
 
 /**
  * Ключ браслета з хмари Mi Fitness — той самий шлях, що й у Windows-версії, лише вхід не через QR,
@@ -138,7 +138,9 @@ object XiaomiCloud {
             for (f in listOf("encrypt_key", "encryptKey", "auth_key", "authKey", "token")) {
                 val raw = detail.optString(f).trim().lowercase().removePrefix("0x")
                 if (Regex("^[0-9a-f]{32}$").matches(raw)) {
-                    out += CloudDevice(src.optString("name").trim(), src.optString("model"), raw)
+                    val mac = listOf(src, detail).firstNotNullOfOrNull { o ->
+                        listOf("mac", "MAC", "bt_mac", "btMac", "bssid", "address").map { o.optString(it).trim() }.firstOrNull { Regex("^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$").matches(it) } }.orEmpty()
+                    out += CloudDevice(src.optString("name").trim(), src.optString("model"), raw, mac)
                     break
                 }
             }
