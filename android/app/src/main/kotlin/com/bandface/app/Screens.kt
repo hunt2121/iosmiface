@@ -110,7 +110,8 @@ fun App(vm: MainViewModel) {
         // список магазину лишається там, де його залишили
         val grid = rememberLazyGridState()
         val gridBar = rememberTopAppBarState()
-        LaunchedEffect(tab) { if (tab == 1) { store.refreshCatalog(); store.loadStats() } }
+        // каталог оновлюється при запуску, для нового браслета й кнопкою «Оновити»; тут — лише якщо його ще немає
+        LaunchedEffect(tab) { if (tab == 1) { if (!store.current) store.refreshCatalog(); store.loadStats() } }
         // на браслеті видно вибраний файл, поки відкрито Головну, або вигляд з відкритої сторінки магазину
         val look = if (tab == 0) vm.bandLook else face?.let(vm::storeLook)
         LaunchedEffect(look) { if (look != null) vm.bandPreview.show(look) else vm.bandPreview.hide() }
