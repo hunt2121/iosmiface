@@ -32,10 +32,6 @@ class SessionConfig {
     var fileResendAttempts = 3
     var onOtherApp: ((String) -> Unit)? = null
     var sessionCloseTimeoutMs = 1000L
-    /** Класичний Bluetooth: після дії закривається сам канал, «сесію завершено» браслету не надсилаємо (як у Windows) */
-    var keepOpen = false
-    /** Пауза після входу: команду одразу після нього браслет класичним каналом лишає без відповіді */
-    var afterAuthDelayMs = 0L
     var commandTimeoutMs = 10_000L
     var log: ((String) -> Unit)? = null
 }
@@ -120,7 +116,7 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
 
     suspend fun close() = withContext(dispatcher) {
         failAllWaiters(BandError(ErrorKind.CANCELLED))
-        if (!config.keepOpen && (state == SessionState.OPEN || state == SessionState.AUTHENTICATED || state == SessionState.OPENING)) {
+        if (state == SessionState.OPEN || state == SessionState.AUTHENTICATED || state == SessionState.OPENING) {
             try {
                 sessionExchange(SessionControl.close, SessionControl.CLOSE_RESPONSE, config.sessionCloseTimeoutMs)
             } catch (_: Exception) {
@@ -208,7 +204,6 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
         }
         state = SessionState.AUTHENTICATED
         log { "auth: done" }
-        if (config.afterAuthDelayMs > 0) kotlinx.coroutines.delay(config.afterAuthDelayMs)
     }
 
     // endregion

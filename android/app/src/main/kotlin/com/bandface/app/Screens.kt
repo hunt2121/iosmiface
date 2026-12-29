@@ -192,7 +192,7 @@ private fun DeviceSection(vm: MainViewModel) {
     val connecting = vm.connecting
     val error = vm.bandError
     Section(stringResource(R.string.device),
-        footer = if (name != null) vm.bandInfo else if (error != null) error + (if (vm.bandBusy) ".\n" + stringResource(R.string.busy_hint) else "") else null) {
+        footer = if (name != null) vm.bandInfo else if (error != null) error else null) {
         when {
             name != null -> Item(0, 1, model(name), leading = { RowIcon(R.drawable.ic_tab_watch, 26.dp, scheme.primary) },
                 trailing = { Disconnect(R.string.disconnect, enabled = !vm.busy) { vm.disconnect() } })
@@ -202,15 +202,9 @@ private fun DeviceSection(vm: MainViewModel) {
             }, leading = { LoadingIndicator(Modifier.size(32.dp)) },
                 trailing = { Disconnect(R.string.cancel_connect) { vm.cancelConnect() } })
             else -> {
-                val count = 1 + vm.devices.size + if (vm.bandBusy) 1 else 0
+                val count = 1 + vm.devices.size
                 Item(0, count, stringResource(if (vm.scanning) R.string.stop_scan else R.string.scan), { if (vm.scanning) vm.stopScan() else launcher.launch(permissions) }, scheme.primary)
                 vm.devices.forEachIndexed { i, d -> Item(i + 1, count, d.name, { vm.connect(d) }, leading = { RowIcon(R.drawable.ic_tab_watch, 26.dp) }) }
-                if (vm.bandBusy) Item(count - 1, count, stringResource(R.string.open_mifitness), {
-                    // сторінка Mi Fitness; якщо її немає — список усіх застосунків
-                    runCatching {
-                        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:com.xiaomi.wearable")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }.onFailure { runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)) } }
-                }, scheme.primary, trailing = { RowIcon(R.drawable.ic_out, 18.dp) })
             }
         }
     }
@@ -327,7 +321,8 @@ private fun KeyPage(vm: MainViewModel) {
 /** Способи підключення: дотик вибирає спосіб і одразу проходить ним увесь шлях; під назвою — до якого кроку дійшло */
 @Composable
 private fun RoutesPage(vm: MainViewModel) {
-    val permissions = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()
+    val permissions = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
     var wanted by remember { mutableStateOf<Route?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (it.values.all { ok -> ok }) wanted?.let(vm::tryRoute) }
     val target = vm.target
@@ -337,7 +332,7 @@ private fun RoutesPage(vm: MainViewModel) {
             val result = vm.routeResults[r]
             val steps = listOf(R.string.step_link, R.string.step_session, R.string.step_key, R.string.step_data, R.string.step_face)
             SegmentedListItem(
-                { wanted = r; if (permissions.isEmpty()) vm.tryRoute(r) else launcher.launch(permissions) },
+                { wanted = r; launcher.launch(permissions) },
                 ListItemDefaults.segmentedShapes(i, Route.entries.size), Modifier.heightIn(min = 64.dp), enabled = !vm.busy,
                 leadingContent = { RadioButton(vm.route == r, null) },
                 trailingContent = if (result == null) null else { {

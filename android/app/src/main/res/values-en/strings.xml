@@ -5,7 +5,6 @@
     <string name="pick_face">Choose file</string>
     <string name="install">Install</string>
     <string name="no_face">No file selected</string>
-    <string name="band">Band</string>
     <string name="scan">Find device</string>
     <string name="connected">Connected: %1$s</string>
     <string name="key_title">Device auth key</string>
@@ -46,9 +45,7 @@
     <string name="cloud_empty">No bands with a key in this account</string>
     <string name="cloud_failed">Couldn\'t get the key from the Xiaomi account. Details are in the log</string>
     <string name="cloud_chosen">Key for “%1$s” selected</string>
-    <string name="err_busy">The band doesn\'t respond — most often Mi Fitness is holding it</string>
-    <string name="busy_hint">Stop Mi Fitness (“Force stop” in its settings) and try again. You can open Mi Fitness again after installing the watch face.</string>
-    <string name="open_mifitness">Open Mi Fitness settings</string>
+    <string name="err_busy">The band channel is used by another app. Try again</string>
     <string name="band_no_key">No key. Add it in More, Key</string>
     <string name="band_ok">Key is valid</string>
     <string name="band_ok_battery">Key is valid · battery %1$d%%</string>
@@ -84,15 +81,6 @@
     <string name="face_info">ID %1$s · %2$d KB</string>
     <string name="connecting_short">Connecting…</string>
     <string name="routes">Connection method</string>
-    <string name="route_usual">Current method</string>
-    <string name="route_serial">Classic Bluetooth</string>
-    <string name="route_serial_open">Classic, unsecured</string>
-    <string name="route_fe95">Classic, Xiaomi channel</string>
-    <string name="route_other">Classic, other channels</string>
-    <string name="route_shared">BLE, shared link</string>
-    <string name="route_random">BLE, random address</string>
-    <string name="route_wait">BLE, wait for band</string>
-    <string name="route_classic_gatt">GATT over classic</string>
     <string name="route_no_band">No band selected</string>
     <string name="route_note">Each method works on its own and never falls back to another. The last step, the watch face, is checked by installing one on Home.</string>
     <string name="step_link">link</string>
@@ -105,4 +93,11 @@
     <string name="route_works">Works</string>
     <string name="route_all_done">Watch face installed</string>
     <string name="seconds">%1$d s</string>
+    <string name="route_classic">Classic Bluetooth</string>
+    <string name="route_short">Classic, short sessions</string>
+    <string name="route_open">Classic, unsecured</string>
+    <string name="route_ble">BLE, as on iPhone</string>
+    <string name="err_unseen">The band is not visible over BLE. Keep it close and try again</string>
+    <string name="err_unpaired">The band is not paired with the phone. Pair it in Mi Fitness</string>
+    <string name="err_silent">The band does not respond. Keep it close and try again</string>
 </resources>

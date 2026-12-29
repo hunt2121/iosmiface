@@ -5,7 +5,6 @@
     <string name="pick_face">Выбрать файл</string>
     <string name="install">Установить</string>
     <string name="no_face">Файл не выбран</string>
-    <string name="band">Браслет</string>
     <string name="scan">Искать устройство</string>
     <string name="connected">Подключено: %1$s</string>
     <string name="key_title">Auth key устройства</string>
@@ -46,9 +45,7 @@
     <string name="cloud_empty">В аккаунте нет браслетов с ключом</string>
     <string name="cloud_failed">Не удалось получить ключ из аккаунта Xiaomi. Подробности — в журнале</string>
     <string name="cloud_chosen">Ключ для «%1$s» выбран</string>
-    <string name="err_busy">Браслет не отвечает на подключение — чаще всего его держит Mi Fitness</string>
-    <string name="busy_hint">Остановите Mi Fitness («Остановить» в настройках) и попробуйте ещё раз. После установки циферблата Mi Fitness можно открыть снова.</string>
-    <string name="open_mifitness">Открыть настройки Mi Fitness</string>
+    <string name="err_busy">Канал браслета занят другим приложением. Попробуйте ещё раз</string>
     <string name="band_no_key">Ключ не указан. Добавьте его: «Ещё», «Ключ»</string>
     <string name="band_ok">Ключ подходит</string>
     <string name="band_ok_battery">Ключ подходит · заряд %1$d%%</string>
@@ -84,15 +81,6 @@
     <string name="face_info">ID %1$s · %2$d КБ</string>
     <string name="connecting_short">Подключение…</string>
     <string name="routes">Способ связи</string>
-    <string name="route_usual">Как сейчас</string>
-    <string name="route_serial">Классический Bluetooth</string>
-    <string name="route_serial_open">Классический без защиты</string>
-    <string name="route_fe95">Классический, Xiaomi</string>
-    <string name="route_other">Классический, другие каналы</string>
-    <string name="route_shared">BLE, общая связь</string>
-    <string name="route_random">BLE, случайный адрес</string>
-    <string name="route_wait">BLE, ждать браслет</string>
-    <string name="route_classic_gatt">GATT через классический</string>
     <string name="route_no_band">Браслет не выбран</string>
     <string name="route_note">Каждый способ работает сам, без перехода на другой. Последний шаг, циферблат, проверяется установкой на «Главной».</string>
     <string name="step_link">соединение</string>
@@ -105,4 +93,11 @@
     <string name="route_works">Работает</string>
     <string name="route_all_done">Циферблат установлен</string>
     <string name="seconds">%1$d с</string>
+    <string name="route_classic">Классический Bluetooth</string>
+    <string name="route_short">Классический, коротко</string>
+    <string name="route_open">Классический без защиты</string>
+    <string name="route_ble">BLE, как на iPhone</string>
+    <string name="err_unseen">Браслет не виден через BLE. Держите его рядом и попробуйте ещё раз</string>
+    <string name="err_unpaired">Браслет не сопряжён с телефоном. Выполните сопряжение в Mi Fitness</string>
+    <string name="err_silent">Браслет не отвечает. Держите его рядом и попробуйте ещё раз</string>
 </resources>
