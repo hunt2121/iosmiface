@@ -339,7 +339,7 @@ private fun FaceCapsule(preview: FacePreview?) =
             else {
                 val still = remember(preview) { preview.image.asImageBitmap() }
                 val owner = LocalLifecycleOwner.current
-                LaunchedEffect(preview, owner) { preview.animation?.let { a -> owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { a.play() } } }
+                LaunchedEffect(preview, preview.animation, owner) { preview.animation?.let { a -> owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { a.play() } } }
                 val inside = remember { Path() }
                 Canvas(Modifier.fillMaxSize()) {
                     // кадр читається тут, тож нова картинка лише перемальовує капсулу

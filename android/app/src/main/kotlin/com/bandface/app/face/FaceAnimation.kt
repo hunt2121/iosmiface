@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-BandFace
-// Анімація циферблата зі швидкістю браслета (той самий принцип, що в iOS FaceAnimationView): номер кадру визначає лише
-// годинник екрана й interval із файла, паузи між кадрами не додаються й не накопичуються. Кадри готуються у фоні наперед,
-// тож у мить показу кадр уже готовий. Малюється просто з файла: без GIF і без втрати кольорів.
+// Анімація прев'ю як в iOS: кадри циферблата один раз малюються у файл кешу (`file`), далі програється цей файл.
+// Номер кадру визначає лише годинник екрана, тож швидкість — як на браслеті. Кадри розпаковуються у фоні наперед,
+// у мить показу кадр уже готовий.
 package com.bandface.app.face
 
 import android.graphics.Bitmap
@@ -12,7 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.bandface.kit.face.XNode
+import com.bandface.kit.face.GifEncoder
+import com.bandface.kit.face.GifReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -20,79 +21,64 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.nio.IntBuffer
+import kotlin.math.ceil
 import kotlin.math.max
 
-class FaceAnimation private constructor(private val r: FaceRenderer, private val theme: Int, private val width: Int, private val height: Int, private val sprites: List<Sprite>) {
-    private class Sprite(val interval: Long, val count: Int, val repeats: Boolean)
-    /** Частина кадру: шари без анімації складено в одну картинку, шар з анімацією малюється щоразу */
-    private class Part(val still: Bitmap?, val layer: XNode?)
-    private class Frame(val bitmap: Bitmap) { val image = bitmap.asImageBitmap(); val canvas = Canvas(bitmap); var start = 0L }
+class FaceAnimation(private val file: ByteArray) {
+    private class Frame(width: Int, height: Int) {
+        val bitmap: Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { setHasAlpha(false) }
+        val image = bitmap.asImageBitmap()
+        var start = 0L
+    }
 
     /** Кадр, який зараз на екрані */
     var shown by mutableStateOf<ImageBitmap?>(null)
         private set
 
-    /** Коло анімації, мс; null — кожен Sprite іде своїм колом без кінця */
-    private val cycle: Long? = if (sprites.none { it.repeats }) null else sprites.maxOf { it.count } * sprites[0].interval
+    /** Стан програвання: живе, лише поки анімацію видно */
+    internal class Player(file: ByteArray) {
+        val gif = GifReader(file)
+        private val colors = IntArray(256) { val r = gif.palette(it * 3); val g = gif.palette(it * 3 + 1); val b = gif.palette(it * 3 + 2)
+            (255 shl 24) or (g shl 8) or if (Picture.RED_FIRST) (b shl 16) or r else (r shl 16) or b }
+        private val out = IntArray(gif.width * gif.height)
+        private val cycle = gif.ends.last()
 
-    private val parts: List<Part> by lazy(LazyThreadSafetyMode.NONE) {
-        val out = ArrayList<Part>()
-        var still: Bitmap? = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        var c = canvas(still!!)
-        r.draw(c, theme, opaque = true) { false }
-        for (l in r.p.layouts(theme)) {
-            if (moving(r.p, l.string("ref"), 0).isNotEmpty()) {
-                still?.let { out.add(Part(it, null)) }
-                still = null
-                out.add(Part(null, l))
-            } else {
-                if (still == null) { still = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888); c = canvas(still) }
-                r.draw(c, l)
-            }
+        private fun frame(ms: Long): Int { val pos = ms % cycle; return gif.ends.indexOfFirst { it > pos }.let { if (it < 0) gif.count - 1 else it } }
+
+        /** Кадр на мить `ms` від початку */
+        fun draw(b: Bitmap, ms: Long) {
+            gif.seek(frame(ms))
+            val px = gif.pixels
+            for (i in px.indices) out[i] = colors[px[i].toInt() and 255]
+            b.copyPixelsFromBuffer(IntBuffer.wrap(out))
         }
-        still?.let { out.add(Part(it, null)) }
-        out
-    }
 
-    private fun canvas(b: Bitmap) = Canvas(b).also { fit(it, height) }
-
-    /** Стан анімації на мить `ms` від початку */
-    internal fun draw(c: Canvas, ms: Long) {
-        r.timeMs = (if (cycle == null) ms else ms % cycle).toDouble()
-        for (part in parts) {
-            if (part.still != null) c.drawBitmap(part.still, 0f, 0f, null)
-            else { c.save(); fit(c, height); r.draw(c, part.layer!!); c.restore() }
-        }
-    }
-
-    /** Коли картинка зміниться наступного разу (частіше за 60 разів на секунду екран не показує) */
-    internal fun next(ms: Long): Long {
-        val base = if (cycle == null) 0 else ms - ms % cycle
-        val t = ms - base
-        var n = sprites.minOf { (t / it.interval + 1) * it.interval }
-        if (cycle != null) n = minOf(n, cycle)
-        return max(base + n, ms + 16)
+        /** Коли картинка зміниться наступного разу (частіше за 60 разів на секунду екран не показує) */
+        fun next(ms: Long): Long = max(ceil((ms / cycle).toLong() * cycle + gif.ends[frame(ms)] - 1e-6).toLong(), ms + 16)
     }
 
     private val playing = Mutex()
 
     /** Програє, доки не скасують: лише поки капсулу видно на екрані */
     suspend fun play() = playing.withLock {
+        val player = Player(file)
+        if (player.gif.count < 2) return@withLock
         coroutineScope {
             val free = Channel<Frame>(Channel.UNLIMITED)
             val ready = Channel<Frame>(Channel.UNLIMITED)
             var now = 0L
             // один кадр на екрані, один щойно знятий з екрана, решта — готові наперед
-            repeat(AHEAD + 2) { free.trySend(Frame(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888))) }
+            repeat(AHEAD + 2) { free.trySend(Frame(player.gif.width, player.gif.height)) }
             launch(Dispatchers.Default) {
                 var at = 0L
                 while (true) {
                     val f = free.receive()
-                    draw(f.canvas, at)
+                    player.draw(f.bitmap, at)
                     f.start = at
                     ready.send(f)
-                    at = next(at)
-                    // телефон не встигає намалювати стільки кадрів — беремо той, що потрібен зараз, черги немає
+                    at = player.next(at)
+                    // телефон не встигає показати стільки кадрів — беремо той, що потрібен зараз, черги немає
                     if (at < now) at = now
                 }
             }
@@ -127,32 +113,50 @@ class FaceAnimation private constructor(private val r: FaceRenderer, private val
     companion object {
         private const val AHEAD = 4
 
-        private fun fit(c: Canvas, height: Int) { val k = height / FaceRenderer.HEIGHT.toFloat(); c.scale(k, k) }
-
         /** Sprite шару, зокрема всередині віджетів і слотів */
-        private fun moving(p: FaceProject, ref: String?, depth: Int): List<XNode> {
-            val res = p.resourceRef(ref) ?: return emptyList()
-            if (depth > 5) return emptyList()
+        private fun moves(p: FaceProject, ref: String?, depth: Int): Boolean {
+            val res = p.resourceRef(ref) ?: return false
+            if (depth > 5) return false
             return when (res.tag) {
-                "Sprite" -> listOf(res)
-                "Widget" -> res.all("Item").flatMap { moving(p, it.string("ref"), depth + 1) }
-                "Slot" -> moving(p, res.first("Item")?.string("ref"), depth + 1)
-                else -> emptyList()
+                "Sprite" -> true
+                "Widget" -> res.all("Item").any { moves(p, it.string("ref"), depth + 1) }
+                "Slot" -> moves(p, res.first("Item")?.string("ref"), depth + 1)
+                else -> false
             }
         }
 
-        /** null — на екрані теми нічого не рухається */
-        fun of(p: FaceProject, theme: Int, color: Int, width: Int, height: Int): FaceAnimation? {
+        /** Файл анімації теми; null — на екрані нічого не рухається. Кадри з кроком першого Sprite, не більше 120, як в iOS */
+        fun file(p: FaceProject, height: Int, theme: Int = 0, color: Int = 0): ByteArray? {
             val r = FaceRenderer(p).apply { colorVariant = color }
+            val layers = p.layouts(theme)
+            val sprites = layers.mapNotNull { p.resourceRef(it.string("ref")) }.filter { it.tag == "Sprite" }
+            val first = sprites.firstOrNull() ?: return null
             var pixels = 0L
-            val sprites = p.layouts(theme).flatMap { moving(p, it.string("ref"), 0) }.mapNotNull { s ->
-                val frames = r.frames(p.resourceRef(s.string("ref")))
-                pixels += frames.sumOf { it.width.toLong() * it.height }
-                if (frames.size < 2) null else Sprite(max(1, s.int("interval", 100)).toLong(), frames.size, s.int("repeatCount") > 0)
-            }
-            if (sprites.isEmpty()) return null
+            val count = sprites.maxOf { s -> r.frames(p.resourceRef(s.string("ref"))).also { f -> pixels += f.sumOf { it.width.toLong() * it.height } }.size }
+            if (count < 2) return null
             r.reuseSpriteFrames = pixels * 4 > FaceProject.CACHE_BYTES / 2
-            return FaceAnimation(r, theme, width, height, sprites)
+            val step = max(1, first.int("interval", 100))
+            val stride = (count + 119) / 120
+
+            val k = height / FaceRenderer.HEIGHT.toFloat()
+            val width = ceil(FaceRenderer.WIDTH * k).toInt()
+            fun canvas(b: Bitmap) = Canvas(b).apply { scale(k, k) }
+            // усе, що під першим рухомим шаром, малюється один раз
+            val fixed = layers.indexOfFirst { moves(p, it.string("ref"), 0) }.coerceAtLeast(0)
+            val base = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            canvas(base).let { c -> r.draw(c, theme, opaque = true) { false }; layers.take(fixed).forEach { r.draw(c, it) } }
+            val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val c = canvas(b)
+            val px = IntArray(width * height)
+            val gif = GifEncoder(width, height)
+            for (i in 0 until (count + stride - 1) / stride) {
+                r.timeMs = Math.floor((i * stride + 0.5) * step / 1000 * 1000)
+                c.save(); c.setMatrix(null); c.drawBitmap(base, 0f, 0f, null); c.restore()
+                for (l in layers.drop(fixed)) r.draw(c, l)
+                b.getPixels(px, 0, width, 0, 0, width, height)
+                gif.add(px, step * stride)
+            }
+            return gif.encode(count * step)
         }
     }
 }

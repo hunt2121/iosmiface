@@ -353,7 +353,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun showFace(f: FaceFile, bytes: ByteArray, name: String?) {
         // не вдалося намалювати — картинка, вбудована у файл
         val shown = FacePreviews.get(bytes, previewHeight) ?: runCatching {
-            f.decodePreview()?.let { FacePreview(Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888), null) }
+            f.decodePreview()?.let { FacePreview(Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888)) }
         }.getOrNull()
         val found = FacePreviews.looks(bytes)
         clearLooks()

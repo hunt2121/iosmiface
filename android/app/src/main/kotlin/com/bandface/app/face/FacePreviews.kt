@@ -7,6 +7,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.bandface.kit.face.GifReader
 import com.bandface.kit.face.IndexedImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,8 +20,10 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Вигляд циферблата; `animation` — якщо на екрані щось рухається */
-class FacePreview(val image: Bitmap, val animation: FaceAnimation?) {
-    internal var indexed: IndexedImage? = null
+class FacePreview(val image: Bitmap) {
+    /** З'являється, щойно намальовано кадри; до того видно `image` */
+    var animation by mutableStateOf<FaceAnimation?>(null)
+        internal set
 }
 
 /** Що можна вибрати у файлі: стилі (назва й номер теми) і кольори; перший колір — основний */
@@ -54,35 +60,46 @@ object FacePreviews {
         val k = key(data)
         val id = "$k/$theme/$color/$height"
         memory.get(id)?.let { return@withContext it }
-        // «.png» — нерухоме, «.a.png» — є анімація (вона малюється з файла), «.none» — намалювати не вдалося
+        // «.png» — нерухоме, «.a.png» — є анімація, вона поруч у «.gif», «.none» — намалювати не вдалося
         val name = "$VERSION-$k-$theme-$color-$height"
-        val still = dir?.let { File(it, "$name.png") }
-        val moving = dir?.let { File(it, "$name.a.png") }
-        val none = dir?.let { File(it, "$name.none") }
-        if (none?.exists() == true) return@withContext null
-        val saved = sequenceOf(still, moving).filterNotNull().firstOrNull { it.exists() }
-        val image = saved?.let { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inScaled = false }) }
+        fun file(part: String) = dir?.let { File(it, "$name.$part") }
+        if (file("none")?.exists() == true) return@withContext null
+        val still = file("png")?.let(::read)
+        val image = still ?: file("a.png")?.let(::read)
         if (image != null) {
-            val animation = if (saved == still) null else project(k, data)?.let { FaceAnimation.of(it, theme, color, image.width, image.height) }
-            return@withContext FacePreview(image, animation).also { memory.put(id, it) }
+            val p = FacePreview(image)
+            if (still == null) {
+                val saved = runCatching { file("gif")?.readBytes()?.also { GifReader(it) } }.getOrNull()
+                if (saved != null) p.animation = FaceAnimation(saved) else project(k, data)?.let { animate(p, it, height, theme, color, file("gif")) }
+            }
+            memory.put(id, p)
+            return@withContext p
         }
-        val made = runCatching { project(k, data)?.let { render(it, height, theme, color) } }.getOrNull()
-        if (made == null) { runCatching { none?.createNewFile() }; return@withContext null }
-        memory.put(id, made)
-        // запис — уже після показу
-        CoroutineScope(lane).launch {
-            val to = (if (made.animation == null) still else moving) ?: return@launch
-            val part = File(to.path + ".part")
-            runCatching { part.writeBytes(made.indexed!!.png()); made.indexed = null; part.renameTo(to) }.onFailure { part.delete() }
-        }
-        made
+        val project = project(k, data)
+        val made = runCatching { project?.takeIf { it.layouts(theme).isNotEmpty() }?.let { indexed(it, height, theme, color) } }.getOrNull()
+        if (project == null || made == null) { runCatching { file("none")?.createNewFile() }; return@withContext null }
+        val p = FacePreview(bitmap(made))
+        memory.put(id, p)
+        val moving = animates(project, theme)
+        // запис і кадри анімації — уже після показу
+        CoroutineScope(Dispatchers.Default).launch { write(file(if (moving) "a.png" else "png"), made.png()) }
+        if (moving) animate(p, project, height, theme, color, file("gif"))
+        p
     }
 
-    /** Порожня тема — null: такому прев'ю не довіряємо */
-    fun render(p: FaceProject, height: Int, theme: Int = 0, color: Int = 0): FacePreview? {
-        if (p.layouts(theme).isEmpty()) return null
-        val image = indexed(p, height, theme, color)
-        return FacePreview(bitmap(image), FaceAnimation.of(p, theme, color, image.width, image.height)).also { it.indexed = image }
+    private fun read(f: File): Bitmap? = if (f.exists()) BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inScaled = false }) else null
+    private fun write(to: File?, data: ByteArray) {
+        if (to == null) return
+        val part = File(to.path + ".part")
+        runCatching { part.writeBytes(data); part.renameTo(to) }.onFailure { part.delete() }
+    }
+    private fun animates(p: FaceProject, theme: Int) = p.layouts(theme).any { p.resourceRef(it.string("ref"))?.let { r -> r.tag == "Sprite" && (p.resourceRef(r.string("ref"))?.all("Image")?.size ?: 0) > 1 } == true }
+    private fun animate(to: FacePreview, p: FaceProject, height: Int, theme: Int, color: Int, file: File?) {
+        CoroutineScope(Dispatchers.Default).launch {
+            val gif = runCatching { FaceAnimation.file(p, height, theme, color) }.getOrNull() ?: return@launch
+            to.animation = FaceAnimation(gif)
+            write(file, gif)
+        }
     }
 
     /** Екран теми висотою `height` пікселів у 256 кольорах; при 708 (3x) це та сама картинка, що в iOS і в магазині */
@@ -98,7 +115,7 @@ object FacePreviews {
     suspend fun look(data: ByteArray, height: Int, theme: Int, color: Int): FacePreview? = withContext(lane) {
         val k = key(data)
         val id = "$k/$theme/$color/$height/look"
-        memory.get(id) ?: runCatching { project(k, data)?.let { FacePreview(bitmap(indexed(it, height, theme, color)), null) } }.getOrNull()?.also { memory.put(id, it) }
+        memory.get(id) ?: runCatching { project(k, data)?.let { FacePreview(bitmap(indexed(it, height, theme, color))) } }.getOrNull()?.also { memory.put(id, it) }
     }
 
     /** null — вибирати нічого */

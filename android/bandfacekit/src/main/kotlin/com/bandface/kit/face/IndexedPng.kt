@@ -7,6 +7,56 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.Adler32
 import java.util.zip.CRC32
 
+/** Гістограма 5-5-5 одного чи кількох кадрів і її медіанний поділ; прозорість не враховується */
+class Histogram {
+    private val count = IntArray(32768)
+    private val sr = LongArray(32768); private val sg = LongArray(32768); private val sb = LongArray(32768)
+
+    /** Додає кадр; повертає номер біна кожного пікселя */
+    fun add(argb: IntArray): ShortArray = ShortArray(argb.size) {
+        val p = argb[it]
+        val k = ((p shr 19) and 31 shl 10) or ((p shr 11) and 31 shl 5) or ((p shr 3) and 31)
+        count[k]++; sr[k] += ((p shr 16) and 0xFF).toLong(); sg[k] += ((p shr 8) and 0xFF).toLong(); sb[k] += (p and 0xFF).toLong()
+        k.toShort()
+    }
+
+    private fun ch(k: Int, c: Int) = (k shr (10 - 5 * c)) and 31
+    private inner class Group(val bins: List<Int>) {
+        val channel: Int
+        val score: Long
+        init {
+            val lo = intArrayOf(31, 31, 31); val hi = IntArray(3); var n = 0L
+            for (k in bins) { for (c in 0..2) { val v = ch(k, c); if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v }; n += count[k] }
+            channel = (0..2).maxBy { hi[it] - lo[it] }
+            score = if (bins.size > 1) (hi[channel] - lo[channel]) * n else 0
+        }
+    }
+
+    /** Палітра RGB на 256 місць (зайняті перші `colors`) і відповідність «бін → номер кольору» */
+    fun palette(colors: Int): Pair<ByteArray, ByteArray> {
+        val groups = arrayListOf(Group((0 until 32768).filter { count[it] > 0 }))
+        while (groups.size < colors) {
+            val i = groups.indices.maxBy { groups[it].score }
+            val g = groups[i]
+            if (g.score <= 0) break
+            val sorted = g.bins.sortedBy { ch(it, g.channel) }
+            val total = sorted.sumOf { count[it].toLong() }
+            var acc = 0L; var cut = 1
+            for ((j, k) in sorted.withIndex()) { acc += count[k]; if (acc * 2 >= total) { cut = (j + 1).coerceIn(1, sorted.size - 1); break } }
+            groups[i] = Group(sorted.subList(0, cut))
+            groups.add(Group(sorted.subList(cut, sorted.size)))
+        }
+        val palette = ByteArray(768); val map = ByteArray(32768)
+        for ((i, g) in groups.withIndex()) {
+            var r = 0L; var gr = 0L; var b = 0L; var n = 0L
+            for (k in g.bins) { r += sr[k]; gr += sg[k]; b += sb[k]; n += count[k]; map[k] = i.toByte() }
+            if (n == 0L) n = 1
+            palette[i * 3] = (r / n).toByte(); palette[i * 3 + 1] = (gr / n).toByte(); palette[i * 3 + 2] = (b / n).toByte()
+        }
+        return palette to map
+    }
+}
+
 /** `palette` — 256 кольорів RGB підряд */
 class IndexedImage(val width: Int, val height: Int, val indices: ByteArray, val palette: ByteArray) {
     /** Непрозорі пікселі ARGB */
@@ -34,42 +84,11 @@ class IndexedImage(val width: Int, val height: Int, val indices: ByteArray, val 
     }
 
     companion object {
-        /** Медіанний поділ гістограми 5-5-5; прозорість не враховується */
         fun of(argb: IntArray, width: Int, height: Int): IndexedImage {
-            fun bin(p: Int) = ((p shr 19) and 31 shl 10) or ((p shr 11) and 31 shl 5) or ((p shr 3) and 31)
-            val count = IntArray(32768); val sr = IntArray(32768); val sg = IntArray(32768); val sb = IntArray(32768)
-            for (p in argb) { val k = bin(p); count[k]++; sr[k] += (p shr 16) and 0xFF; sg[k] += (p shr 8) and 0xFF; sb[k] += p and 0xFF }
-            fun ch(k: Int, c: Int) = (k shr (10 - 5 * c)) and 31
-            class Group(val bins: List<Int>) {
-                val channel: Int
-                val score: Long
-                init {
-                    val lo = intArrayOf(31, 31, 31); val hi = IntArray(3); var n = 0L
-                    for (k in bins) { for (c in 0..2) { val v = ch(k, c); if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v }; n += count[k] }
-                    channel = (0..2).maxBy { hi[it] - lo[it] }
-                    score = if (bins.size > 1) (hi[channel] - lo[channel]) * n else 0
-                }
-            }
-            val groups = arrayListOf(Group((0 until 32768).filter { count[it] > 0 }))
-            while (groups.size < 256) {
-                val i = groups.indices.maxBy { groups[it].score }
-                val g = groups[i]
-                if (g.score <= 0) break
-                val sorted = g.bins.sortedBy { ch(it, g.channel) }
-                val total = sorted.sumOf { count[it] }
-                var acc = 0; var cut = 1
-                for ((j, k) in sorted.withIndex()) { acc += count[k]; if (acc * 2L >= total) { cut = (j + 1).coerceIn(1, sorted.size - 1); break } }
-                groups[i] = Group(sorted.subList(0, cut))
-                groups.add(Group(sorted.subList(cut, sorted.size)))
-            }
-            val palette = ByteArray(768); val map = ByteArray(32768)
-            for ((i, g) in groups.withIndex()) {
-                var r = 0L; var gr = 0L; var b = 0L; var n = 0L
-                for (k in g.bins) { r += sr[k]; gr += sg[k]; b += sb[k]; n += count[k]; map[k] = i.toByte() }
-                if (n == 0L) n = 1
-                palette[i * 3] = (r / n).toByte(); palette[i * 3 + 1] = (gr / n).toByte(); palette[i * 3 + 2] = (b / n).toByte()
-            }
-            return IndexedImage(width, height, ByteArray(argb.size) { map[bin(argb[it])] }, palette)
+            val h = Histogram()
+            val bins = h.add(argb)
+            val (palette, map) = h.palette(256)
+            return IndexedImage(width, height, ByteArray(bins.size) { map[bins[it].toInt()] }, palette)
         }
 
         private val LENGTH = intArrayOf(3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 259)

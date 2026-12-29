@@ -45,7 +45,8 @@ class Picture internal constructor(val key: String, val width: Int, val height: 
         Resampler.premultiply(into, count, RED_FIRST)
     }
 
-    private companion object {
+    internal companion object {
+        /** Порядок байтів у пам'яті Bitmap */
         val RED_FIRST: Boolean = IntBuffer.allocate(1).let { b ->
             Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFFF0000.toInt()) }.copyPixelsToBuffer(b)
             b.get(0) and 0xFF == 0xFF
