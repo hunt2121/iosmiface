@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Для кого зберегти .bin, коли циферблат для Band 10 і Band 11 збирається по-різному (слоти віджетів, вибір кольору).
 // За замовчуванням ввімкнені обидва: буде два файли з позначками B10 і B11.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Колір у рядку, набори цифр (П-2), вибір шрифту з бібліотеки.
 
 import SwiftUI

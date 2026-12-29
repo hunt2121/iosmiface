@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // «Змінюється сам» (BETA): панель готового елемента й відкритий варіант (такий самий віджет).
 // Окремий файл: видалення функції = видалити файл і гілки condVariant / isCond у WidgetPane.swift.
 

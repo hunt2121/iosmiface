@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Великий заголовок у рядку кнопок (спільний для BandFace і тестового застосунку редактора).
 
 import SwiftUI

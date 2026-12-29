@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Кнопка стилів на полотні: два браслети (наша іконка TabWatch) і номер поточного стилю на діагоналі кнопки.
 
 import SwiftUI

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Налаштування віджета і слота в інспекторі (макет погоджено 9 листопада).
 
 import SwiftUI

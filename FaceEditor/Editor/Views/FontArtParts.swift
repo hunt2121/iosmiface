@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Частини «Намалювати шрифтом»: перегляд у масштабі браслета (закріплений угорі) і плитки стилів,
 // намальовані вибраним шрифтом.
 

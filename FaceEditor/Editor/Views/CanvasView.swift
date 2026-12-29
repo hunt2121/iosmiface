@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Полотно: циферблат у формі браслета, вибір шару дотиком, перетягування з прив'язкою до центру, країв і сітки.
 
 import SwiftUI

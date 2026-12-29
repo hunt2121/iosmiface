@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Властивості вибраного шару: вкладки «Вигляд», «Колір», «Позиція».
 
 import SwiftUI

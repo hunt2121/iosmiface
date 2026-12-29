@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Вибір кількох картинок у «Файлах» — стандартним вікном UIKit поверх поточного екрана
 // (не конфліктує з іншими .fileImporter у тому самому інспекторі).
 

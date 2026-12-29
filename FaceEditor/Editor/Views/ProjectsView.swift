@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Список циферблатів редактора: створення, відкриття .bin, експорт, копія, видалення.
 
 import SwiftUI

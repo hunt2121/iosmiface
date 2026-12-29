@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Режим XML: manifest.xml з підсвіткою й номерами рядків, рядок з помилкою червоним, мініатюра превʼю.
 // «Застосувати» — одна зміна в історії (кнопка «Скасувати» в редакторі повертає).
 

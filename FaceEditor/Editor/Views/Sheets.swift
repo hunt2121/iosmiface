@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Аркуші редактора: додавання елемента, джерело даних, шари, фон, перегляд; редактор тексту й заміна картинки.
 
 import SwiftUI

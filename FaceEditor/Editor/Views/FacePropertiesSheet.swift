@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Властивості циферблата: назва, ID, стилі (у кожного — звичайний екран і свій «Завжди на екрані»), розмір файла.
 
 import SwiftUI

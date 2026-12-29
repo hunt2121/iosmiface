@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // «Змінюється сам» (BETA): екран «Свої правила». Окремий файл: видалення функції = видалити файл.
 
 import SwiftUI

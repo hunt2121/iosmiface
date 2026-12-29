@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Вибір циферблата(ів) з архіву: на «Головній» рівно один («Вибрати»), у «Редакторі» кілька («Додати в редактор»).
 
 import SwiftUI
