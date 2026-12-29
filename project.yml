@@ -46,11 +46,15 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        # Файли циферблатів (.bin, .face) відкриваються в BandFace з «Файлів», AirDrop і «Поділитися»
+        # Файли циферблатів (.bin, .face, .zip) відкриваються в BandFace з «Файлів», AirDrop і «Поділитися»
         CFBundleDocumentTypes:
           - CFBundleTypeName: Xiaomi watch face
             LSHandlerRank: Owner
             LSItemContentTypes: [app.bandface.watchface]
+          # архів із циферблатами: BandFace лише пропонується, основним для .zip не стає
+          - CFBundleTypeName: ZIP archive
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.zip-archive]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: app.bandface.watchface
             UTTypeDescription: Xiaomi watch face

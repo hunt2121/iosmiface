@@ -34,6 +34,8 @@ struct ContentView: View {
     @StateObject private var purchases = StorePurchases()
     @State private var syncing = false
     @State private var archivePick: ArchivePick?
+    /// Архів відкрито з іншого застосунку: після вибору питаємо, що робити з циферблатом
+    @State private var archiveExternal = false
     /// Дані браслета (батарея, циферблати) прочитано в цьому запуску застосунку
     @State private var launchSynced = false
     @State private var lastSync = Date.distantPast
@@ -245,6 +247,14 @@ struct ContentView: View {
         .sheet(item: $archivePick) { pick in
             ArchivePickerSheet(pick: pick, multi: false, confirmTitle: String(localized: "Вибрати")) { chosen in
                 guard let item = chosen.first else { return }
+                if archiveExternal {
+                    Task { @MainActor in
+                        // вікно вибору має закритися, інакше наступне не з'явиться
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                        openExternal(item.data, name: item.name)
+                    }
+                    return
+                }
                 do { try openFace(item.data, fileName: item.name) } catch { show(error.localizedDescription, error: true) }
             }
         }
@@ -1067,7 +1077,9 @@ struct ContentView: View {
                 switch ArchiveFaces.resolve(data) {
                 case .plain: try openFace(data, fileName: url.lastPathComponent)
                 case .single(let item): try openFace(item.data, fileName: item.name)
-                case .choose(let items): archivePick = ArchivePick(name: url.lastPathComponent, items: items)
+                case .choose(let items):
+                    archiveExternal = false
+                    archivePick = ArchivePick(name: url.lastPathComponent, items: items)
                 case .failed(let text): show(text, error: true)
                 }
             } catch {
@@ -1265,7 +1277,7 @@ struct ContentView: View {
 
     // MARK: - Файли ззовні
 
-    /// Файл .bin / .face, переданий у застосунок
+    /// Файл .bin / .face / .zip, переданий у застосунок
     private func openExternal(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer {
@@ -1273,12 +1285,23 @@ struct ContentView: View {
             // копія в Documents/Inbox більше не потрібна
             if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
         }
-        guard let data = try? Data(contentsOf: url), let parsed = try? FaceFile(data: data) else {
+        let data = (try? Data(contentsOf: url)) ?? Data()
+        switch ArchiveFaces.resolve(data) {
+        case .plain: openExternal(data, name: url.lastPathComponent)
+        case .single(let item): openExternal(item.data, name: item.name)
+        case .choose(let items):
+            archiveExternal = true
+            archivePick = ArchivePick(name: url.lastPathComponent, items: items)
+        case .failed(let text): storeAlert = text
+        }
+    }
+
+    private func openExternal(_ data: Data, name: String) {
+        guard let parsed = try? FaceFile(data: data) else {
             storeAlert = String(localized: "Це не файл циферблата Xiaomi")
             return
         }
-        let name = url.deletingPathExtension().lastPathComponent
-        openedFile = OpenedFace(data: data, name: parsed.name ?? name, face: parsed)
+        openedFile = OpenedFace(data: data, name: parsed.name ?? (name as NSString).deletingPathExtension, face: parsed)
     }
 
     private func useOpened(_ f: OpenedFace) {
