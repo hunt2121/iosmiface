@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -81,10 +82,13 @@ fun StoreList(vm: MainViewModel, grid: LazyGridState, inset: PaddingValues) {
     }
 }
 
+/** Картка списку: однаково від букв до лінії, від лінії до цифр, від цифр до кнопки і від кнопки до країв картки */
+private val CARD_GAP = 10.dp
+
 @Composable
 private fun StoreCard(vm: MainViewModel, f: StoreFace) = Card({ vm.store.open(f.key) }, shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = scheme.surfaceBright)) {
     // як в iOS: кнопка — 10 від країв картки, тексти й лінія — ще на 2 далі
-    Column(Modifier.padding(start = 10.dp, end = 10.dp, top = PREVIEW_EDGE, bottom = 10.dp)) {
+    Column(Modifier.padding(start = CARD_GAP, end = CARD_GAP, top = PREVIEW_EDGE, bottom = CARD_GAP)) {
         val small = type.bodySmall
         val gray = scheme.onSurfaceVariant
         Box(Modifier.fillMaxWidth().padding(bottom = PREVIEW_EDGE), Alignment.Center) { FaceCapsule(picture(vm.store, f, f.main, f.styles.firstOrNull()?.anim), active = vm.bandFaces.active == f.id) }
@@ -93,25 +97,26 @@ private fun StoreCard(vm: MainViewModel, f: StoreFace) = Card({ vm.store.open(f.
             // кружечки вищі за літери назви: рядок від них не росте
             Box(Modifier.height(8.dp).wrapContentHeight(unbounded = true)) { Dots(f.variant.colors, 15.dp, true) }
         }
-        Row(Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp), Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.padding(start = 2.dp, end = 2.dp, top = 7.dp), Arrangement.spacedBy(6.dp)) {
             val size = BandFaces.size(LocalContext.current, f.variant.size)
             val old = vm.bandFaces.installed[f.id]?.takeIf { StoreFace.older(it, f.version) }
-            Text(if (old == null) "$size · v${f.version}" else "$size · v$old → ${f.version}", Modifier.weight(1f), gray, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (f.styles.size > 1) Text(pluralStringResource(R.plurals.styles, f.styles.size, f.styles.size), color = gray, style = small, maxLines = 1)
+            Text(if (old == null) "$size · v${f.version}" else "$size · v$old → ${f.version}", Modifier.weight(1f).lettersOnly(small), gray, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (f.styles.size > 1) Text(pluralStringResource(R.plurals.styles, f.styles.size, f.styles.size), Modifier.lettersOnly(small), gray, style = small, maxLines = 1)
         }
-        HorizontalDivider(Modifier.padding(horizontal = 2.dp, vertical = 10.dp))
+        // як в iOS: від букв до лінії, від лінії до цифр і від цифр до кнопки — однаково
+        HorizontalDivider(Modifier.padding(horizontal = 2.dp, vertical = CARD_GAP))
         val n = vm.store.stats[f.key]
-        Numbers(short(n?.views ?: 0), short(n?.downloads ?: 0))
-        Spacer(Modifier.height(10.dp))
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) { ActionButton(vm, f, Modifier.fillMaxWidth().height(40.dp), false) }
+        val digits = with(LocalDensity.current) { small.fontSize.toDp() * 0.711f }
+        Box(Modifier.padding(bottom = CARD_GAP).height(digits).wrapContentHeight(unbounded = true)) { Numbers(short(n?.views ?: 0), short(n?.downloads ?: 0), Modifier.lettersOnly(small)) }
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) { ActionButton(vm, f, Modifier.fillMaxWidth().height(36.dp), false) }
     }
 }
 
 @Composable
-private fun Numbers(views: String, downloads: String) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+private fun Numbers(views: String, downloads: String, digits: Modifier = Modifier) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
     for ((icon, text) in listOf(R.drawable.ic_eye to views, R.drawable.ic_download to downloads)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         RowIcon(icon)
-        Text(text, style = type.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1)
+        Text(text, digits, style = type.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1)
     }
 }
 
