@@ -13,11 +13,19 @@ class Histogram {
     private val sr = LongArray(32768); private val sg = LongArray(32768); private val sb = LongArray(32768)
 
     /** Додає кадр; повертає номер біна кожного пікселя */
-    fun add(argb: IntArray): ShortArray = ShortArray(argb.size) {
-        val p = argb[it]
-        val k = ((p shr 19) and 31 shl 10) or ((p shr 11) and 31 shl 5) or ((p shr 3) and 31)
-        count[k]++; sr[k] += ((p shr 16) and 0xFF).toLong(); sg[k] += ((p shr 8) and 0xFF).toLong(); sb[k] += (p and 0xFF).toLong()
-        k.toShort()
+    fun add(argb: IntArray): ShortArray = add(argb, argb.size, Sheet.Area(0, 0, argb.size, 1), 1)
+
+    /** Додає `times` разів прямокутник кадру шириною `width`; повертає номери бінів лише цього прямокутника */
+    fun add(argb: IntArray, width: Int, a: Sheet.Area, times: Int): ShortArray {
+        val out = ShortArray(a.size)
+        var o = 0
+        for (y in a.y0 until a.y1) for (i in y * width + a.x0 until y * width + a.x1) {
+            val p = argb[i]
+            val k = ((p shr 9) and 0x7C00) or ((p shr 6) and 0x3E0) or ((p shr 3) and 31)
+            count[k] += times; sr[k] += (((p shr 16) and 0xFF) * times).toLong(); sg[k] += (((p shr 8) and 0xFF) * times).toLong(); sb[k] += ((p and 0xFF) * times).toLong()
+            out[o++] = k.toShort()
+        }
+        return out
     }
 
     private fun ch(k: Int, c: Int) = (k shr (10 - 5 * c)) and 31

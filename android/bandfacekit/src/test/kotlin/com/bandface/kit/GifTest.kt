@@ -3,6 +3,7 @@ package com.bandface.kit
 
 import com.bandface.kit.face.GifEncoder
 import com.bandface.kit.face.GifReader
+import com.bandface.kit.face.Sheet
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -16,7 +17,10 @@ class GifTest {
         val frames = ArrayList<IntArray>()
         frames.add(IntArray(w * h) { colors[random.nextInt(200)] })
         for (i in 1..5) frames.add(frames[i - 1].copyOf().also { f -> if (i != 2) for (k in 3000 + i * 500 until 9000) f[k] = colors[random.nextInt(200)] })
-        val file = GifEncoder(w, h).apply { frames.forEach { add(it, 17) } }.encode(6 * 17)
+        // перший кадр — і тло; решта відрізняється від нього лише в рядках 30…92
+        val area = Sheet.Area(0, 30, w, 93)
+        val file = GifEncoder(w, h, frames[0], 6).apply { frames.forEach { add(it, area.copy(), 17) } }.encode(6 * 17)
+        assertEquals(true, file.contentEquals(GifEncoder(w, h, frames[0], 6).apply { frames.forEach { add(it, Sheet.Area(0, 0, w, h), 17) } }.encode(6 * 17)))
         val gif = GifReader(file)
         assertEquals(5, gif.count)
         assertEquals(102.0, gif.ends.last(), 1e-9)

@@ -9,7 +9,7 @@ import android.util.LruCache
 import com.bandface.kit.face.FaceEntry
 import com.bandface.kit.face.FaceUnpacker
 import com.bandface.kit.face.PackedImage
-import com.bandface.kit.face.Resampler
+import com.bandface.kit.face.Sheet
 import com.bandface.kit.face.XNode
 import java.nio.IntBuffer
 import java.util.concurrent.ConcurrentHashMap
@@ -31,7 +31,7 @@ data class DemoValues(
 
 /** Картинка циферблата: розмір відомий одразу, пікселі розпаковуються під час малювання */
 class Picture internal constructor(val key: String, val width: Int, val height: Int, private val tint: Int?, private val load: (IntArray, PackedImage.Buffer) -> Unit) {
-    /** Кольори помножені на прозорість, порядок байтів — як у пам'яті Bitmap */
+    /** ARGB, кольори помножені на прозорість */
     internal fun read(into: IntArray, buffer: PackedImage.Buffer) {
         load(into, buffer)
         val count = width * height
@@ -42,7 +42,7 @@ class Picture internal constructor(val key: String, val width: Int, val height: 
                 into[i] = (c and 0xFF000000.toInt()) or ((((c shr 16) and 0xFF) * r + 127) / 255 shl 16) or ((((c shr 8) and 0xFF) * g + 127) / 255 shl 8) or (((c and 0xFF) * b + 127) / 255)
             }
         }
-        Resampler.premultiply(into, count, RED_FIRST)
+        Sheet.premultiply(into, count)
     }
 
     internal companion object {

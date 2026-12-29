@@ -104,10 +104,8 @@ object FacePreviews {
 
     /** Екран теми висотою `height` пікселів у 256 кольорах; при 708 (3x) це та сама картинка, що в iOS і в магазині */
     fun indexed(p: FaceProject, height: Int, theme: Int = 0, color: Int = 0): IndexedImage {
-        val b = FaceRenderer(p).apply { colorVariant = color }.render(theme, height / FaceRenderer.HEIGHT.toFloat()).first
-        val px = IntArray(b.width * b.height)
-        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
-        return IndexedImage.of(px, b.width, b.height)
+        val s = FaceRenderer(p).apply { colorVariant = color }.render(theme, height / FaceRenderer.HEIGHT.toDouble()).first
+        return IndexedImage.of(s.pixels, s.width, s.height)
     }
     private fun bitmap(i: IndexedImage) = Bitmap.createBitmap(i.argb(), i.width, i.height, Bitmap.Config.ARGB_8888)
 

@@ -8,7 +8,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
@@ -16,9 +15,8 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.bandface.kit.face.PackedImage
-import com.bandface.kit.face.Resampler
+import com.bandface.kit.face.Sheet
 import com.bandface.kit.face.XNode
-import java.nio.IntBuffer
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
@@ -110,22 +108,21 @@ class FaceRenderer(val p: FaceProject) {
     // MARK: Тема
 
     /** Тема на полотні в масштабі `scale`. `layers` — лише ці шари; `opaque = false` — без фону теми */
-    fun render(theme: Int, scale: Float = 1f, opaque: Boolean = true, layers: ((Int) -> Boolean)? = null): Pair<Bitmap, List<LayerBox>> {
-        val bmp = Bitmap.createBitmap(ceil(WIDTH * scale).toInt(), ceil(HEIGHT * scale).toInt(), Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.scale(scale, scale)
-        return bmp to draw(c, theme, opaque, layers)
+    fun render(theme: Int, scale: Double = 1.0, opaque: Boolean = true, layers: ((Int) -> Boolean)? = null): Pair<Sheet, List<LayerBox>> {
+        val c = sheet(scale)
+        return c to draw(c, theme, opaque, layers)
     }
+    fun sheet(scale: Double) = Sheet(ceil(WIDTH * scale - 1e-6).toInt(), ceil(HEIGHT * scale - 1e-6).toInt()).apply { scale(scale) }
 
-    fun draw(c: Canvas, theme: Int, opaque: Boolean = true, layers: ((Int) -> Boolean)? = null): List<LayerBox> {
-        if (opaque) c.drawColor(color(p.theme(theme)?.string("bgColor") ?: "#000000"))
+    fun draw(c: Sheet, theme: Int, opaque: Boolean = true, layers: ((Int) -> Boolean)? = null): List<LayerBox> {
+        if (opaque) c.fill(color(p.theme(theme)?.string("bgColor") ?: "#000000"), WIDTH.toDouble(), HEIGHT.toDouble())
         val out = ArrayList<LayerBox>()
         for ((i, l) in p.layouts(theme).withIndex()) if (layers == null || layers(i)) out.add(draw(c, l))
         return out
     }
 
     /** Один шар; `c == null` — лише його рамка */
-    fun draw(c: Canvas?, l: XNode): LayerBox {
+    fun draw(c: Sheet?, l: XNode): LayerBox {
         val (x, y) = origin(l)
         return LayerBox(l, draw(pick(l.string("ref")), x, y, c, 0) ?: Box(x, y, 16f, 16f))
     }
@@ -140,13 +137,10 @@ class FaceRenderer(val p: FaceProject) {
     /** Чи є видимі пікселі шару біля точки: прозорі ділянки рамки не заважають вибрати дотиком шар під ними */
     fun opaque(l: XNode, x: Float, y: Float, radius: Int = 5): Boolean {
         val n = radius * 2 + 1
-        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.translate(radius - x, radius - y)
+        val c = Sheet(n, n)
+        c.translate((radius - x).toDouble(), (radius - y).toDouble())
         draw(c, l)
-        val px = IntArray(n * n)
-        bmp.getPixels(px, 0, n, 0, 0, n, n)
-        return px.any { it ushr 24 > 24 }
+        return c.pixels.any { it ushr 24 > 24 }
     }
 
     /** Рамка видимих пікселів ресурсу від точки 0,0: прозорі краї картинок не враховуються */
@@ -154,10 +148,7 @@ class FaceRenderer(val p: FaceProject) {
         val b = measure(res) ?: return null
         if (b.w < 1 || b.h < 1 || b.w >= 4000 || b.h >= 4000) return null
         val w = ceil(b.w).toInt(); val h = ceil(b.h).toInt()
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        draw(res, -b.x, -b.y, Canvas(bmp), 0)
-        val px = IntArray(w * h)
-        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val px = Sheet(w, h).also { draw(res, -b.x, -b.y, it, 0) }.pixels
         var x0 = w; var x1 = -1; var y0 = h; var y1 = -1
         for (y in 0 until h) for (x in 0 until w) if (px[y * w + x] ushr 24 > 12) { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }
         return if (x1 < 0) b else Box(b.x + x0, b.y + y0, (x1 - x0 + 1).toFloat(), (y1 - y0 + 1).toFloat())
@@ -165,12 +156,12 @@ class FaceRenderer(val p: FaceProject) {
 
     // MARK: Елементи
 
-    private fun put(img: Picture, x: Float, y: Float, c: Canvas?): Box {
-        if (c != null) blit(img, x, y, img.width.toFloat(), img.height.toFloat(), c)
+    private fun put(img: Picture, x: Float, y: Float, c: Sheet?): Box {
+        if (c != null) blit(img, x.toDouble(), y.toDouble(), c)
         return Box(x, y, img.width.toFloat(), img.height.toFloat())
     }
 
-    private fun draw(res: XNode?, x: Float, y: Float, c: Canvas?, depth: Int): Box? {
+    private fun draw(res: XNode?, x: Float, y: Float, c: Sheet?, depth: Int): Box? {
         if (res == null || depth >= 6) return null
         // «Та сама одиниця»: у перегляді температура в °C, тож джерела °F сховані, як на браслеті
         if (res.string("renderRule") == "hideWhenUnitMismatch" && "Fahrenheit" in (res.string("source") ?: "")) return null
@@ -208,34 +199,8 @@ class FaceRenderer(val p: FaceProject) {
         }
     }
 
-    /** Масштаб як в iOS (`Resampler`): готові пікселі кладуться на полотно один до одного */
-    private val resampler = Resampler()
-    private val matrix = Matrix()
-    private val m = FloatArray(9)
-    private var scratch: Bitmap? = null
-
-    private fun blit(img: Picture, x: Float, y: Float, w: Float, h: Float, c: Canvas) {
-        val src = if (reuseSpriteFrames && inSprite) shared(img) else p.pixels(img)
-        @Suppress("DEPRECATION") c.getMatrix(matrix)
-        matrix.getValues(m)
-        val sx = m[0].toDouble(); val sy = m[4].toDouble()
-        val drawn = if (m[1] == 0f && m[3] == 0f && sx > 0 && sy > 0)
-            resampler.scale(src, img.width, img.height, x * sx + m[2], y * sy + m[5], sx * w / img.width, sy * h / img.height, c.width, c.height)
-        else resampler.transform(src, img.width, img.height, sx * w / img.width, m[3].toDouble() * w / img.width, m[1].toDouble() * h / img.height, sy * h / img.height,
-            x * sx + y * m[1] + m[2], x * m[3] + y * sy + m[5], c.width, c.height)
-        if (!drawn) return
-        val need = resampler.width * resampler.height
-        var b = scratch
-        if (b == null || b.allocationByteCount < need * 4) b = Bitmap.createBitmap(resampler.width, resampler.height, Bitmap.Config.ARGB_8888)
-        else if (b.width != resampler.width || b.height != resampler.height) b.reconfigure(resampler.width, resampler.height, Bitmap.Config.ARGB_8888)
-        b.density = Bitmap.DENSITY_NONE
-        scratch = b
-        b.copyPixelsFromBuffer(IntBuffer.wrap(resampler.out, 0, need))
-        c.save()
-        c.setMatrix(null)
-        c.drawBitmap(b, resampler.x.toFloat(), resampler.y.toFloat(), null)
-        c.restore()
-    }
+    private fun blit(img: Picture, x: Double, y: Double, c: Sheet) =
+        c.draw(if (reuseSpriteFrames && inSprite) shared(img) else p.pixels(img), img.width, img.height, x, y)
 
     private var inSprite = false
     private class Shared(size: Int) { val pixels = IntArray(size); var key = "" }
@@ -247,7 +212,7 @@ class FaceRenderer(val p: FaceProject) {
         return slot.pixels
     }
 
-    private fun widget(res: XNode, x: Float, y: Float, c: Canvas?, depth: Int): Box? {
+    private fun widget(res: XNode, x: Float, y: Float, c: Sheet?, depth: Int): Box? {
         val dir = res.string("flex_direction")
         val sized = res.has("w") && res.has("h")
         val w = res.float("w"); val h = res.float("h")
@@ -255,7 +220,7 @@ class FaceRenderer(val p: FaceProject) {
         val clip = c != null && sized && (dir == "row" || dir == "column")
         if (clip) {
             c!!.save()
-            if (dir == "row") c.clipRect(x, y - 10000, x + w, y + h + 10000) else c.clipRect(x - 10000, y, x + w + 10000, y + h)
+            if (dir == "row") c.clipRect(x.toDouble(), y - 10000.0, x + w.toDouble(), y + h + 10000.0) else c.clipRect(x - 10000.0, y.toDouble(), x + w + 10000.0, y + h.toDouble())
         }
         var u: Box? = null
         val offsets = widgetOffsets(res, depth)
@@ -323,13 +288,13 @@ class FaceRenderer(val p: FaceProject) {
         }
     }
 
-    private fun fraction(res: XNode): Float {
+    private fun fraction(res: XNode): Double {
         val start = if (res.has("valueStartSource")) 0f else res.float("valueStart")
         val range = if (res.has("valueRangeSource")) 100f else res.float("valueRange")
-        return if (range == 0f) 0f else ((value(res) - start) / range).coerceIn(0f, 1f)
+        return if (range == 0f) 0.0 else ((value(res) - start.toDouble()) / range).coerceIn(0.0, 1.0)
     }
 
-    private fun number(res: XNode, x0: Float, y: Float, c: Canvas?): Box? {
+    private fun number(res: XNode, x0: Float, y: Float, c: Sheet?): Box? {
         val fr = frames(pick(res.string("ref")))
         if (fr.isEmpty()) return null
         val total = res.int("totalDigits")
@@ -354,9 +319,9 @@ class FaceRenderer(val p: FaceProject) {
         var x = when (res.string("align")) { "right", "flex-end" -> x0 - width; "center" -> x0 - width / 2; else -> x0 }
         var r = Box(x, y, width, fh)
         val rotation = if (ignoreRotation) 0f else res.float("rotation")
-        if (c != null) { c.save(); if (rotation != 0f) c.rotate(rotation, x0, y) }
+        if (c != null) { c.save(); if (rotation != 0f) c.rotate(rotation.toDouble(), x0.toDouble(), y.toDouble()) }
         fun cell(i: Int, dx: Float = 0f) {
-            if (c != null) blit(fr[i], x + dx, y, fw, fh, c)
+            if (c != null) blit(fr[i], (x + dx).toDouble(), y.toDouble(), c)
         }
         if (minus) { cell(10); x += fw + space }
         for (ch in s) {
@@ -371,12 +336,12 @@ class FaceRenderer(val p: FaceProject) {
         return Box(target.left, target.top, target.width(), target.height())
     }
 
-    private fun pointer(res: XNode, x: Float, y: Float, c: Canvas?): Box? {
+    private fun pointer(res: XNode, x: Float, y: Float, c: Sheet?): Box? {
         val img = frames(pick(res.string("ref"))).firstOrNull() ?: return null
         val px = res.float("pivotX"); val py = res.float("pivotY")
         if (c != null) {
             c.save()
-            c.rotate(res.float("angleStart") + res.float("angleRange") * fraction(res), x + px, y + py)
+            c.rotate(res.float("angleStart") + res.float("angleRange") * fraction(res), (x + px).toDouble(), (y + py).toDouble())
             put(img, x, y, c)
             c.restore()
         }
@@ -385,54 +350,48 @@ class FaceRenderer(val p: FaceProject) {
         return Box(x + px - rad, y + py - rad, rad * 2, rad * 2)
     }
 
-    private fun clipped(c: Canvas, path: Path, img: Picture, x: Float, y: Float) { c.save(); c.clipPath(path); put(img, x, y, c); c.restore() }
+    private inline fun clipped(c: Sheet, img: Picture, x: Float, y: Float, clip: () -> Unit) { c.save(); clip(); put(img, x, y, c); c.restore() }
 
-    private fun arc(res: XNode, x: Float, y: Float, c: Canvas?): Box? {
+    private fun arc(res: XNode, x: Float, y: Float, c: Sheet?): Box? {
         val back = picture(res.string("bg"))?.let { put(it, x, y, c) }
         val fg = frames(pick(res.string("ref"))).firstOrNull() ?: return back
         val box = put(fg, x, y, null)
         if (c != null) {
-            val cx = x + res.int("pivotX"); val cy = y + res.int("pivotY")
-            val r = res.float("barRadius"); val half = res.float("barWidth") / 2
-            val rad = r + half * 2 + 4
+            val cx = x + res.float("pivotX").toDouble(); val cy = y + res.float("pivotY").toDouble()
+            val r = res.float("barRadius").toDouble(); val half = res.float("barWidth") / 2.0
             // 0° — угорі, за годинниковою стрілкою
-            val a0 = res.float("angleStart"); val span = res.float("angleRange") * fraction(res)
-            if (abs(span) > 0.01f) {
-                val path = Path()
-                if (abs(span) >= 360) path.addCircle(cx, cy, rad, Path.Direction.CW)
-                else { path.moveTo(cx, cy); path.arcTo(RectF(cx - rad, cy - rad, cx + rad, cy + rad), a0 - 90, span); path.close() }
-                clipped(c, path, fg, x, y)
+            val a0 = res.float("angleStart").toDouble(); val span = res.float("angleRange") * fraction(res)
+            if (abs(span) > 0.01) {
+                clipped(c, fg, x, y) { c.clipSector(cx, cy, r + half * 2 + 4, a0 - 90, span) }
                 // круглі кінці: півколо в пів товщини на початку й на кінці
-                if (res.string("endingStyle") != "normal" && half > 0) for (deg in floatArrayOf(a0, a0 + span)) {
-                    val t = Math.toRadians(deg.toDouble())
-                    clipped(c, Path().apply { addCircle(cx + r * sin(t).toFloat(), cy - r * cos(t).toFloat(), half, Path.Direction.CW) }, fg, x, y)
+                if (res.string("endingStyle") != "normal" && half > 0) for (deg in doubleArrayOf(a0, a0 + span)) {
+                    val t = Math.toRadians(deg)
+                    clipped(c, fg, x, y) { c.clipCircle(cx + r * sin(t), cy - r * cos(t), half) }
                 }
             }
             picture(res.string("indicatorImage"))?.let { ind ->
-                val ir = if (res.has("indicatorRadius")) res.float("indicatorRadius") else r
-                val t = Math.toRadians((a0 + span).toDouble())
-                put(ind, cx + ir * sin(t).toFloat() - ind.width / 2f, cy - ir * cos(t).toFloat() - ind.height / 2f, c)
+                val ir = if (res.has("indicatorRadius")) res.float("indicatorRadius").toDouble() else r
+                val t = Math.toRadians(a0 + span)
+                blit(ind, cx + ir * sin(t) - ind.width / 2.0, cy - ir * cos(t) - ind.height / 2.0, c)
             }
         }
         return box.union(back)
     }
 
-    private fun line(res: XNode, x: Float, y: Float, c: Canvas?): Box? {
+    private fun line(res: XNode, x: Float, y: Float, c: Sheet?): Box? {
         val back = picture(res.string("bg"))?.let { put(it, x, y, c) }
         val fg = frames(pick(res.string("ref"))).firstOrNull() ?: return back
-        val sx = res.float("startX"); val sy = res.float("startY")
+        val sx = res.float("startX").toDouble(); val sy = res.float("startY").toDouble()
         val dx = res.float("endX") - sx; val dy = res.float("endY") - sy
         val len = hypot(dx, dy); val f = fraction(res)
         if (c != null && f > 0 && len > 0) {
             // заповнення до точки start + (end − start) · f, межа — перпендикуляр до лінії
-            val ux = dx / len; val uy = dy / len; val big = 2000f; val t = len * f
-            val path = Path()
-            fun q(a: Float, b: Float, first: Boolean = false) {
-                val qx = x + sx + ux * a - uy * b; val qy = y + sy + uy * a + ux * b
-                if (first) path.moveTo(qx, qy) else path.lineTo(qx, qy)
+            val ux = dx / len; val uy = dy / len; val big = 2000.0; val t = len * f
+            val edge = DoubleArray(8)
+            for ((i, q) in listOf(-big to -big, t to -big, t to big, -big to big).withIndex()) {
+                edge[i * 2] = x + sx + ux * q.first - uy * q.second; edge[i * 2 + 1] = y + sy + uy * q.first + ux * q.second
             }
-            q(-big, -big, true); q(t, -big); q(t, big); q(-big, big); path.close()
-            clipped(c, path, fg, x, y)
+            clipped(c, fg, x, y) { c.clipPath(edge) }
         }
         return put(fg, x, y, null).union(back)
     }
@@ -458,13 +417,15 @@ class FaceRenderer(val p: FaceProject) {
         else Typeface.create(when { weight <= 200 -> "sans-serif-thin"; weight == 300 -> "sans-serif-light"; weight in 500..600 -> "sans-serif-medium"; weight == 900 -> "sans-serif-black"; else -> "sans-serif" },
             if (weight in 700..800) Typeface.BOLD else Typeface.NORMAL)
 
-    private fun text(res: XNode, x: Float, y: Float, c: Canvas?): Box? {
+    private fun text(res: XNode, x: Float, y: Float, sheet: Sheet?): Box? {
         val arc = (res.string("style") ?: "normal") != "normal"
         val radius = max(res.int("radius"), 1)
         val h = max(res.int("h"), 1).toFloat()
         val w = max(res.int("w"), 1).toFloat()
         val box = if (arc) Box(x, y, radius * 2f, radius * 2f) else Box(x, y, w, h)
-        if (c == null) return box
+        if (sheet == null) return box
+        val layer = Bitmap.createBitmap(sheet.width, sheet.height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(layer).apply { setMatrix(Matrix().apply { setValues(sheet.matrix) }) }
         var s = res.string("string") ?: ""
         for (content in res.all("Content")) {
             val at = listOf(s.indexOf("%s"), s.indexOf("%d")).filter { it >= 0 }.minOrNull() ?: continue
@@ -480,7 +441,7 @@ class FaceRenderer(val p: FaceProject) {
         tp.typeface = typeface(when (weight) { "thin" -> 100; "extralight" -> 200; "light" -> 300; "medium" -> 500; "semibold" -> 600; "demibold", "bold" -> 700; "heavy" -> 900; else -> 400 })
         tp.color = (color(res.string("color") ?: "#FFFFFF") and 0xFFFFFF) or ((res.int("opacity", 100).coerceIn(0, 100) * 255 / 100) shl 24)
         val kern = res.int("letterSpace").toFloat()
-        if (arc) { arcText(s, res, box, c, tp, kern, radius.toFloat()); return box }
+        if (arc) { arcText(s, res, box, c, tp, kern, radius.toFloat()); sheet.overlay(argb(layer)); return box }
         tp.letterSpacing = kern / tp.textSize
         val wrap = res.string("longMode") == "wrap"
         val align = when (res.string("align")) { "center" -> Layout.Alignment.ALIGN_CENTER; "right" -> Layout.Alignment.ALIGN_OPPOSITE; else -> Layout.Alignment.ALIGN_NORMAL }
@@ -488,16 +449,16 @@ class FaceRenderer(val p: FaceProject) {
             .setTextDirection(android.text.TextDirectionHeuristics.LTR)
             .setAlignment(if (wrap) align else Layout.Alignment.ALIGN_NORMAL).setLineSpacing(res.float("lineSpace"), 1f).build()
         val tw = (0 until tl.lineCount).maxOfOrNull { tl.getLineWidth(it) } ?: 0f
-        c.save()
         val rotation = res.float("rotation")
         if (rotation != 0f) c.rotate(rotation, x, y)
         c.clipRect(x, y, x + w, y + h)
         val dx = if (wrap) 0f else when (align) { Layout.Alignment.ALIGN_CENTER -> (w - tw) / 2; Layout.Alignment.ALIGN_OPPOSITE -> w - tw; else -> 0f }
         c.translate(x + dx, y + max(0f, (h - tl.height) / 2))
         tl.draw(c)
-        c.restore()
+        sheet.overlay(argb(layer))
         return box
     }
+    private fun argb(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height); Sheet.premultiply(it, it.size) }
 
     /** Текст дугою: рамка — квадрат 2r від точки макета; 0° — угорі, за годинниковою */
     private fun arcText(s: String, res: XNode, box: Box, c: Canvas, tp: TextPaint, kern: Float, r: Float) {

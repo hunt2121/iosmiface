@@ -5,26 +5,30 @@ package com.bandface.kit.face
 
 import java.io.ByteArrayOutputStream
 
-class GifEncoder(private val width: Int, private val height: Int) {
-    private val histogram = Histogram()
-    private val frames = ArrayList<ShortArray>()
-    private val times = ArrayList<Int>()
+/** `base` — спільне для всіх `count` кадрів тло: кадр відрізняється від нього лише в одному прямокутнику */
+class GifEncoder(private val width: Int, private val height: Int, private val base: IntArray, private val count: Int) {
+    private class Frame(val area: Sheet.Area, val bins: ShortArray, val ms: Int)
 
-    fun add(argb: IntArray, ms: Int) { frames.add(histogram.add(argb)); times.add(ms) }
+    private val histogram = Histogram()
+    private val still = histogram.add(base, width, Sheet.Area(0, 0, width, height), count)
+    private val frames = ArrayList<Frame>()
+
+    /** Кадр: `area` — де він може відрізнятися від `base` */
+    fun add(argb: IntArray, area: Sheet.Area, ms: Int) {
+        histogram.add(base, width, area, -1)
+        frames.add(Frame(area, histogram.add(argb, width, area, 1), ms))
+    }
 
     /** Файл більший за межу — менше кольорів (255 → 192 → 128 → 96 → 64) */
     fun encode(cycleMs: Int, budget: Int = 480 shl 10): ByteArray {
-        var best = ByteArray(0)
-        for (colors in intArrayOf(255, 192, 128, 96, 64)) {
-            best = write(colors, cycleMs)
-            if (best.size <= budget) break
-        }
-        return best
+        for (colors in intArrayOf(255, 192, 128, 96)) write(colors, cycleMs, budget)?.let { return it }
+        return write(64, cycleMs, Int.MAX_VALUE)!!
     }
 
     private class Part(val x: Int, val y: Int, val w: Int, val h: Int, val px: ByteArray, var ms: Int, val clear: Boolean)
 
-    private fun write(colors: Int, cycleMs: Int): ByteArray {
+    /** null — вже більше за `budget`, далі не пишемо */
+    private fun write(colors: Int, cycleMs: Int, budget: Int): ByteArray? {
         val (palette, map) = histogram.palette(colors)
         val b = ByteArrayOutputStream(1 shl 18)
         fun u16(v: Int) { b.write(v and 255); b.write(v shr 8 and 255) }
@@ -47,27 +51,42 @@ class GifEncoder(private val width: Int, private val height: Int) {
             while (i < lz.size) { val n = minOf(255, lz.size - i); b.write(n); b.write(lz, i, n); i += n }
             b.write(0)
         }
-        fun indices(f: ShortArray) = ByteArray(f.size) { map[f[it].toInt()] }
-        var prev = indices(frames[0])
-        var pending = Part(0, 0, width, height, prev, times[0], false)
-        for (fi in 1 until frames.size) {
-            val cur = indices(frames[fi])
-            var x0 = width; var y0 = height; var x1 = -1; var y1 = -1
-            for (y in 0 until height) for (x in 0 until width) {
-                val i = y * width + x
-                if (cur[i] != prev[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y }
+        val under = ByteArray(still.size) { map[still[it].toInt()] }
+        fun put(f: Frame, to: ByteArray) {
+            var i = 0
+            for (y in f.area.y0 until f.area.y1) for (o in y * width + f.area.x0 until y * width + f.area.x1) to[o] = map[f.bins[i++].toInt()]
+        }
+        var prev = under.copyOf().also { put(frames[0], it) }
+        var last = frames[0].area   // де `prev` відрізняється від `under`
+        var pending = Part(0, 0, width, height, prev.copyOf(), frames[0].ms, false)
+        var cur = under.copyOf()
+        var dirty = Sheet.Area()    // де `cur` відрізняється від `under`
+        for (fi in 1 until count) {
+            val f = frames[fi]
+            for (y in dirty.y0 until dirty.y1) System.arraycopy(under, y * width + dirty.x0, cur, y * width + dirty.x0, dirty.x1 - dirty.x0)
+            put(f, cur)
+            val look = last.copy().apply { add(f.area.x0, f.area.y0, f.area.x1, f.area.y1) }
+            val d = Sheet.Area()
+            for (y in look.y0 until look.y1) {
+                val at = y * width
+                var l = look.x0; while (l < look.x1 && cur[at + l] == prev[at + l]) l++
+                if (l == look.x1) continue
+                var r = look.x1; while (cur[at + r - 1] == prev[at + r - 1]) r--
+                d.add(l, y, r, y + 1)
             }
-            if (x1 < 0) { pending.ms += times[fi]; continue }   // кадр не змінився — довше показуємо попередній
+            if (d.empty) { pending.ms += f.ms; dirty = f.area; continue }   // кадр не змінився — довше показуємо попередній
             write(pending)
-            val w = x1 - x0 + 1; val h = y1 - y0 + 1
-            val sub = ByteArray(w * h) { TRANSPARENT.toByte() }
-            for (y in 0 until h) for (x in 0 until w) { val i = (y0 + y) * width + x0 + x; if (cur[i] != prev[i]) sub[y * w + x] = cur[i] }
-            pending = Part(x0, y0, w, h, sub, times[fi], true)
-            prev = cur
+            if (b.size() >= budget) return null
+            val w = d.x1 - d.x0; val h = d.y1 - d.y0
+            val sub = ByteArray(w * h)
+            for (y in 0 until h) for (x in 0 until w) { val i = (d.y0 + y) * width + d.x0 + x; sub[y * w + x] = if (cur[i] != prev[i]) cur[i] else TRANSPARENT.toByte() }
+            pending = Part(d.x0, d.y0, w, h, sub, f.ms, true)
+            val old = prev; prev = cur; cur = old
+            dirty = last; last = f.area
         }
         write(pending)
         b.write(0x3B)
-        return b.toByteArray()
+        return if (b.size() > budget) null else b.toByteArray()
     }
 
     /** Мінімальний код 8 біт; таблиця з «поколіннями» очищується без перезапису */
@@ -147,6 +166,9 @@ class GifReader(private val data: ByteArray) {
 
     val count: Int get() = starts.size
 
+    /** Де `pixels` змінилися після останнього `clean` */
+    val touched = Sheet.Area()
+
     /** Розпаковує кадр `n` у `pixels`; проміжні кадри проходяться по дорозі */
     fun seek(n: Int) {
         if (n == frame) return
@@ -160,6 +182,7 @@ class GifReader(private val data: ByteArray) {
 
     private fun decode(at: Int) {
         val x0 = u16(at + 1); val y0 = u16(at + 3); val w = u16(at + 5); val h = u16(at + 7)
+        touched.add(x0, y0, x0 + w, y0 + h)
         var i = at + 11; var left = u8(i++)
         var acc = 0; var bits = 0; var size = 9; var next = 258; var old = -1; var first = 0
         var x = 0; var o = y0 * width + x0; val end = (y0 + h - 1) * width + x0 + w

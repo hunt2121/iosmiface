@@ -5,7 +5,6 @@
 package com.bandface.app.face
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +13,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.bandface.kit.face.GifEncoder
 import com.bandface.kit.face.GifReader
+import com.bandface.kit.face.Sheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -49,8 +49,9 @@ class FaceAnimation(private val file: ByteArray) {
         /** Кадр на мить `ms` від початку */
         fun draw(b: Bitmap, ms: Long) {
             gif.seek(frame(ms))
-            val px = gif.pixels
-            for (i in px.indices) out[i] = colors[px[i].toInt() and 255]
+            val px = gif.pixels; val a = gif.touched
+            for (y in a.y0 until a.y1) for (i in y * gif.width + a.x0 until y * gif.width + a.x1) out[i] = colors[px[i].toInt() and 255]
+            a.clean()
             b.copyPixelsFromBuffer(IntBuffer.wrap(out))
         }
 
@@ -138,23 +139,25 @@ class FaceAnimation(private val file: ByteArray) {
             val step = max(1, first.int("interval", 100))
             val stride = (count + 119) / 120
 
-            val k = height / FaceRenderer.HEIGHT.toFloat()
-            val width = ceil(FaceRenderer.WIDTH * k).toInt()
-            fun canvas(b: Bitmap) = Canvas(b).apply { scale(k, k) }
-            // усе, що під першим рухомим шаром, малюється один раз
-            val fixed = layers.indexOfFirst { moves(p, it.string("ref"), 0) }.coerceAtLeast(0)
-            val base = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            canvas(base).let { c -> r.draw(c, theme, opaque = true) { false }; layers.take(fixed).forEach { r.draw(c, it) } }
-            val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val c = canvas(b)
-            val px = IntArray(width * height)
-            val gif = GifEncoder(width, height)
-            for (i in 0 until (count + stride - 1) / stride) {
+            val c = r.sheet(height / FaceRenderer.HEIGHT.toDouble())
+            // `under` — усе, що під першим рухомим шаром; `still` — усі нерухомі шари разом. Кадр перемальовується лише там,
+            // де рухомі шари справді щось малюють, решта береться зі `still`
+            val moving = BooleanArray(layers.size) { moves(p, layers[it].string("ref"), 0) }
+            val from = moving.indexOf(true).coerceAtLeast(0)
+            r.draw(c, theme) { it < from }
+            val under = c.pixels.copyOf()
+            for (i in from until layers.size) if (!moving[i]) r.draw(c, layers[i])
+            val still = c.pixels.copyOf()
+            val total = (count + stride - 1) / stride
+            val gif = GifEncoder(c.width, c.height, still, total)
+            var last = Sheet.Area()
+            for (i in 0 until total) {
                 r.timeMs = Math.floor((i * stride + 0.5) * step / 1000 * 1000)
-                c.save(); c.setMatrix(null); c.drawBitmap(base, 0f, 0f, null); c.restore()
-                for (l in layers.drop(fixed)) r.draw(c, l)
-                b.getPixels(px, 0, width, 0, 0, width, height)
-                gif.add(px, step * stride)
+                c.copy(still, last)
+                last = c.reach { for (l in layers.indices) if (moving[l]) r.draw(c, layers[l]) }
+                c.copy(under, last)
+                c.within(last) { for (l in from until layers.size) r.draw(c, layers[l]) }
+                gif.add(c.pixels, last, step * stride)
             }
             return gif.encode(count * step)
         }
