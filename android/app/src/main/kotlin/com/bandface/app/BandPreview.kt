@@ -58,6 +58,8 @@ class BandPreview(private val app: Application, private val line: BandLine) {
 
     // стан застосунку на браслеті в цьому сеансі
     private var installed: BandApp? = null
+    /** Список застосунків уже звірено: коли Mi Fitness забирає канал, вдруге його не читаємо */
+    private var checked = false
     private var open = false
     private var busy = false
     private var number = 0
@@ -120,6 +122,7 @@ class BandPreview(private val app: Application, private val line: BandLine) {
     private suspend fun verify(id: String) {
         if (id !in devices && id !in leftovers) return
         val now = line.quiet { BandApps(it).list() } ?: return
+        checked = true
         if (working != null) return
         val mine = now.mine()
         installed = mine
@@ -171,21 +174,24 @@ class BandPreview(private val app: Application, private val line: BandLine) {
     suspend fun pause() { held = true; close() }
 
     fun connected(id: String) {
+        if (id != address) gone()
         address = id
         online = true
         refresh()
         wake()
-        line.work.launch { verify(id); startLoop() }
+        line.work.launch { if (!checked) verify(id); startLoop() }
     }
 
-    /** Зв'язок зник: до повернення нічого не показуємо */
+    /** Канал забрав Mi Fitness: до повернення нічого не показуємо */
     fun lost() {
         online = false
         sent = null
-        installed = null
         open = false
         keeping?.cancel()
     }
+
+    /** Браслет відпущено */
+    fun gone() { lost(); installed = null; checked = false }
 
     private fun now() = android.os.SystemClock.elapsedRealtime()
     private fun wake() { touchedAt = now(); resting = false }
@@ -227,8 +233,11 @@ class BandPreview(private val app: Application, private val line: BandLine) {
         }
     }
 
+    /** Готові до передачі картинки: той самий вигляд удруге не стискаємо */
+    private val ready = java.util.WeakHashMap<FacePreview, Pair<ByteArray, String>>()
+
     private suspend fun send(t: FacePreview): PreviewShow.Result? {
-        val (jpeg, key) = withContext(Dispatchers.Default) { jpeg(t.image) }
+        val (jpeg, key) = ready[t] ?: withContext(Dispatchers.Default) { jpeg(t.image) }.also { ready[t] = it }
         return line.quiet { s ->
             if (target !== t || held) return@quiet PreviewShow.Result.SUPERSEDED
             val a = installed ?: BandApps(s).list().mine().also { installed = it }
@@ -242,6 +251,7 @@ class BandPreview(private val app: Application, private val line: BandLine) {
             val result = PreviewShow(s, a, ++number, busy) { mine == turn }.run(jpeg, key, was)
             open = true   // міг і відкритися: тоді його ще треба закрити
             busy = result == PreviewShow.Result.SUPERSEDED
+            if (result == PreviewShow.Result.NOT_SHOWN) installed = null   // могли видалити на браслеті: наступного разу перевіримо
             result
         }
     }

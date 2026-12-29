@@ -140,7 +140,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
 
     /** Зв'язок з браслетом є: те, що показує меню, і прев'ю на браслеті */
     private fun ready(d: FoundDevice) { bandFaces.connected(d.address, d.name); bandPreview.connected(d.address) }
-    private fun gone() { connectedName = null; bandFaces.gone(); bandPreview.lost() }
+    private fun gone() { connectedName = null; bandFaces.gone(); bandPreview.gone() }
 
     /** Чому дію з меню зараз не можна почати; null — можна */
     private fun obstacle(): String? = when {
