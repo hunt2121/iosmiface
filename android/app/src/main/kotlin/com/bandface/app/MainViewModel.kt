@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import com.bandface.app.face.FaceLooks
 import com.bandface.app.face.FacePreview
 import com.bandface.app.face.FacePreviews
+import com.bandface.kit.ArchiveFaces
 import com.bandface.kit.BandError
 import com.bandface.kit.BandSession
 import com.bandface.kit.ErrorKind
@@ -415,17 +416,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
         pickJob?.cancel()
         pickJob = viewModelScope.launch {
             try {
-                val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
-                val f = FaceFile(bytes)
+                val bytes = withContext(Dispatchers.IO) { read(uri) }
                 val name = withContext(Dispatchers.IO) {
                     runCatching {
                         ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                    }.getOrNull()
+                    }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')
                 }
-                showFace(f, bytes, name)
-                status = null
-                addLog("${f.id} (${f.size / 1024} KB)")
+                val inside = if (ArchiveFaces.isZip(bytes)) withContext(Dispatchers.Default) { ArchiveFaces.faces(bytes) } ?: throw StoreError(R.string.archive_bad) else null
+                when {
+                    inside == null -> openFace(FaceFile(bytes), name)
+                    inside.isEmpty() -> throw StoreError(R.string.archive_empty)
+                    inside.size == 1 -> openFace(inside[0].face, inside[0].name)
+                    else -> archive = Archive(name ?: "zip", inside)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -433,9 +437,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
                 faceName = null
                 clearLooks()
                 preview = null
-                fail(describe(e))
+                fail(if (e is StoreError) s(e.text, *e.args) else describe(e))
             }
         }
+    }
+
+    /** Кілька циферблатів в архіві: на Головній вибирається один */
+    class Archive(val name: String, val items: List<ArchiveFaces.Item>)
+    var archive by mutableStateOf<Archive?>(null)
+
+    fun pickFace(item: ArchiveFaces.Item) {
+        pickJob?.cancel()
+        pickJob = viewModelScope.launch { openFace(item.face, item.name) }
+    }
+
+    private suspend fun openFace(f: FaceFile, name: String?) {
+        showFace(f, f.data, name)
+        status = null
+        addLog("${f.id} (${f.size / 1024} KB)")
+    }
+
+    /** Файл відкрито з іншого застосунку; число росте, щоб екран перейшов на Головну */
+    var opened by mutableIntStateOf(0); private set
+    fun openExternal(uri: Uri) { archive = null; opened++; pickFace(uri) }
+
+    /** Найбільший архів, який читаємо: випадково вибране відео не має зайняти всю пам'ять */
+    private fun read(uri: Uri): ByteArray = ctx.contentResolver.openInputStream(uri)!!.use { input ->
+        val out = java.io.ByteArrayOutputStream()
+        val part = ByteArray(65536)
+        while (true) {
+            val n = input.read(part)
+            if (n < 0) break
+            out.write(part, 0, n)
+            if (out.size() > 64 shl 20) throw BandError(ErrorKind.INVALID_FACE_FILE, "too big")
+        }
+        out.toByteArray()
     }
 
     suspend fun showFace(f: FaceFile, bytes: ByteArray, name: String?) {
@@ -644,6 +680,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
         val key = authKey() ?: return
         busy = true
         progress = 0f
+        val picture = mainPreview?.image.takeIf { item == null }   // поки йде встановлення, можуть відкрити інший файл
         job = viewModelScope.launch {
             val installer = WatchfaceInstaller()
             try {
@@ -671,7 +708,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
                 val text = s(if (already) R.string.done_already else R.string.done_installed)
                 addLog(text)
                 if (item == null) { statusIsError = false; status = text }
-                val picture = mainPreview?.image.takeIf { item == null }
                 work.launch { bandFaces.installed(f.id, item?.name ?: f.name, picture, item?.version) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

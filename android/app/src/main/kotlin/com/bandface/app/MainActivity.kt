@@ -12,10 +12,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         CrashLog.install(this)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) opened(intent)
         // застосунок упав минулого разу — спершу показуємо текст помилки (без Compose, щоб показався навіть якщо падає саме він)
         val crash = CrashLog.take(this)
         if (crash != null) { CrashLog.show(this, crash) { setContent { App(vm) } }; return }
         setContent { App(vm) }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); opened(intent) }
+    /** Файл із іншого застосунку; повторний запуск зі списку недавніх його не відкриває вдруге */
+    private fun opened(intent: android.content.Intent?) {
+        if (intent != null && intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) intent.data?.let(vm::openExternal)
     }
 
     // як в iOS: на екрані — підключаємось до останнього браслета, згорнули — відпускаємо його

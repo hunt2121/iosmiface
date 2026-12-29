@@ -192,4 +192,8 @@
         <item quantity="other">%1$s downloads</item>
     </plurals>
     <string name="usa">US</string>
+    <string name="archive_title">Select a watch face</string>
+    <string name="archive_note">Found %2$d files in %1$s. Select one</string>
+    <string name="archive_bad">The archive is damaged</string>
+    <string name="archive_empty">The archive has no watch face files (.bin, .face)</string>
 </resources>

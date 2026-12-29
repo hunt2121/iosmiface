@@ -26,6 +26,28 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- файли .bin, .face і .zip з інших застосунків: «Відкрити» і «Поділитися». Розширення Android не передає, тому за типом -->
+        <activity android:name=".OpenActivity" android:exported="true" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-binary" />
+                <data android:mimeType="application/x-face" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-binary" />
+                <data android:mimeType="application/x-face" />
+            </intent-filter>
+        </activity>
         <!-- вхід на сайті Xiaomi для ключа браслета -->
         <activity android:name=".LoginActivity" android:exported="false" />
         <!-- «Поділитися файлом» у журналі -->

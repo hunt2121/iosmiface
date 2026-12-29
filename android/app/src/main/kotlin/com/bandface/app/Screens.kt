@@ -102,6 +102,8 @@ fun App(vm: MainViewModel) {
     MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive()) {
         var tab by remember { mutableIntStateOf(0) }
         var page by remember { mutableStateOf<Page?>(null) }
+        LaunchedEffect(vm.opened) { if (vm.opened > 0) tab = 0 }
+        vm.archive?.let { ArchivePicker(vm, it) }
         val store = vm.store
         val open = page.takeIf { tab == 3 }
         /** Відкрита сторінка циферблата: інша модель браслета — її може вже не бути */

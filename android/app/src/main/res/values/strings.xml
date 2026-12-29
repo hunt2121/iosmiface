@@ -203,4 +203,8 @@
         <item quantity="other">%1$s завантажень</item>
     </plurals>
     <string name="usa">США</string>
+    <string name="archive_title">Вибрати циферблат</string>
+    <string name="archive_note">В архіві %1$s знайдено файлів: %2$d. Виберіть один</string>
+    <string name="archive_bad">Архів пошкоджено</string>
+    <string name="archive_empty">В архіві немає файлів циферблата (.bin, .face)</string>
 </resources>
