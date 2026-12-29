@@ -96,10 +96,16 @@
     <string name="route_classic">Классический Bluetooth</string>
     <string name="route_short">Классический, коротко</string>
     <string name="route_open">Классический без защиты</string>
-    <string name="route_ble">BLE, как на iPhone</string>
     <string name="err_unseen">Браслет не виден через BLE. Держите его рядом и попробуйте ещё раз</string>
     <string name="err_unpaired">Браслет не сопряжён с телефоном. Выполните сопряжение в Mi Fitness</string>
     <string name="err_silent">Браслет не отвечает. Держите его рядом и попробуйте ещё раз</string>
     <string name="route_other">Классический, другие каналы</string>
     <string name="err_nochannel">Других каналов для данных у браслета нет</string>
+    <string name="route_ble">BLE, поиск браслета</string>
+    <string name="route_fe95">Классический, Xiaomi</string>
+    <string name="route_shared">BLE, общая связь</string>
+    <string name="route_random">BLE, случайный адрес</string>
+    <string name="route_wait">BLE, ждать браслет</string>
+    <string name="route_classic_gatt">GATT через классический</string>
+    <string name="err_unshared">У телефона нет соединения BLE с браслетом</string>
 </resources>

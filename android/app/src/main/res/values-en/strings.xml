@@ -96,10 +96,16 @@
     <string name="route_classic">Classic Bluetooth</string>
     <string name="route_short">Classic, short sessions</string>
     <string name="route_open">Classic, unsecured</string>
-    <string name="route_ble">BLE, as on iPhone</string>
     <string name="err_unseen">The band is not visible over BLE. Keep it close and try again</string>
     <string name="err_unpaired">The band is not paired with the phone. Pair it in Mi Fitness</string>
     <string name="err_silent">The band does not respond. Keep it close and try again</string>
     <string name="route_other">Classic, other channels</string>
     <string name="err_nochannel">The band has no other data channels</string>
+    <string name="route_ble">BLE, search for band</string>
+    <string name="route_fe95">Classic, Xiaomi channel</string>
+    <string name="route_shared">BLE, shared link</string>
+    <string name="route_random">BLE, random address</string>
+    <string name="route_wait">BLE, wait for band</string>
+    <string name="route_classic_gatt">GATT over classic</string>
+    <string name="err_unshared">The phone has no BLE link with the band</string>
 </resources>

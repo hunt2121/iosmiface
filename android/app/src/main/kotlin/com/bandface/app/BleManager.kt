@@ -43,8 +43,13 @@ enum class Route(val title: Int, val classic: Boolean, val short: Boolean = fals
     CLASSIC(R.string.route_classic, true),
     CLASSIC_SHORT(R.string.route_short, true, short = true),
     CLASSIC_OPEN(R.string.route_open, true, secure = false),
+    CLASSIC_FE95(R.string.route_fe95, true),
     CLASSIC_OTHER(R.string.route_other, true),
     BLE(R.string.route_ble, false),
+    BLE_SHARED(R.string.route_shared, false),
+    BLE_RANDOM(R.string.route_random, false),
+    BLE_WAIT(R.string.route_wait, false),
+    GATT_CLASSIC(R.string.route_classic_gatt, false),
 }
 
 /**
@@ -126,7 +131,7 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
     suspend fun open(device: FoundDevice, route: Route) {
         if (adapter?.isEnabled != true) throw BandError(ErrorKind.NOT_CONNECTED, "off")
         disconnect()
-        if (route.classic) openClassic(device.address, route) else openBle(device)
+        if (route.classic) openClassic(device.address, route) else openBle(device, route)
     }
 
     // region Класичний Bluetooth
@@ -139,7 +144,11 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
         val offered = runCatching { device.uuids?.map { it.uuid } }.getOrNull().orEmpty()
         log("classic: канали браслета ${offered.joinToString { short(it) }}")
         // «інші канали»: усе, що пропонує браслет, крім 1101, звуку й 1124 (клавіатура й кнопки, це не канал даних)
-        val channels = if (route == Route.CLASSIC_OTHER) offered.filter { it != serial && short(it) !in NOT_DATA } else listOf(serial)
+        val channels = when (route) {
+            Route.CLASSIC_OTHER -> offered.filter { it != serial && short(it) !in NOT_DATA }
+            Route.CLASSIC_FE95 -> listOf(service)
+            else -> listOf(serial)
+        }
         if (channels.isEmpty()) throw BandError(ErrorKind.NOT_CONNECTED, "nochannel")
         while (ms() < BUSY_LIMIT_MS) {
             val uuid = channels[calls++ % channels.size]
@@ -207,13 +216,21 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
 
     /** Як в iOS: браслет, що вже підключений до телефона, беремо одразу; інакше шукаємо його в ефірі й підключаємось
      *  до знайденого. За адресою класичного Bluetooth дзвонити марно: у BLE вона може бути іншою (код 147) */
-    private suspend fun openBle(band: FoundDevice) {
+    private suspend fun openBle(band: FoundDevice, route: Route) {
         val linked = runCatching { manager.getConnectedDevices(BluetoothProfile.GATT) }.getOrDefault(emptyList())
         log("ble: підключені до телефона: ${linked.size}")
-        val device = linked.firstOrNull { same(it, it.name, band) } ?: find(band) ?: throw BandError(ErrorKind.NOT_CONNECTED, "unseen")
+        val shared = linked.firstOrNull { same(it, it.name, band) }
+        val device = when (route) {
+            Route.BLE_SHARED -> shared ?: throw BandError(ErrorKind.NOT_CONNECTED, "unshared")
+            Route.BLE_RANDOM -> known(band.address, random = true)
+            Route.BLE_WAIT -> shared ?: known(band.address, random = false)
+            Route.GATT_CLASSIC -> paired(band.address)
+            else -> shared ?: find(band)
+        } ?: throw BandError(ErrorKind.NOT_CONNECTED, if (route == Route.GATT_CLASSIC) "unpaired" else "unseen")
+        if (route == Route.BLE_WAIT) { connectGatt(device, wait = true); return }
         var last: BandError? = null
         for (attempt in 1..3) {
-            try { connectGatt(device); return } catch (e: BandError) {
+            try { connectGatt(device, classic = route == Route.GATT_CLASSIC); return } catch (e: BandError) {
                 log("ble: спроба $attempt: ${e.message}")
                 last = e
                 if (e.kind == ErrorKind.CHARACTERISTIC_NOT_FOUND) throw e
@@ -222,6 +239,13 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
         }
         throw last!!
     }
+
+    /** Пристрій за відомою адресою з явним типом адреси (Android 13+); раніше тип Android вибирає сам */
+    private fun known(address: String, random: Boolean): BluetoothDevice? = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 33)
+            adapter?.getRemoteLeDevice(address, if (random) BluetoothDevice.ADDRESS_TYPE_RANDOM else BluetoothDevice.ADDRESS_TYPE_PUBLIC)
+        else adapter?.getRemoteDevice(address)
+    }.getOrNull()
 
     /** Той самий браслет: адреса або чотири символи в кінці назви («… Band 11 50AF») */
     private fun same(d: BluetoothDevice, name: String?, band: FoundDevice): Boolean {
@@ -258,13 +282,13 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
         }
     }
 
-    private suspend fun connectGatt(device: BluetoothDevice) {
+    private suspend fun connectGatt(device: BluetoothDevice, wait: Boolean = false, classic: Boolean = false) {
         disconnect()
         val done = CompletableDeferred<Unit>()
         connectDone = done
-        gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+        gatt = device.connectGatt(context, wait, callback, if (classic) BluetoothDevice.TRANSPORT_BREDR else BluetoothDevice.TRANSPORT_LE)
         try {
-            withTimeout(40_000) { done.await() }   // тут може з'явитися системне вікно спарювання
+            withTimeout(if (wait) 60_000 else 40_000) { done.await() }   // тут може з'явитися системне вікно спарювання
         } catch (e: TimeoutCancellationException) {
             disconnect()
             throw BandError(ErrorKind.TIMEOUT, "ble")
