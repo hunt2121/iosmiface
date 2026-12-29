@@ -23,8 +23,8 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class FoundDevice(val name: String, val address: String) {
-    /** Працюємо лише з Band 10 і Band 11 */
-    val isBand: Boolean get() = Regex("(?i)band 1[01]\\b").containsMatchIn(name)
+    /** У списку всі браслети й годинники Xiaomi (навушники, колонки й інше — ні); підтримуємо поки Band 10 і Band 11 */
+    val isXiaomi: Boolean get() = Regex("(?i)xiaomi|redmi|mi smart band|mi band|smart band").containsMatchIn(name)
 }
 
 /**
@@ -58,7 +58,7 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val name = result.device.name ?: result.scanRecord?.deviceName ?: return
-            FoundDevice(name, result.device.address).takeIf { it.isBand }?.let { onFound?.invoke(it) }
+            FoundDevice(name, result.device.address).takeIf { it.isXiaomi }?.let { onFound?.invoke(it) }
         }
     }
 
@@ -68,7 +68,7 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
     /** Спарені пристрої. Без дозволу «Пристрої поблизу» (Android 12+) — порожньо, а не падіння застосунку:
      *  при першому запуску дозволу ще немає, список оновиться після «Шукати пристрій». */
     fun bonded(): List<FoundDevice> = runCatching {
-        adapter?.bondedDevices?.map { FoundDevice(it.name ?: it.address, it.address) }?.filter { it.isBand } ?: emptyList()
+        adapter?.bondedDevices?.map { FoundDevice(it.name ?: it.address, it.address) }?.filter { it.isXiaomi } ?: emptyList()
     }.getOrDefault(emptyList())
 
     /** false — Bluetooth вимкнено або пошук не почався. Пошук триває, поки його не зупинять, як в iOS */
