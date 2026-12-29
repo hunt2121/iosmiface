@@ -83,22 +83,23 @@ fun StoreList(vm: MainViewModel, grid: LazyGridState, inset: PaddingValues) {
 
 @Composable
 private fun StoreCard(vm: MainViewModel, f: StoreFace) = Card({ vm.store.open(f.key) }, shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = scheme.surfaceBright)) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = PREVIEW_EDGE, bottom = 16.dp)) {
+    // як в iOS: кнопка — 10 від країв картки, тексти й лінія — ще на 2 далі
+    Column(Modifier.padding(start = 10.dp, end = 10.dp, top = PREVIEW_EDGE, bottom = 10.dp)) {
         val small = type.bodySmall
         val gray = scheme.onSurfaceVariant
         Box(Modifier.fillMaxWidth().padding(bottom = PREVIEW_EDGE), Alignment.Center) { FaceCapsule(picture(vm.store, f, f.main, f.styles.firstOrNull()?.anim), active = vm.bandFaces.active == f.id) }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Text(f.name, Modifier.weight(1f).lettersOnly(type.titleMediumEmphasized), style = type.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // кружечки вищі за літери назви: рядок від них не росте
             Box(Modifier.height(8.dp).wrapContentHeight(unbounded = true)) { Dots(f.variant.colors, 15.dp, true) }
         }
-        Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp), Arrangement.spacedBy(6.dp)) {
             val size = BandFaces.size(LocalContext.current, f.variant.size)
             val old = vm.bandFaces.installed[f.id]?.takeIf { StoreFace.older(it, f.version) }
             Text(if (old == null) "$size · v${f.version}" else "$size · v$old → ${f.version}", Modifier.weight(1f), gray, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (f.styles.size > 1) Text(pluralStringResource(R.plurals.styles, f.styles.size, f.styles.size), color = gray, style = small, maxLines = 1)
         }
-        HorizontalDivider(Modifier.padding(vertical = 10.dp))
+        HorizontalDivider(Modifier.padding(horizontal = 2.dp, vertical = 10.dp))
         val n = vm.store.stats[f.key]
         Numbers(short(n?.views ?: 0), short(n?.downloads ?: 0))
         Spacer(Modifier.height(10.dp))
