@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Дані здоров'я (тип 8): ідентифікатори даних (Data ID), списки й запити файлів, збирання файлу з
 // сегментів MASS і розбір SpO2 з файлів «разові вимірювання» та «поминутний запис».

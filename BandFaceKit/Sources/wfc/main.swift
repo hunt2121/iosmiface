@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Консольний інтерфейс як у WatchfaceCompiler.exe:
 //   wfc <unpack|build> <device> <input> <output> [--uidmap FILE] [--quirks]
 // --quirks — відтворювати помилки exe (для побайтової звірки з еталоном).

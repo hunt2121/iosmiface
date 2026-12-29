@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Тестовий застосунок редактора циферблатів. Увесь код редактора лежить у FaceEditor/Editor
 // і переноситься в BandFace разом з інтерфейсом.
 

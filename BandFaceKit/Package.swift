@@ -1,5 +1,5 @@
 // swift-tools-version:5.9
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 import PackageDescription
 
 let package = Package(

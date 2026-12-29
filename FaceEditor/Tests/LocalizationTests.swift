@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Повнота перекладів: кожен ключ Localizable.xcstrings має uk/en/ru, значення не порожні, плейсхолдери збігаються.
 // Ключі, яких нема в коді, виводяться у звіті (не провал: частину ключів код складає з частин).
 

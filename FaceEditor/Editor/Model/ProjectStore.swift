@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Список проєктів у Documents/FaceProjects: створення, відкриття .bin, копія, видалення.
 
 import Foundation

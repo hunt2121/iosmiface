@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-BandFace
 """Незалежна еталонна реалізація для тест-векторів BandFaceKit.
 
 Використовує бібліотеку `cryptography` (AES, AES-CCM, HKDF) і стандартні hashlib/zlib,

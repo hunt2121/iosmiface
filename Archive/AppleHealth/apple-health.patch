@@ -29,7 +29,7 @@ index 0000000..9da385f
 --- /dev/null
 +++ b/BandFaceKit/Sources/BandFaceKit/BandSession+Fitness.swift
 @@ -0,0 +1,39 @@
-+// SPDX-License-Identifier: MIT
++// SPDX-License-Identifier: LicenseRef-BandFace
 +//
 +// Високорівневі виклики SpO2 і даних здоров'я поверх BandSession.
 +
@@ -123,7 +123,7 @@ index 0000000..c52f3ac
 --- /dev/null
 +++ b/BandFaceKit/Sources/BandFaceKit/FitnessData.swift
 @@ -0,0 +1,410 @@
-+// SPDX-License-Identifier: MIT
++// SPDX-License-Identifier: LicenseRef-BandFace
 +//
 +// Дані здоров'я (тип 8): ідентифікатори даних (Data ID), списки й запити файлів, збирання файлу з
 +// сегментів MASS і розбір SpO2 з файлів «разові вимірювання» та «поминутний запис».
@@ -578,7 +578,7 @@ index 0000000..0f1ceb2
 --- /dev/null
 +++ b/BandFaceKit/Sources/BandFaceKit/SpO2Settings.swift
 @@ -0,0 +1,123 @@
-+// SPDX-License-Identifier: MIT
++// SPDX-License-Identifier: LicenseRef-BandFace
 +//
 +// Налаштування SpO2 на браслеті: читання (8,8) і запис (8,9).
 +//

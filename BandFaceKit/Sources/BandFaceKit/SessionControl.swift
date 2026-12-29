@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 
 /// Навантаження кадру керування сесією (тип 2): код + параметри TLV
 /// «ключ (1 байт), довжина (LE16), значення».

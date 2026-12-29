@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Високорівневі операції над відкритою й автентифікованою сесією.
 

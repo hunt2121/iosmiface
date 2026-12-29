@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Прохід екранами BandFace зі знімками (для перевірки вигляду в CI): магазин із превʼю з ресурсів,
 // сторінка циферблата, копія в редакторі, встановлення з редактора, вкладка «Редактор»; те саме англійською.
 import XCTest

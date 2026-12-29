@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Кольорові варіанти циферблата (як у Mi Fitness: користувач вибирає колір циферблата на браслеті).
 //
 // Формат маніфесту:

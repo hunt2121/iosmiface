@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Ресурси для збирання: читання з XML (конструктори класів exe), залежності (vtable[3]) і серіалізація (vtable[2]).
 
 import Foundation

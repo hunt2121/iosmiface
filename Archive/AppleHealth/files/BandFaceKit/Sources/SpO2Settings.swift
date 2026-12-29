@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Налаштування SpO2 на браслеті: читання (8,8) і запис (8,9).
 //

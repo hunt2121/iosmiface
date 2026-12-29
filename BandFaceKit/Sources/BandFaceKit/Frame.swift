@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 
 /// Тип кадру (молодші 4 біти байта 2).
 public enum FrameType: UInt8, Sendable {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 
 /// Контрольні суми, що використовує протокол.
 public enum Checksum {

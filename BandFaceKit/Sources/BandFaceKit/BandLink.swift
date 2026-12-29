@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Одна довга сесія на всі екрани й черга дій. Перевірка ключа, шифрування й команди — ті самі, що в разових
 // сесіях (`WatchfaceInstaller`, `RpkInstaller`): тут лише те, коли сесія відкривається й закривається.

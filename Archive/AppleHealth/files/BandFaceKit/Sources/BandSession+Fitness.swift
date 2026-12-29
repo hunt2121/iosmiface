@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Високорівневі виклики SpO2 і даних здоров'я поверх BandSession.
 

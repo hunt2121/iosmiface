@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Запасний пошук auth key для версій Mi Fitness, у яких дані лежать не так, як у глобальній
 // (наприклад, китайська «小米运动健康»). Стандартна база VirtualDevice_registerList там може

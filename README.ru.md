@@ -4,7 +4,7 @@
 
 **Циферблаты для Xiaomi Smart Band 10 и 11: устанавливайте, просматривайте и создавайте прямо на iPhone.**
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: All rights reserved](https://img.shields.io/badge/license-All%20rights%20reserved-lightgrey.svg)](LICENSE)
 ![iOS 16+](https://img.shields.io/badge/iOS-16%2B-black?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-5.9-orange?logo=swift)
 [![TestFlight](https://img.shields.io/badge/TestFlight-присоединиться%20к%20бете-0D96F6?logo=apple)](https://testflight.apple.com/join/GkVSBuBY)
@@ -56,7 +56,7 @@ BandFace устанавливает, показывает и создаёт ци
 
 ## Как это работает
 
-Bluetooth-протокол вынесен в отдельный Swift-пакет **[BandFaceKit](BandFaceKit)** (MIT). Он написан с нуля по текстовому описанию протокола без кода и уточнён по записям собственного обмена браслета:
+Bluetooth-протокол вынесен в отдельный Swift-пакет **[BandFaceKit](BandFaceKit)**. Он написан с нуля по текстовому описанию протокола без кода и уточнён по записям собственного обмена браслета:
 
 - кадровый транспорт через GATT-сервис `FE95` (TX `0x5F`, RX `0x5E`), CRC-16, подтверждение каждого кадра;
 - сессия и аутентификация ключом браслета (HKDF/HMAC-SHA256, AES-CCM, AES-CTR);
@@ -75,14 +75,14 @@ open BandFace.xcodeproj
 ```
 Sources/            приложение для iOS (SwiftUI)
 FaceEditor/         редактор циферблатов
-BandFaceKit/        библиотека протокола (Swift-пакет, MIT)
+BandFaceKit/        библиотека протокола (Swift-пакет)
 .github/workflows/  CI: тесты библиотеки, выгрузка в TestFlight
 ```
 
 ## Лицензия
 
-- **BandFace** — [MIT](LICENSE).
-- **BandFaceKit** — [MIT](BandFaceKit/LICENSE).
+- **BandFace** — [все права защищены](LICENSE).
+- **BandFaceKit** — [все права защищены](BandFaceKit/LICENSE).
 - Приложение использует только системные фреймворки Apple (SwiftUI, CoreBluetooth, StoreKit, CryptoKit, CommonCrypto, SQLite); сторонних зависимостей нет.
 - Версии до перехода на BandFaceKit (история git до коммита `67755ea`) содержали код, портированный из Gadgetbridge, и остаются под **AGPL-3.0**.
 - Файлы циферблатов принадлежат их авторам. Устанавливайте только те, на которые у вас есть право.

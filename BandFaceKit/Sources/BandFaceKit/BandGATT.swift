@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // GATT браслета: сервіс FE95, запис у 0x005F без відповіді, сповіщення з 0x005E.
 

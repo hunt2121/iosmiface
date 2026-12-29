@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Довідники, витягнуті з WatchfaceCompiler 0.9.8 (порядок вставки як у exe).
 // Згенеровано скриптом; не редагувати вручну.
 

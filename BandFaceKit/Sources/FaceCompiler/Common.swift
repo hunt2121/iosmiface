@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Порт WatchfaceCompiler 0.9.8: спільні типи, байтові помічники, розбір чисел і кольорів як у exe.
 
 import Foundation

@@ -4,7 +4,7 @@
 
 **Watch faces for Xiaomi Smart Band 10 & 11 — install, browse and create them right on your iPhone.**
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: All rights reserved](https://img.shields.io/badge/license-All%20rights%20reserved-lightgrey.svg)](LICENSE)
 ![iOS 16+](https://img.shields.io/badge/iOS-16%2B-black?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-5.9-orange?logo=swift)
 [![TestFlight](https://img.shields.io/badge/TestFlight-join%20the%20beta-0D96F6?logo=apple)](https://testflight.apple.com/join/GkVSBuBY)
@@ -56,7 +56,7 @@ If something goes wrong, turn on **Developer mode** in **More → Log**, repeat,
 
 ## How it works
 
-The Bluetooth protocol lives in a separate Swift package, **[BandFaceKit](BandFaceKit)** (MIT). It was written from scratch from a code-free textual description of the protocol and refined using recordings of the band's own traffic:
+The Bluetooth protocol lives in a separate Swift package, **[BandFaceKit](BandFaceKit)**. It was written from scratch from a code-free textual description of the protocol and refined using recordings of the band's own traffic:
 
 - framed transport over GATT service `FE95` (TX `0x5F`, RX `0x5E`), CRC-16, per-frame acknowledgements;
 - session setup and authentication with the band's auth key (HKDF/HMAC-SHA256, AES-CCM, AES-CTR);
@@ -75,14 +75,14 @@ Library tests: `swift test --package-path BandFaceKit`.
 ```
 Sources/            the iOS app (SwiftUI)
 FaceEditor/         the watch face editor
-BandFaceKit/        protocol library (Swift package, MIT)
+BandFaceKit/        protocol library (Swift package)
 .github/workflows/  CI: library tests, TestFlight upload
 ```
 
 ## License
 
-- **BandFace** — [MIT](LICENSE).
-- **BandFaceKit** — [MIT](BandFaceKit/LICENSE).
+- **BandFace** — [all rights reserved](LICENSE).
+- **BandFaceKit** — [all rights reserved](BandFaceKit/LICENSE).
 - The app uses only Apple system frameworks (SwiftUI, CoreBluetooth, StoreKit, CryptoKit, CommonCrypto, SQLite); there are no third-party dependencies.
 - Versions before the switch to BandFaceKit (git history up to commit `67755ea`) contained code ported from Gadgetbridge and remain under **AGPL-3.0**.
 - Watch face files belong to their authors. Install only faces you have the right to use.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Логіка редактора на симуляторі: створення, усі типи елементів, рендер, збирання й відкриття .bin.
 import XCTest
 @testable import BandFace

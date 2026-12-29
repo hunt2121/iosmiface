@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 
 /// Підготовка файлу до передачі каналом 2.
 ///

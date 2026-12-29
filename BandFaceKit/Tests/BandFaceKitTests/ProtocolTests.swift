@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Тест-вектори згенеровано незалежною реалізацією Tools/generate_vectors.py.
 
 import XCTest

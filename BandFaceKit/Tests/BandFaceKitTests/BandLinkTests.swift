@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Довга сесія на імітації браслета: повторне використання, черга, збої й відновлення.
 

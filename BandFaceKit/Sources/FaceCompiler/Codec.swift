@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // RLE «RLEReversed» і формати пікселів (порт 0x140042ec0 / кодеків зображень WatchfaceCompiler).
 
 enum RLE {

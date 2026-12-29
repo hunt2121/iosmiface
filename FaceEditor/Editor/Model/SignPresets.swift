@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // «Авто за джерелом»: які знаки й яку одиницю пропонувати числу за джерелом даних.
 
 struct SignPreset: Equatable {
