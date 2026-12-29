@@ -393,6 +393,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Файли, які вивантажив Mi Fitness (журнал або архів): шукаємо ключ у них. Самі файли нікуди не копіюються */
+    fun loadKeyFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            cloudLoading = true
+            keyMessage = s(R.string.key_searching)
+            keyMessageIsError = false
+            try {
+                val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    uris.flatMap { uri -> ctx.contentResolver.openInputStream(uri)?.use { com.bandface.kit.KeyFile.scan(it) } ?: emptyList() }
+                }.map { CloudDevice(it.name, "", it.key, it.mac) }
+                addLog("key files: ${uris.size}, ключів ${list.size}, з адресою ${list.count { it.mac.isNotEmpty() }}")
+                if (list.isEmpty()) { keyMessage = s(R.string.key_not_found); keyMessageIsError = true }
+                else {
+                    cloudDevices = list
+                    val d = keyDevice() ?: list[0]
+                    editKey(d.key)
+                    keyMessage = if (d.name.isEmpty()) s(R.string.key_found) else s(R.string.key_found_for, d.name)
+                }
+            } catch (e: Exception) {
+                addLog("key files: $e")
+                keyMessage = s(R.string.key_file_failed)
+                keyMessageIsError = true
+            } finally {
+                cloudLoading = false
+            }
+        }
+    }
+
     /** Ключ саме для підключеного браслета: за кінцем MAC у назві, інакше за моделлю, якщо вона одна */
     private fun keyDevice(band: String? = connectedName ?: target?.name): CloudDevice? {
         val name = band?.lowercase() ?: return null

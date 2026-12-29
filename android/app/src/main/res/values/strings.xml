@@ -105,4 +105,6 @@
     <string name="route_open">Класичний без захисту</string>
     <string name="route_hold">Постійне підключення</string>
     <string name="band_waiting">Браслет не відповідає, пробую далі</string>
+    <string name="key_files">Знайти у файлах Mi Fitness</string>
+    <string name="key_file_failed">Не вдалося прочитати файл</string>
 </resources>

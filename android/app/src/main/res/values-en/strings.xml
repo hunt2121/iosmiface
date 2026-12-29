@@ -104,4 +104,6 @@
     <string name="route_open">Classic, unsecured</string>
     <string name="route_hold">Always connected</string>
     <string name="band_waiting">The band is not responding, still trying</string>
+    <string name="key_files">Find in Mi Fitness files</string>
+    <string name="key_file_failed">Could not read the file</string>
 </resources>

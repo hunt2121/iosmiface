@@ -292,6 +292,12 @@ private fun SettingsTab(vm: MainViewModel, open: (Page) -> Unit) {
     }
 }
 
+/** Вікно вибору файлів, відкрите одразу в «Завантаженнях» */
+private object PickFromDownloads : ActivityResultContracts.OpenMultipleDocuments() {
+    override fun createIntent(context: android.content.Context, input: Array<String>) = super.createIntent(context, input)
+        .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload"))
+}
+
 @Composable
 private fun KeyPage(vm: MainViewModel) {
     // вхід на сайті Xiaomi (окреме вікно з браузером) → кукі акаунта → ключі з хмари Mi Fitness
@@ -299,6 +305,7 @@ private fun KeyPage(vm: MainViewModel) {
         val cookies = r.data?.getStringExtra(LoginActivity.COOKIES)
         if (r.resultCode == android.app.Activity.RESULT_OK && !cookies.isNullOrEmpty()) vm.loadCloud(cookies)
     }
+    val files = rememberLauncherForActivityResult(PickFromDownloads) { vm.loadKeyFiles(it) }
     val ctx = LocalContext.current
     val gray = scheme.onSurfaceVariant
     Section(stringResource(R.string.key_title), stringResource(R.string.key_note)) {
@@ -310,6 +317,7 @@ private fun KeyPage(vm: MainViewModel) {
             Primary(stringResource(if (vm.cloudLoading) R.string.cloud_loading else R.string.xiaomi_login), Modifier.fillMaxWidth(), !vm.cloudLoading) {
                 vm.picking = true; login.launch(Intent(ctx, LoginActivity::class.java))
             }
+            Tonal(stringResource(R.string.key_files), Modifier.fillMaxWidth(), !vm.cloudLoading) { vm.picking = true; files.launch(arrayOf("*/*")) }
             Tonal(stringResource(R.string.paste), Modifier.fillMaxWidth()) { vm.pasteKey() }
             // стан ключа: рядок завжди заповнений, як в iOS
             Text(vm.keyLine, Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, minLines = 1,
