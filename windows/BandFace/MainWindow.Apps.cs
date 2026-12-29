@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Застосунки .rpk і показ превʼю на браслеті: дії з браслетом у спільній сесії та меню браслета на вкладці «Головна».
 using System;
 using System.Collections.Generic;

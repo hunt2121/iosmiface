@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Вкладка «Редактор» BandFace: список циферблатів (проєктів), редактор, бібліотека шрифтів.
 // Колишнє головне вікно BandFace Creator; відкриття файлів і перетягування обробляє головне вікно BandFace.
 

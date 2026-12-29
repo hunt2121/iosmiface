@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Збирання manifest.xml + ресурсів → .bin (порт WatchfaceCompiler 0.9.8: читач маніфесту, фабрика,
 // обхід залежностей, серіалізатор).
 

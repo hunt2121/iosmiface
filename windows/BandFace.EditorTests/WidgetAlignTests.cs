@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Число у віджеті з розкладкою завжди вирівняне «ліворуч» (інакше браслет зсуває групу): при додаванні, зміні розкладки, відкритті.
 
 using System;

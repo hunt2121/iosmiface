@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // «Змінюється сам» (BETA): вікно «Свої правила». Окремий файл: видалення функції = видалити файл.
 using System;
 using System.Linq;

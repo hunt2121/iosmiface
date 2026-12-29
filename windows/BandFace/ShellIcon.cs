@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Значок програми з меню «Пуск» за її AppUserModelId (shell:AppsFolder\<id>) — запасний шлях,
 // коли сповіщення не дає логотипа (звичайні Win32-програми, як-от Telegram Desktop).
 

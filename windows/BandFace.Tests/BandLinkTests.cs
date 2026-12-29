@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: MIT
+﻿// SPDX-License-Identifier: LicenseRef-BandFace
 // Довга сесія на імітації браслета: повторне використання, збої й відновлення.
 using System;
 using System.Collections.Generic;

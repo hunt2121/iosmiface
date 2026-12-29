@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Один довгоживучий STA-потік із чергою для всього, що малює й збирає поза потоком інтерфейсу: збирання .bin, мініатюри
 // карток, розмір карток (як одна черга FacePreviews в iOS). Потік саме STA: малювання йде засобами WPF (FaceRenderer,
 // RenderTargetBitmap, текст). Завдання працюють лише на КОПІЯХ проєкту (FaceProject.CopyForWorker); живий проєкт у фоні не чіпається.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Вибір джерела даних (пошук + групи), живий перегляд циферблата, спільні дії (експорт .bin, додавання шрифтів).
 
 using System;

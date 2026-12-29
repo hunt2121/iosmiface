@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Читання auth key браслета з даних Mi Fitness на iPhone.
 // Папка «На iPhone › Mi Fitness», файл MHWCahe/<ID акаунта>/VirtualDevice_registerList/manifest.sqlite

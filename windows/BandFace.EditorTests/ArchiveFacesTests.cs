@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Файли циферблатів у zip-архіві: визначення за вмістом, один/кілька/жодного, пошкоджений архів, службові файли.
 
 using System;

@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: MIT
+﻿// SPDX-License-Identifier: LicenseRef-BandFace
 // Бібліотека наборів цифр (П-2): готові стилі й збережені користувачем
 // (%LOCALAPPDATA%\BandFace\Creator\digitsets.json). Набір — це вигляд: шрифт, колір, градієнт, обвідка, тінь, ширина літер.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Список проєктів: теки в %LOCALAPPDATA%\BandFace\Creator\Projects плюс теки, які користувач відкрив або переніс
 // деінде (їхні шляхи — у %LOCALAPPDATA%\BandFace\Creator\projects.txt). Створення, відкриття .bin, копія, перенесення.
 

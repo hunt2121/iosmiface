@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Мінімальний XML у стилі tinyxml2: розбір із номерами рядків і друк з відступом 4 пробіли.
 // Значення атрибутів зберігаються як байти UTF-8 без перетворень (exe теж працює з сирими байтами).
 

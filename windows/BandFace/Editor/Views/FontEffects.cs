@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: MIT
+﻿// SPDX-License-Identifier: LicenseRef-BandFace
 // Ефекти тексту (заливка, обведення, розкладка, тінь) — одна панель для інспектора й вікна «Намалювати шрифтом».
 
 using System;

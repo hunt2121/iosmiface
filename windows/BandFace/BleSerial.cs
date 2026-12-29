@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Адреса Serial Port (звичайний Bluetooth, RFCOMM) — див. SerialPairing.cs.
 using System;
 using System.Net;

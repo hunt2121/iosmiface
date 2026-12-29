@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Публічний інтерфейс компілятора циферблатів (порт WatchfaceCompiler 0.9.8).
 
 using System;

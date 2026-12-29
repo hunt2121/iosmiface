@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Режим XML: manifest.xml проєкту в редакторі з підсвіткою й номерами рядків, живе превʼю праворуч,
 // рядок з помилкою підсвічується червоним. «Застосувати» — одна зміна в історії (Ctrl+Z повертає).
 

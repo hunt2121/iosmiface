@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Вкладка «Застосунки»: встановлення .rpk на браслет і список того, що на ньому вже є (як екран «Застосунки» в iOS).
 using System;
 using System.Collections.Generic;

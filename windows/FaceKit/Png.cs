@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // PNG без системних бібліотек, щоб результат був однаковим на будь-якій платформі:
 // • запис — побайтово як у stb_image_write (його використовує exe): евристика фільтрів, власний deflate, quality 8;
 // • читання — як stb_image з req_comp=4 (усі типи кольору, глибини 1–16, tRNS, Adam7, 16 біт → старший байт).

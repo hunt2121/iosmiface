@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Великі цифри годинника з циферблата BigWatch (автор — власник проєкту): стартовий вигляд нового циферблата.
 
 namespace BandFace.Creator

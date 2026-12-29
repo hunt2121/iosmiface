@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Канал Serial Port (звичайний Bluetooth) для Band 11. Як ним підключаємося — Band11.cs.
 using System;
 using System.Net.Sockets;

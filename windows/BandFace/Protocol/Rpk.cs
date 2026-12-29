@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Застосунки .rpk на браслеті: перевірка файлу, список, встановлення й видалення (порт RpkFile.swift і RpkInstaller.swift).
 using System;
 using System.Collections.Generic;

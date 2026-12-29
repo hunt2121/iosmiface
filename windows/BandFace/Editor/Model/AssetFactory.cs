@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Генерація картинок для нових елементів: цифри з будь-якого шрифту, кільця, смуги, стрілки.
 
 using System;

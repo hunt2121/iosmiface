@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // «Змінюється сам» (BETA, Band 11): коли показувати інше — плитками, як «Додати елемент»; далі значення.
 
 using System;

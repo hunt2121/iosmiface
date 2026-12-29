@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Редагування елементів усередині віджетів і слотів — без виймання.
 
 using System;

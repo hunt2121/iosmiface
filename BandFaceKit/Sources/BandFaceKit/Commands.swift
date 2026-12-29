@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Повідомлення «Команда» (protobuf) і конструктори команд, потрібних для встановлення циферблата.
 //

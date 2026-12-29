@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Проєкт — звичайна тека: меню «Файл» (тека в Провіднику, перенесення, .bin) і стеження за змінами ззовні.
 
 using System;

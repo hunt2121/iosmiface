@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // «Набір знімків»: кілька екранів циферблата (стилі, кольори, AOD, стани) на одній оформленій картинці.
 // Формат спільний з iOS (поле shots у параметрах редактора).
 

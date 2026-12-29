@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Невеликі картинки на диску (%LocalAppData%\BandFace): мініатюри циферблатів для меню браслета, значки застосунків .rpk
 // і готові до передачі превʼю. Те саме, що FaceThumbCache, RpkIconCache і PreviewFiles в iOS.
 using System;

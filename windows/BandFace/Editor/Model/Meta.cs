@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: MIT
+﻿// SPDX-License-Identifier: LicenseRef-BandFace
 // Налаштування редактора для проєкту (editor.json): пристрій, параметри згенерованих елементів, час зміни.
 // Формат сумісний з BandFace для iOS, тож проєкти переносяться між телефоном і комп'ютером.
 

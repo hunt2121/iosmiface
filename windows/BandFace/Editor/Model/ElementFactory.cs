@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Створення, копіювання й видалення елементів циферблата (ресурс у <Resources> + <Layout> у темі),
 // перемальовування згенерованих елементів, дія при натисканні.
 

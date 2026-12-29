@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Набори картинок (ImageArray) усередині циферблата: один набір можуть брати кілька елементів
 // (години й хвилини, основний екран і AOD). Тут — пошук, спільне використання і відокремлення.
 

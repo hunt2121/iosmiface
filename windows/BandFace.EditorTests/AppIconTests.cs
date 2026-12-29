@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Значки програми мають відкриватися у WPF: інакше вікно не запускається (так було в 1.0.283).
 using System;
 using System.IO;

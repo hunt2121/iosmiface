@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Інспектор віджета і слота (макет погоджено 9 листопада).
 
 using System;

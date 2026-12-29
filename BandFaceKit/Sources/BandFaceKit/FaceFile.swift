@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 //
 // Розбір заголовка файлу циферблата (.face / .bin) і декодування прев'ю.
 // Браслету файл передається без змін; тут читаються лише ID, назва і прев'ю.

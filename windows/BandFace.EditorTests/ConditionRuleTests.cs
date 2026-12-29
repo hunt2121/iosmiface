@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // «Ніч», дні в «Робочих годинах» і «І/АБО» у «Своїх правилах»: правило пишеться в умову, читається назад і збирається.
 
 using System;

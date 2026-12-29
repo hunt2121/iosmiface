@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Застосунки .rpk і превʼю: файл, команди 20/x і робота на імітації браслета.
 using System;
 using System.IO;

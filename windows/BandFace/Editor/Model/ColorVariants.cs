@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Кольорові варіанти циферблата (користувач вибирає колір циферблата на браслеті).
 //  • <Watchface colorGroupTable="#C0,#C1,…"> — кольори; перший — основний вигляд;
 //  • <Theme colorGroup="#C0,#C1,…"> — кольори теми (у нас — усі);

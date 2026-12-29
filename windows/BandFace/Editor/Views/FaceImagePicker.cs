@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Картинки з іншого циферблата редактора: циферблат → набір → картинки. Це копії, джерело не змінюється.
 
 using System;

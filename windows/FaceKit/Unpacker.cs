@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Розпакування .bin → manifest.xml + PNG + файли (порт завантажувача й запису WatchfaceCompiler 0.9.8).
 
 using System;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // «Змінюється сам» (BETA): панель готового елемента й відкритий варіант (такий самий віджет).
 // Окремий файл: видалення функції = видалити файли CondVariantPanel.cs і CondPickWindow.cs та виклики в SlotSection.
 

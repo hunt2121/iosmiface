@@ -5,7 +5,7 @@ options:
   deploymentTarget:
     iOS: "16.0"
 packages:
-  # Протокол браслета: окрема бібліотека з ліцензією MIT (див. BandFaceKit/LICENSE)
+  # Протокол браслета: окрема бібліотека, усі права захищено (див. BandFaceKit/LICENSE)
   BandFaceKit:
     path: BandFaceKit
 targets:

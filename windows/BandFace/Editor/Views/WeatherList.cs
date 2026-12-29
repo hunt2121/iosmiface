@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Значки погоди: усі коди з перемикачами; клацання значка — поставити свій. Той самий список при додаванні й редагуванні.
 using System;
 using System.Collections.Generic;

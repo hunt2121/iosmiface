@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Пробні значення джерел для полотна й зрозумілі назви джерел для вибору.
 
 using System;

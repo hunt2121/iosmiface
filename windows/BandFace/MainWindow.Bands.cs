@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Запам'ятовані браслети. Ключ прикріплений до кожного (Storage.SaveKeyFor) і під час переходу підставляється сам (ApplyBandKey).
 using System;
 using System.Collections.Generic;

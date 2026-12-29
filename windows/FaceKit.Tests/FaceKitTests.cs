@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Перевірки C#-порту компілятора: ті самі, що в Swift-версії, і прогін справжніх циферблатів.
 
 using System;

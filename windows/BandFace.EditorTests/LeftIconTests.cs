@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Іконка ліворуч від числа й мінус/крапка для готових цифр: на справжньому WPF (STA).
 
 using System;

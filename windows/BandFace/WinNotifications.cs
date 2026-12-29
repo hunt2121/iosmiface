@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Сповіщення Windows → пристрій. Читаємо спливаючі сповіщення інших програм через UserNotificationListener
 // (Windows спершу питає дозвіл), раз на 2 секунди дивимося нові й віддаємо назву програми, заголовок і текст.
 

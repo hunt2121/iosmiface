@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Одиниця біля числа на справжньому WPF: та сама висота, що й цифри, базова лінія збігається, окремий розмір не зсуває її.
 
 using System;

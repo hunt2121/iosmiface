@@ -4,7 +4,7 @@
 
 **Встановлення власних циферблатів на Xiaomi Smart Band 10 прямо з iPhone.**
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: All rights reserved](https://img.shields.io/badge/license-All%20rights%20reserved-lightgrey.svg)](LICENSE)
 ![iOS 16+](https://img.shields.io/badge/iOS-16%2B-black?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-5.9-orange?logo=swift)
 [![Build IPA](https://github.com/hunt2121/iosmiface/actions/workflows/build.yml/badge.svg)](https://github.com/hunt2121/iosmiface/actions/workflows/build.yml)
@@ -57,7 +57,7 @@ BandFace поки немає в App Store, тож його встановлюю�
 
 ## Як це працює
 
-Протокол Bluetooth винесено в окремий Swift-пакет **[BandFaceKit](BandFaceKit)** (MIT). Його написано з нуля за текстовим описом протоколу без коду й уточнено за записами обміну самого браслета:
+Протокол Bluetooth винесено в окремий Swift-пакет **[BandFaceKit](BandFaceKit)**. Його написано з нуля за текстовим описом протоколу без коду й уточнено за записами обміну самого браслета:
 
 - кадри поверх GATT-сервісу `FE95` (TX `0x5F`, RX `0x5E`), CRC-16, підтвердження кожного кадру;
 - відкриття сесії й автентифікація ключем браслета (HKDF/HMAC-SHA256, AES-CCM, AES-CTR);
@@ -75,14 +75,14 @@ open BandFace.xcodeproj
 
 ```
 Sources/            застосунок iOS (SwiftUI)
-BandFaceKit/        бібліотека протоколу (Swift-пакет, MIT)
+BandFaceKit/        бібліотека протоколу (Swift-пакет)
 .github/workflows/  CI: тести бібліотеки й непідписаний IPA
 ```
 
 ## Ліцензія
 
-- **BandFace** — [MIT](LICENSE).
-- **BandFaceKit** — [MIT](BandFaceKit/LICENSE).
+- **BandFace** — [усі права захищено](LICENSE).
+- **BandFaceKit** — [усі права захищено](BandFaceKit/LICENSE).
 - Застосунок використовує лише системні фреймворки Apple (SwiftUI, CoreBluetooth, CryptoKit, CommonCrypto, SQLite); сторонніх залежностей немає.
 - Версії до переходу на BandFaceKit (історія git до коміту `67755ea`) містили код, перенесений із Gadgetbridge, і лишаються під **AGPL-3.0**.
 - Файли циферблатів належать їхнім авторам. Встановлюйте лише ті, які маєте право використовувати.

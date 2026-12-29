@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-BandFace
 # Значки Windows: квадратні, без заокруглення, з рендера tools/icon_glass/combos.py (гілка main, макети win-L і win-D, 2048 px).
 # app.ico — темний: файл програми й темна тема Windows; app-light.ico — світлий: вікно й панель завдань у світлій темі.
 # Запуск: python tools/make_ico.py <win-L.png> <win-D.png>  → Assets/ (16…256 px). Попередній значок: tools/icon-old/app.ico

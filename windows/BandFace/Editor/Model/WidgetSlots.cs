@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Віджети (кілька шарів одним блоком: розташування, вирівнювання, проміжок, дія при натисканні)
 // і слоти (місце на циферблаті, де віджет вибирають на браслеті). Формат — як в офіційних циферблатах:
 // <Widget widgetName jumpApp w h flex_direction justify_content align_items gap> з <Item ref x y>,

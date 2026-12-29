@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Мінімальний JSON без зайвих бібліотек: розбір (об'єкт → Dictionary, масив → List, число → double) і запис.
 
 using System;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Превʼю циферблата на екрані браслета через наш міні-застосунок (порт BandPreview.swift). Показ іде у спільній сесії
 // BandLink як фонова дія: будь-яка дія користувача перериває передачу картинки між повідомленнями.
 using System;

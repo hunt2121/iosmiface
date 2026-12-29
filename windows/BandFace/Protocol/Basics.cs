@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Протокол встановлення циферблатів на Xiaomi Smart Band 10 (порт BandFaceKit).
 using System;
 using System.IO;

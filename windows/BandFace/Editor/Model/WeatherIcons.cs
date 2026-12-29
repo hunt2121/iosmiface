@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Значки погоди за кодом (weatherCurrentWeather): повний список кодів, типові значки (Editor/Weather/wx_<код>.png),
 // вмикання, вимикання й заміна. У циферблат ідуть лише ввімкнені; свої картинки (і вимкнених теж) лежать
 // у проєкті (weather.json + weather/*.png) — компілятор їх не бере, бо на них немає посилань.

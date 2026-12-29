@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Стилі циферблата: кожен стиль — тема (екран), за якою може йти її власний «Завжди на екрані» (тема type="AOD").
 // Порядок тем у файлі: стиль 1, [AOD стилю 1], стиль 2, [AOD стилю 2]… — так його читають браслет, Studio й BandFace.
 

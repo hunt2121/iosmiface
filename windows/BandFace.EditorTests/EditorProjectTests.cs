@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Швидкість редактора на Windows: ліниве читання files/, збирання .bin на копії проєкту в окремому потоці.
 // Головна вимога — .bin байт-в-байт той самий, що й у повністю завантаженого проєкту.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;

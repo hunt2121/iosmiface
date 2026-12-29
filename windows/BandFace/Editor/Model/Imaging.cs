@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Перетворення між RGBA (без розмноження на альфу, як у компіляторі) і картинками WPF; малювання в RGBA.
 
 using System;

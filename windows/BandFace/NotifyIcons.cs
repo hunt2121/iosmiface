@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Значки застосунків для сповіщень на пристрої.
 // Значок береться з самого сповіщення Windows (логотип програми) і зберігається в %LocalAppData%\BandFace\icons.
 // Обмін з пристроєм: він питає «є значок для пакета?» (7/16) → відповідаємо 7/15 з назвою пакета →

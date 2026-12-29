@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // «Схід і захід»: проєкт із цим елементом збирається в .bin, а в проєкті редактора лишається один слот.
 
 using System;

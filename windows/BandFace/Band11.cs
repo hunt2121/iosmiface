@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Band 11 у Windows працює лише каналом Serial Port (звичайний Bluetooth), без BLE.
 // Канал відкривається на час дії й одразу закривається (BandLink, IBandPort): якщо Bluetooth зникає, коли канал відкритий, браслет
 // зависає й на виклики більше не відповідає (журнал 25 грудня), а закритому каналу обривати нічого. Так само працює Band Link.

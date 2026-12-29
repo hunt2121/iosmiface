@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-BandFace
 // Сповіщення на пристрій: вітання при підключенні та пересилання сповіщень Windows (WhatsApp, Telegram, інші).
 // Надсилаються у спільній сесії (BandLink), по черзі з рештою дій.
 
