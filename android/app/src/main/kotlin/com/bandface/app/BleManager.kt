@@ -31,11 +31,10 @@ data class FoundDevice(val name: String, val address: String) {
 }
 
 /** Способи підключення. Кожен діє лише сам, без переходу на інший; USUAL — той, що був досі (класичний, потім BLE).
- *  SERIAL — той, що пройшов увесь шлях на Band 11 поруч із Mi Fitness (журнал 29 грудня): канал 1101, часті повтори, канал лишається відкритим.
  *  port: канал класичного Bluetooth відкривається на час дії й одразу закривається, першим іде запит версії (як у Windows) */
 enum class Route(val title: Int, val port: Boolean = false) {
     USUAL(R.string.route_usual),
-    SERIAL(R.string.route_serial),
+    SERIAL(R.string.route_serial, true),
     SERIAL_OPEN(R.string.route_serial_open, true),
     FE95(R.string.route_fe95, true),
     OTHER(R.string.route_other, true),
@@ -172,8 +171,7 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
     suspend fun connect(address: String, route: Route) {
         when (route) {
             Route.USUAL -> connectUsual(address)
-            Route.SERIAL -> connectSerial(address)
-            Route.SERIAL_OPEN, Route.FE95, Route.OTHER -> {
+            Route.SERIAL, Route.SERIAL_OPEN, Route.FE95, Route.OTHER -> {
                 val device = bondedDevice(address) ?: throw BandError(ErrorKind.NOT_CONNECTED, "not paired")
                 if (!connectSpp(device, route)) throw BandError(ErrorKind.NOT_CONNECTED, "spp")
                 write(byteArrayOf(0xBA.toByte(), 0xDC.toByte(), 0xFE.toByte(), 0, 0xC0.toByte(), 3, 0, 0, 0, 0, 0xEF.toByte()))
@@ -185,22 +183,20 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
         }
     }
 
-    /** Поки каналом користується Mi Fitness, браслет відмовляє одразу, але за секунду-дві виклик часто вдається:
-     *  дзвонимо з різними паузами до 25 с */
-    private suspend fun connectSerial(address: String) {
-        val device = bondedDevice(address) ?: throw BandError(ErrorKind.NOT_CONNECTED, "not paired")
+    /** Поки каналом користується Mi Fitness, браслет відмовляє одразу, але за секунду-дві той самий виклик часто вдається
+     *  (журнал 29 грудня, Band 11): повторюємо його з різними паузами до 25 с */
+    private suspend fun callAgain(device: BluetoothDevice): Boolean {
         val began = System.nanoTime()
         fun ms() = (System.nanoTime() - began) / 1_000_000
         val pauses = longArrayOf(300, 700, 1_000, 1_500)
         var n = 0
         while (true) {
-            if (connectSpp(device, Route.SERIAL)) { log("spp: виклик ${n + 1}, ${ms()} мс"); return }
+            // перша спроба — усі канали, далі лише fe95 і 1101: саме так циферблат і встановився
+            if (connectSpp(device, Route.USUAL, all = n == 0)) { log("spp: виклик ${n + 1}, ${ms()} мс"); return true }
             val pause = pauses[n++ % pauses.size]
-            if (ms() + pause > 25_000) break
+            if (ms() + pause > 25_000) { log("spp: $n викликів без успіху"); return false }
             kotlinx.coroutines.delay(pause)
         }
-        log("spp: $n викликів без успіху")
-        throw BandError(ErrorKind.NOT_CONNECTED, "spp")
     }
 
     private fun bondedDevice(address: String) =
@@ -209,7 +205,7 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
     private suspend fun connectUsual(address: String) {
         // спарений браслет — спершу класичний Bluetooth (так з'єднаний Mi Fitness), потім BLE
         val paired = bondedDevice(address)
-        if (paired != null && connectSpp(paired, Route.USUAL)) return
+        if (paired != null && callAgain(paired)) return
         var last: BandError? = null
         for (attempt in 1..3) {
             try {
@@ -259,7 +255,7 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
             runCatching { adapter?.getRemoteLeDevice(address, BluetoothDevice.ADDRESS_TYPE_RANDOM) }.getOrNull()
         else null
 
-    private suspend fun connectSpp(device: BluetoothDevice, route: Route): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    private suspend fun connectSpp(device: BluetoothDevice, route: Route, all: Boolean = true): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         disconnect()
         runCatching { adapter?.cancelDiscovery() }
         val known = runCatching { device.uuids?.map { it.uuid } }.getOrNull().orEmpty()
@@ -271,7 +267,7 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
             Route.SERIAL, Route.SERIAL_OPEN -> listOf(sppUuids[1])
             Route.FE95 -> listOf(sppUuids[0])
             Route.OTHER -> others - sppUuids.toSet()
-            else -> sppUuids + others
+            else -> if (all) sppUuids + others else sppUuids
         }.distinct()
         for (uuid in candidates) {
             coroutineContext.ensureActive()
