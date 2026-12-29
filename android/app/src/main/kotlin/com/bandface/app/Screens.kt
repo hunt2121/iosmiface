@@ -69,20 +69,21 @@ fun App(vm: MainViewModel) {
         BackHandler(page == null && tab != 0) { tab = 0 }
         val open = page.takeIf { tab == 3 }
         key(tab, open) {
-            val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+            val scroll = TopAppBarDefaults.pinnedScrollBehavior()
             val title = when { open == Page.KEY -> R.string.tab_key; open == Page.LOG -> R.string.tab_log; open == Page.ROUTES -> R.string.routes; tab == 0 -> R.string.tab_home; else -> R.string.settings }
             Scaffold(
                 Modifier.nestedScroll(scroll.nestedScrollConnection),
                 containerColor = scheme.surfaceContainer,
                 topBar = {
-                    LargeFlexibleTopAppBar(
-                        title = { Text(stringResource(title), maxLines = 1) },
+                    // закріплений угорі: на головних сторінках текст середнього розміру, на внутрішніх — звичайного
+                    TopAppBar(
+                        title = { Text(stringResource(title), maxLines = 1, style = if (open == null) MaterialTheme.typography.headlineMediumEmphasized else LocalTextStyle.current) },
                         navigationIcon = {
                             if (open != null) FilledTonalIconButton({ page = null }, IconButtonDefaults.shapes(), Modifier.padding(start = 8.dp)) {
                                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), Modifier.size(24.dp))
                             }
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surfaceContainer, scrolledContainerColor = scheme.surfaceContainer),
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surfaceContainer, scrolledContainerColor = scheme.surfaceContainerHighest),
                         scrollBehavior = scroll,
                     )
                 },
