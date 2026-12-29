@@ -89,19 +89,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val ble = BleManager(app) { addLog(it) }
     private var job: Job? = null
-    private val revived = ArrayDeque<Long>()
-    /** Канал між діями перехопив Mi Fitness: підключаємося знову. Він пробує через 2, 4 і 8 секунд і затихає,
-     *  тому п'ять повернень за хвилину; якщо не допомогло, чесно «не підключено» */
-    private val lost: () -> Unit = {
-        viewModelScope.launch {
-            if (connectedName == null || busy || ble.isConnected) return@launch
-            connectedName = null
-            bandInfo = null
-            val now = System.nanoTime() / 1_000_000
-            while (revived.isNotEmpty() && now - revived.first() > 60_000) revived.removeFirst()
-            if (!away && !userDisconnected && revived.size < 5) { revived.addLast(now); target?.let { connect(it) } }
+    /** Тримає канал у фоні. Mi Fitness забирає його через 2, 4 і 8 секунд після нас і затихає; ми щоразу одразу
+     *  підключаємося знову, а на екрані лишається «Підключено». «Не підключено» — лише коли браслет справді не відповідає */
+    private var keeper: Job? = null
+    private val losses = ArrayDeque<Long>()
+    private val lost: () -> Unit = { viewModelScope.launch { keep() } }
+
+    private fun keep() {
+        if (connectedName == null || busy || away || ble.isConnected || keeper?.isActive == true) return
+        val band = target ?: return
+        keeper = viewModelScope.launch {
+            var failed = 0
+            while (!ble.isConnected) {
+                val now = System.nanoTime() / 1_000_000
+                while (losses.isNotEmpty() && now - losses.first() > 60_000) losses.removeFirst()
+                losses.addLast(now)
+                if (losses.size > 10) kotlinx.coroutines.delay(3_000)   // не змагаємося без упину
+                try { ble.open(band, route) } catch (e: BandError) {
+                    addLog("фон: $e")
+                    if (++failed == 2 || e.detail == "off") {
+                        connectedName = null
+                        bandInfo = null
+                        bandError = describe(e)
+                        return@launch
+                    }
+                }
+            }
+            addLog("фон: зв'язок повернуто")
         }
     }
+
     private val time = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     private val logStore = LogFile(app)
@@ -190,6 +207,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (picking) return
         away = true
         if (connecting != null) job?.cancel() else if (busy) return
+        keeper?.cancel()
         ble.disconnect()
         connectedName = null
     }
@@ -199,6 +217,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (busy) return
         if (target == null) ble.bonded().firstOrNull()?.let { choose(it) }
         val d = target ?: return
+        keeper?.cancel()
         ble.disconnect()
         connectedName = null
         chosen = r
@@ -221,6 +240,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             busy = true
             connecting = d.name
+            keeper?.join()
             choose(ble.bonded().firstOrNull { it.address == d.address } ?: d)
             began = System.nanoTime()
             step(0)
@@ -243,7 +263,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 connecting = null
                 busy = false
                 routeResults[route]?.let { routeResults[route] = it.copy(running = false) }
-                if (away) { ble.disconnect(); connectedName = null } else if (!ble.isConnected) lost()
+                if (away) { ble.disconnect(); connectedName = null } else keep()
             }
         }
     }
@@ -253,7 +273,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun <T> withBand(action: suspend (BandSession) -> T): T {
         var last: Exception? = null
         var silent = 0
-        for (attempt in 1..8) {
+        for (attempt in 1..30) {
             val session = BandSession(ble, SessionConfig().apply { if (devMode) log = { addLog(it) } })
             var broken = false
             try {
@@ -265,10 +285,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: BandError) {
                 last = e
                 // до браслета не додзвонились (усі повтори вже були) або він сам відмовив — повторювати нема чого
-                val again = e.kind == ErrorKind.DISCONNECTED || e.kind == ErrorKind.TIMEOUT || e.kind == ErrorKind.SESSION_OPEN_FAILED
+                val again = (attempt > 1 && (e.detail == "busy" || e.detail == "silent")) || e.kind == ErrorKind.DISCONNECTED || e.kind == ErrorKind.TIMEOUT || e.kind == ErrorKind.SESSION_OPEN_FAILED
                 // обрив від Mi Fitness минає сам, а мовчання браслета довго перевіряти нема чого
                 if (e.kind != ErrorKind.DISCONNECTED) silent++
-                if (!again || attempt == 8 || silent == 3) throw e
+                if (!again || attempt == 30 || silent == 3) throw e
                 addLog("зв'язок перервано, спроба ${attempt + 1}: $e")
                 broken = true
             } finally {
@@ -286,7 +306,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         session.dispose()
     }
 
-    fun cancelConnect() { userDisconnected = true; job?.cancel(); ble.disconnect(); connectedName = null }
+    fun cancelConnect() { userDisconnected = true; job?.cancel(); keeper?.cancel(); ble.disconnect(); connectedName = null }
 
     fun pickFace(uri: Uri) {
         try {
@@ -312,7 +332,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun disconnect() { userDisconnected = true; ble.disconnect(); connectedName = null; bandInfo = null; listBonded() }
+    fun disconnect() { userDisconnected = true; keeper?.cancel(); ble.disconnect(); connectedName = null; bandInfo = null; listBonded() }
 
     /** Як в iOS: вхід ключем і заряд — одразу видно, чи ключ підходить. Не той ключ — браслет усе одно підключено */
     private suspend fun checkBand() {
@@ -402,14 +422,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 var already = false
                 var sent = false
+                var all = 0
+                var done = 0
                 addLog("== ${s(R.string.install)}: ${s(route.title)}, ${target?.name}, ${fileName ?: f.id}, ${f.size} байт")
                 began = System.nanoTime()
+                keeper?.join()   // фон саме повертає канал — ним і скористаємося
                 withBand { session -> installer.install(f, key, session) { phase ->
                     when (phase) {
                         is InstallPhase.Uploading -> {
                             sent = true
-                            if (phase.total > 0) progress = phase.sent.toFloat() / phase.total
-                            progressText = s(R.string.progress, phase.sent, phase.total)
+                            // після обриву браслет просить лише решту файла; смуга ніколи не відступає
+                            all = maxOf(all, phase.total)
+                            done = maxOf(done, all - phase.total + phase.sent)
+                            if (all > 0) progress = done.toFloat() / all
+                            progressText = s(R.string.progress, done, all)
                         }
                         is InstallPhase.Done -> already = phase.alreadyInstalled && !sent
                         else -> Unit
@@ -426,7 +452,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 addLog(status ?: "")
                 progress = null
                 busy = false
-                if (away) { ble.disconnect(); connectedName = null } else if (!ble.isConnected) lost()
+                if (away) { ble.disconnect(); connectedName = null } else keep()
             }
         }
     }
