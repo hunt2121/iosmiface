@@ -292,10 +292,11 @@ private fun SettingsTab(vm: MainViewModel, open: (Page) -> Unit) {
     }
 }
 
-/** Вікно вибору файлів, відкрите одразу в «Завантаженнях» */
-private object PickFromDownloads : ActivityResultContracts.OpenMultipleDocuments() {
-    override fun createIntent(context: android.content.Context, input: Array<String>) = super.createIntent(context, input)
-        .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload"))
+/** Вікно вибору папки, відкрите одразу на Download/wearablelog */
+private object PickKeyFolder : ActivityResultContracts.OpenDocumentTree() {
+    override fun createIntent(context: android.content.Context, input: Uri?) = super.createIntent(context, input)
+        .addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val start: Uri = Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2Fwearablelog")
 }
 
 @Composable
@@ -305,10 +306,10 @@ private fun KeyPage(vm: MainViewModel) {
         val cookies = r.data?.getStringExtra(LoginActivity.COOKIES)
         if (r.resultCode == android.app.Activity.RESULT_OK && !cookies.isNullOrEmpty()) vm.loadCloud(cookies)
     }
-    val files = rememberLauncherForActivityResult(PickFromDownloads) { vm.loadKeyFiles(it) }
+    val folder = rememberLauncherForActivityResult(PickKeyFolder) { vm.useKeyFolder(it) }
     val ctx = LocalContext.current
     val gray = scheme.onSurfaceVariant
-    Section(stringResource(R.string.key_title), stringResource(R.string.key_note)) {
+    Section(stringResource(R.string.key_title), stringResource(R.string.key_files_note) + "\n\n" + stringResource(R.string.key_note)) {
         Block { Column(Modifier.padding(16.dp)) {
             TextField(vm.keyText, { vm.editKey(it) }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true,
                 shape = TextFieldDefaults.roundedShape, colors = TextFieldDefaults.tonalColors(),
@@ -317,7 +318,9 @@ private fun KeyPage(vm: MainViewModel) {
             Primary(stringResource(if (vm.cloudLoading) R.string.cloud_loading else R.string.xiaomi_login), Modifier.fillMaxWidth(), !vm.cloudLoading) {
                 vm.picking = true; login.launch(Intent(ctx, LoginActivity::class.java))
             }
-            Tonal(stringResource(R.string.key_files), Modifier.fillMaxWidth(), !vm.cloudLoading) { vm.picking = true; files.launch(arrayOf("*/*")) }
+            Tonal(stringResource(R.string.key_files), Modifier.fillMaxWidth(), !vm.cloudLoading) {
+                if (vm.hasKeyFolder) vm.findKey(quiet = false) else { vm.picking = true; folder.launch(PickKeyFolder.start) }
+            }
             Tonal(stringResource(R.string.paste), Modifier.fillMaxWidth()) { vm.pasteKey() }
             // стан ключа: рядок завжди заповнений, як в iOS
             Text(vm.keyLine, Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, minLines = 1,

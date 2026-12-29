@@ -200,6 +200,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun reconnectLast() {
         picking = false
         away = false
+        findKey(quiet = true)
         if (userDisconnected || busy || connectedName != null) return
         val address = prefs.getString("lastDevice", null) ?: return
         if (ble.bonded().isEmpty() && android.os.Build.VERSION.SDK_INT >= 31 &&
@@ -393,29 +394,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Файли, які вивантажив Mi Fitness (журнал або архів): шукаємо ключ у них. Самі файли нікуди не копіюються */
-    fun loadKeyFiles(uris: List<Uri>) {
-        if (uris.isEmpty()) return
+    private val keyFolder = KeyFolder(app)
+    /** Папку журналів Mi Fitness уже вибрано: ключ шукаємо в ній без вікна вибору */
+    val hasKeyFolder: Boolean get() = keyFolder.saved != null
+
+    fun useKeyFolder(tree: Uri?) {
+        if (tree == null) return
+        runCatching { keyFolder.remember(tree) }.onFailure { addLog("key folder: $it") }
+        findKey(quiet = false)
+    }
+
+    /** Ключ із журналів Mi Fitness, як в iOS. quiet — повернулися в застосунок: дивимось лише, чи з'явилися новіші файли */
+    fun findKey(quiet: Boolean) {
+        val tree = keyFolder.saved ?: return
+        if (cloudLoading) return
         viewModelScope.launch {
             cloudLoading = true
-            keyMessage = s(R.string.key_searching)
-            keyMessageIsError = false
+            if (!quiet) { keyMessage = s(R.string.key_searching); keyMessageIsError = false }
             try {
-                val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    uris.flatMap { uri -> ctx.contentResolver.openInputStream(uri)?.use { com.bandface.kit.KeyFile.scan(it) } ?: emptyList() }
-                }.map { CloudDevice(it.name, "", it.key, it.mac) }
-                addLog("key files: ${uris.size}, ключів ${list.size}, з адресою ${list.count { it.mac.isNotEmpty() }}")
-                if (list.isEmpty()) { keyMessage = s(R.string.key_not_found); keyMessageIsError = true }
+                val tail = Regex(" ([0-9A-Fa-f]{4})$").find(connectedName ?: target?.name ?: "")?.groupValues?.get(1)?.lowercase()
+                val seen = prefs.getLong("keyFilesAt", 0)
+                val (newest, list) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val files = keyFolder.files(tree)
+                    val time = files.firstOrNull()?.time ?: 0
+                    time to if (quiet && time <= seen) null
+                    else keyFolder.keys(files) { tail != null && it.mac.replace(":", "").lowercase().endsWith(tail) }.map { CloudDevice(it.name, "", it.key, it.mac) }
+                }
+                if (list == null) return@launch
+                prefs.edit().putLong("keyFilesAt", newest).apply()
+                addLog("ключі з файлів: ${list.size}, з адресою ${list.count { it.mac.isNotEmpty() }}")
+                if (list.isEmpty()) { if (!quiet) { keyFolder.forget(); keyMessage = s(R.string.key_files_empty); keyMessageIsError = true } }
                 else {
                     cloudDevices = list
                     val d = keyDevice() ?: list[0]
                     editKey(d.key)
                     keyMessage = if (d.name.isEmpty()) s(R.string.key_found) else s(R.string.key_found_for, d.name)
+                    keyMessageIsError = false
                 }
             } catch (e: Exception) {
-                addLog("key files: $e")
-                keyMessage = s(R.string.key_file_failed)
-                keyMessageIsError = true
+                addLog("ключі з файлів: $e")
+                if (!quiet) { keyMessage = s(R.string.key_files_empty); keyMessageIsError = true }
             } finally {
                 cloudLoading = false
             }

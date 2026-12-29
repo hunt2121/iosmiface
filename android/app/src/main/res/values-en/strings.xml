@@ -104,6 +104,7 @@
     <string name="route_open">Classic, unsecured</string>
     <string name="route_hold">Always connected</string>
     <string name="band_waiting">The band is not responding, still trying</string>
-    <string name="key_files">Find in Mi Fitness files</string>
-    <string name="key_file_failed">Could not read the file</string>
+    <string name="key_files">Find in Mi Fitness</string>
+    <string name="key_files_empty">Key not found. In Mi Fitness, tap the icon on the “About this app” page several times and try again</string>
+    <string name="key_files_note">To get the key from Mi Fitness, tap the icon on its “About this app” page several times. Then tap “Find in Mi Fitness” and allow access to the wearablelog folder once.</string>
 </resources>
