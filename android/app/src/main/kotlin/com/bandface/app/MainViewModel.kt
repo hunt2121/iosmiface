@@ -17,7 +17,6 @@ import com.bandface.app.face.FacePreview
 import com.bandface.app.face.FacePreviews
 import com.bandface.kit.BandError
 import com.bandface.kit.BandSession
-import com.bandface.kit.Command
 import com.bandface.kit.ErrorKind
 import com.bandface.kit.FaceFile
 import com.bandface.kit.Hex
@@ -26,9 +25,14 @@ import com.bandface.kit.ProtoWriter
 import com.bandface.kit.SessionConfig
 import com.bandface.kit.WatchfaceInstaller
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -36,7 +40,7 @@ import java.util.Locale
 
 private val HEX32 = Regex("(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])")
 
-class MainViewModel(app: Application) : AndroidViewModel(app) {
+class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
     private val prefs = app.getSharedPreferences("bandface", 0)
     private val ctx = app
 
@@ -76,8 +80,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var target by mutableStateOf(prefs.getString("target", null)?.let { FoundDevice(prefs.getString("targetName", null) ?: it, it) })
     /** Застосунок згорнули під час підключення: відпустити браслет, щойно воно скінчиться */
     private var away = false
-    /** Після підключення: ключ підходить і заряд, або чому ні */
-    var bandInfo by mutableStateOf<String?>(null)
+    /** Під назвою браслета — лише коли щось не так: ключ не підходить чи браслет мовчить */
+    var bandNote by mutableStateOf<String?>(null)
 
     val versionLabel: String = runCatching {
         val i = app.packageManager.getPackageInfo(app.packageName, 0)
@@ -90,6 +94,70 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var session: BandSession? = null
     /** Ключ, з яким увійшли в сеанс */
     private var sessionKey: ByteArray? = null
+    /** Ключ, який браслет не прийняв: у фоні з ним більше не входимо */
+    private var refused: ByteArray? = null
+
+    /** Дії з браслетом — по одній: встановлення, меню, фонові запити, повернення зв'язку */
+    private val lane = Mutex()
+    private val actions = SupervisorJob()
+    override val work = CoroutineScope(Dispatchers.Main.immediate + actions)
+    /** Скільки дій з меню зараз виконується: доки вони тривають, браслет не відпускаємо */
+    private var acting = 0
+    val bandPreview = BandPreview(app, this)
+    val bandFaces = BandFaces(app, viewModelScope, this)
+
+    override suspend fun <T> act(action: suspend (BandSession) -> T): T {
+        val key = authKey() ?: throw BandError(ErrorKind.INVALID_AUTH_KEY)
+        acting++
+        bandPreview.interrupt()
+        try {
+            return withBand(key, 3) { s, _ -> action(s!!) }
+        } catch (e: BandError) {
+            // зв'язок так і не повернувся: далі його повертає фон
+            if (session?.isReady != true) restore()
+            throw e
+        } finally {
+            acting--
+            if (away && acting == 0 && !busy) { hangUp(); gone() }
+        }
+    }
+
+    override suspend fun <T : Any> quiet(action: suspend (BandSession) -> T): T? = lane.withLock {
+        val key = authKey()
+        if (key == null || key.contentEquals(refused) || !ble.isConnected || connectedName == null) return null
+        try { login(key)?.let { action(it) } }
+        catch (e: BandError) {
+            addLog("фон: $e")
+            if (e.kind == ErrorKind.AUTH_KEY_MISMATCH) bandNote = describe(e)
+            // браслет мовчить — сеансу на ньому вже немає: повертаємо канал
+            else if (e.kind == ErrorKind.TIMEOUT || e.kind == ErrorKind.SESSION_OPEN_FAILED) restore()
+            null
+        }
+    }
+
+    private fun restore() { ble.disconnect(); bandPreview.lost(); keep() }
+
+    /** Зв'язок з браслетом є: те, що показує меню, і прев'ю на браслеті */
+    private fun ready(d: FoundDevice) { bandFaces.connected(d.address, d.name); bandPreview.connected(d.address) }
+    private fun gone() { connectedName = null; bandFaces.gone(); bandPreview.lost() }
+
+    /** Чому дію з меню зараз не можна почати; null — можна */
+    private fun obstacle(): String? = when {
+        !keyValid -> s(R.string.key_first)
+        connectedName == null -> s(R.string.err_connect)
+        busy -> s(R.string.wait_install)
+        else -> null
+    }
+    /** Помилка дії з меню — окремим вікном */
+    var menuError by mutableStateOf<String?>(null)
+    private fun menu(action: suspend () -> String?) { menuError = obstacle(); if (menuError == null) work.launch { menuError = action() } }
+    fun selectFace(id: String) = menu { bandPreview.pause(); bandFaces.select(id) }
+    fun deleteFace(id: String) = menu { bandFaces.delete(id) }
+    /** Вимкнути можна й без браслета: застосунок приберемо, коли підключиться */
+    fun showPreviews(on: Boolean) { if (on || connectedName != null) menu { bandPreview.setEnabled(on) } else viewModelScope.launch { bandPreview.setEnabled(false) } }
+
+    /** Що зараз показувати на браслеті: вигляд вибраного файла, якщо цього циферблата там ще немає */
+    val bandLook: FacePreview? get() = preview?.takeIf { bandPreview.enabled && bandFaces.read && face?.id.let { it != null && it !in bandFaces.ids } }
 
     /** «Постійне підключення»: Mi Fitness забирає канал, ми одразу повертаємо його у фоні й знову входимо, без ліміту спроб.
      *  На екрані лишається «Підключено»; якщо браслет мовчить, про це каже рядок під назвою, а спроби тривають */
@@ -98,19 +166,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val HOLD_PAUSE_MS = 250L
     private fun keep() {
         if (connectedName == null || busy || away || ble.isConnected || keeper?.isActive == true) return
-        val info = bandInfo
+        val note = bandNote
         keeper = viewModelScope.launch {
             while (true) {
                 try {
-                    login(authKey())
-                    bandInfo = info
+                    lane.withLock { login(authKey()) }
+                    bandNote = note
                     addLog("фон: зв'язок повернуто")
+                    bandFaces.restored()
+                    target?.let { bandPreview.connected(it.address) }
                     return@launch
                 } catch (e: BandError) {
                     addLog("фон: $e")
                     // ключ не підходить — повторювати вхід марно, канал лишаємо
-                    if (e.kind == ErrorKind.AUTH_KEY_MISMATCH) { bandInfo = describe(e); return@launch }
-                    if (e.kind == ErrorKind.NOT_CONNECTED) bandInfo = if (e.detail == "off") s(R.string.bluetooth_off) else s(R.string.band_waiting)
+                    if (e.kind == ErrorKind.AUTH_KEY_MISMATCH) { bandNote = describe(e); return@launch }
+                    if (e.kind == ErrorKind.NOT_CONNECTED) bandNote = if (e.detail == "off") s(R.string.bluetooth_off) else s(R.string.band_waiting)
                     ble.disconnect()
                     kotlinx.coroutines.delay(HOLD_PAUSE_MS)
                 }
@@ -134,8 +204,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             fresh.open()
             if (key == null) return null
-            fresh.authenticate(key, "Android", "UK", phoneInfo())
+            try { fresh.authenticate(key, "Android", "UK", phoneInfo()) }
+            catch (e: BandError) { if (e.kind == ErrorKind.AUTH_KEY_MISMATCH) refused = key; throw e }
             sessionKey = key
+            refused = null
             ok = true
             return fresh
         } finally {
@@ -153,9 +225,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Відпустити браслет. Відкритий сеанс спершу закриваємо, як належить; під час дії канал просто обривається */
     private var leaving: Job? = null
     private fun hangUp() {
+        actions.cancelChildren()
         val old = session
         if (busy || keeper?.isActive == true || old == null || !old.isReady) { keeper?.cancel(); ble.disconnect(); return }
-        leaving = viewModelScope.launch { endSession(); ble.disconnect() }
+        leaving = viewModelScope.launch { lane.withLock { runCatching { bandPreview.bye(old) }; endSession() }; ble.disconnect() }
     }
 
     private val time = SimpleDateFormat("HH:mm:ss", Locale.US)
@@ -167,8 +240,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         addLog("== BandFace $versionLabel, ${SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())}, Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}")
         ble.onFound = { d -> if (devices.none { it.address == d.address }) devices.add(d) }
         ble.onData = { session?.receive(it) }
-        ble.onDisconnect = { session?.connectionLost(); viewModelScope.launch { keep() } }
+        ble.onDisconnect = { session?.connectionLost(); viewModelScope.launch { bandPreview.lost(); keep() } }
         listBonded()
+        val last = prefs.getString("lastDevice", null)
+        bandFaces.start(last, prefs.getString("lastName", null))
+        bandPreview.start(last)
     }
 
     private fun listBonded() = ble.bonded().forEach { d -> if (devices.none { it.address == d.address }) devices.add(label(d)) }
@@ -204,6 +280,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun editKey(text: String) {
         keyText = text.trim()
         prefs.edit().putString("key", keyText).apply()
+        if (keyValid && connectedName != null && !busy) { bandNote = null; target?.let { ready(it) } }
         if (cloudDevices.none { it.key == keyText.lowercase() }) keyMessage = null
     }
 
@@ -214,7 +291,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (m != null) editKey(m.value.lowercase()) else { keyMessage = s(R.string.key_not_found); keyMessageIsError = true }
     }
 
-    fun addLog(text: String) {
+    override fun addLog(text: String) {
         val line = "${time.format(Date())}  $text"
         logStore.add(line)
         viewModelScope.launch { log.add(line) }
@@ -248,9 +325,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         stopScan()
         if (picking) return
         away = true
-        if (connecting != null) job?.cancel() else if (busy) return
+        if (connecting != null) job?.cancel() else if (busy || acting > 0) return
         hangUp()
-        connectedName = null
+        gone()
     }
 
     fun choose(d: FoundDevice) {
@@ -268,7 +345,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             keeper?.join()
             choose(ble.bonded().firstOrNull { it.address == d.address } ?: d)
             addLog("== ${target?.name}")
-            bandInfo = null
+            bandNote = null
             bandError = null
             try {
                 checkBand()
@@ -276,6 +353,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 connectedName = target?.name
                 prefs.edit().putString("lastDevice", d.address).putString("lastName", connectedName).apply()
                 addLog(s(R.string.connected, connectedName ?: ""))
+                if (!away) ready(FoundDevice(connectedName ?: d.name, d.address))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -285,14 +363,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 connecting = null
                 busy = false
-                if (away) { hangUp(); connectedName = null } else keep()
+                if (away) { hangUp(); gone() } else keep()
             }
         }
     }
 
     /** Одна дія з браслетом у спільному сеансі; другий аргумент дії — чи сеанс уже був відкритий.
      *  Якщо зв'язок перехопили посередині, дія починається знову; передачу файла браслет продовжує з того ж місця */
-    private suspend fun <T> withBand(key: ByteArray?, action: suspend (BandSession?, Boolean) -> T): T {
+    private suspend fun <T> withBand(key: ByteArray?, tries: Int = Int.MAX_VALUE, action: suspend (BandSession?, Boolean) -> T): T = lane.withLock { repeated(key, tries, action) }
+
+    private suspend fun <T> repeated(key: ByteArray?, tries: Int, action: suspend (BandSession?, Boolean) -> T): T {
         var attempt = 0
         while (true) {
             attempt++
@@ -305,8 +385,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val cut = e.kind == ErrorKind.DISCONNECTED || e.kind == ErrorKind.TIMEOUT || e.kind == ErrorKind.SESSION_OPEN_FAILED
                 val unreachable = e.kind == ErrorKind.NOT_CONNECTED
                 val again = cut || (unreachable && !away && e.detail != "unpaired" && (attempt > 1 || e.detail != "off"))
-                endSession()
-                if (!again) throw e
+                // відмова міні-застосунку сеансу не псує
+                if (again || e.kind < ErrorKind.APP_REJECTED) endSession()
+                if (!again || attempt >= tries) throw e
                 ble.disconnect()
                 if (unreachable) kotlinx.coroutines.delay(HOLD_PAUSE_MS)
                 addLog("зв'язок перервано, спроба ${attempt + 1}: $e")
@@ -317,7 +398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun cancelConnect() { userDisconnected = true; job?.cancel(); hangUp(); connectedName = null }
+    fun cancelConnect() { userDisconnected = true; job?.cancel(); hangUp(); gone() }
 
     private var pickJob: Job? = null
 
@@ -412,24 +493,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Як в iOS: 289×708 на кожному телефоні, тож файл прев'ю той самий; під густоту екрана картинка масштабується лише під час показу */
     private val previewHeight = 708
 
-    fun disconnect() { userDisconnected = true; job?.cancel(); hangUp(); connectedName = null; bandInfo = null; listBonded() }
+    fun disconnect() { userDisconnected = true; job?.cancel(); hangUp(); gone(); bandNote = null; listBonded() }
 
-    /** Як в iOS: вхід ключем і заряд — одразу видно, чи ключ підходить. Не той ключ — браслет усе одно підключено */
+    /** Вхід ключем: браслет відповів. Не той ключ — браслет усе одно підключено. Список циферблатів і заряд читаються вже після цього */
     private suspend fun checkBand() {
-        val name = target?.name
-        selectKeyFor(name)
-        try {
-            withBand(authKey()) { session, _ ->
-                if (session == null) { bandInfo = s(R.string.band_no_key); return@withBand }
-                val r = runCatching { session.command(Command.batteryRequest(), 3000) }.getOrNull()
-                val level = r?.root?.message(listOf(4, 2, 1))?.varint(1)?.takeIf { it in 0..100 }
-                bandInfo = if (level != null) s(R.string.band_ok_battery, level.toInt()) else s(R.string.band_ok)
-            }
-        } catch (e: BandError) {
+        selectKeyFor(target?.name)
+        refused = null
+        try { withBand(authKey()) { _, _ -> } }
+        catch (e: BandError) {
             if (e.kind != ErrorKind.AUTH_KEY_MISMATCH) throw e
-            bandInfo = describe(e)
+            bandNote = describe(e)
+            addLog(bandNote ?: "")
         }
-        addLog(bandInfo ?: "")
     }
 
     /** Вхід на сайті Xiaomi завершено: беремо браслети з ключами з хмари Mi Fitness */
@@ -544,6 +619,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 var all = 0
                 var done = 0
                 addLog("== ${s(R.string.install)}: ${target?.name}, ${fileName ?: f.id}, ${f.size} байт")
+                bandPreview.pause()
                 keeper?.join()   // фон саме повертає канал — ним і скористаємося
                 val onBand = withBand(key) { session, reused -> installer.install(f, session!!, if (reused) REUSED_TIMEOUT_MS else null) { phase ->
                     when (phase) {
@@ -561,17 +637,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val already = onBand && !sent
                 statusIsError = false
                 status = s(if (already) R.string.done_already else R.string.done_installed)
+                val picture = mainPreview?.image
+                work.launch { bandFaces.installed(f.id, f.name, picture) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 fail(describe(e))
                 addLog("install: $e")
-                if (e is BandError && e.kind == ErrorKind.NOT_CONNECTED) connectedName = null
+                if (e is BandError && e.kind == ErrorKind.NOT_CONNECTED) gone()
             } finally {
                 addLog(status ?: "")
                 progress = null
                 busy = false
-                if (away) { hangUp(); connectedName = null } else keep()
+                if (away) { hangUp(); gone() } else keep()
             }
         }
     }
@@ -588,7 +666,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return w.output
     }
 
-    private fun describe(e: Throwable): String = when (e) {
+    override fun describe(e: Throwable): String = when (e) {
         is BandError -> when (e.kind) {
             ErrorKind.AUTH_KEY_MISMATCH, ErrorKind.NOT_AUTHENTICATED, ErrorKind.INVALID_AUTH_KEY -> s(R.string.err_auth)
             ErrorKind.TIMEOUT, ErrorKind.SESSION_OPEN_FAILED -> s(R.string.err_timeout)
@@ -600,6 +678,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> s(R.string.err_connect)
             }
             ErrorKind.DISCONNECTED, ErrorKind.CANCELLED -> s(R.string.err_disconnected)
+            ErrorKind.APP_REJECTED -> when (e.status) {
+                -1L -> s(R.string.app_busy)
+                -3L -> s(R.string.app_no_space)
+                -4L -> s(R.string.app_low_battery)
+                else -> s(R.string.err_install, e.status.toInt())
+            }
+            ErrorKind.APP_DENIED -> s(R.string.app_denied)
+            ErrorKind.APP_FAILED -> s(R.string.app_failed, e.status.toInt())
+            ErrorKind.APP_UNCONFIRMED -> s(R.string.app_unconfirmed)
+            ErrorKind.APP_NOT_DELETED -> s(R.string.app_not_deleted)
             ErrorKind.INVALID_FACE_FILE, ErrorKind.INVALID_PREVIEW -> s(R.string.err_face)
             ErrorKind.INSTALL_REJECTED, ErrorKind.UPLOAD_REJECTED, ErrorKind.INSTALL_ABORTED ->
                 s(R.string.err_install, e.status.toInt())
@@ -609,6 +697,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        actions.cancel()
         ble.disconnect()
     }
 }

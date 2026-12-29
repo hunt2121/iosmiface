@@ -9,6 +9,8 @@ enum class ErrorKind {
     NOT_AUTHENTICATED, INVALID_AUTH_KEY, AUTH_KEY_MISMATCH, MALFORMED_RESPONSE, MALFORMED_PROTOBUF,
     INSTALL_REJECTED, UPLOAD_REJECTED, INSTALL_ABORTED, ACTIVATION_FAILED, INVALID_FACE_FILE,
     INVALID_PREVIEW, CANCELLED, DISCONNECTED,
+    /** Застосунок на браслеті: відмова (`status`), не дозволив передачу, не підтвердив встановлення чи видалення */
+    APP_REJECTED, APP_DENIED, APP_FAILED, APP_UNCONFIRMED, APP_NOT_DELETED,
 }
 
 /** Помилка бібліотеки. `detail` — технічна причина, `status` — код браслета, якщо він є. */

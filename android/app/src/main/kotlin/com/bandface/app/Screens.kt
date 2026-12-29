@@ -98,6 +98,9 @@ fun App(vm: MainViewModel) {
         BackHandler(page != null) { page = null }
         BackHandler(page == null && tab != 0) { tab = 0 }
         val open = page.takeIf { tab == 3 }
+        // вибраний файл видно на браслеті, поки відкрито Головну
+        val look = if (tab == 0) vm.bandLook else null
+        LaunchedEffect(look) { if (look != null) vm.bandPreview.show(look) else vm.bandPreview.hide() }
         key(tab, open) {
             val scroll = TopAppBarDefaults.pinnedScrollBehavior()
             val title = when { open == Page.KEY -> R.string.tab_key; open == Page.LOG -> R.string.tab_log; tab == 0 -> R.string.tab_home; else -> R.string.settings }
@@ -113,13 +116,14 @@ fun App(vm: MainViewModel) {
                                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), Modifier.size(24.dp))
                             }
                         },
+                        actions = { if (tab == 0) InstalledMenu(vm) },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surfaceContainer, scrolledContainerColor = scheme.surfaceContainerHighest),
                         scrollBehavior = scroll,
                     )
                 },
                 bottomBar = { TabBar(tab, !vm.keyValid) { if (it == tab) page = null; tab = it } },
             ) { inset ->
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inset).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inset).padding(start = 16.dp, end = 16.dp, top = 7.dp, bottom = 24.dp), Arrangement.spacedBy(29.dp)) {
                     when {
                         open == Page.KEY -> KeyPage(vm)
                         open == Page.LOG -> LogPage(vm)
@@ -150,11 +154,11 @@ private fun TabBar(selected: Int, noKey: Boolean, onSelect: (Int) -> Unit) {
     }
 }
 
-/** Розділ: назва, група рядків Material (`SegmentedListItem`), пояснення під нею */
+/** Розділ (від заголовка сторінки й між розділами видно по 32 dp, як в iOS): назва, група рядків Material (`SegmentedListItem`), пояснення під нею */
 @Composable
-private fun Section(title: String, footer: String? = null, footerColor: Color = scheme.onSurfaceVariant, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(title: String, footer: String? = null, footerColor: Color = scheme.onSurfaceVariant, content: @Composable ColumnScope.() -> Unit) = Column {
     Text(title, style = MaterialTheme.typography.titleSmallEmphasized, color = scheme.primary, maxLines = 1,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp))
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap), content = content)
     if (footer != null) Text(footer, style = MaterialTheme.typography.bodyMedium, color = footerColor, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp))
 }
@@ -204,7 +208,7 @@ private fun Primary(text: String, modifier: Modifier = Modifier, enabled: Boolea
     Button(onClick, ButtonDefaults.shapes(), modifier, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(text, maxLines = 1) }
 
 /** «Xiaomi Smart Band 10 E3B4» → «Xiaomi Smart Band 10» */
-private fun model(name: String) = name.replace(Regex(" [0-9A-Fa-f]{4}$"), "")
+internal fun model(name: String) = name.replace(Regex(" [0-9A-Fa-f]{4}$"), "")
 
 @Composable
 private fun HomeTab(vm: MainViewModel, openKey: () -> Unit) {
@@ -225,7 +229,7 @@ private fun DeviceSection(vm: MainViewModel) {
     val connecting = vm.connecting
     val error = vm.bandError
     Section(stringResource(R.string.device),
-        footer = if (name != null) vm.bandInfo else if (error != null) error else null) {
+        footer = if (name != null) vm.bandNote else if (error != null) error else null) {
         when {
             name != null -> Item(0, 1, model(name), leading = { RowIcon(R.drawable.ic_tab_watch, 26.dp, scheme.primary) },
                 trailing = { Disconnect(R.string.disconnect) { vm.disconnect() } })

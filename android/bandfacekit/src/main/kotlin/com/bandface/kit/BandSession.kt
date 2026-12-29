@@ -8,6 +8,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -56,6 +57,11 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
     /** Браслет сам закрив сеанс: далі ним не користуємося */
     @Volatile var closedByBand = false
         private set
+    /** Результат встановлення застосунку (20/2), який браслет надіслав сам: 0 — успіх */
+    @Volatile var appResult: Long? = null
+        private set
+    /** Повідомлення застосунків з браслета (20/x), що прийшли без нашого запиту */
+    private val appEvents = Channel<Command>(64, BufferOverflow.DROP_OLDEST)
     val isReady: Boolean get() = state == SessionState.AUTHENTICATED && !closedByBand
 
     private val parser = FrameParser()
@@ -247,6 +253,35 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
         return request(body, timeoutMs = timeoutMs) { it.type == t && it.subtype == s }
     }
 
+    /** Команда, на яку браслет не відповідає (видалення застосунку, показ прев'ю) */
+    suspend fun send(body: ByteArray) = withContext(dispatcher) {
+        if (state == SessionState.CLOSED) throw BandError(ErrorKind.DISCONNECTED)
+        val k = keys ?: throw BandError(ErrorKind.NOT_AUTHENTICATED)
+        log { "→ cmd ${Command(body).name} (no reply expected)" }
+        writeData(DataPacket(DataChannel.PROTOBUF, DataOpcode.ENCRYPTED, k.encryptCommand(body)))
+    }
+
+    /** Команди поспіль без відповіді: у дорозі не більше `window`, непідтверджені повторюються, як частини файлу.
+     *  false — `isCurrent` сказав, що решта вже не потрібна */
+    suspend fun sendAll(bodies: List<ByteArray>, window: Int, ackTimeoutMs: Long, isCurrent: () -> Boolean): Boolean = withContext(dispatcher) {
+        if (state == SessionState.CLOSED) throw BandError(ErrorKind.DISCONNECTED)
+        val k = keys ?: throw BandError(ErrorKind.NOT_AUTHENTICATED)
+        unacked.clear()
+        installStatus = null
+        for (body in bodies) {
+            ensureActive()
+            waitForFileAcks(window, ackTimeoutMs)
+            if (!isCurrent()) return@withContext false
+            writeData(DataPacket(DataChannel.PROTOBUF, DataOpcode.ENCRYPTED, k.encryptCommand(body)), trackAck = true)
+        }
+        waitForFileAcks(1, ackTimeoutMs)
+        true
+    }
+
+    /** Наступне повідомлення застосунку; null — за `timeoutMs` нічого */
+    suspend fun nextAppEvent(timeoutMs: Long): Command? = withTimeoutOrNull(timeoutMs) { appEvents.receive() }
+    fun clearAppEvents() { while (appEvents.tryReceive().isSuccess) Unit }
+
     private fun failAllWaiters(error: Throwable) {
         val all = waiters.toList()
         waiters.clear()
@@ -272,6 +307,7 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
             unacked.clear()
             unsolicitedSeen.clear()
             installStatus = null
+            appResult = null
             for ((index, part) in parts.withIndex()) {
                 ensureActive()
                 waitForFileAcks(maxOf(config.fileWindow, 1))
@@ -283,13 +319,13 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
             log { "file: all parts confirmed" }
         }
 
-    private suspend fun waitForFileAcks(limit: Int) {
+    private suspend fun waitForFileAcks(limit: Int, timeoutMs: Long = config.fileAckTimeoutMs) {
         var resends = 0
         while (unacked.size >= limit) {
             val status = installStatus
             if (status != null && status != INSTALLED_STATUS) throw BandError(ErrorKind.INSTALL_ABORTED, status = status)
             if (state == SessionState.CLOSED) throw BandError(ErrorKind.DISCONNECTED)
-            if (withTimeoutOrNull(config.fileAckTimeoutMs) { ackSignal.receive() } != null) {
+            if (withTimeoutOrNull(timeoutMs) { ackSignal.receive() } != null) {
                 resends = 0
                 continue
             }
@@ -383,6 +419,9 @@ class BandSession(private val transport: BandTransport, val config: SessionConfi
             installStatus = command.root.varint(listOf(6, 7, 2))
             log { "install status ${installStatus ?: "?"}" }
             ackSignal.trySend(Unit)
+        }
+        if (command.type == Command.APPS) {
+            if (command.subtype == 2L) appResult = command.root.varint(listOf(22, 4, 1))?.toInt()?.toLong() else appEvents.trySend(command)
         }
         val matching = eventWaiters.filter { it.first == command.name }
         eventWaiters.removeAll(matching)

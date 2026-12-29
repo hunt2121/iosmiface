@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
 
     // як в iOS: на екрані — підключаємось до останнього браслета, згорнули — відпускаємо його
     override fun onStart() { super.onStart(); vm.reconnectLast() }
+    override fun onUserInteraction() { super.onUserInteraction(); vm.bandPreview.touched() }
     override fun onStop() { super.onStop(); if (!isChangingConfigurations) vm.release() }
 }
 

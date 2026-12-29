@@ -15,10 +15,11 @@ class Command(body: ByteArray) {
         const val AUTH = 1L
         const val SYSTEM = 2L
         const val WATCHFACE = 4L
+        const val APPS = 20L
         const val DATA_UPLOAD = 22L
         const val UPLOAD_TYPE_WATCHFACE = 16L
 
-        private fun build(type: Long, subtype: Long, fill: (ProtoWriter) -> Unit = {}): ByteArray {
+        internal fun build(type: Long, subtype: Long, fill: (ProtoWriter) -> Unit = {}): ByteArray {
             val w = ProtoWriter()
             w.varint(1, type)
             w.varint(2, subtype)
@@ -79,11 +80,12 @@ class Command(body: ByteArray) {
     }
 }
 
-class WatchfaceEntry(val id: String, val isActive: Boolean, val canDelete: Boolean) {
+/** `name` — як показує браслет, може бути відсутня */
+class WatchfaceEntry(val id: String, val isActive: Boolean, val canDelete: Boolean, val name: String? = null) {
     companion object {
         private fun from(m: ProtoMessage): WatchfaceEntry? {
             val id = m.string(1) ?: return null
-            return WatchfaceEntry(id, m.bool(3) ?: false, m.bool(4) ?: false)
+            return WatchfaceEntry(id, m.bool(3) ?: false, m.bool(4) ?: false, m.string(2))
         }
 
         fun list(command: Command): List<WatchfaceEntry> {
@@ -103,12 +105,10 @@ class UploadResponse(command: Command) {
 }
 
 object FileTransfer {
-    private val streamHeader = bytesOf(0x00, 0x10)
-
-    fun stream(file: ByteArray, md5: ByteArray, resumePosition: Int = 0): ByteArray {
+    fun stream(file: ByteArray, md5: ByteArray, resumePosition: Int = 0, type: Int = 0x10): ByteArray {
         require(md5.size == 16)
         val start = resumePosition.coerceIn(0, file.size)
-        val b = ByteBuilder().bytes(streamHeader).bytes(md5).le32(file.size.toLong()).bytes(file, start, file.size)
+        val b = ByteBuilder().bytes(bytesOf(0x00, type)).bytes(md5).le32(file.size.toLong()).bytes(file, start, file.size)
         val body = b.toByteArray()
         return ByteBuilder().bytes(body).le32(Checksum.crc32(body)).toByteArray()
     }
@@ -130,6 +130,6 @@ object FileTransfer {
         return parts
     }
 
-    fun parts(file: ByteArray, md5: ByteArray, resumePosition: Int, chunkSize: Int): List<ByteArray> =
-        parts(stream(file, md5, resumePosition), chunkSize)
+    fun parts(file: ByteArray, md5: ByteArray, resumePosition: Int, chunkSize: Int, type: Int = 0x10): List<ByteArray> =
+        parts(stream(file, md5, resumePosition, type), chunkSize)
 }
