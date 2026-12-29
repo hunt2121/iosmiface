@@ -1,0 +1,1 @@
+mostrador,pulseira,band 10,band 11,relógio,editor,bluetooth,fitness,mi band,smart band,watch face
