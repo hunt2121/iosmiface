@@ -348,7 +348,7 @@ private fun ColorDot(hex: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Циферблат 96×236 з рамкою 3 dp назовні; форма — CircleShape з бібліотеки. Картинка — піксель у піксель, анімація лише поки екран видно */
+/** Циферблат 96×236 з рамкою 3 dp назовні; форма — CircleShape з бібліотеки. Картинка завжди 289×708, анімація лише поки екран видно */
 @Composable
 private fun FaceCapsule(preview: FacePreview?) =
     Surface(Modifier.size(102.dp, 242.dp), shape = CircleShape, color = scheme.outlineVariant) {
@@ -363,7 +363,7 @@ private fun FaceCapsule(preview: FacePreview?) =
                     // кадр читається тут, тож нова картинка лише перемальовує капсулу
                     val image = preview.animation?.shown ?: still
                     // У деяких циферблатів свої чорні заокруглені кути: щоб їхній край не проступав уздовж рамки, останні 2 пікселі
-                    // біля неї беруть колір трохи глибше (та сама картинка, більша на 4 пікселі з кожного боку), решта — піксель у піксель
+                    // біля неї беруть колір трохи глибше (та сама картинка, більша на 4 пікселі з кожного боку), решта — без змін
                     val rim = 2f
                     face(image, 4)
                     inside.rewind()

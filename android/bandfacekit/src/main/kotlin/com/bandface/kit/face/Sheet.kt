@@ -19,6 +19,8 @@ import kotlin.math.tan
 class Pixels(val width: Int, val height: Int, val argb: IntArray = IntArray(width * height)) {
     /** Рамка видимих пікселів: решта не малюється */
     val visible = Sheet.Area()
+    /** Перший видимий піксель кожного рядка й місце після останнього; порожній рядок — 0, 0 */
+    internal val spans = IntArray(height * 2)
 
     /** Викликати після кожної зміни `argb` */
     fun ready(): Pixels {
@@ -26,8 +28,9 @@ class Pixels(val width: Int, val height: Int, val argb: IntArray = IntArray(widt
         for (y in 0 until height) {
             val at = y * width
             var l = 0; while (l < width && argb[at + l] == 0) l++
-            if (l == width) continue
+            if (l == width) { spans[y * 2] = 0; spans[y * 2 + 1] = 0; continue }
             var r = width; while (argb[at + r - 1] == 0) r--
+            spans[y * 2] = l; spans[y * 2 + 1] = r
             visible.add(l, y, r, y + 1)
         }
         return this
@@ -117,7 +120,7 @@ class Sheet(val width: Int, val height: Int) {
         val l = cx.indexOfFirst { it > 0 }; val u = cy.indexOfFirst { it > 0 }
         if (l < 0 || u < 0) return clip(0, 0, 0, 0, ByteArray(0))
         val r = cx.indexOfLast { it > 0 } + 1; val b = cy.indexOfLast { it > 0 } + 1
-        clip(l, u, r, b, ByteArray((r - l) * (b - u)) { (cx[l + it % (r - l)] * cy[u + it / (r - l)] * 255 shr 16).toByte() })
+        clip(l, u, r, b, ByteArray((r - l) * (b - u)) { ((cx[l + it % (r - l)] * 255 shr 8) * (cy[u + it / (r - l)] * 255 shr 8) / 255).toByte() })
     }
 
     fun clipCircle(x: Double, y: Double, r: Double) {
@@ -142,6 +145,10 @@ class Sheet(val width: Int, val height: Int) {
 
     private fun px(x: Double, y: Double) = s.a * x + s.c * y + s.e
     private fun py(x: Double, y: Double) = s.b * x + s.d * y + s.f
+
+    // iOS зберігає точки контуру 32-бітними дробовими, вісь y — знизу вгору
+    private fun short(x: Double) = x.toFloat().toDouble()
+    private fun up(y: Double) = height - (height - y).toFloat().toDouble()
 
     /** Точки контуру на полотні */
     private class Outline {
@@ -171,14 +178,14 @@ class Sheet(val width: Int, val height: Int) {
         val sign = if (span > 0) 1 else -1
         var left = abs(span); var at = start
         var t0 = Math.toRadians(at)
-        o.add(px(x + r * cos(t0), y + r * sin(t0)), py(x + r * cos(t0), y + r * sin(t0)))
+        o.add(short(px(x + r * cos(t0), y + r * sin(t0))), up(py(x + r * cos(t0), y + r * sin(t0))))
         while (left > 1e-9) {
             val step = min(90.0, left)
             at += step * sign; left -= step
             val t1 = Math.toRadians(at); val k = 4.0 / 3 * tan((t1 - t0) / 4) * r
             val ax = x + r * cos(t0); val ay = y + r * sin(t0); val dx = x + r * cos(t1); val dy = y + r * sin(t1)
             val bx = ax - k * sin(t0); val by = ay + k * cos(t0); val cx = dx + k * sin(t1); val cy = dy - k * cos(t1)
-            curve(o, px(ax, ay), py(ax, ay), px(bx, by), py(bx, by), px(cx, cy), py(cx, cy), px(dx, dy), py(dx, dy), 0)
+            curve(o, short(px(ax, ay)), up(py(ax, ay)), short(px(bx, by)), up(py(bx, by)), short(px(cx, cy)), up(py(cx, cy)), short(px(dx, dy)), up(py(dx, dy)), 0)
             t0 = t1
         }
         if (whole) o.n--   // остання точка — та сама, що перша
@@ -207,6 +214,8 @@ class Sheet(val width: Int, val height: Int) {
         val w = x1 - x0
         if (w <= 0 || high <= low) return clip(0, 0, 0, 0, ByteArray(0))
         val levels = py.copyOf().apply { sort() }
+        var turn = 0L
+        for (i in 0 until n) { val j = if (i + 1 == n) 0 else i + 1; turn += px[i].toLong() * py[j] - px[j].toLong() * py[i] }
         // зміна покриття в рядку зліва направо, подвоєна площа
         val sum = IntArray((w + 2) * (high - low))
         for (i in 0 until n) {
@@ -214,6 +223,8 @@ class Sheet(val width: Int, val height: Int) {
             if (py[i] == py[j]) continue
             val sign = if (py[i] < py[j]) 1 else -1
             val a = if (sign > 0) i else j; val b = if (sign > 0) j else i
+            // край, з якого фігура починається зліва
+            val opens = (sign > 0) == (turn < 0)
             val dx = (px[b] - px[a]).toLong(); val dy = (py[b] - py[a]).toLong()
             val slope = (dx shl BITS) / dy; val back = if (dx == 0L) 0L else (dy shl BITS) / dx
             var y = py[a]; var level = 0
@@ -228,10 +239,14 @@ class Sheet(val width: Int, val height: Int) {
                 var u = 0; var x = from
                 var cell = if (to > from) first else last
                 val way = if (to > from) 1 else -1
+                val loose = opens && next - y != ONE
                 for (step in first..last) {
                     val edge = if (step == last) to else (if (way > 0) cell + 1 else cell) shl BITS
                     val v = if (step == last) next - y else py[a] - y + ((edge - px[a]) * back shr BITS).toInt()
-                    val area = (v - u) * (((cell + 1) shl (BITS + 1)) - x - edge) * sign
+                    var area = (v - u) * (((cell + 1) shl (BITS + 1)) - x - edge)
+                    // у рядку, розрізаному вершиною, iOS відкидає дріб прямокутника ліворуч від кінця відрізка
+                    if (loose) area += 2 * ((v - u) * (edge - (cell shl BITS)) and ONE - 1)
+                    area *= sign
                     val c = min(cell, x1)
                     sum[at + c] += area; sum[at + c + 1] += (v - u) * sign * (2 * ONE) - area
                     u = v; x = edge; cell += way
@@ -265,9 +280,10 @@ class Sheet(val width: Int, val height: Int) {
         }
     }
 
-    private var row = IntArray(0)
-    private var first = IntArray(0)
-    private var second = IntArray(0)
+    // рядок джерела після змішування по вертикалі (з порожнім місцем з обох боків) і точки кожного стовпця полотна
+    private var row = LongArray(0)
+    private var near = IntArray(0)
+    private var far = IntArray(0)
     private var kind = IntArray(0)
 
     /** Картинка лівим верхнім кутом у точці (x, y) */
@@ -285,27 +301,46 @@ class Sheet(val width: Int, val height: Int) {
         touched.add(area.x0, area.y0, area.x1, area.y1)
         if (measuring) return
         val x0 = area.x0; val n = area.x1 - x0; val clip = s.clip
-        if (first.size < n) { first = IntArray(n); second = IntArray(n); kind = IntArray(n) }
-        if (row.size < w) row = IntArray(w)
-        for (i in 0 until n) { val t = tap((x0 + i + 0.5 - left) / s.a); first[i] = (t shr 4).coerceIn(0, w - 1); second[i] = ((t shr 4) + 1).coerceIn(0, w - 1); kind[i] = t and 15 }
+        if (near.size < n) { near = IntArray(n); far = IntArray(n); kind = IntArray(n) }
+        if (row.size < w + 2) row = LongArray(w + 2)
+        val near = near; val far = far; val kind = kind; val row = row; val out = pixels
+        for (i in 0 until n) {
+            val t = tap((x0 + i + 0.5 - left) / s.a); val k = t shr 5; val o = t and 16
+            near[i] = (if (o == 0) k else k + 1).coerceIn(0, w - 1); far[i] = (if (o == 0) k + 1 else k).coerceIn(0, w - 1); kind[i] = t and 15
+        }
         // частково зайнятими бувають лише крайні пікселі
         val l = share(left, right, x0); val r = share(left, right, area.x1 - 1)
         for (oy in area.y0 until area.y1) {
             val t = tap((oy + 0.5 - top) / s.d)
-            val a = (t shr 4).coerceIn(0, h - 1) * w; val b = ((t shr 4) + 1).coerceIn(0, h - 1) * w
-            var any = 0
-            for (i in first[0]..second[n - 1]) { val c = mix(src[a + i], src[b + i], t and 15); row[i] = c; any = any or c }
-            if (any == 0) continue
-            val cy = share(top, bottom, oy)
+            val y0 = (t shr 5).coerceIn(0, h - 1); val y1 = ((t shr 5) + 1).coerceIn(0, h - 1)
+            val a = if (t and 16 == 0) y0 else y1; val b = if (t and 16 == 0) y1 else y0
+            // видима частина двох рядків джерела; рядок із вагою 0 не потрібен
+            var from = p.spans[a * 2]; var to = p.spans[a * 2 + 1]; val g = t and 15
+            if (g != 0) {
+                val bl = p.spans[b * 2]; val br = p.spans[b * 2 + 1]
+                if (br > bl) { if (to > from) { from = min(from, bl); to = max(to, br) } else { from = bl; to = br } }
+            }
+            if (to <= from) continue
+            row[from] = 0; row[to + 1] = 0
+            if (g == 0) for (i in from until to) row[i + 1] = wide(src[a * w + i])
+            else for (i in from until to) { val c = src[a * w + i]; val e = src[b * w + i]; row[i + 1] = if (c == e) wide(c) else blend(wide(c), wide(e), g) }
+            // стовпці полотна, яким ці точки потрібні
+            var i = (floor((from - 1) * s.a + left).toInt() - x0 - 1).coerceIn(0, n)
+            var end = (ceil((to + 1) * s.a + left).toInt() - x0 + 1).coerceIn(0, n)
+            while (i < end && near[i] < from && far[i] < from) i++
+            while (end > i && near[end - 1] >= to && far[end - 1] >= to) end--
+            val cy = share(top, bottom, oy); val whole = part(cy)
             val o = oy * width + x0; val m = if (clip == null) 0 else clip.row(oy) + x0
-            for (i in 0 until n) {
-                val p0 = row[first[i]]; val p1 = row[second[i]]
-                if (p0 or p1 == 0) continue
-                var c = mix(p0, p1, kind[i])
-                val cover = if (i == 0) l * cy else if (i == n - 1) r * cy else cy
-                if (cover != 1.0) c = times(c, part(cover))
-                if (clip != null) c = times(c, clip.mask[m + i].toInt() and 0xFF)
-                pixels[o + i] = over(pixels[o + i], c)
+            while (i < end) {
+                val c0 = row[near[i] + 1]; val c1 = row[far[i] + 1]
+                if (c0 or c1 != 0L) {
+                    var c = if (c0 == c1) c0 else blend(c0, c1, kind[i])
+                    var cover = if (i == 0) part(l * cy) else if (i == n - 1) part(r * cy) else whole
+                    if (clip != null) cover = cover * (clip.mask[m + i].toInt() and 0xFF) / 255
+                    if (cover != 255) c = dim(c, cover)
+                    out[o + i] = put(out[o + i], c)
+                }
+                i++
             }
         }
     }
@@ -322,29 +357,58 @@ class Sheet(val width: Int, val height: Int) {
         val det = a * d - b * c
         if (det == 0.0) return
         val l = see.x0 - 1; val r = see.x1 + 1; val t = see.y0 - 1; val m = see.y1 + 1
-        val area = bounds(e + min(a * l, a * r) + min(c * t, c * m) - 1, f + min(b * l, b * r) + min(d * t, d * m) - 1, e + max(a * l, a * r) + max(c * t, c * m) + 1, f + max(b * l, b * r) + max(d * t, d * m) + 1)
+        // iOS не малює пікселів поза прямокутником, у який вписано повернуту картинку
+        val area = bounds(
+            max(floor(e + min(0.0, a * w) + min(0.0, c * h)), e + min(a * l, a * r) + min(c * t, c * m) - 1),
+            max(floor(f + min(0.0, b * w) + min(0.0, d * h)), f + min(b * l, b * r) + min(d * t, d * m) - 1),
+            min(ceil(e + max(0.0, a * w) + max(0.0, c * h)), e + max(a * l, a * r) + max(c * t, c * m) + 1),
+            min(ceil(f + max(0.0, b * w) + max(0.0, d * h)), f + max(b * l, b * r) + max(d * t, d * m) + 1))
         touched.add(area.x0, area.y0, area.x1, area.y1)
         if (measuring) return
         val clip = s.clip
-        val du = (abs(d) + abs(c)) / abs(det); val dv = (abs(a) + abs(b)) / abs(det)
-        fun inside(p: Double, size: Double, n: Int): Double = floor(((min(p + size / 2, n.toDouble()) - max(p - size / 2, 0.0)) / size).coerceIn(0.0, 1.0) * FINE + EPS) / FINE
-        for (oy in area.y0 until area.y1) for (ox in area.x0 until area.x1) {
-            val px = ox + 0.5 - e; val py = oy + 0.5 - f
-            val u = (d * px - c * py) / det
-            if (u < l || u > r) continue
-            val v = (a * py - b * px) / det
-            if (v < t || v > m) continue
-            val tu = tap(u); val tv = tap(v)
-            val i0 = (tu shr 4).coerceIn(0, w - 1); val i1 = ((tu shr 4) + 1).coerceIn(0, w - 1)
-            val j0 = (tv shr 4).coerceIn(0, h - 1) * w; val j1 = ((tv shr 4) + 1).coerceIn(0, h - 1) * w
-            var q = mix(mix(src[j0 + i0], src[j1 + i0], tv and 15), mix(src[j0 + i1], src[j1 + i1], tv and 15), tu and 15)
-            if (q == 0) continue
-            val cover = inside(u, du, w) * inside(v, dv, h)
-            if (cover <= 0) continue
-            val o = oy * width + ox
-            if (cover != 1.0) q = times(q, part(cover))
-            if (clip != null) q = times(q, clip.mask[clip.row(oy) + ox].toInt() and 0xFF)
-            pixels[o] = over(pixels[o], q)
+        // Усе в цілих, як в iOS: місце на картинці — з 25 двійковими знаками після коми, початок рядка заокруглено, крок обрізано.
+        // Слід пікселя — у частках 1/32768; повне покриття — 32768 по горизонталі й 32767 по вертикалі
+        val su = floor(FINE * abs(det) / (abs(d) + abs(c)) + 0.5).toLong(); val sv = floor(FINE * abs(det) / (abs(a) + abs(b)) + 0.5).toLong()
+        // рівно на 90°, 180° і 270° точки лягають на самі межі: крок не менший за справжній, щоб не сповзти за них
+        val right = min(abs(b), abs(d)) < 1e-9
+        fun step(k: Double) = (if (right) ceil(k * SPOT - EPS) else floor(k * SPOT + EPS)).toLong()
+        val ux = step(d / det); val vx = step(-b / det)
+        val wide = w.toLong() shl 25; val high = h.toLong() shl 25
+        for (oy in area.y0 until area.y1) {
+            val py = oy + 0.5 - f
+            val u0 = floor((d * (0.5 - e) - c * py) / det * SPOT + 0.5).toLong(); val v0 = floor((a * py - b * (0.5 - e)) / det * SPOT + 0.5).toLong()
+            // частина рядка, де картинка є
+            var from = area.x0; var to = area.x1
+            fun narrow(start: Long, step: Long, low: Long, high: Long) {
+                if (step == 0L) { if (start < low || start > high) to = from; return }
+                val p = (low - start).toDouble() / step; val q = (high - start).toDouble() / step
+                from = max(from.toDouble(), ceil(min(p, q))).toInt(); to = min(to.toDouble(), floor(max(p, q)) + 1).toInt()
+            }
+            narrow(u0, ux, l.toLong() shl 25, r.toLong() shl 25); narrow(v0, vx, t.toLong() shl 25, m.toLong() shl 25)
+            var u = u0 + from * ux; var v = v0 + from * vx
+            val line = oy * width; val hole = clip?.row(oy) ?: 0
+            for (ox in from until to) {
+                val iu = min(32768L, (min(u, wide - u) * su shr 25) + 16384); val iv = min(32767L, (min(v, high - v) * sv shr 25) + 16384)
+                val tu = spot(u); val tv = spot(v)
+                u += ux; v += vx
+                if (iu <= 0 || iv <= 0) continue
+                val i0 = (tu shr 5).coerceIn(0, w - 1); val i1 = ((tu shr 5) + 1).coerceIn(0, w - 1)
+                val j0 = (tv shr 5).coerceIn(0, h - 1) * w; val j1 = ((tv shr 5) + 1).coerceIn(0, h - 1) * w
+                val p00 = src[j0 + i0]; val p10 = src[j1 + i0]; val p01 = src[j0 + i1]; val p11 = src[j1 + i1]
+                if (p00 or p10 or p01 or p11 == 0) continue
+                var q: Long
+                if (p00 == p10 && p00 == p01 && p00 == p11) q = wide(p00)
+                else {
+                    val down = tv and 16 == 0; val g = tv and 15
+                    val c0 = if (down) blend(wide(p00), wide(p10), g) else blend(wide(p10), wide(p00), g)
+                    val c1 = if (down) blend(wide(p01), wide(p11), g) else blend(wide(p11), wide(p01), g)
+                    q = if (tu and 16 == 0) blend(c0, c1, tu and 15) else blend(c1, c0, tu and 15)
+                }
+                var cover = min(255, (iu * iv shr 22).toInt())
+                if (clip != null) cover = cover * (clip.mask[hole + ox].toInt() and 0xFF) / 255
+                if (cover != 255) q = dim(q, cover)
+                pixels[line + ox] = put(pixels[line + ox], q)
+            }
         }
     }
 
@@ -366,6 +430,7 @@ class Sheet(val width: Int, val height: Int) {
     companion object {
         private const val M = 0x00FF00FF
         private const val EPS = 1e-6
+        private const val SPOT = 33554432.0
         /** Точність країв вирізу: 1/4096 пікселя */
         private const val BITS = 12
         private const val ONE = 1 shl BITS
@@ -373,23 +438,32 @@ class Sheet(val width: Int, val height: Int) {
         private const val FLAT = 0.0637
         /** Дробова частина сторони, яку враховує iOS: 15 бітів */
         private const val FINE = 32768.0
-        /** Вага другої точки (з 16) за місцем із кроком 1/8; 4 буває двох видів: ближче до першої точки й до другої */
-        private val WEIGHT = intArrayOf(0, 1, 2, 4, 8, 12, 14, 15)
-
-        /** Перша точка · 16 + змішування: 0…8 — вага другої точки, 9…15 — 8 + вага першої (8 → 9, 4 → 10, 2 → 11, 1 → 12) */
+        /** Вага сусідньої точки (з 16) за місцем із кроком 1/8; +16 — головна з двох точок друга, а сусідня — перша */
+        private val STEP = intArrayOf(0, 1, 2, 4, 8, 20, 18, 17)
         private fun tap(at: Double): Int {
             val p = at - 0.5 + EPS
             val q = floor(p * 8 + 0.5).toInt()
-            val f = q and 7
-            val kind = if (f < 4 || (f == 4 && p - floor(p) < 0.5)) WEIGHT[f] else when (f) { 4 -> 9; 5 -> 10; 6 -> 11; else -> 12 }
-            return ((q shr 3) shl 4) or kind
+            return ((q shr 3) shl 5) or if (q and 7 == 4 && p - floor(p) >= 0.5) 24 else STEP[q and 7]
+        }
+        /** Те саме, що tap(), для місця в частках 1/2^25 */
+        private fun spot(at: Long): Int {
+            val p = at - (1L shl 24)
+            val q = (p + (1L shl 21) shr 22).toInt()
+            return ((q shr 3) shl 5) or if (q and 7 == 4 && p and (1L shl 24) != 0L) 24 else STEP[q and 7]
         }
 
-        private fun half(a: Int, b: Int, kind: Int): Int =
-            if (kind <= 8) a - ((a * kind shr 4) and M) + ((b * kind shr 4) and M)
-            else { val g = 8 shr (kind - 9); ((a * g shr 4) and M) + b - ((b * g shr 4) and M) }
-        private fun mix(a: Int, b: Int, kind: Int): Int =
-            if (kind == 0 || a == b) a else half(a and M, b and M, kind) or (half((a ushr 8) and M, (b ushr 8) and M, kind) shl 8)
+        // Чотири частини кольору в одному числі, по 16 бітів на кожну: одна дія замість чотирьох
+        private const val WIDE = 0x00FF00FF00FF00FFL
+        private fun wide(c: Int): Long = (c and M).toLong() or (((c ushr 8) and M).toLong() shl 32)
+        private fun blend(a: Long, b: Long, w: Int): Long = a - ((a * w ushr 4) and WIDE) + ((b * w ushr 4) and WIDE)
+        /** × c / 255 */
+        private fun dim(v: Long, c: Int): Long { val t = v * c + 0x0080008000800080L; return ((t + ((t ushr 8) and WIDE)) ushr 8) and WIDE }
+        /** Кольору `v` поверх `under` */
+        private fun put(under: Int, v: Long): Int {
+            val a = (v ushr 48).toInt()
+            val c = if (a == 255 || under == 0) v else v + dim(wide(under), 255 - a)
+            return c.toInt() or ((c ushr 24).toInt() and 0xFF00FF00.toInt())
+        }
 
         private fun div255(t: Int) = (t + 128 + ((t + 128) shr 8)) shr 8
         /** Усі чотири частини кольору × c / 255 */

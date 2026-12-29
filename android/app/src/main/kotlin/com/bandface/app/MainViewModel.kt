@@ -33,7 +33,6 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 
 private val HEX32 = Regex("(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])")
 
@@ -410,8 +409,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lookJob = viewModelScope.launch { FacePreviews.look(data, previewHeight, theme, color)?.let { preview = it } }
     }
 
-    /** Висота циферблата в капсулі у фізичних пікселях (242 dp без рамки 3 dp з обох боків) */
-    private val previewHeight: Int get() = ctx.resources.displayMetrics.density.let { (242 * it).roundToInt() - 2 * (3 * it).roundToInt() }
+    /** Як в iOS: 289×708 на кожному телефоні, тож файл прев'ю той самий; під густоту екрана картинка масштабується лише під час показу */
+    private val previewHeight = 708
 
     fun disconnect() { userDisconnected = true; job?.cancel(); hangUp(); connectedName = null; bandInfo = null; listBonded() }
 

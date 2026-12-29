@@ -38,12 +38,12 @@ class SheetTest {
         check(77992190) { s -> var i = 300; for (j in 0..11) for (q in 0..4) s.draw(noise(30, 30, i++, false), 2 + q * 41 + q * .37 + j * .11, 2 + j * 42 + q * .21) }
         check(3979064770) { it.rotate(45.0, 106.0, 260.0); it.draw(noise(14, 120, 500, false), 99.0, 147.0) }
     }
-    /** Повний збіг з iOS: круг, прямокутник; сектор — крім двох пікселів, що різняться на 1 */
+    /** Повний збіг з iOS: круг, прямокутник і сектор */
     @Test fun clips() {
         val t = Math.toRadians(220.0)
         check(3979483557) { it.clipCircle(106 + 80 * sin(t), 260 - 80 * cos(t), 8.5); it.draw(white, 6.0, 160.0) }
         check(625920331) { it.clipRect(20.0, 170.0, 97.0, 230.0); it.draw(white, 6.0, 160.0) }
-        check(94504831) { it.clipSector(106.0, 260.0, 94.0, -90.0, 90.0); it.draw(white, 6.0, 160.0) }
+        check(2315570031) { it.clipSector(106.0, 260.0, 94.0, -90.0, 90.0); it.draw(white, 6.0, 160.0) }
     }
     /** Перемальовування частини дає ті самі пікселі, що й повне */
     @Test fun part() {
