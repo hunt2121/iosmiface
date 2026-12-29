@@ -29,9 +29,6 @@ import java.util.Locale
 
 private val HEX32 = Regex("(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])")
 
-/** До якого кроку дійшов спосіб: 0 — ні з'єднання, 1 — з'єднання, 2 — сеанс, 3 — ключ, 4 — дані, 5 — циферблат встановлено */
-data class RouteResult(val step: Int, val running: Boolean = false, val seconds: Int = 0)
-
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("bandface", 0)
     private val ctx = app
@@ -68,15 +65,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var connecting by mutableStateOf<String?>(null)
     var bandError by mutableStateOf<String?>(null)
     var statusIsError by mutableStateOf(false)
-    /** Вибраний спосіб (null — ще не вибирали: класичний, а якщо його в браслета немає — BLE) */
-    private var chosen by mutableStateOf(Route.entries.firstOrNull { it.name == prefs.getString("route3", null) })
     /** Браслет, з яким працюємо */
     var target by mutableStateOf(prefs.getString("target", null)?.let { FoundDevice(prefs.getString("targetName", null) ?: it, it) })
-    val route: Route get() = chosen ?: if (target?.let { ble.hasClassic(it.address) } != false) Route.CLASSIC else Route.BLE
-    /** Способи для цього браслета: з класичним каналом BLE не потрібен, без нього — навпаки */
-    val routes: List<Route> get() = if (target?.let { ble.hasClassic(it.address) } != false) Route.entries - Route.BLE else listOf(Route.BLE)
-    /** Чим закінчилась остання спроба кожного способу */
-    val routeResults = androidx.compose.runtime.mutableStateMapOf<Route, RouteResult>()
+    /** Класичний канал утримуємо постійно; BLE — лише якщо класичного в браслета немає */
+    val route: Route get() = if (target?.let { ble.hasClassic(it.address) } != false) Route.HOLD else Route.BLE
     /** Застосунок згорнули під час підключення: відпустити браслет, щойно воно скінчиться */
     private var away = false
     /** Після підключення: ключ підходить і заряд, або чому ні */
@@ -90,12 +82,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val ble = BleManager(app) { addLog(it) }
     private var job: Job? = null
     private val revived = ArrayDeque<Long>()
-    /** Зв'язок між діями зник. Звичайні способи: видиме повторне підключення, до п'яти за хвилину (Mi Fitness обриває через 2, 4 і 8 с); «короткі сеанси» й так відкривають канал щоразу */
+    /** Зв'язок між діями зник: класичний канал повертаємо у фоні, BLE — видимим повторним підключенням, до п'яти за хвилину */
     private val lost: () -> Unit = { viewModelScope.launch { keep() } }
 
     private fun keep() {
-        if (connectedName == null || busy || ble.isConnected || route.short) return
-        if (route.hold) { holdOn(); return }
+        if (connectedName == null || busy || ble.isConnected) return
+        if (route == Route.HOLD) { holdOn(); return }
         connectedName = null
         bandInfo = null
         val now = System.nanoTime() / 1_000_000
@@ -219,27 +211,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         connectedName = null
     }
 
-    /** Вибрати спосіб і одразу пройти ним увесь шлях: з'єднання, сеанс, ключ, дані */
-    fun tryRoute(r: Route) {
-        if (busy) return
-        if (target == null) ble.bonded().firstOrNull()?.let { choose(it) }
-        val d = target ?: return
-        keeper?.cancel()
-        ble.disconnect()
-        connectedName = null
-        chosen = r
-        prefs.edit().putString("route3", r.name).apply()
-        connect(d)
-    }
-
     fun choose(d: FoundDevice) {
-        if (target?.address != d.address) routeResults.clear()
         target = d
         prefs.edit().putString("target", d.address).putString("targetName", d.name).apply()
     }
-
-    private fun step(n: Int, running: Boolean = true) { routeResults[route] = RouteResult(n, running, ((System.nanoTime() - began) / 1_000_000_000).toInt()) }
-    private var began = 0L
 
     fun connect(d: FoundDevice) {
         stopScan()
@@ -249,8 +224,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             connecting = d.name
             keeper?.join()
             choose(ble.bonded().firstOrNull { it.address == d.address } ?: d)
-            began = System.nanoTime()
-            step(0)
             addLog("== ${s(route.title)}, ${target?.name}")
             bandInfo = null
             bandError = null
@@ -269,7 +242,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 connecting = null
                 busy = false
-                routeResults[route]?.let { routeResults[route] = it.copy(running = false) }
                 if (away) { ble.disconnect(); connectedName = null } else keep()
             }
         }
@@ -285,7 +257,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var broken = false
             try {
                 if (!ble.isConnected) ble.open(target ?: throw BandError(ErrorKind.NOT_CONNECTED), route)
-                step(1)
                 ble.onData = { session.receive(it) }
                 ble.onDisconnect = { session.connectionLost() }
                 return action(session)
@@ -293,7 +264,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // браслет сам відмовив (ключ, файл) — повторювати нема чого; обрив чи мовчання — повторюємо
                 val cut = e.kind == ErrorKind.DISCONNECTED || e.kind == ErrorKind.TIMEOUT || e.kind == ErrorKind.SESSION_OPEN_FAILED
                 val unreachable = e.kind == ErrorKind.NOT_CONNECTED
-                val again = if (route.hold) cut || (unreachable && !away && e.detail != "unpaired" && (attempt > 1 || e.detail != "off"))
+                val again = if (route == Route.HOLD) cut || (unreachable && !away && e.detail != "unpaired" && (attempt > 1 || e.detail != "off"))
                 else attempt < 8 && (cut || (attempt > 1 && (e.detail == "busy" || e.detail == "silent")))
                 if (!again) throw e
                 if (unreachable) kotlinx.coroutines.delay(HOLD_PAUSE_MS)
@@ -301,7 +272,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 broken = true
             } finally {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { finish(session) }
-                if (route.short || broken) ble.disconnect()
+                if (broken) ble.disconnect()
             }
         }
     }
@@ -349,13 +320,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             withBand { session ->
                 session.open()
-                step(2)
                 if (key == null) { bandInfo = s(R.string.band_no_key); return@withBand }
                 session.authenticate(key, "Android", "UK", phoneInfo())
-                step(3)
                 val r = runCatching { session.command(Command.batteryRequest(), 3000) }.getOrNull()
                 val level = r?.root?.message(listOf(4, 2, 1))?.varint(1)?.takeIf { it in 0..100 }
-                if (r != null) step(4)
                 bandInfo = if (level != null) s(R.string.band_ok_battery, level.toInt()) else s(R.string.band_ok)
             }
         } catch (e: BandError) {
@@ -475,14 +443,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             installer.phoneModel = "Android"
             installer.phoneInfo = phoneInfo()
             // команди одразу після входу браслет приймає (перевірка заряду робить так завжди)
-            if (route.hold) { installer.pauseAfterAuthMs = 0; installer.pauseBeforeInstallMs = 0 }
+            if (route == Route.HOLD) { installer.pauseAfterAuthMs = 0; installer.pauseBeforeInstallMs = 0 }
             try {
                 var already = false
                 var sent = false
                 var all = 0
                 var done = 0
                 addLog("== ${s(R.string.install)}: ${s(route.title)}, ${target?.name}, ${fileName ?: f.id}, ${f.size} байт")
-                began = System.nanoTime()
                 keeper?.join()   // фон саме повертає канал — ним і скористаємося
                 withBand { session -> installer.install(f, key, session) { phase ->
                     when (phase) {
@@ -499,7 +466,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 } }
                 statusIsError = false
-                step(5, false)
                 status = s(if (already) R.string.done_already else R.string.done_installed)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

@@ -40,13 +40,11 @@ data class FoundDevice(val name: String, val address: String) {
 /** Способи підключення. Кожен діє сам, без переходу на інший.
  *  short: канал відкрито лише на час дії. hold: канал повертається у фоні без ліміту спроб, на екрані весь час «Підключено».
  *  BLE — для браслетів без класичного каналу; GATT — дослідний */
-enum class Route(val title: Int, val classic: Boolean, val short: Boolean = false, val secure: Boolean = true, val hold: Boolean = false) {
-    CLASSIC(R.string.route_classic, true),
-    CLASSIC_SHORT(R.string.route_short, true, short = true),
-    CLASSIC_OPEN(R.string.route_open, true, secure = false),
-    CLASSIC_HOLD(R.string.route_hold, true, hold = true),
-    BLE(R.string.route_ble, false),
-    GATT_CLASSIC(R.string.route_classic_gatt, false),
+enum class Route(val title: Int) {
+    /** «Постійне підключення»: класичний канал 1101, який ми повертаємо щоразу, коли його забирає Mi Fitness */
+    HOLD(R.string.route_hold),
+    /** Лише для браслетів без класичного каналу */
+    BLE(R.string.route_ble),
 }
 
 /**
@@ -128,12 +126,12 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
     suspend fun open(device: FoundDevice, route: Route) {
         if (adapter?.isEnabled != true) throw BandError(ErrorKind.NOT_CONNECTED, "off")
         disconnect()
-        if (route.classic) openClassic(device.address, route) else openBle(device, route)
+        if (route == Route.HOLD) openClassic(device.address) else openBle(device)
     }
 
     // region Класичний Bluetooth
 
-    private suspend fun openClassic(address: String, route: Route) {
+    private suspend fun openClassic(address: String) {
         val device = paired(address) ?: throw BandError(ErrorKind.NOT_CONNECTED, "unpaired")
         val began = System.nanoTime()
         fun ms() = (System.nanoTime() - began) / 1_000_000
@@ -141,7 +139,7 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
         while (ms() < BUSY_LIMIT_MS) {
             calls++
             val start = ms()
-            val error = call(device, route.secure)
+            val error = call(device)
             if (error == null) {
                 log("classic: підключено, виклик $calls, ${ms()} мс")
                 return
@@ -155,14 +153,12 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
         throw BandError(ErrorKind.NOT_CONNECTED, "busy")
     }
 
-    private fun short(u: UUID) = u.toString().let { if (it.endsWith("-0000-1000-8000-00805f9b34fb")) it.substring(4, 8) else it }
-
     /** Один виклик; null — канал відкрито */
-    private suspend fun call(device: BluetoothDevice, secure: Boolean): String? = withContext(Dispatchers.IO) {
+    private suspend fun call(device: BluetoothDevice): String? = withContext(Dispatchers.IO) {
         val job = coroutineContext
         runCatching { adapter?.cancelDiscovery() }
         val socket = try {
-            if (secure) device.createRfcommSocketToServiceRecord(serial) else device.createInsecureRfcommSocketToServiceRecord(serial)
+            device.createRfcommSocketToServiceRecord(serial)
         } catch (e: Exception) { return@withContext e.message ?: "socket" }
         // connect() блокує: закриваємо канал, якщо браслет мовчить
         val timeout = Runnable { runCatching { socket.close() } }
@@ -204,14 +200,14 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
 
     /** Як в iOS: браслет, що вже підключений до телефона, беремо одразу; інакше шукаємо його в ефірі й підключаємось
      *  до знайденого. За адресою класичного Bluetooth дзвонити марно: у BLE вона може бути іншою (код 147) */
-    private suspend fun openBle(band: FoundDevice, route: Route) {
+    private suspend fun openBle(band: FoundDevice) {
         val linked = runCatching { manager.getConnectedDevices(BluetoothProfile.GATT) }.getOrDefault(emptyList())
         log("ble: підключені до телефона: ${linked.size}")
-        val device = (if (route == Route.GATT_CLASSIC) paired(band.address) else linked.firstOrNull { same(it, it.name, band) } ?: find(band))
-            ?: throw BandError(ErrorKind.NOT_CONNECTED, if (route == Route.GATT_CLASSIC) "unpaired" else "unseen")
+        val device = linked.firstOrNull { same(it, it.name, band) } ?: find(band)
+            ?: throw BandError(ErrorKind.NOT_CONNECTED, "unseen")
         var last: BandError? = null
         for (attempt in 1..3) {
-            try { connectGatt(device, classic = route == Route.GATT_CLASSIC); return } catch (e: BandError) {
+            try { connectGatt(device); return } catch (e: BandError) {
                 log("ble: спроба $attempt: ${e.message}")
                 last = e
                 if (e.kind == ErrorKind.CHARACTERISTIC_NOT_FOUND) throw e
@@ -256,13 +252,13 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
         }
     }
 
-    private suspend fun connectGatt(device: BluetoothDevice, classic: Boolean = false) {
+    private suspend fun connectGatt(device: BluetoothDevice) {
         disconnect()
         val done = CompletableDeferred<Unit>()
         connectDone = done
         heard = false
         wrote = false
-        gatt = device.connectGatt(context, false, callback, if (classic) BluetoothDevice.TRANSPORT_BREDR else BluetoothDevice.TRANSPORT_LE)
+        gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
         try {
             withTimeout(40_000) { done.await() }   // тут може з'явитися системне вікно спарювання
         } catch (e: TimeoutCancellationException) {
@@ -307,7 +303,6 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
             val t = s?.getCharacteristic(txUuid)
             val d = r?.getDescriptor(cccd)
             log("ble: служби, код $status, fe95 ${if (s != null) "є" else "немає"}")
-            s?.characteristics?.forEach { log("ble: ${short(it.uuid)}, властивості ${it.properties}, дескрипторів ${it.descriptors.size}") }
             if (t == null || d == null) {
                 connectDone?.completeExceptionally(BandError(ErrorKind.CHARACTERISTIC_NOT_FOUND))
                 return

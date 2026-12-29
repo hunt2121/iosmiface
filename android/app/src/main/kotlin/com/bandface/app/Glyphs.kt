@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 /** Плитки налаштувань, як SettingsTile в iOS: ті самі кольори й значки, форма Material — коло */
 enum class SettingsTile(val color: Color, val w: Float = 20f, val h: Float = 20f) {
     KEY(Color(0xFF31C857), w = 28f / 3, h = 58f / 3),
-    LINK(Color(0xFF17B8C4), w = 24f, h = 24f),
     LOG(Color(0xFF2690FF), w = 46f / 3, h = 58f / 3),
     THEME(Color(0xFFF9AB2C)),
     LANGUAGE(Color(0xFFC473EC)),
@@ -36,12 +35,10 @@ enum class SettingsTile(val color: Color, val w: Float = 20f, val h: Float = 20f
 @Composable
 fun TileIcon(tile: SettingsTile) {
     Surface(Modifier.size(40.dp), shape = CircleShape, color = tile.color) { Box(contentAlignment = Alignment.Center) {
-        if (tile == SettingsTile.LINK) androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_bluetooth), null, Modifier.size(24.dp), tint = Color.White)
         // прорізи (BlendMode.Clear) діють лише всередині значка
         Canvas(Modifier.size(tile.w.dp, tile.h.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             when (tile) {
                 SettingsTile.KEY -> key()
-                SettingsTile.LINK -> Unit
                 SettingsTile.LOG -> doc()
                 SettingsTile.THEME -> theme()
                 SettingsTile.LANGUAGE -> globe()

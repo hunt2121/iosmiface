@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 // Увесь вигляд — з бібліотеки Material 3 Expressive: кольори системи, форми, шрифти й елементи без власних значень
 private val scheme @Composable get() = MaterialTheme.colorScheme
 
-private enum class Page { KEY, ROUTES, LOG }
+private enum class Page { KEY, LOG }
 
 @Composable
 fun App(vm: MainViewModel) {
@@ -70,7 +70,7 @@ fun App(vm: MainViewModel) {
         val open = page.takeIf { tab == 3 }
         key(tab, open) {
             val scroll = TopAppBarDefaults.pinnedScrollBehavior()
-            val title = when { open == Page.KEY -> R.string.tab_key; open == Page.LOG -> R.string.tab_log; open == Page.ROUTES -> R.string.routes; tab == 0 -> R.string.tab_home; else -> R.string.settings }
+            val title = when { open == Page.KEY -> R.string.tab_key; open == Page.LOG -> R.string.tab_log; tab == 0 -> R.string.tab_home; else -> R.string.settings }
             Scaffold(
                 Modifier.nestedScroll(scroll.nestedScrollConnection),
                 containerColor = scheme.surfaceContainer,
@@ -93,7 +93,6 @@ fun App(vm: MainViewModel) {
                     when {
                         open == Page.KEY -> KeyPage(vm)
                         open == Page.LOG -> LogPage(vm)
-                        open == Page.ROUTES -> RoutesPage(vm)
                         tab == 0 -> HomeTab(vm) { tab = 3; page = Page.KEY }
                         else -> SettingsTab(vm) { page = it }
                     }
@@ -199,7 +198,7 @@ private fun DeviceSection(vm: MainViewModel) {
         footer = if (name != null) vm.bandInfo else if (error != null) error else null) {
         when {
             name != null -> Item(0, 1, model(name), leading = { RowIcon(R.drawable.ic_tab_watch, 26.dp, scheme.primary) },
-                trailing = { Disconnect(R.string.disconnect, enabled = !vm.busy || vm.route.hold) { vm.disconnect() } })
+                trailing = { Disconnect(R.string.disconnect, enabled = !vm.busy || vm.route == Route.HOLD) { vm.disconnect() } })
             connecting != null -> Item(0, 1, model(connecting).removePrefix("Xiaomi ").let { m ->
                 // не вміщається — коротший текст, як в iOS: без «Smart», далі без назви
                 listOf(stringResource(R.string.connecting, m), stringResource(R.string.connecting, m.replace("Smart ", "")), stringResource(R.string.connecting_short))
@@ -266,10 +265,9 @@ private fun FaceCapsule(image: android.graphics.Bitmap?) =
 private fun SettingsTab(vm: MainViewModel, open: (Page) -> Unit) {
     val ctx = LocalContext.current
     Section(stringResource(R.string.device)) {
-        Item(0, 3, stringResource(R.string.tab_key), { open(Page.KEY) }, leading = { TileIcon(SettingsTile.KEY) },
+        Item(0, 2, stringResource(R.string.tab_key), { open(Page.KEY) }, leading = { TileIcon(SettingsTile.KEY) },
             trailing = { RowIcon(if (vm.keyValid) R.drawable.ic_ok else R.drawable.ic_bad, 24.dp, if (vm.keyValid) scheme.primary else scheme.error) })
-        Item(1, 3, stringResource(R.string.routes), { open(Page.ROUTES) }, leading = { TileIcon(SettingsTile.LINK) })
-        Item(2, 3, stringResource(R.string.tab_log), { open(Page.LOG) }, leading = { TileIcon(SettingsTile.LOG) })
+        Item(1, 2, stringResource(R.string.tab_log), { open(Page.LOG) }, leading = { TileIcon(SettingsTile.LOG) })
     }
     Section(stringResource(R.string.app_section)) {
         var menu by remember { mutableStateOf(false) }
@@ -361,43 +359,6 @@ private fun KeyPage(vm: MainViewModel) {
         } }
     }
     if (vm.keyHelp) KeyHelp()
-}
-
-/** Способи підключення: дотик вибирає спосіб і одразу проходить ним увесь шлях; під назвою — до якого кроку дійшло */
-@Composable
-private fun RoutesPage(vm: MainViewModel) {
-    val permissions = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-    var wanted by remember { mutableStateOf<Route?>(null) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (it.values.all { ok -> ok }) wanted?.let(vm::tryRoute) }
-    val target = vm.target
-    val name = target?.let { model(it.name) }
-    Section(name ?: stringResource(R.string.route_no_band), stringResource(R.string.route_note)) {
-        vm.routes.forEachIndexed { i, r ->
-            val result = vm.routeResults[r]
-            val steps = listOf(R.string.step_link, R.string.step_session, R.string.step_key, R.string.step_data, R.string.step_face)
-            SegmentedListItem(
-                { wanted = r; launcher.launch(permissions) },
-                ListItemDefaults.segmentedShapes(i, vm.routes.size), Modifier.heightIn(min = 64.dp), enabled = !vm.busy,
-                leadingContent = { RadioButton(vm.route == r, null) },
-                trailingContent = if (result == null) null else { {
-                    if (result.running) LoadingIndicator(Modifier.size(32.dp))
-                    else if (result.step >= 4) RowIcon(R.drawable.ic_ok, 24.dp, scheme.primary) else RowIcon(R.drawable.ic_bad, 24.dp, scheme.error)
-                } },
-                supportingContent = if (result == null) null else { {
-                    val at = result.step
-                    val sec = stringResource(R.string.seconds, result.seconds)
-                    Text(when {
-                        result.running -> stringResource(R.string.step_now, stringResource(steps[at.coerceAtMost(4)]))
-                        at >= 5 -> stringResource(R.string.route_all_done) + " · " + sec
-                        at == 4 -> stringResource(R.string.route_works) + " · " + sec
-                        else -> stringResource(R.string.step_failed, stringResource(steps[at])) + " · " + sec
-                    }, color = if (!result.running && at >= 4) scheme.primary else if (result.running) scheme.onSurfaceVariant else scheme.error)
-                } },
-                verticalAlignment = Alignment.CenterVertically, colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceBright),
-            ) { Text(stringResource(r.title), maxLines = 1, style = MaterialTheme.typography.bodyLarge) }
-        }
-    }
 }
 
 @Composable
