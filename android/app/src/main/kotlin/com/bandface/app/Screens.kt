@@ -345,13 +345,13 @@ private fun KeyPage(vm: MainViewModel) {
                 shape = TextFieldDefaults.roundedShape, colors = TextFieldDefaults.tonalColors(),
                 placeholder = { Text(stringResource(R.string.key_hint), maxLines = 1) },
                 trailingIcon = { RowIcon(if (vm.keyValid) R.drawable.ic_ok else R.drawable.ic_bad, 24.dp, if (vm.keyValid) scheme.primary else gray) })
-            Primary(stringResource(if (vm.cloudLoading) R.string.cloud_loading else R.string.xiaomi_login), Modifier.fillMaxWidth(), !vm.cloudLoading) {
-                vm.picking = true; login.launch(Intent(ctx, LoginActivity::class.java))
-            }
-            Tonal(stringResource(R.string.key_files), Modifier.fillMaxWidth(), !vm.cloudLoading) {
+            Primary(stringResource(R.string.key_files), Modifier.fillMaxWidth(), !vm.cloudLoading) {
                 if (vm.keyFilesAllowed) vm.findKey(quiet = false)
                 else if (Build.VERSION.SDK_INT >= 30) { vm.picking = true; vm.keyWanted = true; runCatching { ctx.startActivity(KeyFolder.settings(ctx)) } }
                 else storage.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            Tonal(stringResource(if (vm.cloudLoading) R.string.cloud_loading else R.string.xiaomi_login), Modifier.fillMaxWidth(), !vm.cloudLoading) {
+                vm.picking = true; login.launch(Intent(ctx, LoginActivity::class.java))
             }
             Tonal(stringResource(R.string.paste), Modifier.fillMaxWidth()) { vm.pasteKey() }
             // стан ключа: рядок завжди заповнений, як в iOS
