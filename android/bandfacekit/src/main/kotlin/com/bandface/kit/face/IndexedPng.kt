@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: LicenseRef-BandFace
+// Прев'ю у 256 кольорах: та сама палітра (GIFEncoder.indexed) і той самий запис PNG (PNG.encodeIndexed), що в iOS, —
+// з однакових пікселів виходить байт у байт однаковий файл.
+package com.bandface.kit.face
+
+import java.io.ByteArrayOutputStream
+import java.util.zip.Adler32
+import java.util.zip.CRC32
+
+/** `palette` — 256 кольорів RGB підряд */
+class IndexedImage(val width: Int, val height: Int, val indices: ByteArray, val palette: ByteArray) {
+    /** Непрозорі пікселі ARGB */
+    fun argb(): IntArray {
+        val c = IntArray(256) { 0xFF000000.toInt() or ((palette[it * 3].toInt() and 0xFF) shl 16) or ((palette[it * 3 + 1].toInt() and 0xFF) shl 8) or (palette[it * 3 + 2].toInt() and 0xFF) }
+        return IntArray(indices.size) { c[indices[it].toInt() and 0xFF] }
+    }
+
+    fun png(): ByteArray {
+        val raw = ByteArray((width + 1) * height)
+        for (y in 0 until height) System.arraycopy(indices, y * width, raw, y * (width + 1) + 1, width)
+        val out = ByteArrayOutputStream()
+        fun be32(v: Int) = byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte())
+        out.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+        fun chunk(type: String, d: ByteArray) {
+            val t = type.toByteArray()
+            out.write(be32(d.size)); out.write(t); out.write(d)
+            out.write(be32(CRC32().apply { update(t); update(d) }.value.toInt()))
+        }
+        chunk("IHDR", be32(width) + be32(height) + byteArrayOf(8, 3, 0, 0, 0))
+        chunk("PLTE", palette)
+        chunk("IDAT", deflate(raw))
+        chunk("IEND", ByteArray(0))
+        return out.toByteArray()
+    }
+
+    companion object {
+        /** Медіанний поділ гістограми 5-5-5; прозорість не враховується */
+        fun of(argb: IntArray, width: Int, height: Int): IndexedImage {
+            fun bin(p: Int) = ((p shr 19) and 31 shl 10) or ((p shr 11) and 31 shl 5) or ((p shr 3) and 31)
+            val count = IntArray(32768); val sr = IntArray(32768); val sg = IntArray(32768); val sb = IntArray(32768)
+            for (p in argb) { val k = bin(p); count[k]++; sr[k] += (p shr 16) and 0xFF; sg[k] += (p shr 8) and 0xFF; sb[k] += p and 0xFF }
+            fun ch(k: Int, c: Int) = (k shr (10 - 5 * c)) and 31
+            class Group(val bins: List<Int>) {
+                val channel: Int
+                val score: Long
+                init {
+                    val lo = intArrayOf(31, 31, 31); val hi = IntArray(3); var n = 0L
+                    for (k in bins) { for (c in 0..2) { val v = ch(k, c); if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v }; n += count[k] }
+                    channel = (0..2).maxBy { hi[it] - lo[it] }
+                    score = if (bins.size > 1) (hi[channel] - lo[channel]) * n else 0
+                }
+            }
+            val groups = arrayListOf(Group((0 until 32768).filter { count[it] > 0 }))
+            while (groups.size < 256) {
+                val i = groups.indices.maxBy { groups[it].score }
+                val g = groups[i]
+                if (g.score <= 0) break
+                val sorted = g.bins.sortedBy { ch(it, g.channel) }
+                val total = sorted.sumOf { count[it] }
+                var acc = 0; var cut = 1
+                for ((j, k) in sorted.withIndex()) { acc += count[k]; if (acc * 2L >= total) { cut = (j + 1).coerceIn(1, sorted.size - 1); break } }
+                groups[i] = Group(sorted.subList(0, cut))
+                groups.add(Group(sorted.subList(cut, sorted.size)))
+            }
+            val palette = ByteArray(768); val map = ByteArray(32768)
+            for ((i, g) in groups.withIndex()) {
+                var r = 0L; var gr = 0L; var b = 0L; var n = 0L
+                for (k in g.bins) { r += sr[k]; gr += sg[k]; b += sb[k]; n += count[k]; map[k] = i.toByte() }
+                if (n == 0L) n = 1
+                palette[i * 3] = (r / n).toByte(); palette[i * 3 + 1] = (gr / n).toByte(); palette[i * 3 + 2] = (b / n).toByte()
+            }
+            return IndexedImage(width, height, ByteArray(argb.size) { map[bin(argb[it])] }, palette)
+        }
+
+        private val LENGTH = intArrayOf(3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 259)
+        private val LENGTH_BITS = intArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0)
+        private val DIST = intArrayOf(1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577, 32768)
+        private val DIST_BITS = intArrayOf(0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13)
+
+        /** Стиснення stb_image_write, якість 8 (стандартний Deflater дав би інші байти) */
+        private fun deflate(d: ByteArray): ByteArray {
+            val n = d.size
+            val out = ByteArrayOutputStream(n / 4)
+            out.write(0x78); out.write(0x5E)
+            var bits = 0; var have = 0
+            fun add(code: Int, len: Int) { bits = bits or (code shl have); have += len; while (have >= 8) { out.write(bits and 0xFF); bits = bits ushr 8; have -= 8 } }
+            fun huffman(code: Int, len: Int) = add(Integer.reverse(code) ushr (32 - len), len)
+            fun symbol(v: Int) = when { v <= 143 -> huffman(0x30 + v, 8); v <= 255 -> huffman(0x190 + v - 144, 9); v <= 279 -> huffman(v - 256, 7); else -> huffman(0xC0 + v - 280, 8) }
+            fun hash(i: Int): Int {
+                var h = (d[i].toInt() and 0xFF) + ((d[i + 1].toInt() and 0xFF) shl 8) + ((d[i + 2].toInt() and 0xFF) shl 16)
+                h = h xor (h shl 3); h += h ushr 5; h = h xor (h shl 4); h += h ushr 17; h = h xor (h shl 25); h += h ushr 6
+                return h and 16383
+            }
+            fun same(a: Int, b: Int, limit: Int): Int { val m = minOf(limit, 258); var i = 0; while (i < m && d[a + i] == d[b + i]) i++; return i }
+            add(1, 1); add(1, 2)
+            val table = IntArray(16384 * 16); val used = IntArray(16384)
+            var i = 0
+            while (i < n - 3) {
+                var h = hash(i)
+                var best = 3; var at = -1
+                for (t in 0 until used[h]) { val p = table[h * 16 + t]; if (p > i - 32768) { val l = same(p, i, n - i); if (l >= best) { best = l; at = p } } }
+                if (used[h] == 16) { System.arraycopy(table, h * 16 + 8, table, h * 16, 8); used[h] = 8 }
+                table[h * 16 + used[h]++] = i
+                if (at >= 0) {
+                    h = hash(i + 1)
+                    for (t in 0 until used[h]) { val p = table[h * 16 + t]; if (p > i - 32767 && same(p, i + 1, n - i - 1) > best) { at = -1; break } }
+                }
+                if (at >= 0) {
+                    val dist = i - at
+                    var j = 0
+                    while (best > LENGTH[j + 1] - 1) j++
+                    symbol(j + 257)
+                    if (LENGTH_BITS[j] != 0) add(best - LENGTH[j], LENGTH_BITS[j])
+                    j = 0
+                    while (dist > DIST[j + 1] - 1) j++
+                    huffman(j, 5)
+                    if (DIST_BITS[j] != 0) add(dist - DIST[j], DIST_BITS[j])
+                    i += best
+                } else { symbol(d[i].toInt() and 0xFF); i++ }
+            }
+            while (i < n) { symbol(d[i].toInt() and 0xFF); i++ }
+            symbol(256)
+            while (have != 0) add(0, 1)
+            var res = out
+            if (out.size() > n + 2 + ((n + 32766) / 32767) * 5) {
+                res = ByteArrayOutputStream(n + 64); res.write(0x78); res.write(0x5E)
+                var j = 0
+                while (j < n) {
+                    val b = minOf(n - j, 32767)
+                    res.write(if (n - j == b) 1 else 0); res.write(b and 0xFF); res.write(b shr 8); res.write(b.inv() and 0xFF); res.write((b.inv() shr 8) and 0xFF)
+                    res.write(d, j, b); j += b
+                }
+            }
+            val sum = Adler32().apply { update(d) }.value.toInt()
+            for (s in intArrayOf(24, 16, 8, 0)) res.write((sum ushr s) and 0xFF)
+            return res.toByteArray()
+        }
+    }
+}

@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.bandface.app.face.FacePreview
+import com.bandface.app.face.FacePreviews
 import com.bandface.kit.BandError
 import com.bandface.kit.BandSession
 import com.bandface.kit.Command
@@ -21,11 +23,15 @@ import com.bandface.kit.InstallPhase
 import com.bandface.kit.ProtoWriter
 import com.bandface.kit.SessionConfig
 import com.bandface.kit.WatchfaceInstaller
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val HEX32 = Regex("(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])")
 
@@ -43,7 +49,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var progress by mutableStateOf<Float?>(null)
     var status by mutableStateOf<String?>(null)
     var connectedName by mutableStateOf<String?>(null)
-    var preview by mutableStateOf<Bitmap?>(null)
+    var preview by mutableStateOf<FacePreview?>(null)
     var faceInfo by mutableStateOf("")
     var fileName by mutableStateOf<String?>(null)
     var progressText by mutableStateOf("")
@@ -155,6 +161,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val logStore = LogFile(app)
     init {
+        FacePreviews.start(app)
         log.addAll(logStore.load())
         addLog("== BandFace $versionLabel, ${SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())}, Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}")
         ble.onFound = { d -> if (devices.none { it.address == d.address }) devices.add(d) }
@@ -311,29 +318,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelConnect() { userDisconnected = true; job?.cancel(); hangUp(); connectedName = null }
 
+    private var pickJob: Job? = null
+
+    /** Файл читається й малюється у фоні; на екрані все міняється одразу разом */
     fun pickFace(uri: Uri) {
-        try {
-            val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-            val f = FaceFile(bytes)
-            face = f
-            faceName = f.name ?: s(R.string.face_label, f.id)
-            faceInfo = s(R.string.face_info, f.id, f.size / 1024)
-            fileName = runCatching {
-                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            }.getOrNull()
-            preview = runCatching {
-                f.decodePreview()?.let { Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888) }
-            }.getOrNull()
-            status = null
-            addLog("${f.id} (${f.size / 1024} KB)")
-        } catch (e: Exception) {
-            face = null
-            faceName = null
-            preview = null
-            fail(describe(e))
+        pickJob?.cancel()
+        pickJob = viewModelScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
+                val f = FaceFile(bytes)
+                val name = withContext(Dispatchers.IO) {
+                    runCatching {
+                        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                    }.getOrNull()
+                }
+                showFace(f, bytes, name)
+                status = null
+                addLog("${f.id} (${f.size / 1024} KB)")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                face = null
+                faceName = null
+                preview = null
+                fail(describe(e))
+            }
         }
     }
+
+    suspend fun showFace(f: FaceFile, bytes: ByteArray, name: String?) {
+        // не вдалося намалювати — картинка, вбудована у файл
+        val shown = FacePreviews.get(bytes, previewHeight) ?: runCatching {
+            f.decodePreview()?.let { FacePreview(Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888), null) }
+        }.getOrNull()
+        face = f
+        faceName = f.name ?: s(R.string.face_label, f.id)
+        faceInfo = s(R.string.face_info, f.id, f.size / 1024)
+        fileName = name
+        preview = shown
+    }
+
+    /** Висота циферблата в капсулі у фізичних пікселях (242 dp без рамки 3 dp з обох боків) */
+    private val previewHeight: Int get() = ctx.resources.displayMetrics.density.let { (242 * it).roundToInt() - 2 * (3 * it).roundToInt() }
 
     fun disconnect() { userDisconnected = true; job?.cancel(); hangUp(); connectedName = null; bandInfo = null; listBonded() }
 

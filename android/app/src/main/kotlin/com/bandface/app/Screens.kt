@@ -17,7 +17,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -28,17 +28,25 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.bandface.app.face.FacePreview
+import kotlin.math.roundToInt
 
 // Увесь вигляд — з бібліотеки Material 3 Expressive: кольори системи, форми, шрифти й елементи без власних значень
 private val scheme @Composable get() = MaterialTheme.colorScheme
@@ -251,13 +259,27 @@ private fun InstallSection(vm: MainViewModel) {
     } }
 }
 
-/** Циферблат 96×236 з рамкою 3 dp назовні; форма — CircleShape з бібліотеки */
+/** Циферблат 96×236 з рамкою 3 dp назовні; форма — CircleShape з бібліотеки. Картинка — піксель у піксель, анімація лише поки екран видно */
 @Composable
-private fun FaceCapsule(image: android.graphics.Bitmap?) =
+private fun FaceCapsule(preview: FacePreview?) =
     Surface(Modifier.size(102.dp, 242.dp), shape = CircleShape, color = scheme.outlineVariant) {
         Surface(Modifier.padding(3.dp), shape = CircleShape, color = Color.Black) {
-            if (image != null) Image(image.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Box(contentAlignment = Alignment.Center) { RowIcon(R.drawable.ic_tab_watch, 30.dp, scheme.outline) }
+            if (preview == null) Box(contentAlignment = Alignment.Center) { RowIcon(R.drawable.ic_tab_watch, 30.dp, scheme.outline) }
+            else {
+                val still = remember(preview) { preview.image.asImageBitmap() }
+                val owner = LocalLifecycleOwner.current
+                LaunchedEffect(preview, owner) { preview.animation?.let { a -> owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { a.play() } } }
+                Canvas(Modifier.fillMaxSize()) {
+                    // кадр читається тут, тож нова картинка лише перемальовує капсулу
+                    val image = preview.animation?.shown ?: still
+                    if (image.height == size.height.roundToInt()) drawImage(image, Offset(((size.width - image.width) / 2).roundToInt().toFloat(), 0f))
+                    else {
+                        val k = maxOf(size.width / image.width, size.height / image.height)
+                        val w = (image.width * k).roundToInt(); val h = (image.height * k).roundToInt()
+                        drawImage(image, dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()), dstSize = IntSize(w, h), filterQuality = FilterQuality.High)
+                    }
+                }
+            }
         }
     }
 
