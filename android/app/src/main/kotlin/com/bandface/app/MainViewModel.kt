@@ -74,7 +74,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var target by mutableStateOf(prefs.getString("target", null)?.let { FoundDevice(prefs.getString("targetName", null) ?: it, it) })
     val route: Route get() = chosen ?: if (target?.let { ble.hasClassic(it.address) } != false) Route.CLASSIC else Route.BLE
     /** Способи для цього браслета: з класичним каналом BLE не потрібен, без нього — навпаки */
-    val routes: List<Route> get() = if (target?.let { ble.hasClassic(it.address) } != false) listOf(Route.CLASSIC, Route.GATT_CLASSIC) else listOf(Route.BLE)
+    val routes: List<Route> get() = if (target?.let { ble.hasClassic(it.address) } != false) Route.entries - Route.BLE else listOf(Route.BLE)
     /** Чим закінчилась остання спроба кожного способу */
     val routeResults = androidx.compose.runtime.mutableStateMapOf<Route, RouteResult>()
     /** Застосунок згорнули під час підключення: відпустити браслет, щойно воно скінчиться */
@@ -89,32 +89,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val ble = BleManager(app) { addLog(it) }
     private var job: Job? = null
-    /** Тримає канал у фоні. Mi Fitness забирає його через 2, 4 і 8 секунд після нас і затихає; ми щоразу одразу
-     *  підключаємося знову, а на екрані лишається «Підключено». «Не підключено» — лише коли браслет справді не відповідає */
-    private var keeper: Job? = null
-    private val losses = ArrayDeque<Long>()
+    private var revivedAt = 0L
+    /** Зв'язок між діями зник. Звичайні способи: одне видиме повторне підключення; «короткі сеанси» й так відкривають канал щоразу */
     private val lost: () -> Unit = { viewModelScope.launch { keep() } }
 
     private fun keep() {
-        if (connectedName == null || busy || away || ble.isConnected || keeper?.isActive == true) return
+        if (connectedName == null || busy || ble.isConnected || route.short) return
+        if (route.hold) { holdOn(); return }
+        connectedName = null
+        bandInfo = null
+        val now = System.nanoTime() / 1_000_000
+        if (!away && !userDisconnected && now - revivedAt > 20_000) { revivedAt = now; target?.let { connect(it) } }
+    }
+
+    /** «Постійне підключення»: Mi Fitness забирає канал, ми одразу повертаємо його у фоні, без ліміту спроб.
+     *  На екрані лишається «Підключено»; якщо браслет мовчить, про це каже рядок під назвою, а спроби тривають */
+    private var keeper: Job? = null
+    /** Лише щоб не крутити порожній цикл, коли Bluetooth вимкнено: сам виклик і так триває довше */
+    private val HOLD_PAUSE_MS = 100L
+    private fun holdOn() {
+        if (away || keeper?.isActive == true) return
         val band = target ?: return
+        val info = bandInfo
         keeper = viewModelScope.launch {
-            var failed = 0
             while (!ble.isConnected) {
-                val now = System.nanoTime() / 1_000_000
-                while (losses.isNotEmpty() && now - losses.first() > 60_000) losses.removeFirst()
-                losses.addLast(now)
-                if (losses.size > 10) kotlinx.coroutines.delay(3_000)   // не змагаємося без упину
                 try { ble.open(band, route) } catch (e: BandError) {
                     addLog("фон: $e")
-                    if (++failed == 2 || e.detail == "off") {
-                        connectedName = null
-                        bandInfo = null
-                        bandError = describe(e)
-                        return@launch
-                    }
+                    bandInfo = if (e.detail == "off") s(R.string.bluetooth_off) else s(R.string.band_waiting)
+                    kotlinx.coroutines.delay(HOLD_PAUSE_MS)
                 }
             }
+            bandInfo = info
             addLog("фон: зв'язок повернуто")
         }
     }
@@ -271,9 +276,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Одна дія з браслетом: відкрити зв'язок (якщо його немає), сеанс, дія, закрити сеанс.
      *  Якщо зв'язок перехопили посередині, дія починається знову; передачу файла браслет продовжує з того ж місця */
     private suspend fun <T> withBand(action: suspend (BandSession) -> T): T {
-        var last: Exception? = null
-        var silent = 0
-        for (attempt in 1..30) {
+        var attempt = 0
+        while (true) {
+            attempt++
             val session = BandSession(ble, SessionConfig().apply { if (devMode) log = { addLog(it) } })
             var broken = false
             try {
@@ -283,20 +288,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ble.onDisconnect = { session.connectionLost() }
                 return action(session)
             } catch (e: BandError) {
-                last = e
-                // до браслета не додзвонились (усі повтори вже були) або він сам відмовив — повторювати нема чого
-                val again = (attempt > 1 && (e.detail == "busy" || e.detail == "silent")) || e.kind == ErrorKind.DISCONNECTED || e.kind == ErrorKind.TIMEOUT || e.kind == ErrorKind.SESSION_OPEN_FAILED
-                // обрив від Mi Fitness минає сам, а мовчання браслета довго перевіряти нема чого
-                if (e.kind != ErrorKind.DISCONNECTED) silent++
-                if (!again || attempt == 30 || silent == 3) throw e
+                // браслет сам відмовив (ключ, файл) — повторювати нема чого; обрив чи мовчання — повторюємо
+                val cut = e.kind == ErrorKind.DISCONNECTED || e.kind == ErrorKind.TIMEOUT || e.kind == ErrorKind.SESSION_OPEN_FAILED
+                val unreachable = e.kind == ErrorKind.NOT_CONNECTED
+                val again = if (route.hold) cut || (unreachable && !away && e.detail != "unpaired" && (attempt > 1 || e.detail != "off"))
+                else cut && attempt < 3
+                if (!again) throw e
+                if (unreachable) kotlinx.coroutines.delay(HOLD_PAUSE_MS)
                 addLog("зв'язок перервано, спроба ${attempt + 1}: $e")
                 broken = true
             } finally {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { finish(session) }
-                if (broken) ble.disconnect()
+                if (route.short || broken) ble.disconnect()
             }
         }
-        throw last!!
     }
 
     private suspend fun finish(session: BandSession) {
@@ -332,7 +337,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun disconnect() { userDisconnected = true; keeper?.cancel(); ble.disconnect(); connectedName = null; bandInfo = null; listBonded() }
+    fun disconnect() { userDisconnected = true; job?.cancel(); keeper?.cancel(); ble.disconnect(); connectedName = null; bandInfo = null; listBonded() }
 
     /** Як в iOS: вхід ключем і заряд — одразу видно, чи ключ підходить. Не той ключ — браслет усе одно підключено */
     private suspend fun checkBand() {
@@ -419,6 +424,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val installer = WatchfaceInstaller()
             installer.phoneModel = "Android"
             installer.phoneInfo = phoneInfo()
+            // команди одразу після входу браслет приймає (перевірка заряду робить так завжди)
+            if (route.hold) { installer.pauseAfterAuthMs = 0; installer.pauseBeforeInstallMs = 0 }
             try {
                 var already = false
                 var sent = false
@@ -444,6 +451,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 statusIsError = false
                 step(5, false)
                 status = s(if (already) R.string.done_already else R.string.done_installed)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 fail(describe(e))
                 addLog("install: $e")

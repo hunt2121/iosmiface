@@ -100,4 +100,8 @@
     <string name="route_ble">BLE, поиск браслета</string>
     <string name="route_classic_gatt">GATT через классический</string>
     <string name="share_log">Поделиться файлом</string>
+    <string name="route_short">Классический, коротко</string>
+    <string name="route_open">Классический без защиты</string>
+    <string name="route_hold">Постоянное подключение</string>
+    <string name="band_waiting">Браслет не отвечает, пробую дальше</string>
 </resources>

@@ -100,4 +100,8 @@
     <string name="route_ble">BLE, search for band</string>
     <string name="route_classic_gatt">GATT over classic</string>
     <string name="share_log">Share file</string>
+    <string name="route_short">Classic, short sessions</string>
+    <string name="route_open">Classic, unsecured</string>
+    <string name="route_hold">Always connected</string>
+    <string name="band_waiting">The band is not responding, still trying</string>
 </resources>
