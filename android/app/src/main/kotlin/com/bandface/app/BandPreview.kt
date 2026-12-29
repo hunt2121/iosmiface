@@ -47,8 +47,9 @@ class BandPreview(private val app: Application, private val line: BandLine) {
     private var address: String? = null
     private var online = false
     private var target: FacePreview? = null
-    /** Вигляд, який браслет уже показав */
-    private var sent: FacePreview? = null
+    /** Вигляд, який зараз видно на браслеті */
+    var sent by mutableStateOf<FacePreview?>(null); private set
+    fun shows(p: FacePreview?) = p != null && sent === p
     /** Щойно встановили або перемкнули циферблат: на браслеті має бути видно його, а не прев'ю */
     private var held = false
     /** Хвилина без дій: екран браслета погашено, поки не торкнуться телефона */

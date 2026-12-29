@@ -102,7 +102,6 @@
     <string name="menu_store">Встановлено</string>
     <string name="menu_store_empty">Циферблатів з магазину на пристрої немає</string>
     <string name="menu_others">Інші на пристрої</string>
-    <string name="store_info">%1$d КБ · v%2$s</string>
     <string name="face_standard">Стандартний</string>
     <string name="face_builtin">Вбудований</string>
     <string name="menu_open">Відкрити сторінку</string>
@@ -136,4 +135,72 @@
         <item quantity="many">Останній раз був заряджений %1$d днів тому</item>
         <item quantity="other">Останній раз був заряджений %1$d дня тому</item>
     </plurals>
+    <string name="size_kb">%1$d КБ</string>
+    <string name="size_mb">%1$.1f МБ</string>
+    <string name="store_empty">Нічого не знайдено</string>
+    <string name="store_installed">Встановлено</string>
+    <string name="store_active">На екрані</string>
+    <string name="store_update">Оновити</string>
+    <string name="store_price">Платний</string>
+    <string name="store_loading">Завантаження…</string>
+    <string name="store_progress">%1$d із %2$d</string>
+    <string name="store_failed">Не вдалося завантажити циферблат (%1$d)</string>
+    <string name="store_offline">Не вдалося завантажити циферблат. Перевірте інтернет</string>
+    <string name="store_damaged">Файл циферблата пошкоджено під час завантаження</string>
+    <string name="store_connect">Спершу підключіть пристрій на вкладці «Головна»</string>
+    <string name="store_other_band">Цей циферблат не підтримує ваш пристрій</string>
+    <string name="store_purchase">Покупки доступні в BandFace з App Store</string>
+    <string name="filter">Фільтр</string>
+    <string name="filter_kind">Категорія</string>
+    <string name="filter_all">Усі</string>
+    <string name="filter_paid">Платні</string>
+    <string name="filter_free">Безкоштовні</string>
+    <string name="sort">Сортувати</string>
+    <string name="sort_date">Дата</string>
+    <string name="sort_views">Перегляди</string>
+    <string name="sort_downloads">Завантаження</string>
+    <string name="sort_new">Спочатку нові</string>
+    <string name="sort_old">Спочатку старі</string>
+    <string name="sort_views_more">Більше переглядів</string>
+    <string name="sort_views_less">Менше переглядів</string>
+    <string name="sort_downloads_more">Більше завантажень</string>
+    <string name="sort_downloads_less">Менше завантажень</string>
+    <string name="look_normal">Звичайний</string>
+    <string name="look_aod">Завжди на екрані</string>
+    <string name="fact_size">Розмір</string>
+    <string name="fact_devices">Пристрої</string>
+    <string name="whats_new">Що нового у версії %1$s</string>
+    <string name="info">Інформація</string>
+    <string name="info_fits">Сумісність</string>
+    <string name="info_look">Вигляд</string>
+    <string name="info_one_color">Без вибору кольору</string>
+    <string name="info_any_time">Будь-який формат часу</string>
+    <string name="info_updated">Оновлено</string>
+    <string name="info_kinds">Категорії</string>
+    <string name="edit_face">Змінити в редакторі</string>
+    <plurals name="styles">
+        <item quantity="one">%1$d стиль</item>
+        <item quantity="few">%1$d стилі</item>
+        <item quantity="many">%1$d стилів</item>
+        <item quantity="other">%1$d стилів</item>
+    </plurals>
+    <plurals name="colors">
+        <item quantity="one">%1$d колір</item>
+        <item quantity="few">%1$d кольори</item>
+        <item quantity="many">%1$d кольорів</item>
+        <item quantity="other">%1$d кольорів</item>
+    </plurals>
+    <plurals name="views">
+        <item quantity="one">%1$s перегляд</item>
+        <item quantity="few">%1$s перегляди</item>
+        <item quantity="many">%1$s переглядів</item>
+        <item quantity="other">%1$s переглядів</item>
+    </plurals>
+    <plurals name="downloads">
+        <item quantity="one">%1$s завантаження</item>
+        <item quantity="few">%1$s завантаження</item>
+        <item quantity="many">%1$s завантажень</item>
+        <item quantity="other">%1$s завантажень</item>
+    </plurals>
+    <string name="usa">США</string>
 </resources>

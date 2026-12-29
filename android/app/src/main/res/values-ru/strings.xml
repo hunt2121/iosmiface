@@ -101,7 +101,6 @@
     <string name="menu_store">Установлено</string>
     <string name="menu_store_empty">Циферблатов из магазина на устройстве нет</string>
     <string name="menu_others">Другие на устройстве</string>
-    <string name="store_info">%1$d КБ · v%2$s</string>
     <string name="face_standard">Стандартный</string>
     <string name="face_builtin">Встроенный</string>
     <string name="menu_open">Открыть страницу</string>
@@ -135,4 +134,72 @@
         <item quantity="many">Последний раз заряжался %1$d дней назад</item>
         <item quantity="other">Последний раз заряжался %1$d дня назад</item>
     </plurals>
+    <string name="size_kb">%1$d КБ</string>
+    <string name="size_mb">%1$.1f МБ</string>
+    <string name="store_empty">Ничего не найдено</string>
+    <string name="store_installed">Установлено</string>
+    <string name="store_active">На экране</string>
+    <string name="store_update">Обновить</string>
+    <string name="store_price">Платный</string>
+    <string name="store_loading">Загрузка…</string>
+    <string name="store_progress">%1$d из %2$d</string>
+    <string name="store_failed">Не удалось загрузить циферблат (%1$d)</string>
+    <string name="store_offline">Не удалось загрузить циферблат. Проверьте интернет</string>
+    <string name="store_damaged">Файл циферблата повреждён при загрузке</string>
+    <string name="store_connect">Сначала подключите устройство на вкладке «Главная»</string>
+    <string name="store_other_band">Этот циферблат не поддерживает ваше устройство</string>
+    <string name="store_purchase">Покупки доступны в BandFace из App Store</string>
+    <string name="filter">Фильтр</string>
+    <string name="filter_kind">Категория</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_paid">Платные</string>
+    <string name="filter_free">Бесплатные</string>
+    <string name="sort">Сортировать</string>
+    <string name="sort_date">Дата</string>
+    <string name="sort_views">Просмотры</string>
+    <string name="sort_downloads">Загрузки</string>
+    <string name="sort_new">Сначала новые</string>
+    <string name="sort_old">Сначала старые</string>
+    <string name="sort_views_more">Больше просмотров</string>
+    <string name="sort_views_less">Меньше просмотров</string>
+    <string name="sort_downloads_more">Больше загрузок</string>
+    <string name="sort_downloads_less">Меньше загрузок</string>
+    <string name="look_normal">Обычный</string>
+    <string name="look_aod">Всегда на экране</string>
+    <string name="fact_size">Размер</string>
+    <string name="fact_devices">Устройства</string>
+    <string name="whats_new">Что нового в версии %1$s</string>
+    <string name="info">Информация</string>
+    <string name="info_fits">Совместимость</string>
+    <string name="info_look">Вид</string>
+    <string name="info_one_color">Без выбора цвета</string>
+    <string name="info_any_time">Любой формат времени</string>
+    <string name="info_updated">Обновлено</string>
+    <string name="info_kinds">Категории</string>
+    <string name="edit_face">Изменить в редакторе</string>
+    <plurals name="styles">
+        <item quantity="one">%1$d стиль</item>
+        <item quantity="few">%1$d стиля</item>
+        <item quantity="many">%1$d стилей</item>
+        <item quantity="other">%1$d стилей</item>
+    </plurals>
+    <plurals name="colors">
+        <item quantity="one">%1$d цвет</item>
+        <item quantity="few">%1$d цвета</item>
+        <item quantity="many">%1$d цветов</item>
+        <item quantity="other">%1$d цветов</item>
+    </plurals>
+    <plurals name="views">
+        <item quantity="one">%1$s просмотр</item>
+        <item quantity="few">%1$s просмотра</item>
+        <item quantity="many">%1$s просмотров</item>
+        <item quantity="other">%1$s просмотров</item>
+    </plurals>
+    <plurals name="downloads">
+        <item quantity="one">%1$s загрузка</item>
+        <item quantity="few">%1$s загрузки</item>
+        <item quantity="many">%1$s загрузок</item>
+        <item quantity="other">%1$s загрузок</item>
+    </plurals>
+    <string name="usa">США</string>
 </resources>

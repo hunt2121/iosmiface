@@ -66,7 +66,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import com.bandface.app.face.FaceLooks
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.bandface.app.face.FacePreview
 import kotlin.math.roundToInt
 
@@ -74,6 +74,13 @@ import kotlin.math.roundToInt
 private val scheme @Composable get() = MaterialTheme.colorScheme
 
 private enum class Page { KEY, LOG }
+
+/** Картки з прев'ю, як в iOS: від капсули чи останніх літер до верхнього й нижнього краю — більше, ніж між елементами */
+internal val PREVIEW_EDGE = 22.dp
+internal val PREVIEW_GAP = 18.dp
+
+/** Циферблат, який зараз на екрані браслета */
+internal val ACTIVE = Color(0xFF22A846)
 
 @Composable
 fun App(vm: MainViewModel) {
@@ -95,36 +102,61 @@ fun App(vm: MainViewModel) {
     MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive()) {
         var tab by remember { mutableIntStateOf(0) }
         var page by remember { mutableStateOf<Page?>(null) }
-        BackHandler(page != null) { page = null }
-        BackHandler(page == null && tab != 0) { tab = 0 }
+        val store = vm.store
         val open = page.takeIf { tab == 3 }
-        // вибраний файл видно на браслеті, поки відкрито Головну
-        val look = if (tab == 0) vm.bandLook else null
+        /** Відкрита сторінка циферблата: інша модель браслета — її може вже не бути */
+        val face = if (tab == 1) store.faces.firstOrNull { it.key == store.page } else null
+        BackHandler(tab != 0) { if (open != null) page = null else if (face != null) store.page = null else tab = 0 }
+        // список магазину лишається там, де його залишили
+        val grid = rememberLazyGridState()
+        val gridBar = rememberTopAppBarState()
+        LaunchedEffect(tab) { if (tab == 1) { store.refreshCatalog(); store.loadStats() } }
+        // на браслеті видно вибраний файл, поки відкрито Головну, або вигляд з відкритої сторінки магазину
+        val look = if (tab == 0) vm.bandLook else face?.let(vm::storeLook)
         LaunchedEffect(look) { if (look != null) vm.bandPreview.show(look) else vm.bandPreview.hide() }
-        key(tab, open) {
-            val scroll = TopAppBarDefaults.pinnedScrollBehavior()
-            val title = when { open == Page.KEY -> R.string.tab_key; open == Page.LOG -> R.string.tab_log; tab == 0 -> R.string.tab_home; else -> R.string.settings }
+        vm.notice?.let { n ->
+            AlertDialog({ vm.notice = null }, {
+                TextButton({
+                    vm.notice = null
+                    when (n.go) { MainViewModel.Go.KEY -> { tab = 3; page = Page.KEY }; MainViewModel.Go.HOME -> tab = 0; null -> Unit }
+                }, ButtonDefaults.shapes()) { Text(stringResource(R.string.ok)) }
+            }, text = { Text(n.text) })
+        }
+        key(tab, open, face?.key) {
+            val list = tab == 1 && face == null
+            val inner = open != null || face != null
+            val scroll = TopAppBarDefaults.pinnedScrollBehavior(if (list) gridBar else rememberTopAppBarState())
+            val title = when {
+                face != null -> face.name
+                list -> storeTitle(store)
+                else -> stringResource(when { open == Page.KEY -> R.string.tab_key; open == Page.LOG -> R.string.tab_log; tab == 0 -> R.string.tab_home; else -> R.string.settings })
+            }
             Scaffold(
                 Modifier.nestedScroll(scroll.nestedScrollConnection),
                 containerColor = scheme.surfaceContainer,
                 topBar = {
                     // закріплений угорі: на головних сторінках текст середнього розміру, на внутрішніх — звичайного
                     TopAppBar(
-                        title = { Text(stringResource(title), maxLines = 1, style = if (open == null) MaterialTheme.typography.headlineMediumEmphasized else LocalTextStyle.current) },
+                        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (inner) LocalTextStyle.current else MaterialTheme.typography.headlineMediumEmphasized) },
                         navigationIcon = {
-                            if (open != null) FilledTonalIconButton({ page = null }, IconButtonDefaults.shapes(), Modifier.padding(start = 8.dp)) {
+                            if (inner) FilledTonalIconButton({ if (face != null) store.page = null else page = null }, IconButtonDefaults.shapes(), Modifier.padding(start = 8.dp)) {
                                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), Modifier.size(24.dp))
                             }
                         },
-                        actions = { if (tab == 0) InstalledMenu(vm) },
+                        actions = {
+                            if (tab == 0) InstalledMenu(vm) { f -> store.openInstalled(f.page!!, f.id); tab = 1 }
+                            if (list) FilterMenu(store) { grid.requestScrollToItem(0); gridBar.contentOffset = 0f }
+                        },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surfaceContainer, scrolledContainerColor = scheme.surfaceContainerHighest),
                         scrollBehavior = scroll,
                     )
                 },
-                bottomBar = { TabBar(tab, !vm.keyValid) { if (it == tab) page = null; tab = it } },
+                bottomBar = { TabBar(tab, !vm.keyValid) { if (it == tab) { if (it == 1) store.page = null else page = null }; tab = it } },
             ) { inset ->
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inset).padding(start = 16.dp, end = 16.dp, top = 7.dp, bottom = 24.dp), Arrangement.spacedBy(29.dp)) {
+                if (list) StoreList(vm, grid, inset)
+                else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inset).padding(start = 16.dp, end = 16.dp, top = 7.dp, bottom = 24.dp), Arrangement.spacedBy(if (face != null) 12.dp else 29.dp)) {
                     when {
+                        face != null -> StorePage(vm, face)
                         open == Page.KEY -> KeyPage(vm)
                         open == Page.LOG -> LogPage(vm)
                         tab == 0 -> HomeTab(vm) { tab = 3; page = Page.KEY }
@@ -136,11 +168,11 @@ fun App(vm: MainViewModel) {
     }
 }
 
-/** Нижнє меню; магазин і редактор поки недоступні */
+/** Нижнє меню; редактор поки недоступний */
 @Composable
 private fun TabBar(selected: Int, noKey: Boolean, onSelect: (Int) -> Unit) {
     val items = listOf(
-        Triple(R.string.tab_home, R.drawable.ic_tab_watch, true), Triple(R.string.tab_store, R.drawable.ic_tab_store, false),
+        Triple(R.string.tab_home, R.drawable.ic_tab_watch, true), Triple(R.string.tab_store, R.drawable.ic_tab_store, true),
         Triple(R.string.tab_editor, R.drawable.ic_tab_editor, false), Triple(R.string.tab_more, R.drawable.ic_tab_more, true),
     )
     ShortNavigationBar {
@@ -165,12 +197,12 @@ private fun Section(title: String, footer: String? = null, footerColor: Color = 
 
 /** Рядок групи: `index` із `count` — кути групи заокруглені більше; під час натискання форма плавно змінюється */
 @Composable
-private fun Item(index: Int, count: Int, title: String, onClick: (() -> Unit)? = null, color: Color = Color.Unspecified,
+internal fun Item(index: Int, count: Int, title: String, onClick: (() -> Unit)? = null, color: Color = Color.Unspecified,
                  leading: @Composable (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) =
     Item(index, count, listOf(title), onClick, color, leading, trailing)
 
 @Composable
-private fun Item(index: Int, count: Int, titles: List<String>, onClick: (() -> Unit)? = null, color: Color = Color.Unspecified,
+internal fun Item(index: Int, count: Int, titles: List<String>, onClick: (() -> Unit)? = null, color: Color = Color.Unspecified,
                  leading: @Composable (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) {
     // один рядок — уся картка велика; у бібліотеці для одного рядка форма звичайного списку
     val big = MaterialTheme.shapes.large
@@ -185,23 +217,23 @@ private fun Item(index: Int, count: Int, titles: List<String>, onClick: (() -> U
 
 /** Картка з кнопками чи полем: форма й колір ті самі, що в рядків групи */
 @Composable
-private fun Block(content: @Composable ColumnScope.() -> Unit) =
+internal fun Block(content: @Composable ColumnScope.() -> Unit) =
     Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = scheme.surfaceBright), content = content)
 
 @Composable
-private fun RowIcon(@DrawableRes icon: Int, size: Dp = 16.dp, tint: Color = scheme.onSurfaceVariant) =
+internal fun RowIcon(@DrawableRes icon: Int, size: Dp = 16.dp, tint: Color = scheme.onSurfaceVariant) =
     Icon(painterResource(icon), null, Modifier.size(size), tint = tint)
 
 @Composable
-private fun ValueAndIcon(value: String?, @DrawableRes icon: Int?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun ValueAndIcon(value: String?, @DrawableRes icon: Int?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     if (value != null) Text(value, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant, maxLines = 1)
     if (icon != null) RowIcon(icon, 18.dp)
 }
 
 @Composable
-private fun Tonal(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) =
+internal fun Tonal(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, wait: Boolean = false, onClick: () -> Unit) =
     FilledTonalButton(onClick, ButtonDefaults.shapes(), modifier, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp),
-        colors = if (danger) ButtonDefaults.filledTonalButtonColors(scheme.errorContainer, scheme.onErrorContainer) else ButtonDefaults.filledTonalButtonColors()) { Text(text, maxLines = 1) }
+        colors = if (danger) ButtonDefaults.filledTonalButtonColors(scheme.errorContainer, scheme.onErrorContainer) else ButtonDefaults.filledTonalButtonColors()) { if (wait) LoadingIndicator(Modifier.size(28.dp)) else Text(text, maxLines = 1) }
 
 @Composable
 private fun Primary(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
@@ -258,8 +290,8 @@ private fun InstallSection(vm: MainViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) vm.pickFace(it) }
     val gray = scheme.onSurfaceVariant
     Section(stringResource(R.string.install_card)) { Block { Column {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            FaceCapsule(vm.preview)
+        Row(Modifier.padding(16.dp, PREVIEW_EDGE, 16.dp, if (vm.looks == null) PREVIEW_EDGE else PREVIEW_GAP), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            FaceCapsule(vm.preview, onBand = vm.bandPreview.shows(vm.preview))
             // місце під назву, кнопки й прогрес постійне: нічого не стрибає
             Column(Modifier.weight(1f)) {
                 Column(Modifier.fillMaxWidth().height(74.dp).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -282,19 +314,17 @@ private fun InstallSection(vm: MainViewModel) {
                 }
             }
         }
-        vm.looks?.let { LookPicker(it, vm) }
+        vm.looks?.let { looks -> LookPicker(looks.styles.map { it.name }, vm.lookColors, vm.lookStyle, vm.lookColor, vm::pickStyle, vm::pickColor) }
     } } }
 }
 
 /** Вибір стилю й кольору під капсулою. Відступи як в iOS: між капсулою, стилями, кольорами й літерами підпису — однакові;
  *  від літер підпису до низу картки — стільки ж, скільки від верху картки до капсули */
 @Composable
-private fun LookPicker(looks: FaceLooks, vm: MainViewModel) {
-    val styles = looks.styles
-    val colors = vm.lookColors
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+internal fun LookPicker(styles: List<String>, colors: List<String>, style: Int, color: Int, onStyle: (Int) -> Unit, onColor: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = PREVIEW_EDGE), Arrangement.spacedBy(PREVIEW_GAP), Alignment.CenterHorizontally) {
         if (styles.size > 1) BoxWithConstraints(Modifier.widthIn(max = 110.dp * styles.size)) {
-            val names = styles.mapIndexed { i, style -> style.name.ifEmpty { stringResource(R.string.style_n, i + 1) } }
+            val names = styles.mapIndexed { i, name -> name.ifEmpty { stringResource(R.string.style_n, i + 1) } }
             val measurer = rememberTextMeasurer()
             val font = MaterialTheme.typography.labelLarge
             val gap = ButtonGroupDefaults.ConnectedSpaceBetween
@@ -304,7 +334,7 @@ private fun LookPicker(looks: FaceLooks, vm: MainViewModel) {
             // без прозорого поля 4 dp над і під кнопками: відступ — до самої кнопки (натискати можна й поруч)
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) { Row(Modifier.selectableGroup(), Arrangement.spacedBy(gap)) {
                 names.forEachIndexed { i, name ->
-                    ToggleButton(i == vm.lookStyle, { vm.pickStyle(i) }, Modifier.weight(if (equal) 1f else widths[i].value).semantics { role = Role.RadioButton },
+                    ToggleButton(i == style, { onStyle(i) }, Modifier.weight(if (equal) 1f else widths[i].value).semantics { role = Role.RadioButton },
                         shapes = when (i) {
                             0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                             names.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -319,7 +349,7 @@ private fun LookPicker(looks: FaceLooks, vm: MainViewModel) {
             // до 7 кольорів — один ряд; більше — перший ряд 5, решта на другому
             val rows = if (colors.size <= 7) listOf(colors.indices.toList()) else listOf((0..4).toList(), (5..colors.lastIndex).toList())
             Column(Modifier.selectableGroup(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-                rows.forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(if (row.size > 6) 6.dp else 12.dp)) { row.forEach { i -> ColorDot(colors[i], i == vm.lookColor) { vm.pickColor(i) } } } }
+                rows.forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(if (row.size > 6) 6.dp else 12.dp)) { row.forEach { i -> ColorDot(colors[i], i == color) { onColor(i) } } } }
             }
         }
         Text(stringResource(if (styles.size > 1 && colors.size > 1) R.string.look_both else if (styles.size > 1) R.string.look_style else R.string.look_color),
@@ -329,7 +359,7 @@ private fun LookPicker(looks: FaceLooks, vm: MainViewModel) {
 
 /** Висота тексту — від верху великих літер першого рядка до низу літер останнього: порожнє місце рядка не додається до відступів */
 @Composable
-private fun Modifier.lettersOnly(style: TextStyle): Modifier {
+internal fun Modifier.lettersOnly(style: TextStyle): Modifier {
     val size = with(LocalDensity.current) { style.fontSize.toPx() }
     val capital = remember(size) { android.graphics.Rect().also { android.graphics.Paint().apply { textSize = size }.getTextBounds("H", 0, 1, it) }.height() }
     return layout { text, limits ->
@@ -352,10 +382,11 @@ private fun ColorDot(hex: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Циферблат 96×236 з рамкою 3 dp назовні; форма — CircleShape з бібліотеки. Картинка завжди 289×708, анімація лише поки екран видно */
+/** Циферблат 96×236 з рамкою 3 dp назовні; форма — CircleShape з бібліотеки. Картинка завжди 289×708, анімація лише поки екран видно.
+ *  Рамка, як в iOS: зелена — циферблат на екрані браслета, кольору теми — його прев'ю зараз видно на браслеті */
 @Composable
-private fun FaceCapsule(preview: FacePreview?) =
-    Surface(Modifier.size(102.dp, 242.dp), shape = CircleShape, color = scheme.outlineVariant) {
+internal fun FaceCapsule(preview: FacePreview?, active: Boolean = false, onBand: Boolean = false) =
+    Surface(Modifier.size(102.dp, 242.dp), shape = CircleShape, color = if (onBand) scheme.primary else if (active) ACTIVE else scheme.outlineVariant) {
         Surface(Modifier.padding(3.dp), shape = CircleShape, color = if (preview == null) Color.Black else Color.Transparent) {
             if (preview == null) Box(contentAlignment = Alignment.Center) { RowIcon(R.drawable.ic_tab_watch, 30.dp, scheme.outline) }
             else {

@@ -101,7 +101,6 @@
     <string name="menu_store">Installed</string>
     <string name="menu_store_empty">No store watch faces on the device</string>
     <string name="menu_others">Others on the device</string>
-    <string name="store_info">%1$d KB · v%2$s</string>
     <string name="face_standard">Standard</string>
     <string name="face_builtin">Built-in</string>
     <string name="menu_open">Open page</string>
@@ -133,4 +132,64 @@
         <item quantity="one">Last charged %1$d day ago</item>
         <item quantity="other">Last charged %1$d days ago</item>
     </plurals>
+    <string name="size_kb">%1$d KB</string>
+    <string name="size_mb">%1$.1f MB</string>
+    <string name="store_empty">Nothing found</string>
+    <string name="store_installed">Installed</string>
+    <string name="store_active">On screen</string>
+    <string name="store_update">Update</string>
+    <string name="store_price">Paid</string>
+    <string name="store_loading">Downloading…</string>
+    <string name="store_progress">%1$d of %2$d</string>
+    <string name="store_failed">Couldn\'t download the watch face (%1$d)</string>
+    <string name="store_offline">Couldn\'t download the watch face. Check your internet connection</string>
+    <string name="store_damaged">The watch face file was damaged while downloading</string>
+    <string name="store_connect">Connect the device on the Home tab first</string>
+    <string name="store_other_band">This watch face doesn\'t support your device</string>
+    <string name="store_purchase">Purchases are available in BandFace from the App Store</string>
+    <string name="filter">Filter</string>
+    <string name="filter_kind">Category</string>
+    <string name="filter_all">All</string>
+    <string name="filter_paid">Paid</string>
+    <string name="filter_free">Free</string>
+    <string name="sort">Sort</string>
+    <string name="sort_date">Date</string>
+    <string name="sort_views">Views</string>
+    <string name="sort_downloads">Downloads</string>
+    <string name="sort_new">Newest first</string>
+    <string name="sort_old">Oldest first</string>
+    <string name="sort_views_more">Most viewed</string>
+    <string name="sort_views_less">Least viewed</string>
+    <string name="sort_downloads_more">Most downloaded</string>
+    <string name="sort_downloads_less">Least downloaded</string>
+    <string name="look_normal">Normal</string>
+    <string name="look_aod">Always On</string>
+    <string name="fact_size">Size</string>
+    <string name="fact_devices">Devices</string>
+    <string name="whats_new">What\'s new in version %1$s</string>
+    <string name="info">Information</string>
+    <string name="info_fits">Compatibility</string>
+    <string name="info_look">Look</string>
+    <string name="info_one_color">No color choice</string>
+    <string name="info_any_time">Any time format</string>
+    <string name="info_updated">Updated</string>
+    <string name="info_kinds">Categories</string>
+    <string name="edit_face">Edit in editor</string>
+    <plurals name="styles">
+        <item quantity="one">%1$d style</item>
+        <item quantity="other">%1$d styles</item>
+    </plurals>
+    <plurals name="colors">
+        <item quantity="one">%1$d color</item>
+        <item quantity="other">%1$d colors</item>
+    </plurals>
+    <plurals name="views">
+        <item quantity="one">%1$s view</item>
+        <item quantity="other">%1$s views</item>
+    </plurals>
+    <plurals name="downloads">
+        <item quantity="one">%1$s download</item>
+        <item quantity="other">%1$s downloads</item>
+    </plurals>
+    <string name="usa">US</string>
 </resources>

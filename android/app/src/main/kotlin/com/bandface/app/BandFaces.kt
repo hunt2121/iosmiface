@@ -10,19 +10,17 @@ import com.bandface.kit.BandState
 import com.bandface.kit.WatchfaceEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Циферблат на браслеті для меню «Встановлені»; `thumb` — ключ мініатюри, `note` — розмір і версія або звідки він */
-class BandFace(val id: String, val name: String, val note: String, val active: Boolean, val canDelete: Boolean, val thumb: String?)
+/** Циферблат на браслеті для меню «Встановлені»; `thumb` — ключ мініатюри, `note` — розмір і версія або звідки він; `page` — його сторінка в магазині */
+class BandFace(val id: String, val name: String, val note: String, val active: Boolean, val canDelete: Boolean, val thumb: String?, val page: String? = null)
 
 /** Що зараз на браслеті: циферблати (з магазину й інші), який на екрані, батарея. Останній список зберігається й видно одразу після запуску */
-class BandFaces(private val app: Application, private val scope: CoroutineScope, private val line: BandLine) {
+class BandFaces(private val app: Application, private val scope: CoroutineScope, private val line: BandLine, private val shop: Store) {
     private val prefs = app.getSharedPreferences("bandfaces", 0)
     val thumbs = FaceThumbs(app, scope)
     var store by mutableStateOf(emptyList<BandFace>()); private set
@@ -31,15 +29,15 @@ class BandFaces(private val app: Application, private val scope: CoroutineScope,
     /** Список цього браслета прочитано за цього підключення */
     var read by mutableStateOf(false); private set
     var ids by mutableStateOf(emptySet<String>()); private set
+    /** Циферблат на екрані браслета */
+    var active by mutableStateOf<String?>(null); private set
+    /** Циферблати магазину на браслеті: ID і версія. Встановлений не звідси вважаємо поточною версією */
+    var installed by mutableStateOf(emptyMap<String, String>()); private set
 
     private var address: String? = null
-    private var band: Int? = null
     private var list = emptyList<WatchfaceEntry>()
-    private var active: String? = null
     /** Який циферблат активний за словами самого браслета: до нього повертаємось, якщо перемкнути не вийшло */
     private var confirmed: String? = null
-    private var catalog: StoreCatalog? = null
-    private var fetched: Job? = null
     private var syncing: Job? = null
     private var pictures: Job? = null
     /** Росте з кожною дією користувача: прочитаний до неї список уже застарів */
@@ -48,23 +46,20 @@ class BandFaces(private val app: Application, private val scope: CoroutineScope,
     private val own = prefs.getStringSet("own", null).orEmpty().toMutableSet()
 
     /** Останній браслет: його список і каталог — зі збереженого, свіжий каталог — у фоні */
-    fun start(address: String?, name: String?) { if (address != null) use(address, name); refreshCatalog() }
+    fun start(address: String?, name: String?) { shop.onChange = ::rebuild; if (address != null) use(address, name) else shop.use(null) }
 
     private fun use(address: String, name: String?) {
         if (address == this.address) return
         this.address = address
-        band = Regex("Band\\s*(\\d+)").find(name ?: "")?.groupValues?.get(1)?.toInt()
-        catalog = null
-        fetched?.cancel(); fetched = null
+        installed = runCatching { JSONObject(prefs.getString("versions $address", null) ?: "{}").let { o -> o.keys().asSequence().associateWith { o.getString(it) } } }.getOrDefault(emptyMap())
         apply(runCatching { JSONArray(prefs.getString("list $address", null) ?: "[]").let { a -> List(a.length()) { i ->
             a.getJSONObject(i).run { WatchfaceEntry(getString("id"), getBoolean("on"), true, optString("name").ifEmpty { null }) }
         } } }.getOrDefault(emptyList()), save = false)
+        shop.use(bandModel(name))
     }
 
     fun connected(address: String, name: String?) {
-        val same = address == this.address
         use(address, name)
-        if (!same) refreshCatalog()
         sync()
     }
 
@@ -72,16 +67,7 @@ class BandFaces(private val app: Application, private val scope: CoroutineScope,
     fun restored() { if (!read) sync() }
     fun gone() { read = false; info = BandInfo() }
 
-    fun refresh() { refreshCatalog(); sync() }
-
-    private fun refreshCatalog() {
-        if (fetched?.isActive == true) return
-        val model = band
-        fetched = scope.launch {
-            if (catalog == null) withContext(Dispatchers.IO) { StoreCatalog.cached(app, model) }?.let { catalog = it; rebuild() }
-            withContext(Dispatchers.IO) { StoreCatalog.fetch(app, model) }?.let { catalog = it; rebuild() }
-        }
-    }
+    fun refresh() { shop.refreshCatalog(); sync() }
 
     /** Циферблати, далі батарея: окремими запитами, щоб дія користувача не чекала на обидва */
     fun sync() {
@@ -122,10 +108,11 @@ class BandFaces(private val app: Application, private val scope: CoroutineScope,
         catch (e: Exception) { line.describe(e).also { line.addLog("$it [$e]") } }
     }
 
-    /** Циферблат щойно встановлено: браслет сам його вмикає. Мініатюру беремо з файла — іншої нагоди не буде */
-    suspend fun installed(id: String, name: String?, picture: Bitmap?) {
+    /** Циферблат щойно встановлено: браслет сам його вмикає. Мініатюру з файла беремо зараз — іншої нагоди не буде; `version` — він з магазину */
+    suspend fun installed(id: String, name: String?, picture: Bitmap?, version: String?) {
         turn++
-        if (own.add(id)) prefs.edit().putStringSet("own", own.toSet()).apply()
+        if (version != null) keep(installed + (id to version))
+        else if (own.add(id)) prefs.edit().putStringSet("own", own.toSet()).apply()
         if (picture != null) thumbs.store(id, picture)
         if (list.none { it.id == id }) list = list + WatchfaceEntry(id, true, true, name)
         confirmed = id
@@ -139,6 +126,12 @@ class BandFaces(private val app: Application, private val scope: CoroutineScope,
         active = id
         list = list.map { WatchfaceEntry(it.id, it.id == id, it.canDelete, it.name) }
         rebuild()
+    }
+
+    private fun keep(now: Map<String, String>) {
+        if (now == installed) return
+        installed = now
+        prefs.edit().putString("versions $address", JSONObject(now).toString()).apply()
     }
 
     private fun apply(now: List<WatchfaceEntry>, save: Boolean = true) {
@@ -158,22 +151,31 @@ class BandFaces(private val app: Application, private val scope: CoroutineScope,
 
     private fun rebuild() {
         ids = list.mapTo(HashSet()) { it.id }
-        val locales = app.resources.configuration.locales
-        val found = catalog?.onBand(ids, List(locales.size()) { locales[it] }).orEmpty()
-        store = found.map { BandFace(it.id, it.name, app.getString(R.string.store_info, (it.size + 500) / 1000, it.version), it.id == active, true, it.pictureKey) }
-        val known = catalog?.ids.orEmpty()
+        val catalog = shop.catalog
+        val found = catalog?.onBand(ids, shop.phone).orEmpty()
+        val known = catalog?.versions.orEmpty()
+        if (read && catalog != null && shop.current) keep(ids.filter { it in known }.associateWith { installed[it] ?: known.getValue(it) })
+        fun key(f: StoreFace) = f.main?.substringAfterLast('/')?.substringBefore('.')
+        store = found.map { BandFace(it.id, it.name, "${size(app, it.variant.size)} · v${it.version}", it.id == active, true, key(it), it.key) }
         fun standard() = BandFace(STANDARD, app.getString(R.string.face_standard), app.getString(R.string.face_builtin), active == STANDARD, false, null)
         val rest = list.filter { it.id !in known }.map { f ->
             if (f.id == STANDARD) standard()
             else BandFace(f.id, f.name?.ifEmpty { null } ?: app.getString(R.string.face_label, f.id), if (f.id in own) "BandFace" else "Mi Fitness", f.id == active, true, f.id)
         }
         others = if (list.isEmpty() || STANDARD in ids) rest else listOf(standard()) + rest
-        if (pictures?.isActive != true) pictures = scope.launch { for (f in found) if (f.pictureKey != null) thumbs.storeFrom(f.pictureKey, f.picture!!) }
-        if (read) thumbs.prune(ids + found.mapNotNull { it.pictureKey })
+        if (pictures?.isActive != true) pictures = scope.launch { for (f in found) key(f)?.let { thumbs.storeFrom(it, f.main!!, shop.pictures) } }
+        if (read) thumbs.prune(ids + found.mapNotNull(::key))
     }
 
     companion object {
         /** Вбудований циферблат: є на браслеті завжди, назви не має, видалити не можна */
         const val STANDARD = "120917353510"
+
+        /** «Xiaomi Smart Band 10 E3B4» → 10 */
+        fun bandModel(name: String?): Int? = Regex("Band\\s*(\\d+)").find(name ?: "")?.groupValues?.get(1)?.toInt()
+
+        /** «323 КБ», «1,2 МБ» */
+        fun size(ctx: android.content.Context, bytes: Int): String =
+            if (bytes < 999_500) ctx.getString(R.string.size_kb, (bytes + 500) / 1000) else ctx.getString(R.string.size_mb, bytes / 1e6)
     }
 }

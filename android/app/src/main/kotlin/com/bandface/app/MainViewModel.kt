@@ -104,7 +104,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
     /** Скільки дій з меню зараз виконується: доки вони тривають, браслет не відпускаємо */
     private var acting = 0
     val bandPreview = BandPreview(app, this)
-    val bandFaces = BandFaces(app, viewModelScope, this)
+    val store = Store(app, viewModelScope)
+    val bandFaces = BandFaces(app, viewModelScope, this, store)
 
     override suspend fun <T> act(action: suspend (BandSession) -> T): T {
         val key = authKey() ?: throw BandError(ErrorKind.INVALID_AUTH_KEY)
@@ -148,16 +149,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
         busy -> s(R.string.wait_install)
         else -> null
     }
-    /** Помилка дії з меню — окремим вікном */
-    var menuError by mutableStateOf<String?>(null)
-    private fun menu(action: suspend () -> String?) { menuError = obstacle(); if (menuError == null) work.launch { menuError = action() } }
+    /** Чому дія не вийшла — окремим вікном; `go` — куди перейти, щоб це виправити */
+    class Notice(val text: String, val go: Go? = null)
+    enum class Go { KEY, HOME }
+    var notice by mutableStateOf<Notice?>(null)
+    private fun menu(action: suspend () -> String?) { notice = obstacle()?.let { Notice(it) }; if (notice == null) work.launch { action()?.let { notice = Notice(it) } } }
     fun selectFace(id: String) = menu { bandPreview.pause(); bandFaces.select(id) }
-    fun deleteFace(id: String) = menu { bandFaces.delete(id) }
+    /** ID циферблата, який зараз видаляється */
+    var deleting by mutableStateOf<String?>(null); private set
+    fun deleteFace(id: String) = menu { deleting = id; try { bandFaces.delete(id) } finally { deleting = null } }
     /** Вимкнути можна й без браслета: застосунок приберемо, коли підключиться */
     fun showPreviews(on: Boolean) { if (on || connectedName != null) menu { bandPreview.setEnabled(on) } else viewModelScope.launch { bandPreview.setEnabled(false) } }
 
     /** Що зараз показувати на браслеті: вигляд вибраного файла, якщо цього циферблата там ще немає */
     val bandLook: FacePreview? get() = preview?.takeIf { bandPreview.enabled && bandFaces.read && face?.id.let { it != null && it !in bandFaces.ids } }
+
+    /** Те саме для сторінки магазину: встановлений на браслеті й так є */
+    fun storeLook(f: StoreFace): FacePreview? = store.look?.takeIf { bandPreview.enabled && bandFaces.read && f.id !in bandFaces.ids }
 
     /** «Постійне підключення»: Mi Fitness забирає канал, ми одразу повертаємо його у фоні й знову входимо, без ліміту спроб.
      *  На екрані лишається «Підключено»; якщо браслет мовчить, про це каже рядок під назвою, а спроби тривають */
@@ -606,19 +614,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
     fun install() {
         val f = face ?: return
         if (connectedName == null) { fail(s(R.string.err_connect)); return }
-        val key = Hex.decode(keyText)
-        if (key == null || key.size != 16) { fail(s(R.string.key_invalid)); return }
+        if (!keyValid) { fail(s(R.string.key_invalid)); return }
+        status = null
+        progressText = s(R.string.starting)
+        place(null) { f }
+    }
+
+    /** Циферблат магазину, який зараз завантажується чи встановлюється */
+    var placing by mutableStateOf<String?>(null); private set
+
+    fun install(item: StoreFace) {
+        val model = BandFaces.bandModel(connectedName)
+        notice = when {
+            !keyValid -> Notice(s(R.string.key_first), Go.KEY)
+            connectedName == null -> Notice(s(R.string.store_connect), Go.HOME)
+            busy -> Notice(s(R.string.wait_install))
+            model != null && model !in item.bands -> Notice(s(R.string.store_other_band))
+            // сервер віддає платні лише за покупкою в App Store
+            item.price != null -> Notice(s(R.string.store_purchase))
+            else -> null
+        }
+        if (notice != null) return
+        placing = item.key
+        progressText = s(R.string.store_loading)
+        place(item) { store.download(item) }
+    }
+
+    private fun place(item: StoreFace?, file: suspend () -> FaceFile) {
+        val key = authKey() ?: return
+        busy = true
+        progress = 0f
         job = viewModelScope.launch {
-            busy = true
-            status = null
-            progress = 0f
-            progressText = s(R.string.starting)
             val installer = WatchfaceInstaller()
             try {
                 var sent = false
                 var all = 0
                 var done = 0
-                addLog("== ${s(R.string.install)}: ${target?.name}, ${fileName ?: f.id}, ${f.size} байт")
+                val f = file()
+                addLog("== ${s(R.string.install)}: ${target?.name}, ${item?.name ?: fileName ?: f.id}, ${f.size} байт")
                 bandPreview.pause()
                 keeper?.join()   // фон саме повертає канал — ним і скористаємося
                 val onBand = withBand(key) { session, reused -> installer.install(f, session!!, if (reused) REUSED_TIMEOUT_MS else null) { phase ->
@@ -629,26 +662,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
                             all = maxOf(all, phase.total)
                             done = maxOf(done, all - phase.total + phase.sent)
                             if (all > 0) progress = done.toFloat() / all
-                            progressText = s(R.string.progress, done, all)
+                            progressText = s(if (item == null) R.string.progress else R.string.store_progress, done, all)
                         }
                         else -> Unit
                     }
                 } }
                 val already = onBand && !sent
-                statusIsError = false
-                status = s(if (already) R.string.done_already else R.string.done_installed)
-                val picture = mainPreview?.image
-                work.launch { bandFaces.installed(f.id, f.name, picture) }
+                val text = s(if (already) R.string.done_already else R.string.done_installed)
+                addLog(text)
+                if (item == null) { statusIsError = false; status = text }
+                val picture = mainPreview?.image.takeIf { item == null }
+                work.launch { bandFaces.installed(f.id, item?.name ?: f.name, picture, item?.version) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                fail(describe(e))
-                addLog("install: $e")
+                val text = if (e is StoreError) s(e.text, *e.args) else describe(e)
+                if (item == null) fail(text) else notice = Notice(text)
+                addLog("$text [$e]")
                 if (e is BandError && e.kind == ErrorKind.NOT_CONNECTED) gone()
             } finally {
-                addLog(status ?: "")
                 progress = null
                 busy = false
+                placing = null
                 if (away) { hangUp(); gone() } else keep()
             }
         }

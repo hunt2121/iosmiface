@@ -32,7 +32,7 @@ import java.time.temporal.ChronoUnit
 /** Меню «Встановлені» на Головній: оновити, прев'ю на браслеті, циферблати з магазину й інші, сам пристрій. Дії з циферблатом — на другій сторінці меню.
  *  Усе — з бібліотеки Material 3 Expressive; лише мініатюри й значки кнопки, прев'ю та браслета свої */
 @Composable
-fun InstalledMenu(vm: MainViewModel) = Box {
+fun InstalledMenu(vm: MainViewModel, openPage: (BandFace) -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
     /** Друга сторінка: ID циферблата або DEVICE */
     var page by remember { mutableStateOf<String?>(null) }
@@ -43,20 +43,12 @@ fun InstalledMenu(vm: MainViewModel) = Box {
         val faces = vm.bandFaces
         val face = (faces.store + faces.others).firstOrNull { it.id == page }
         when {
-            face != null -> FacePage(vm, face, face in faces.store, { page = null }, close) { deleting = face; close() }
+            face != null -> FacePage(vm, face, { page = null }, close, { close(); openPage(face) }) { deleting = face; close() }
             page == DEVICE -> DevicePage(vm) { page = null }
             else -> MainPage(vm, { page = it }, close)
         }
     }
-    deleting?.let { f ->
-        AlertDialog({ deleting = null }, {
-            TextButton({ deleting = null; vm.deleteFace(f.id) }, ButtonDefaults.shapes()) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
-        }, dismissButton = { TextButton({ deleting = null }, ButtonDefaults.shapes()) { Text(stringResource(R.string.cancel)) } },
-            title = { Text(stringResource(R.string.delete_title, f.name)) }, text = { Text(stringResource(R.string.delete_note)) })
-    }
-    vm.menuError?.let { text ->
-        AlertDialog({ vm.menuError = null }, { TextButton({ vm.menuError = null }, ButtonDefaults.shapes()) { Text(stringResource(R.string.ok)) } }, text = { Text(text) })
-    }
+    deleting?.let { f -> DeleteDialog(f.name, { deleting = null }) { vm.deleteFace(f.id) } }
 }
 
 private const val DEVICE = "device"
@@ -117,16 +109,15 @@ private fun BackItem(title: String, note: String?, back: () -> Unit, trailing: @
     }
 
 @Composable
-private fun FacePage(vm: MainViewModel, f: BandFace, store: Boolean, back: () -> Unit, close: () -> Unit, delete: () -> Unit) {
+private fun FacePage(vm: MainViewModel, f: BandFace, back: () -> Unit, close: () -> Unit, open: () -> Unit, delete: () -> Unit) {
     BackItem(f.name, f.note, back) { FaceThumb(vm, f) }
     // активний вбудований: ні вибрати, ні видалити
-    val count = (if (store) 1 else 0) + (if (f.active) 0 else 1) + (if (f.canDelete) 1 else 0)
+    val count = (if (f.page != null) 1 else 0) + (if (f.active) 0 else 1) + (if (f.canDelete) 1 else 0)
     if (count == 0) return
     Spacer(Modifier.height(MenuDefaults.GroupSpacing))
     DropdownMenuGroup(MenuDefaults.groupShape(1, 2)) {
         var i = 0
-        // магазину на Android ще немає
-        if (store) DropdownMenuItem({ }, { Text(stringResource(R.string.menu_open)) }, MenuDefaults.itemShape(i++, count).shape, leadingIcon = { MenuIcon(R.drawable.ic_open) }, enabled = false)
+        if (f.page != null) DropdownMenuItem(open, { Text(stringResource(R.string.menu_open)) }, MenuDefaults.itemShape(i++, count).shape, leadingIcon = { MenuIcon(R.drawable.ic_open) })
         if (!f.active) DropdownMenuItem({ close(); vm.selectFace(f.id) }, { Text(stringResource(R.string.menu_select)) }, MenuDefaults.itemShape(i++, count).shape, leadingIcon = { MenuIcon(R.drawable.ic_choose) })
         val red = MaterialTheme.colorScheme.error
         if (f.canDelete) DropdownMenuItem(delete, { Text(stringResource(R.string.menu_delete), color = red) }, MenuDefaults.itemShape(i, count).shape, leadingIcon = { MenuIcon(R.drawable.ic_trash, tint = red) })

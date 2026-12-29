@@ -45,11 +45,9 @@ class FaceThumbs(private val ctx: Context, private val scope: CoroutineScope) {
         } }
     }
 
-    /** Мініатюра з магазину: завантажується один раз, бо шлях — відбиток вмісту */
-    suspend fun storeFrom(id: String, path: String) {
-        if (id in images) return
-        val image = withContext(Dispatchers.IO) { StoreCatalog.file(path)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } } ?: return
-        store(id, image)
+    /** Мініатюра з магазину: один раз, бо шлях — відбиток вмісту */
+    suspend fun storeFrom(id: String, path: String, pictures: StorePictures) {
+        if (id !in images) pictures.load(path, null)?.let { store(id, it.image) }
     }
 
     /** Лишає останні 40; ті, що зараз на браслеті, — завжди. Циферблат може бути на іншому браслеті, а взяти мініатюру вдруге нізвідки */
