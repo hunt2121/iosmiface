@@ -424,6 +424,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ErrorKind.NOT_CONNECTED -> when {
                 e.detail == "off" -> s(R.string.bluetooth_off)
                 e.detail == "unseen" -> s(R.string.err_unseen)
+                e.detail == "nochannel" -> s(R.string.err_nochannel)
                 e.detail == "unpaired" -> s(R.string.err_unpaired)
                 e.detail == "busy" -> s(R.string.err_busy)
                 e.detail == "silent" -> s(R.string.err_silent)

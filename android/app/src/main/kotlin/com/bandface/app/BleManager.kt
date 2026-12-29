@@ -43,6 +43,7 @@ enum class Route(val title: Int, val classic: Boolean, val short: Boolean = fals
     CLASSIC(R.string.route_classic, true),
     CLASSIC_SHORT(R.string.route_short, true, short = true),
     CLASSIC_OPEN(R.string.route_open, true, secure = false),
+    CLASSIC_OTHER(R.string.route_other, true),
     BLE(R.string.route_ble, false),
 }
 
@@ -135,16 +136,21 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
         val began = System.nanoTime()
         fun ms() = (System.nanoTime() - began) / 1_000_000
         var calls = 0
+        val offered = runCatching { device.uuids?.map { it.uuid } }.getOrNull().orEmpty()
+        log("classic: канали браслета ${offered.joinToString { short(it) }}")
+        // «інші канали»: усе, що пропонує браслет, крім 1101, звуку й 1124 (клавіатура й кнопки, це не канал даних)
+        val channels = if (route == Route.CLASSIC_OTHER) offered.filter { it != serial && short(it) !in NOT_DATA } else listOf(serial)
+        if (channels.isEmpty()) throw BandError(ErrorKind.NOT_CONNECTED, "nochannel")
         while (ms() < BUSY_LIMIT_MS) {
-            calls++
+            val uuid = channels[calls++ % channels.size]
             val start = ms()
-            val error = call(device, route.secure)
+            val error = call(device, uuid, route.secure)
             if (error == null) {
-                log("classic: підключено, виклик $calls, ${ms()} мс")
+                log("classic ${short(uuid)}: підключено, виклик $calls, ${ms()} мс")
                 return
             }
             val took = ms() - start
-            log("classic: виклик $calls, $took мс: $error")
+            log("classic ${short(uuid)}: виклик $calls, $took мс: $error")
             // швидка відмова — канал зайнятий, повторюємо; довге мовчання — браслет далеко, повторювати нема чого
             if (took > SILENT_MS) throw BandError(ErrorKind.NOT_CONNECTED, "silent")
             delay(RETRY_PAUSE_MS)
@@ -152,12 +158,14 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
         throw BandError(ErrorKind.NOT_CONNECTED, "busy")
     }
 
+    private fun short(u: UUID) = u.toString().let { if (it.endsWith("-0000-1000-8000-00805f9b34fb")) it.substring(4, 8) else it }
+
     /** Один виклик; null — канал відкрито */
-    private suspend fun call(device: BluetoothDevice, secure: Boolean): String? = withContext(Dispatchers.IO) {
+    private suspend fun call(device: BluetoothDevice, uuid: UUID, secure: Boolean): String? = withContext(Dispatchers.IO) {
         val job = coroutineContext
         runCatching { adapter?.cancelDiscovery() }
         val socket = try {
-            if (secure) device.createRfcommSocketToServiceRecord(serial) else device.createInsecureRfcommSocketToServiceRecord(serial)
+            if (secure) device.createRfcommSocketToServiceRecord(uuid) else device.createInsecureRfcommSocketToServiceRecord(uuid)
         } catch (e: Exception) { return@withContext e.message ?: "socket" }
         // connect() блокує: закриваємо канал, якщо браслет мовчить
         val timeout = Runnable { runCatching { socket.close() } }
@@ -367,6 +375,7 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
     }
 
     private companion object {
+        val NOT_DATA = setOf("1124", "1108", "110a", "110b", "110c", "110d", "110e", "110f", "1112", "111e", "111f", "112f", "1132", "1200", "1203")
         const val BUSY_LIMIT_MS = 12_000L
         const val RETRY_PAUSE_MS = 250L
         const val SILENT_MS = 3_500L

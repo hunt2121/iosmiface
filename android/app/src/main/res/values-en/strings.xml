@@ -100,4 +100,6 @@
     <string name="err_unseen">The band is not visible over BLE. Keep it close and try again</string>
     <string name="err_unpaired">The band is not paired with the phone. Pair it in Mi Fitness</string>
     <string name="err_silent">The band does not respond. Keep it close and try again</string>
+    <string name="route_other">Classic, other channels</string>
+    <string name="err_nochannel">The band has no other data channels</string>
 </resources>

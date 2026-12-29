@@ -100,4 +100,6 @@
     <string name="err_unseen">Браслет не виден через BLE. Держите его рядом и попробуйте ещё раз</string>
     <string name="err_unpaired">Браслет не сопряжён с телефоном. Выполните сопряжение в Mi Fitness</string>
     <string name="err_silent">Браслет не отвечает. Держите его рядом и попробуйте ещё раз</string>
+    <string name="route_other">Классический, другие каналы</string>
+    <string name="err_nochannel">Других каналов для данных у браслета нет</string>
 </resources>
