@@ -377,30 +377,30 @@ class Sheet(val width: Int, val height: Int) {
 
     /** Те саме з поворотом: край згладжується на ширину пікселя полотна в картинці */
     private fun turned(p: Pixels, e: Double, f: Double) {
-        val a = s.a; val b = s.b; val c = s.c; val d = s.d; val src = p.argb; val w = p.width; val h = p.height; val see = p.visible
+        val src = p.argb; val w = p.width; val h = p.height; val see = p.visible
+        // Прямокутник, у який вписано картинку: пікселів поза ним iOS не малює, а вузьку смужку до 1/256 пікселя відкидає
+        val x0 = e + min(0.0, s.a * w) + min(0.0, s.c * h); val x1 = e + max(0.0, s.a * w) + max(0.0, s.c * h)
+        val y0 = f + min(0.0, s.b * w) + min(0.0, s.d * h); val y1 = f + max(0.0, s.b * w) + max(0.0, s.d * h)
+        // Матриця в iOS — звичайної точності, а місце рахується від кута цього прямокутника
+        val a = s.a.toFloat().toDouble(); val b = s.b.toFloat().toDouble(); val c = s.c.toFloat().toDouble(); val d = s.d.toFloat().toDouble()
         val det = a * d - b * c
         if (det == 0.0) return
+        val ox0 = floor(x0); val oy0 = floor(y0); val dx = (e - ox0).toFloat().toDouble(); val dy = (f - oy0).toFloat().toDouble()
         val l = see.x0 - 1; val r = see.x1 + 1; val t = see.y0 - 1; val m = see.y1 + 1
-        // iOS не малює пікселів поза прямокутником, у який вписано повернуту картинку
         val area = bounds(
-            max(floor(e + min(0.0, a * w) + min(0.0, c * h)), e + min(a * l, a * r) + min(c * t, c * m) - 1),
-            max(floor(f + min(0.0, b * w) + min(0.0, d * h)), f + min(b * l, b * r) + min(d * t, d * m) - 1),
-            min(ceil(e + max(0.0, a * w) + max(0.0, c * h)), e + max(a * l, a * r) + max(c * t, c * m) + 1),
-            min(ceil(f + max(0.0, b * w) + max(0.0, d * h)), f + max(b * l, b * r) + max(d * t, d * m) + 1))
+            max(floor(x0 + SLIVER), e + min(a * l, a * r) + min(c * t, c * m) - 1), max(floor(y0 + SLIVER), f + min(b * l, b * r) + min(d * t, d * m) - 1),
+            min(ceil(x1 - SLIVER), e + max(a * l, a * r) + max(c * t, c * m) + 1), min(ceil(y1 - SLIVER), f + max(b * l, b * r) + max(d * t, d * m) + 1))
         touched.add(area.x0, area.y0, area.x1, area.y1)
         if (measuring) return
         val clip = s.clip
-        // Усе в цілих, як в iOS: місце на картинці — з 25 двійковими знаками після коми, початок рядка заокруглено, крок обрізано.
-        // Слід пікселя — у частках 1/32768; повне покриття — 32768 по горизонталі й 32767 по вертикалі
-        val su = floor(FINE * abs(det) / (abs(d) + abs(c)) + 0.5).toLong(); val sv = floor(FINE * abs(det) / (abs(a) + abs(b)) + 0.5).toLong()
-        // рівно на 90°, 180° і 270° точки лягають на самі межі: крок не менший за справжній, щоб не сповзти за них
-        val right = min(abs(b), abs(d)) < 1e-9
-        fun step(k: Double) = (if (right) ceil(k * SPOT - EPS) else floor(k * SPOT + EPS)).toLong()
-        val ux = step(d / det); val vx = step(-b / det)
+        // Місце на картинці — з 25 двійковими знаками після коми, крок уздовж рядка — із 32, щоб похибка не накопичувалась.
+        // Слід пікселя — із 23; повне покриття — 32768 по горизонталі й 32767 по вертикалі
+        val su = floor(FOOT * abs(det) / (abs(d) + abs(c)) + 0.5).toLong(); val sv = floor(FOOT * abs(det) / (abs(a) + abs(b)) + 0.5).toLong()
+        val ux = floor(d / det * FINER + 0.5).toLong(); val vx = floor(-b / det * FINER + 0.5).toLong()
         val wide = w.toLong() shl 25; val high = h.toLong() shl 25
         for (oy in area.y0 until area.y1) {
-            val py = oy + 0.5 - f
-            val u0 = floor((d * (0.5 - e) - c * py) / det * SPOT + 0.5).toLong(); val v0 = floor((a * py - b * (0.5 - e)) / det * SPOT + 0.5).toLong()
+            val px = 0.5 - dx; val py = oy - oy0 + 0.5 - dy; val skip = ox0.toLong()
+            val u0 = floor((d * px - c * py) / det * FINER + 0.5).toLong() - skip * ux + HALF; val v0 = floor((a * py - b * px) / det * FINER + 0.5).toLong() - skip * vx + HALF
             // частина рядка, де картинка є
             var from = area.x0; var to = area.x1
             fun narrow(start: Long, step: Long, low: Long, high: Long) {
@@ -408,14 +408,15 @@ class Sheet(val width: Int, val height: Int) {
                 val p = (low - start).toDouble() / step; val q = (high - start).toDouble() / step
                 from = max(from.toDouble(), ceil(min(p, q))).toInt(); to = min(to.toDouble(), floor(max(p, q)) + 1).toInt()
             }
-            narrow(u0, ux, l.toLong() shl 25, r.toLong() shl 25); narrow(v0, vx, t.toLong() shl 25, m.toLong() shl 25)
-            var u = u0 + from * ux; var v = v0 + from * vx
+            narrow(u0, ux, l.toLong() shl 32, r.toLong() shl 32); narrow(v0, vx, t.toLong() shl 32, m.toLong() shl 32)
+            var ut = u0 + from * ux; var vt = v0 + from * vx
             val line = oy * width; val hole = clip?.row(oy) ?: 0
             for (ox in from until to) {
-                val iu = min(32768L, (min(u, wide - u) * su shr 25) + 16384); val iv = min(32767L, (min(v, high - v) * sv shr 25) + 16384)
-                val tu = spot(u); val tv = spot(v)
-                u += ux; v += vx
+                val u = ut shr 7; val v = vt shr 7
+                ut += ux; vt += vx
+                val iu = min(32768L, (min(u, wide - u) * su shr 33) + 16384); val iv = min(32767L, (min(v, high - v) * sv shr 33) + 16384)
                 if (iu <= 0 || iv <= 0) continue
+                val tu = spot(u); val tv = spot(v)
                 val i0 = (tu shr 5).coerceIn(0, w - 1); val i1 = ((tu shr 5) + 1).coerceIn(0, w - 1)
                 val j0 = (tv shr 5).coerceIn(0, h - 1) * w; val j1 = ((tv shr 5) + 1).coerceIn(0, h - 1) * w
                 val p00 = src[j0 + i0]; val p10 = src[j1 + i0]; val p01 = src[j0 + i1]; val p11 = src[j1 + i1]
@@ -454,7 +455,11 @@ class Sheet(val width: Int, val height: Int) {
     companion object {
         private const val M = 0x00FF00FF
         private const val EPS = 1e-6
-        private const val SPOT = 33554432.0
+        /** Крок і місце на повернутій картинці: 1/2^32; половина 1/2^25 — для заокруглення */
+        private const val FINER = 4294967296.0
+        private const val HALF = 64L
+        private const val FOOT = 8388608.0
+        private const val SLIVER = 1.0 / 256
         /** Точність країв вирізу: 1/4096 пікселя */
         private const val BITS = 12
         private const val ONE = 1 shl BITS
