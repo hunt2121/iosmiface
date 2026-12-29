@@ -31,10 +31,11 @@ data class FoundDevice(val name: String, val address: String) {
 }
 
 /** Способи підключення. Кожен діє лише сам, без переходу на інший; USUAL — той, що був досі (класичний, потім BLE).
+ *  SERIAL — той, що пройшов увесь шлях на Band 11 поруч із Mi Fitness (журнал 29 грудня): канал 1101, часті повтори, канал лишається відкритим.
  *  port: канал класичного Bluetooth відкривається на час дії й одразу закривається, першим іде запит версії (як у Windows) */
 enum class Route(val title: Int, val port: Boolean = false) {
     USUAL(R.string.route_usual),
-    SERIAL(R.string.route_serial, true),
+    SERIAL(R.string.route_serial),
     SERIAL_OPEN(R.string.route_serial_open, true),
     FE95(R.string.route_fe95, true),
     OTHER(R.string.route_other, true),
@@ -171,7 +172,8 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
     suspend fun connect(address: String, route: Route) {
         when (route) {
             Route.USUAL -> connectUsual(address)
-            Route.SERIAL, Route.SERIAL_OPEN, Route.FE95, Route.OTHER -> {
+            Route.SERIAL -> connectSerial(address)
+            Route.SERIAL_OPEN, Route.FE95, Route.OTHER -> {
                 val device = bondedDevice(address) ?: throw BandError(ErrorKind.NOT_CONNECTED, "not paired")
                 if (!connectSpp(device, route)) throw BandError(ErrorKind.NOT_CONNECTED, "spp")
                 write(byteArrayOf(0xBA.toByte(), 0xDC.toByte(), 0xFE.toByte(), 0, 0xC0.toByte(), 3, 0, 0, 0, 0, 0xEF.toByte()))
@@ -181,6 +183,24 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
             Route.WAIT -> connectOnce(address, 3)
             Route.CLASSIC_GATT -> connectOnce(address, 4)
         }
+    }
+
+    /** Поки каналом користується Mi Fitness, браслет відмовляє одразу, але за секунду-дві виклик часто вдається:
+     *  дзвонимо з різними паузами до 25 с */
+    private suspend fun connectSerial(address: String) {
+        val device = bondedDevice(address) ?: throw BandError(ErrorKind.NOT_CONNECTED, "not paired")
+        val began = System.nanoTime()
+        fun ms() = (System.nanoTime() - began) / 1_000_000
+        val pauses = longArrayOf(300, 700, 1_000, 1_500)
+        var n = 0
+        while (true) {
+            if (connectSpp(device, Route.SERIAL)) { log("spp: виклик ${n + 1}, ${ms()} мс"); return }
+            val pause = pauses[n++ % pauses.size]
+            if (ms() + pause > 25_000) break
+            kotlinx.coroutines.delay(pause)
+        }
+        log("spp: $n викликів без успіху")
+        throw BandError(ErrorKind.NOT_CONNECTED, "spp")
     }
 
     private fun bondedDevice(address: String) =
