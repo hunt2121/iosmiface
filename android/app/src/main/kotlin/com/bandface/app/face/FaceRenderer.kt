@@ -15,6 +15,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.bandface.kit.face.PackedImage
+import com.bandface.kit.face.Pixels
 import com.bandface.kit.face.Sheet
 import com.bandface.kit.face.XNode
 import java.util.Calendar
@@ -200,14 +201,14 @@ class FaceRenderer(val p: FaceProject) {
     }
 
     private fun blit(img: Picture, x: Double, y: Double, c: Sheet) =
-        c.draw(if (reuseSpriteFrames && inSprite) shared(img) else p.pixels(img), img.width, img.height, x, y)
+        c.draw(if (reuseSpriteFrames && inSprite) shared(img) else p.pixels(img), x, y)
 
     private var inSprite = false
-    private class Shared(size: Int) { val pixels = IntArray(size); var key = "" }
+    private class Shared(w: Int, h: Int) { val pixels = Pixels(w, h); var key = "" }
     private val sharedFrames = HashMap<Long, Shared>()
     private val sharedBuffer = PackedImage.Buffer()
-    private fun shared(img: Picture): IntArray {
-        val slot = sharedFrames.getOrPut((img.width.toLong() shl 32) or img.height.toLong()) { Shared(img.width * img.height) }
+    private fun shared(img: Picture): Pixels {
+        val slot = sharedFrames.getOrPut((img.width.toLong() shl 32) or img.height.toLong()) { Shared(img.width, img.height) }
         if (slot.key != img.key) { img.read(slot.pixels, sharedBuffer); slot.key = img.key }
         return slot.pixels
     }
@@ -424,8 +425,6 @@ class FaceRenderer(val p: FaceProject) {
         val w = max(res.int("w"), 1).toFloat()
         val box = if (arc) Box(x, y, radius * 2f, radius * 2f) else Box(x, y, w, h)
         if (sheet == null) return box
-        val layer = Bitmap.createBitmap(sheet.width, sheet.height, Bitmap.Config.ARGB_8888)
-        val c = Canvas(layer).apply { setMatrix(Matrix().apply { setValues(sheet.matrix) }) }
         var s = res.string("string") ?: ""
         for (content in res.all("Content")) {
             val at = listOf(s.indexOf("%s"), s.indexOf("%d")).filter { it >= 0 }.minOrNull() ?: continue
@@ -441,7 +440,17 @@ class FaceRenderer(val p: FaceProject) {
         tp.typeface = typeface(when (weight) { "thin" -> 100; "extralight" -> 200; "light" -> 300; "medium" -> 500; "semibold" -> 600; "demibold", "bold" -> 700; "heavy" -> 900; else -> 400 })
         tp.color = (color(res.string("color") ?: "#FFFFFF") and 0xFFFFFF) or ((res.int("opacity", 100).coerceIn(0, 100) * 255 / 100) shl 24)
         val kern = res.int("letterSpace").toFloat()
-        if (arc) { arcText(s, res, box, c, tp, kern, radius.toFloat()); sheet.overlay(argb(layer)); return box }
+        val rotation = if (arc) 0f else res.float("rotation")
+        // полотно тексту — лише його рамка; напис по дузі може трохи з неї виступати
+        val matrix = Matrix().apply { setValues(sheet.matrix) }
+        val edge = if (arc) tp.textSize * 2 else 0f
+        target.set(box.x - edge, box.y - edge, box.right + edge, box.bottom + edge)
+        Matrix(matrix).apply { if (rotation != 0f) preRotate(rotation, x, y) }.mapRect(target)
+        val at = Sheet.Area(max(0, floor(target.left).toInt() - 1), max(0, floor(target.top).toInt() - 1), min(sheet.width, ceil(target.right).toInt() + 1), min(sheet.height, ceil(target.bottom).toInt() + 1))
+        if (at.empty) return box
+        val layer = Bitmap.createBitmap(at.x1 - at.x0, at.y1 - at.y0, Bitmap.Config.ARGB_8888)
+        val c = Canvas(layer).apply { setMatrix(matrix.apply { postTranslate(-at.x0.toFloat(), -at.y0.toFloat()) }) }
+        if (arc) { arcText(s, res, box, c, tp, kern, radius.toFloat()); sheet.overlay(argb(layer), at); return box }
         tp.letterSpacing = kern / tp.textSize
         val wrap = res.string("longMode") == "wrap"
         val align = when (res.string("align")) { "center" -> Layout.Alignment.ALIGN_CENTER; "right" -> Layout.Alignment.ALIGN_OPPOSITE; else -> Layout.Alignment.ALIGN_NORMAL }
@@ -449,13 +458,12 @@ class FaceRenderer(val p: FaceProject) {
             .setTextDirection(android.text.TextDirectionHeuristics.LTR)
             .setAlignment(if (wrap) align else Layout.Alignment.ALIGN_NORMAL).setLineSpacing(res.float("lineSpace"), 1f).build()
         val tw = (0 until tl.lineCount).maxOfOrNull { tl.getLineWidth(it) } ?: 0f
-        val rotation = res.float("rotation")
         if (rotation != 0f) c.rotate(rotation, x, y)
         c.clipRect(x, y, x + w, y + h)
         val dx = if (wrap) 0f else when (align) { Layout.Alignment.ALIGN_CENTER -> (w - tw) / 2; Layout.Alignment.ALIGN_OPPOSITE -> w - tw; else -> 0f }
         c.translate(x + dx, y + max(0f, (h - tl.height) / 2))
         tl.draw(c)
-        sheet.overlay(argb(layer))
+        sheet.overlay(argb(layer), at)
         return box
     }
     private fun argb(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height); Sheet.premultiply(it, it.size) }

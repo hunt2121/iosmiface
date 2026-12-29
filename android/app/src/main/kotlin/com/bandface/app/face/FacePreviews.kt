@@ -76,13 +76,13 @@ object FacePreviews {
             return@withContext p
         }
         val project = project(k, data)
-        val made = runCatching { project?.takeIf { it.layouts(theme).isNotEmpty() }?.let { indexed(it, height, theme, color) } }.getOrNull()
+        val made = runCatching { project?.takeIf { it.layouts(theme).isNotEmpty() }?.let { drawn(it, height, theme, color) } }.getOrNull()
         if (project == null || made == null) { runCatching { file("none")?.createNewFile() }; return@withContext null }
-        val p = FacePreview(bitmap(made))
+        val p = FacePreview(made.second)
         memory.put(id, p)
         val moving = animates(project, theme)
         // запис і кадри анімації — уже після показу
-        CoroutineScope(Dispatchers.Default).launch { write(file(if (moving) "a.png" else "png"), made.png()) }
+        CoroutineScope(Dispatchers.Default).launch { write(file(if (moving) "a.png" else "png"), made.first.png()) }
         if (moving) animate(p, project, height, theme, color, file("gif"))
         p
     }
@@ -103,17 +103,20 @@ object FacePreviews {
     }
 
     /** Екран теми висотою `height` пікселів у 256 кольорах; при 708 (3x) це та сама картинка, що в iOS і в магазині */
-    fun indexed(p: FaceProject, height: Int, theme: Int = 0, color: Int = 0): IndexedImage {
-        val s = FaceRenderer(p).apply { colorVariant = color }.render(theme, height / FaceRenderer.HEIGHT.toDouble()).first
-        return IndexedImage.of(s.pixels, s.width, s.height)
+    fun indexed(p: FaceProject, height: Int, theme: Int = 0, color: Int = 0): IndexedImage = sheet(p, height, theme, color).let { IndexedImage.of(it.pixels, it.width, it.height) }
+    private fun sheet(p: FaceProject, height: Int, theme: Int, color: Int) = FaceRenderer(p).apply { colorVariant = color }.render(theme, height / FaceRenderer.HEIGHT.toDouble()).first
+    /** Картинка для файлу й для екрана */
+    private fun drawn(p: FaceProject, height: Int, theme: Int, color: Int): Pair<IndexedImage, Bitmap> {
+        val s = sheet(p, height, theme, color)
+        val i = IndexedImage.of(s.pixels, s.width, s.height)
+        return i to Bitmap.createBitmap(i.argb(s.pixels), s.width, s.height, Bitmap.Config.ARGB_8888)
     }
-    private fun bitmap(i: IndexedImage) = Bitmap.createBitmap(i.argb(), i.width, i.height, Bitmap.Config.ARGB_8888)
 
     /** Інший стиль чи колір: нерухома картинка, лише в пам'яті (як в iOS) */
     suspend fun look(data: ByteArray, height: Int, theme: Int, color: Int): FacePreview? = withContext(lane) {
         val k = key(data)
         val id = "$k/$theme/$color/$height/look"
-        memory.get(id) ?: runCatching { project(k, data)?.let { FacePreview(bitmap(indexed(it, height, theme, color))) } }.getOrNull()?.also { memory.put(id, it) }
+        memory.get(id) ?: runCatching { project(k, data)?.let { FacePreview(drawn(it, height, theme, color).second) } }.getOrNull()?.also { memory.put(id, it) }
     }
 
     /** null — вибирати нічого */

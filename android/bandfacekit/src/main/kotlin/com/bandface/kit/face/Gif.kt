@@ -10,13 +10,16 @@ class GifEncoder(private val width: Int, private val height: Int, private val ba
     private class Frame(val area: Sheet.Area, val bins: ShortArray, val ms: Int)
 
     private val histogram = Histogram()
-    private val still = histogram.add(base, width, Sheet.Area(0, 0, width, height), count)
+    init { histogram.add(base, width, Sheet.Area(0, 0, width, height), count) }
     private val frames = ArrayList<Frame>()
 
     /** Кадр: `area` — де він може відрізнятися від `base` */
     fun add(argb: IntArray, area: Sheet.Area, ms: Int) {
         histogram.add(base, width, area, -1)
-        frames.add(Frame(area, histogram.add(argb, width, area, 1), ms))
+        histogram.add(argb, width, area, 1)
+        val bins = ShortArray(area.size); var o = 0
+        for (y in area.y0 until area.y1) for (i in y * width + area.x0 until y * width + area.x1) bins[o++] = Histogram.bin(argb[i]).toShort()
+        frames.add(Frame(area, bins, ms))
     }
 
     /** Файл більший за межу — менше кольорів (255 → 192 → 128 → 96 → 64) */
@@ -51,7 +54,7 @@ class GifEncoder(private val width: Int, private val height: Int, private val ba
             while (i < lz.size) { val n = minOf(255, lz.size - i); b.write(n); b.write(lz, i, n); i += n }
             b.write(0)
         }
-        val under = ByteArray(still.size) { map[still[it].toInt()] }
+        val under = ByteArray(base.size) { map[Histogram.bin(base[it])] }
         fun put(f: Frame, to: ByteArray) {
             var i = 0
             for (y in f.area.y0 until f.area.y1) for (o in y * width + f.area.x0 until y * width + f.area.x1) to[o] = map[f.bins[i++].toInt()]

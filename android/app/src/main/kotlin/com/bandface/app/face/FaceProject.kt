@@ -9,6 +9,7 @@ import android.util.LruCache
 import com.bandface.kit.face.FaceEntry
 import com.bandface.kit.face.FaceUnpacker
 import com.bandface.kit.face.PackedImage
+import com.bandface.kit.face.Pixels
 import com.bandface.kit.face.Sheet
 import com.bandface.kit.face.XNode
 import java.nio.IntBuffer
@@ -32,7 +33,8 @@ data class DemoValues(
 /** Картинка циферблата: розмір відомий одразу, пікселі розпаковуються під час малювання */
 class Picture internal constructor(val key: String, val width: Int, val height: Int, private val tint: Int?, private val load: (IntArray, PackedImage.Buffer) -> Unit) {
     /** ARGB, кольори помножені на прозорість */
-    internal fun read(into: IntArray, buffer: PackedImage.Buffer) {
+    internal fun read(to: Pixels, buffer: PackedImage.Buffer) {
+        val into = to.argb
         load(into, buffer)
         val count = width * height
         if (tint != null) {
@@ -43,6 +45,7 @@ class Picture internal constructor(val key: String, val width: Int, val height: 
             }
         }
         Sheet.premultiply(into, count)
+        to.ready()
     }
 
     internal companion object {
@@ -89,8 +92,8 @@ class FaceProject(val root: XNode, private val files: MutableMap<String, FaceEnt
     fun removeFile(path: String) { val k = FaceUnpacker.normalizedPath(path); files.remove(k); forget(k) }
 
     private val pictures = ConcurrentHashMap<String, Picture>()
-    private val decoded = object : LruCache<String, IntArray>(CACHE_BYTES) {
-        override fun sizeOf(key: String, value: IntArray) = value.size * 4
+    private val decoded = object : LruCache<String, Pixels>(CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Pixels) = value.argb.size * 4
     }
     private fun forget(path: String) {
         pictures.keys.removeAll { it == path || it.startsWith("$path#") }
@@ -121,7 +124,7 @@ class FaceProject(val root: XNode, private val files: MutableMap<String, FaceEnt
     }
 
     /** Пікселі картинки, готові до малювання; спільні для всіх рендерів, не змінювати */
-    fun pixels(p: Picture): IntArray = decoded.get(p.key) ?: IntArray(p.width * p.height).also { p.read(it, PackedImage.Buffer()); decoded.put(p.key, it) }
+    fun pixels(p: Picture): Pixels = decoded.get(p.key) ?: Pixels(p.width, p.height).also { p.read(it, PackedImage.Buffer()); decoded.put(p.key, it) }
 
     /** У віджеті з розкладкою (рядок чи колонка) число завжди вирівняне «ліворуч», як вимагає браслет */
     private fun normalizeNumberAlign() {

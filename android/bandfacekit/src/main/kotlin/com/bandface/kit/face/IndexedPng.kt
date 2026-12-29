@@ -9,68 +9,83 @@ import java.util.zip.CRC32
 
 /** Гістограма 5-5-5 одного чи кількох кадрів і її медіанний поділ; прозорість не враховується */
 class Histogram {
-    private val count = IntArray(32768)
-    private val sr = LongArray(32768); private val sg = LongArray(32768); private val sb = LongArray(32768)
+    private val count = IntArray(SIZE)
+    // молодші 3 біти кожного каналу: старші відомі з номера біна
+    private val lr = IntArray(SIZE); private val lg = IntArray(SIZE); private val lb = IntArray(SIZE)
 
-    /** Додає кадр; повертає номер біна кожного пікселя */
-    fun add(argb: IntArray): ShortArray = add(argb, argb.size, Sheet.Area(0, 0, argb.size, 1), 1)
-
-    /** Додає `times` разів прямокутник кадру шириною `width`; повертає номери бінів лише цього прямокутника */
-    fun add(argb: IntArray, width: Int, a: Sheet.Area, times: Int): ShortArray {
-        val out = ShortArray(a.size)
-        var o = 0
+    /** Додає `times` разів прямокутник кадру шириною `width` */
+    fun add(argb: IntArray, width: Int, a: Sheet.Area, times: Int) {
         for (y in a.y0 until a.y1) for (i in y * width + a.x0 until y * width + a.x1) {
-            val p = argb[i]
-            val k = ((p shr 9) and 0x7C00) or ((p shr 6) and 0x3E0) or ((p shr 3) and 31)
-            count[k] += times; sr[k] += (((p shr 16) and 0xFF) * times).toLong(); sg[k] += (((p shr 8) and 0xFF) * times).toLong(); sb[k] += ((p and 0xFF) * times).toLong()
-            out[o++] = k.toShort()
-        }
-        return out
-    }
-
-    private fun ch(k: Int, c: Int) = (k shr (10 - 5 * c)) and 31
-    private inner class Group(val bins: List<Int>) {
-        val channel: Int
-        val score: Long
-        init {
-            val lo = intArrayOf(31, 31, 31); val hi = IntArray(3); var n = 0L
-            for (k in bins) { for (c in 0..2) { val v = ch(k, c); if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v }; n += count[k] }
-            channel = (0..2).maxBy { hi[it] - lo[it] }
-            score = if (bins.size > 1) (hi[channel] - lo[channel]) * n else 0
+            val p = argb[i]; val k = bin(p)
+            count[k] += times; lr[k] += ((p shr 16) and 7) * times; lg[k] += ((p shr 8) and 7) * times; lb[k] += (p and 7) * times
         }
     }
 
     /** Палітра RGB на 256 місць (зайняті перші `colors`) і відповідність «бін → номер кольору» */
     fun palette(colors: Int): Pair<ByteArray, ByteArray> {
-        val groups = arrayListOf(Group((0 until 32768).filter { count[it] > 0 }))
-        while (groups.size < colors) {
-            val i = groups.indices.maxBy { groups[it].score }
-            val g = groups[i]
-            if (g.score <= 0) break
-            val sorted = g.bins.sortedBy { ch(it, g.channel) }
-            val total = sorted.sumOf { count[it].toLong() }
-            var acc = 0L; var cut = 1
-            for ((j, k) in sorted.withIndex()) { acc += count[k]; if (acc * 2 >= total) { cut = (j + 1).coerceIn(1, sorted.size - 1); break } }
-            groups[i] = Group(sorted.subList(0, cut))
-            groups.add(Group(sorted.subList(cut, sorted.size)))
+        // група — відрізок `order`: ділиться навпіл за найширшим каналом, доки не вистачить кольорів
+        var order = IntArray(SIZE); var used = 0
+        for (k in 0 until SIZE) if (count[k] > 0) order[used++] = k
+        order = order.copyOf(used)
+        val from = IntArray(colors); val to = IntArray(colors); val shift = IntArray(colors); val score = LongArray(colors)
+        fun group(g: Int, a: Int, b: Int) {
+            from[g] = a; to[g] = b
+            var best = -1; var all = 0L
+            for (i in a until b) all += count[order[i]]
+            for (s in intArrayOf(10, 5, 0)) {
+                var lo = 31; var hi = 0
+                for (i in a until b) { val v = (order[i] shr s) and 31; if (v < lo) lo = v; if (v > hi) hi = v }
+                if (hi - lo > best) { best = hi - lo; shift[g] = s }
+            }
+            score[g] = if (b - a > 1) best * all else 0
         }
-        val palette = ByteArray(768); val map = ByteArray(32768)
-        for ((i, g) in groups.withIndex()) {
-            var r = 0L; var gr = 0L; var b = 0L; var n = 0L
-            for (k in g.bins) { r += sr[k]; gr += sg[k]; b += sb[k]; n += count[k]; map[k] = i.toByte() }
-            if (n == 0L) n = 1
-            palette[i * 3] = (r / n).toByte(); palette[i * 3 + 1] = (gr / n).toByte(); palette[i * 3 + 2] = (b / n).toByte()
+        group(0, 0, used)
+        var n = 1
+        val spare = IntArray(used); val start = IntArray(33)
+        while (n < colors) {
+            var g = 0
+            for (i in 1 until n) if (score[i] > score[g]) g = i
+            if (score[g] <= 0) break
+            val a = from[g]; val b = to[g]; val s = shift[g]
+            // стале впорядкування за каналом
+            start.fill(0)
+            for (i in a until b) start[((order[i] shr s) and 31) + 1]++
+            for (i in 1..32) start[i] += start[i - 1]
+            for (i in a until b) spare[start[(order[i] shr s) and 31]++] = order[i]
+            System.arraycopy(spare, 0, order, a, b - a)
+            var total = 0L
+            for (i in a until b) total += count[order[i]]
+            var acc = 0L; var cut = a + 1
+            for (i in a until b) { acc += count[order[i]]; if (acc * 2 >= total) { cut = (i + 1).coerceIn(a + 1, b - 1); break } }
+            group(g, a, cut); group(n++, cut, b)
+        }
+        val palette = ByteArray(768); val map = ByteArray(SIZE)
+        for (g in 0 until n) {
+            var r = 0L; var gr = 0L; var b = 0L; var all = 0L
+            for (i in from[g] until to[g]) {
+                val k = order[i]; val c = count[k].toLong()
+                r += ((k shr 10) and 31) * 8 * c + lr[k]; gr += ((k shr 5) and 31) * 8 * c + lg[k]; b += (k and 31) * 8 * c + lb[k]; all += c; map[k] = g.toByte()
+            }
+            if (all == 0L) all = 1
+            palette[g * 3] = (r / all).toByte(); palette[g * 3 + 1] = (gr / all).toByte(); palette[g * 3 + 2] = (b / all).toByte()
         }
         return palette to map
+    }
+
+    companion object {
+        private const val SIZE = 32768
+        /** Номер біна кольору */
+        fun bin(p: Int) = ((p shr 9) and 0x7C00) or ((p shr 6) and 0x3E0) or ((p shr 3) and 31)
     }
 }
 
 /** `palette` — 256 кольорів RGB підряд */
 class IndexedImage(val width: Int, val height: Int, val indices: ByteArray, val palette: ByteArray) {
     /** Непрозорі пікселі ARGB */
-    fun argb(): IntArray {
+    fun argb(into: IntArray = IntArray(indices.size)): IntArray {
         val c = IntArray(256) { 0xFF000000.toInt() or ((palette[it * 3].toInt() and 0xFF) shl 16) or ((palette[it * 3 + 1].toInt() and 0xFF) shl 8) or (palette[it * 3 + 2].toInt() and 0xFF) }
-        return IntArray(indices.size) { c[indices[it].toInt() and 0xFF] }
+        for (i in indices.indices) into[i] = c[indices[i].toInt() and 0xFF]
+        return into
     }
 
     fun png(): ByteArray {
@@ -94,9 +109,9 @@ class IndexedImage(val width: Int, val height: Int, val indices: ByteArray, val 
     companion object {
         fun of(argb: IntArray, width: Int, height: Int): IndexedImage {
             val h = Histogram()
-            val bins = h.add(argb)
+            h.add(argb, width, Sheet.Area(0, 0, width, height), 1)
             val (palette, map) = h.palette(256)
-            return IndexedImage(width, height, ByteArray(bins.size) { map[bins[it].toInt()] }, palette)
+            return IndexedImage(width, height, ByteArray(argb.size) { map[Histogram.bin(argb[it])] }, palette)
         }
 
         private val LENGTH = intArrayOf(3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 259)
@@ -125,12 +140,24 @@ class IndexedImage(val width: Int, val height: Int, val indices: ByteArray, val 
             while (i < n - 3) {
                 var h = hash(i)
                 var best = 3; var at = -1
-                for (t in 0 until used[h]) { val p = table[h * 16 + t]; if (p > i - 32768) { val l = same(p, i, n - i); if (l >= best) { best = l; at = p } } }
+                val most = minOf(n - i, 258)
+                // від найближчого: з однаково довгих збігів береться він
+                for (t in used[h] - 1 downTo 0) {
+                    val p = table[h * 16 + t]
+                    if (p <= i - 32768) break
+                    if (at >= 0 && (best == most || d[p + best] != d[i + best])) { if (best == most) break; continue }
+                    val l = same(p, i, n - i)
+                    if (l > best || (at < 0 && l == best)) { best = l; at = p }
+                }
                 if (used[h] == 16) { System.arraycopy(table, h * 16 + 8, table, h * 16, 8); used[h] = 8 }
                 table[h * 16 + used[h]++] = i
                 if (at >= 0) {
                     h = hash(i + 1)
-                    for (t in 0 until used[h]) { val p = table[h * 16 + t]; if (p > i - 32767 && same(p, i + 1, n - i - 1) > best) { at = -1; break } }
+                    if (best < minOf(n - i - 1, 258)) for (t in used[h] - 1 downTo 0) {
+                        val p = table[h * 16 + t]
+                        if (p <= i - 32767) break
+                        if (d[p + best] == d[i + 1 + best] && same(p, i + 1, n - i - 1) > best) { at = -1; break }
+                    }
                 }
                 if (at >= 0) {
                     val dist = i - at

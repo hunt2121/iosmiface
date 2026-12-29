@@ -15,6 +15,25 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.tan
 
+/** Картинка для малювання: ARGB, кольори помножені на прозорість */
+class Pixels(val width: Int, val height: Int, val argb: IntArray = IntArray(width * height)) {
+    /** Рамка видимих пікселів: решта не малюється */
+    val visible = Sheet.Area()
+
+    /** Викликати після кожної зміни `argb` */
+    fun ready(): Pixels {
+        visible.clean()
+        for (y in 0 until height) {
+            val at = y * width
+            var l = 0; while (l < width && argb[at + l] == 0) l++
+            if (l == width) continue
+            var r = width; while (argb[at + r - 1] == 0) r--
+            visible.add(l, y, r, y + 1)
+        }
+        return this
+    }
+}
+
 class Sheet(val width: Int, val height: Int) {
     /** ARGB, кольори помножені на прозорість */
     val pixels = IntArray(width * height)
@@ -247,112 +266,99 @@ class Sheet(val width: Int, val height: Int) {
     }
 
     private var row = IntArray(0)
-    private var tapX = IntArray(0)
-    private var coverX = DoubleArray(0)
+    private var first = IntArray(0)
+    private var second = IntArray(0)
+    private var kind = IntArray(0)
 
-    /** Картинка w × h (`src` — як `pixels`) лівим верхнім кутом у точці (x, y) */
-    fun draw(src: IntArray, w: Int, h: Int, x: Double, y: Double) {
+    /** Картинка лівим верхнім кутом у точці (x, y) */
+    fun draw(p: Pixels, x: Double, y: Double) {
         val left = s.a * x + s.c * y + s.e; val top = s.b * x + s.d * y + s.f
-        if (s.b != 0.0 || s.c != 0.0 || s.a <= 0 || s.d <= 0) return turned(src, w, h, left, top)
+        val v = p.visible
+        if (v.empty) return
+        if (s.b != 0.0 || s.c != 0.0 || s.a <= 0 || s.d <= 0) return turned(p, left, top)
+        val src = p.argb; val w = p.width; val h = p.height
         val right = left + w * s.a; val bottom = top + h * s.d
-        // похибка обчислень не додає зайвого порожнього рядка
-        val clip = s.clip
-        val x0 = max(max(limit.x0, clip?.x0 ?: 0), floor(left + EPS).toInt()); val y0 = max(max(limit.y0, clip?.y0 ?: 0), floor(top + EPS).toInt())
-        val x1 = min(min(limit.x1, clip?.x1 ?: width), ceil(right - EPS).toInt()); val y1 = min(min(limit.y1, clip?.y1 ?: height), ceil(bottom - EPS).toInt())
-        val n = x1 - x0
-        if (n <= 0 || y1 <= y0) return
-        if (measuring) {
-            // видимі пікселі картинки й по одному сусідньому, який береться для змішування
-            val v = visible(src, w, h)
-            if (!v.empty) touched.add(max(x0, floor(left + (v.x0 - 1) * s.a).toInt()), max(y0, floor(top + (v.y0 - 1) * s.d).toInt()), min(x1, ceil(left + (v.x1 + 1) * s.a).toInt()), min(y1, ceil(top + (v.y1 + 1) * s.d).toInt()))
-            return
-        }
-        touched.add(x0, y0, x1, y1)
-        if (tapX.size < n) { tapX = IntArray(n); coverX = DoubleArray(n) }
+        // видимі пікселі й по одному сусідньому, який береться для змішування; похибка обчислень не додає порожнього рядка
+        val area = bounds(max(floor(left + EPS), floor(left + (v.x0 - 1) * s.a)), max(floor(top + EPS), floor(top + (v.y0 - 1) * s.d)),
+            min(ceil(right - EPS), ceil(left + (v.x1 + 1) * s.a)), min(ceil(bottom - EPS), ceil(top + (v.y1 + 1) * s.d)))
+        if (area.empty) return
+        touched.add(area.x0, area.y0, area.x1, area.y1)
+        if (measuring) return
+        val x0 = area.x0; val n = area.x1 - x0; val clip = s.clip
+        if (first.size < n) { first = IntArray(n); second = IntArray(n); kind = IntArray(n) }
         if (row.size < w) row = IntArray(w)
-        for (i in 0 until n) { tapX[i] = tap((x0 + i + 0.5 - left) / s.a); coverX[i] = share(left, right, x0 + i) }
-        val lastX = w - 1; val lastY = h - 1
-        val c0 = (tapX[0] shr 4).coerceIn(0, lastX); val c1 = ((tapX[n - 1] shr 4) + 1).coerceIn(0, lastX)
-        for (oy in y0 until y1) {
+        for (i in 0 until n) { val t = tap((x0 + i + 0.5 - left) / s.a); first[i] = (t shr 4).coerceIn(0, w - 1); second[i] = ((t shr 4) + 1).coerceIn(0, w - 1); kind[i] = t and 15 }
+        // частково зайнятими бувають лише крайні пікселі
+        val l = share(left, right, x0); val r = share(left, right, area.x1 - 1)
+        for (oy in area.y0 until area.y1) {
             val t = tap((oy + 0.5 - top) / s.d)
-            val a = (t shr 4).coerceIn(0, lastY) * w; val b = ((t shr 4) + 1).coerceIn(0, lastY) * w
+            val a = (t shr 4).coerceIn(0, h - 1) * w; val b = ((t shr 4) + 1).coerceIn(0, h - 1) * w
             var any = 0
-            for (i in c0..c1) { val v = mix(src[a + i], src[b + i], t and 15); row[i] = v; any = any or v }
+            for (i in first[0]..second[n - 1]) { val c = mix(src[a + i], src[b + i], t and 15); row[i] = c; any = any or c }
             if (any == 0) continue
             val cy = share(top, bottom, oy)
-            var o = oy * width + x0
-            var m = if (clip == null) 0 else clip.row(oy) + x0
-            val solid = cy == 1.0 && clip == null
+            val o = oy * width + x0; val m = if (clip == null) 0 else clip.row(oy) + x0
             for (i in 0 until n) {
-                val j = tapX[i] shr 4
-                var v = if (j < 0) row[0] else if (j >= lastX) row[lastX] else mix(row[j], row[j + 1], tapX[i] and 15)
-                if (v != 0) {
-                    if (!solid || coverX[i] != 1.0) {
-                        val c = coverX[i] * cy
-                        if (c != 1.0) v = times(v, part(c))
-                        if (clip != null) v = times(v, clip.mask[m].toInt() and 0xFF)
-                    }
-                    pixels[o] = over(pixels[o], v)
-                }
-                o++; m++
+                val p0 = row[first[i]]; val p1 = row[second[i]]
+                if (p0 or p1 == 0) continue
+                var c = mix(p0, p1, kind[i])
+                val cover = if (i == 0) l * cy else if (i == n - 1) r * cy else cy
+                if (cover != 1.0) c = times(c, part(cover))
+                if (clip != null) c = times(c, clip.mask[m + i].toInt() and 0xFF)
+                pixels[o + i] = over(pixels[o + i], c)
             }
         }
     }
 
-    /** Рамка видимих пікселів картинки */
-    private fun visible(src: IntArray, w: Int, h: Int): Area {
-        val a = Area()
-        for (y in 0 until h) {
-            val at = y * w
-            var l = 0; while (l < w && src[at + l] == 0) l++
-            if (l == w) continue
-            var r = w; while (src[at + r - 1] == 0) r--
-            a.add(l, y, r, y + 1)
-        }
-        return a
+    /** Цілий прямокутник у межах вирізу й дозволеного місця */
+    private fun bounds(x0: Double, y0: Double, x1: Double, y1: Double): Area {
+        val c = s.clip
+        return Area(max(max(limit.x0, c?.x0 ?: 0), x0.toInt()), max(max(limit.y0, c?.y0 ?: 0), y0.toInt()), min(min(limit.x1, c?.x1 ?: width), x1.toInt()), min(min(limit.y1, c?.y1 ?: height), y1.toInt()))
     }
 
     /** Те саме з поворотом: край згладжується на ширину пікселя полотна в картинці */
-    private fun turned(src: IntArray, w: Int, h: Int, e: Double, f: Double) {
-        val a = s.a; val b = s.b; val c = s.c; val d = s.d
+    private fun turned(p: Pixels, e: Double, f: Double) {
+        val a = s.a; val b = s.b; val c = s.c; val d = s.d; val src = p.argb; val w = p.width; val h = p.height; val see = p.visible
         val det = a * d - b * c
         if (det == 0.0) return
-        val xs = doubleArrayOf(e, e + a * w, e + c * h, e + a * w + c * h); val ys = doubleArrayOf(f, f + b * w, f + d * h, f + b * w + d * h)
-        val clip = s.clip
-        val x0 = max(max(limit.x0, clip?.x0 ?: 0), floor(xs.min()).toInt() - 1); val x1 = min(min(limit.x1, clip?.x1 ?: width), ceil(xs.max()).toInt() + 1)
-        val y0 = max(max(limit.y0, clip?.y0 ?: 0), floor(ys.min()).toInt() - 1); val y1 = min(min(limit.y1, clip?.y1 ?: height), ceil(ys.max()).toInt() + 1)
-        touched.add(x0, y0, x1, y1)
+        val l = see.x0 - 1; val r = see.x1 + 1; val t = see.y0 - 1; val m = see.y1 + 1
+        val area = bounds(e + min(a * l, a * r) + min(c * t, c * m) - 1, f + min(b * l, b * r) + min(d * t, d * m) - 1, e + max(a * l, a * r) + max(c * t, c * m) + 1, f + max(b * l, b * r) + max(d * t, d * m) + 1)
+        touched.add(area.x0, area.y0, area.x1, area.y1)
         if (measuring) return
+        val clip = s.clip
         val du = (abs(d) + abs(c)) / abs(det); val dv = (abs(a) + abs(b)) / abs(det)
         fun inside(p: Double, size: Double, n: Int): Double = floor(((min(p + size / 2, n.toDouble()) - max(p - size / 2, 0.0)) / size).coerceIn(0.0, 1.0) * FINE + EPS) / FINE
-        for (oy in y0 until y1) for (ox in x0 until x1) {
+        for (oy in area.y0 until area.y1) for (ox in area.x0 until area.x1) {
             val px = ox + 0.5 - e; val py = oy + 0.5 - f
-            val u = (d * px - c * py) / det; val v = (a * py - b * px) / det
-            val cover = inside(u, du, w) * inside(v, dv, h)
-            if (cover <= 0) continue
+            val u = (d * px - c * py) / det
+            if (u < l || u > r) continue
+            val v = (a * py - b * px) / det
+            if (v < t || v > m) continue
             val tu = tap(u); val tv = tap(v)
             val i0 = (tu shr 4).coerceIn(0, w - 1); val i1 = ((tu shr 4) + 1).coerceIn(0, w - 1)
             val j0 = (tv shr 4).coerceIn(0, h - 1) * w; val j1 = ((tv shr 4) + 1).coerceIn(0, h - 1) * w
-            var p = mix(mix(src[j0 + i0], src[j1 + i0], tv and 15), mix(src[j0 + i1], src[j1 + i1], tv and 15), tu and 15)
-            if (p == 0) continue
+            var q = mix(mix(src[j0 + i0], src[j1 + i0], tv and 15), mix(src[j0 + i1], src[j1 + i1], tv and 15), tu and 15)
+            if (q == 0) continue
+            val cover = inside(u, du, w) * inside(v, dv, h)
+            if (cover <= 0) continue
             val o = oy * width + ox
-            if (cover != 1.0) p = times(p, part(cover))
-            if (clip != null) p = times(p, clip.mask[clip.row(oy) + ox].toInt() and 0xFF)
-            pixels[o] = over(pixels[o], p)
+            if (cover != 1.0) q = times(q, part(cover))
+            if (clip != null) q = times(q, clip.mask[clip.row(oy) + ox].toInt() and 0xFF)
+            pixels[o] = over(pixels[o], q)
         }
     }
 
-    /** Готовий шар розміром із полотно (текст), у межах вирізу */
-    fun overlay(argb: IntArray) {
-        val clip = s.clip
-        val x0 = max(limit.x0, clip?.x0 ?: 0); val y0 = max(limit.y0, clip?.y0 ?: 0); val x1 = min(limit.x1, clip?.x1 ?: width); val y1 = min(limit.y1, clip?.y1 ?: height)
-        touched.add(x0, y0, x1, y1)
+    /** Готовий шматок полотна (текст) у межах `at` */
+    fun overlay(argb: IntArray, at: Area) {
+        val a = bounds(at.x0.toDouble(), at.y0.toDouble(), at.x1.toDouble(), at.y1.toDouble())
+        touched.add(a.x0, a.y0, a.x1, a.y1)
         if (measuring) return
-        for (y in y0 until y1) for (x in x0 until x1) {
-            val i = y * width + x
-            var v = argb[i]
+        val clip = s.clip
+        for (y in a.y0 until a.y1) for (x in a.x0 until a.x1) {
+            var v = argb[(y - at.y0) * (at.x1 - at.x0) + x - at.x0]
             if (v == 0) continue
             if (clip != null) v = times(v, clip.mask[clip.row(y) + x].toInt() and 0xFF)
+            val i = y * width + x
             pixels[i] = over(pixels[i], v)
         }
     }
