@@ -105,7 +105,11 @@
     <string name="route_open">Класичний без захисту</string>
     <string name="route_hold">Постійне підключення</string>
     <string name="band_waiting">Браслет не відповідає, пробую далі</string>
-    <string name="key_files">Знайти в Mi Fitness</string>
-    <string name="key_files_empty">Ключ не знайдено. У Mi Fitness потапайте по іконці на сторінці «Детальніше про цю програму» і спробуйте ще раз</string>
-    <string name="key_files_note">Щоб узяти ключ із Mi Fitness, потапайте там по іконці на сторінці «Детальніше про цю програму». Потім натисніть «Знайти в Mi Fitness» і один раз дозвольте доступ до папки wearablelog.</string>
+    <string name="key_files">Знайти ключ автоматично</string>
+    <string name="key_files_empty">Ключ не знайдено</string>
+    <string name="key_access">Щоб знайти ключ, дозвольте доступ до файлів</string>
+    <string name="help_title">Як отримати ключ</string>
+    <string name="help_1">Відкрийте Mi Fitness: «Профіль» → «Детальніше про цю програму».</string>
+    <string name="help_2">Швидко натисніть на обведений значок більше 10 разів.</string>
+    <string name="help_3">Поверніться сюди: ключ знайдеться сам.</string>
 </resources>

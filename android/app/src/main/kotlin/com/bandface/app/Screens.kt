@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -292,11 +293,31 @@ private fun SettingsTab(vm: MainViewModel, open: (Page) -> Unit) {
     }
 }
 
-/** Вікно вибору папки, відкрите одразу на Download/wearablelog */
-private object PickKeyFolder : ActivityResultContracts.OpenDocumentTree() {
-    override fun createIntent(context: android.content.Context, input: Uri?) = super.createIntent(context, input)
-        .addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    val start: Uri = Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2Fwearablelog")
+/** Де взяти файли з ключем: сторінка Mi Fitness із обведеною іконкою і три кроки */
+@Composable
+private fun KeyHelp() = Section(stringResource(R.string.help_title), stringResource(R.string.key_note)) {
+    Block { Row(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        // сторінка «Детальніше про цю програму» завжди темна, як у самому Mi Fitness
+        Column(Modifier.size(108.dp, 176.dp).background(Color.Black, MaterialTheme.shapes.large).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth(0.7f).height(5.dp).align(Alignment.Start).background(Color(0xFFBBBBBB), MaterialTheme.shapes.small))
+            androidx.compose.foundation.Canvas(Modifier.padding(top = 6.dp).size(84.dp)) {
+                val side = 48.dp.toPx(); val c = center
+                drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(c.x - side / 2, c.y - side / 2), androidx.compose.ui.geometry.Size(side, side), androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()))
+                drawCircle(Color(0xFFFF6A2B), 12.5.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx()))
+                drawCircle(Color(0xFFFF3B30), 39.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+            }
+            Text("Mi Fitness", color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            for (w in listOf(0.5f, 0.75f, 0.62f)) Box(Modifier.padding(top = 9.dp).fillMaxWidth(w).height(4.dp).align(Alignment.Start).background(Color(0xFF666666), MaterialTheme.shapes.small))
+        }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
+            listOf(R.string.help_1, R.string.help_2, R.string.help_3).forEachIndexed { i, t ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${i + 1}.", style = MaterialTheme.typography.bodyMedium, color = scheme.primary)
+                    Text(stringResource(t), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    } }
 }
 
 @Composable
@@ -306,10 +327,10 @@ private fun KeyPage(vm: MainViewModel) {
         val cookies = r.data?.getStringExtra(LoginActivity.COOKIES)
         if (r.resultCode == android.app.Activity.RESULT_OK && !cookies.isNullOrEmpty()) vm.loadCloud(cookies)
     }
-    val folder = rememberLauncherForActivityResult(PickKeyFolder) { vm.useKeyFolder(it) }
+    val storage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.keyAccess() }
     val ctx = LocalContext.current
     val gray = scheme.onSurfaceVariant
-    Section(stringResource(R.string.key_title), stringResource(R.string.key_files_note) + "\n\n" + stringResource(R.string.key_note)) {
+    Section(stringResource(R.string.key_title), if (vm.keyHelp) null else stringResource(R.string.key_note)) {
         Block { Column(Modifier.padding(16.dp)) {
             TextField(vm.keyText, { vm.editKey(it) }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true,
                 shape = TextFieldDefaults.roundedShape, colors = TextFieldDefaults.tonalColors(),
@@ -319,7 +340,9 @@ private fun KeyPage(vm: MainViewModel) {
                 vm.picking = true; login.launch(Intent(ctx, LoginActivity::class.java))
             }
             Tonal(stringResource(R.string.key_files), Modifier.fillMaxWidth(), !vm.cloudLoading) {
-                if (vm.hasKeyFolder) vm.findKey(quiet = false) else { vm.picking = true; folder.launch(PickKeyFolder.start) }
+                if (vm.keyFilesAllowed) vm.findKey(quiet = false)
+                else if (Build.VERSION.SDK_INT >= 30) { vm.picking = true; vm.keyWanted = true; runCatching { ctx.startActivity(KeyFolder.settings(ctx)) } }
+                else storage.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
             }
             Tonal(stringResource(R.string.paste), Modifier.fillMaxWidth()) { vm.pasteKey() }
             // стан ключа: рядок завжди заповнений, як в iOS
@@ -327,6 +350,7 @@ private fun KeyPage(vm: MainViewModel) {
                 color = if (vm.keyMessage != null && vm.keyMessageIsError) scheme.error else if (vm.keyValid) scheme.primary else gray)
         } }
     }
+    if (vm.keyHelp) KeyHelp()
 }
 
 /** Способи підключення: дотик вибирає спосіб і одразу проходить ним увесь шлях; під назвою — до якого кроку дійшло */

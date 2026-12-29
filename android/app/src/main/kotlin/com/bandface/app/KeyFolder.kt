@@ -1,54 +1,42 @@
 package com.bandface.app
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.DocumentsContract
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import com.bandface.kit.FoundKey
 import com.bandface.kit.KeyFile
+import java.io.File
 
-/** Папка Download/wearablelog, куди Mi Fitness вивантажує журнали: вибирається один раз, доступ зберігається */
+/** Журнали, які Mi Fitness вивантажує в Download/wearablelog. Читаємо лише цю папку */
 class KeyFolder(private val context: Context) {
-    class Item(val uri: Uri, val time: Long)
+    private val folder get() = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "wearablelog")
 
-    val saved: Uri? get() = context.contentResolver.persistedUriPermissions
-        .firstOrNull { it.isReadPermission && DocumentsContract.isTreeUri(it.uri) }?.uri
-
-    fun remember(tree: Uri) {
-        for (old in context.contentResolver.persistedUriPermissions) if (old.uri != tree)
-            runCatching { context.contentResolver.releasePersistableUriPermission(old.uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        context.contentResolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-
-    fun forget() {
-        for (old in context.contentResolver.persistedUriPermissions)
-            runCatching { context.contentResolver.releasePersistableUriPermission(old.uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-    }
+    /** Чужі файли Android дає читати лише з дозволом «Доступ до всіх файлів» (до Android 11 — звичайний дозвіл на сховище) */
+    val allowed: Boolean get() = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+    else context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 
     /** Файли папки й підпапок, найновіші першими */
-    fun files(tree: Uri): List<Item> {
-        val out = ArrayList<Item>()
-        fun walk(id: String, depth: Int) {
-            val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-            context.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), columns, null, null, null)?.use { c ->
-                while (c.moveToNext()) {
-                    val child = c.getString(0)
-                    if (c.getString(1) == DocumentsContract.Document.MIME_TYPE_DIR) { if (depth < 4) walk(child, depth + 1) }
-                    else out += Item(DocumentsContract.buildDocumentUriUsingTree(tree, child), c.getLong(2))
-                }
-            }
-        }
-        walk(DocumentsContract.getTreeDocumentId(tree), 0)
-        return out.sortedByDescending { it.time }
-    }
+    fun files(): List<File> = folder.walkTopDown().maxDepth(5).filter { it.isFile }.sortedByDescending { it.lastModified() }.toList()
 
     /** Ключі з файлів, найновіші першими; зупиняємося, щойно знайдено потрібний */
-    fun keys(files: List<Item>, enough: (FoundKey) -> Boolean): List<FoundKey> {
+    fun keys(files: List<File>, enough: (FoundKey) -> Boolean): List<FoundKey> {
         val found = LinkedHashMap<String, FoundKey>()
         for (f in files) {
-            val list = runCatching { context.contentResolver.openInputStream(f.uri)?.use { KeyFile.scan(it) } }.getOrNull() ?: continue
+            val list = runCatching { f.inputStream().use { KeyFile.scan(it) } }.getOrNull() ?: continue
             for (k in list) if (k.key !in found) found[k.key] = k
             if (list.any(enough)) break
         }
         return found.values.toList()
+    }
+
+    companion object {
+        /** Сторінка з перемикачем дозволу саме для BandFace */
+        @androidx.annotation.RequiresApi(30)
+        fun settings(context: Context): Intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + context.packageName))
     }
 }
