@@ -38,7 +38,6 @@
     <string name="crash_copy">Copy error text</string>
     <string name="crash_copied">Copied — send it to the developer</string>
     <string name="crash_continue">Open the app</string>
-    <string name="err_link">Couldn\'t connect to the band (code %1$s). Keep the band close and try again</string>
     <string name="xiaomi_login">Sign in to Xiaomi account</string>
     <string name="xiaomi_login_title">Xiaomi sign-in</string>
     <string name="cloud_loading">Getting the key…</string>
@@ -80,12 +79,9 @@
     <string name="starting">Starting…</string>
     <string name="face_info">ID %1$s · %2$d KB</string>
     <string name="connecting_short">Connecting…</string>
-    <string name="err_unseen">The band is not visible over BLE. Keep it close and try again</string>
     <string name="err_unpaired">The band is not paired with the phone. Pair it in Mi Fitness</string>
     <string name="err_silent">The band does not respond. Keep it close and try again</string>
-    <string name="route_ble">BLE, search for band</string>
     <string name="share_log">Share file</string>
-    <string name="route_hold">Always connected</string>
     <string name="band_waiting">The band is not responding, still trying</string>
     <string name="key_files">Find automatically</string>
     <string name="key_files_empty">Key not found</string>

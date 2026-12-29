@@ -39,7 +39,6 @@
     <string name="crash_copy">Копіювати текст помилки</string>
     <string name="crash_copied">Скопійовано — надішліть розробнику</string>
     <string name="crash_continue">Відкрити застосунок</string>
-    <string name="err_link">Не вдалося підключитися до браслета (код %1$s). Тримайте браслет поруч і спробуйте ще раз</string>
     <string name="xiaomi_login">Увійти в акаунт Xiaomi</string>
     <string name="xiaomi_login_title">Вхід у Xiaomi</string>
     <string name="cloud_loading">Отримую ключ…</string>
@@ -81,12 +80,9 @@
     <string name="starting">Старт…</string>
     <string name="face_info">ID %1$s · %2$d КБ</string>
     <string name="connecting_short">Підключення…</string>
-    <string name="err_unseen">Браслет не видно через BLE. Тримайте його поруч і спробуйте ще раз</string>
     <string name="err_unpaired">Браслет не спарено з телефоном. Спаріть його в Mi Fitness</string>
     <string name="err_silent">Браслет не відповідає. Тримайте його поруч і спробуйте ще раз</string>
-    <string name="route_ble">BLE, пошук браслета</string>
     <string name="share_log">Поділитися файлом</string>
-    <string name="route_hold">Постійне підключення</string>
     <string name="band_waiting">Браслет не відповідає, пробую далі</string>
     <string name="key_files">Знайти автоматично</string>
     <string name="key_files_empty">Ключ не знайдено</string>

@@ -198,7 +198,7 @@ private fun DeviceSection(vm: MainViewModel) {
         footer = if (name != null) vm.bandInfo else if (error != null) error else null) {
         when {
             name != null -> Item(0, 1, model(name), leading = { RowIcon(R.drawable.ic_tab_watch, 26.dp, scheme.primary) },
-                trailing = { Disconnect(R.string.disconnect, enabled = !vm.busy || vm.route == Route.HOLD) { vm.disconnect() } })
+                trailing = { Disconnect(R.string.disconnect) { vm.disconnect() } })
             connecting != null -> Item(0, 1, model(connecting).removePrefix("Xiaomi ").let { m ->
                 // не вміщається — коротший текст, як в iOS: без «Smart», далі без назви
                 listOf(stringResource(R.string.connecting, m), stringResource(R.string.connecting, m.replace("Smart ", "")), stringResource(R.string.connecting_short))

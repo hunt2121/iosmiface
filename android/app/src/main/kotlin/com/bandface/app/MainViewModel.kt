@@ -67,8 +67,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var statusIsError by mutableStateOf(false)
     /** Браслет, з яким працюємо */
     var target by mutableStateOf(prefs.getString("target", null)?.let { FoundDevice(prefs.getString("targetName", null) ?: it, it) })
-    /** Класичний канал утримуємо постійно; BLE — лише якщо класичного в браслета немає */
-    val route: Route get() = if (target?.let { ble.hasClassic(it.address) } != false) Route.HOLD else Route.BLE
     /** Застосунок згорнули під час підключення: відпустити браслет, щойно воно скінчиться */
     private var away = false
     /** Після підключення: ключ підходить і заряд, або чому ні */
@@ -81,19 +79,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val ble = BleManager(app) { addLog(it) }
     private var job: Job? = null
-    private val revived = ArrayDeque<Long>()
-    /** Зв'язок між діями зник: класичний канал повертаємо у фоні, BLE — видимим повторним підключенням, до п'яти за хвилину */
+    /** Зв'язок між діями зник: повертаємо його у фоні */
     private val lost: () -> Unit = { viewModelScope.launch { keep() } }
 
-    private fun keep() {
-        if (connectedName == null || busy || ble.isConnected) return
-        if (route == Route.HOLD) { holdOn(); return }
-        connectedName = null
-        bandInfo = null
-        val now = System.nanoTime() / 1_000_000
-        while (revived.isNotEmpty() && now - revived.first() > 60_000) revived.removeFirst()
-        if (!away && !userDisconnected && revived.size < 5) { revived.addLast(now); target?.let { connect(it) } }
-    }
+    private fun keep() { if (connectedName != null && !busy && !ble.isConnected) holdOn() }
 
     /** «Постійне підключення»: Mi Fitness забирає канал, ми одразу повертаємо його у фоні, без ліміту спроб.
      *  На екрані лишається «Підключено»; якщо браслет мовчить, про це каже рядок під назвою, а спроби тривають */
@@ -106,7 +95,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val info = bandInfo
         keeper = viewModelScope.launch {
             while (!ble.isConnected) {
-                try { ble.open(band, route) } catch (e: BandError) {
+                try { ble.open(band) } catch (e: BandError) {
                     addLog("фон: $e")
                     bandInfo = if (e.detail == "off") s(R.string.bluetooth_off) else s(R.string.band_waiting)
                     kotlinx.coroutines.delay(HOLD_PAUSE_MS)
@@ -224,7 +213,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             connecting = d.name
             keeper?.join()
             choose(ble.bonded().firstOrNull { it.address == d.address } ?: d)
-            addLog("== ${s(route.title)}, ${target?.name}")
+            addLog("== ${target?.name}")
             bandInfo = null
             bandError = null
             try {
@@ -256,7 +245,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val session = BandSession(ble, SessionConfig().apply { if (devMode) log = { addLog(it) } })
             var broken = false
             try {
-                if (!ble.isConnected) ble.open(target ?: throw BandError(ErrorKind.NOT_CONNECTED), route)
+                if (!ble.isConnected) ble.open(target ?: throw BandError(ErrorKind.NOT_CONNECTED))
                 ble.onData = { session.receive(it) }
                 ble.onDisconnect = { session.connectionLost() }
                 return action(session)
@@ -264,8 +253,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // браслет сам відмовив (ключ, файл) — повторювати нема чого; обрив чи мовчання — повторюємо
                 val cut = e.kind == ErrorKind.DISCONNECTED || e.kind == ErrorKind.TIMEOUT || e.kind == ErrorKind.SESSION_OPEN_FAILED
                 val unreachable = e.kind == ErrorKind.NOT_CONNECTED
-                val again = if (route == Route.HOLD) cut || (unreachable && !away && e.detail != "unpaired" && (attempt > 1 || e.detail != "off"))
-                else attempt < 8 && (cut || (attempt > 1 && (e.detail == "busy" || e.detail == "silent")))
+                val again = cut || (unreachable && !away && e.detail != "unpaired" && (attempt > 1 || e.detail != "off"))
                 if (!again) throw e
                 if (unreachable) kotlinx.coroutines.delay(HOLD_PAUSE_MS)
                 addLog("зв'язок перервано, спроба ${attempt + 1}: $e")
@@ -443,13 +431,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             installer.phoneModel = "Android"
             installer.phoneInfo = phoneInfo()
             // команди одразу після входу браслет приймає (перевірка заряду робить так завжди)
-            if (route == Route.HOLD) { installer.pauseAfterAuthMs = 0; installer.pauseBeforeInstallMs = 0 }
+            installer.pauseAfterAuthMs = 0
+            installer.pauseBeforeInstallMs = 0
             try {
                 var already = false
                 var sent = false
                 var all = 0
                 var done = 0
-                addLog("== ${s(R.string.install)}: ${s(route.title)}, ${target?.name}, ${fileName ?: f.id}, ${f.size} байт")
+                addLog("== ${s(R.string.install)}: ${target?.name}, ${fileName ?: f.id}, ${f.size} байт")
                 keeper?.join()   // фон саме повертає канал — ним і скористаємося
                 withBand { session -> installer.install(f, key, session) { phase ->
                     when (phase) {
@@ -500,11 +489,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ErrorKind.TIMEOUT, ErrorKind.SESSION_OPEN_FAILED -> s(R.string.err_timeout)
             ErrorKind.NOT_CONNECTED -> when {
                 e.detail == "off" -> s(R.string.bluetooth_off)
-                e.detail == "unseen" -> s(R.string.err_unseen)
                 e.detail == "unpaired" -> s(R.string.err_unpaired)
                 e.detail == "busy" -> s(R.string.err_busy)
                 e.detail == "silent" -> s(R.string.err_silent)
-                e.detail.startsWith("status") -> s(R.string.err_link, e.detail.removePrefix("status ").trim())
                 else -> s(R.string.err_connect)
             }
             ErrorKind.DISCONNECTED, ErrorKind.CANCELLED -> s(R.string.err_disconnected)
