@@ -92,4 +92,8 @@
     <string name="help_2">Швидко натисніть на обведений значок більше 10 разів.</string>
     <string name="help_3">Поверніться сюди: ключ знайдеться сам.</string>
     <string name="help_page">Детальніше про цю програму</string>
+    <string name="style_n">Стиль %1$d</string>
+    <string name="look_style">Стиль вибирається на браслеті\nпісля встановлення</string>
+    <string name="look_color">Колір вибирається на браслеті\nпісля встановлення</string>
+    <string name="look_both">Стиль і колір вибираються на браслеті\nпісля встановлення</string>
 </resources>

@@ -34,8 +34,10 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -45,6 +47,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import com.bandface.app.face.FaceLooks
 import com.bandface.app.face.FacePreview
 import kotlin.math.roundToInt
 
@@ -231,7 +243,7 @@ private fun Disconnect(label: Int, enabled: Boolean = true, onClick: () -> Unit)
 private fun InstallSection(vm: MainViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) vm.pickFace(it) }
     val gray = scheme.onSurfaceVariant
-    Section(stringResource(R.string.install_card)) { Block {
+    Section(stringResource(R.string.install_card)) { Block { Column {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             FaceCapsule(vm.preview)
             // місце під назву, кнопки й прогрес постійне: нічого не стрибає
@@ -256,7 +268,60 @@ private fun InstallSection(vm: MainViewModel) {
                 }
             }
         }
-    } }
+        vm.looks?.let { LookPicker(it, vm) }
+    } } }
+}
+
+/** Вибір стилю й кольору під капсулою, як в iOS */
+@Composable
+private fun LookPicker(looks: FaceLooks, vm: MainViewModel) {
+    val styles = looks.styles
+    val colors = vm.lookColors
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+        if (styles.size > 1) BoxWithConstraints(Modifier.widthIn(max = 110.dp * styles.size)) {
+            val names = styles.mapIndexed { i, style -> style.name.ifEmpty { stringResource(R.string.style_n, i + 1) } }
+            val measurer = rememberTextMeasurer()
+            val font = MaterialTheme.typography.labelLarge
+            val gap = ButtonGroupDefaults.ConnectedSpaceBetween
+            val widths = with(LocalDensity.current) { names.map { measurer.measure(it, font, maxLines = 1).size.width.toDp() + 10.dp } }
+            // рівна ширина; якщо якась назва не вміщається — ширина за довжиною назв
+            val equal = widths.max() <= (maxWidth - gap * (styles.size - 1)) / styles.size
+            Row(Modifier.selectableGroup(), Arrangement.spacedBy(gap)) {
+                names.forEachIndexed { i, name ->
+                    ToggleButton(i == vm.lookStyle, { vm.pickStyle(i) }, Modifier.weight(if (equal) 1f else widths[i].value).semantics { role = Role.RadioButton },
+                        shapes = when (i) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            names.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Text(name, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        if (colors.size > 1) {
+            // до 7 кольорів — один ряд; більше — перший ряд 5, решта на другому
+            val rows = if (colors.size <= 7) listOf(colors.indices.toList()) else listOf((0..4).toList(), (5..colors.lastIndex).toList())
+            Column(Modifier.selectableGroup(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                rows.forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(if (row.size > 6) 6.dp else 12.dp)) { row.forEach { i -> ColorDot(colors[i], i == vm.lookColor) { vm.pickColor(i) } } } }
+            }
+        }
+        Text(stringResource(if (styles.size > 1 && colors.size > 1) R.string.look_both else if (styles.size > 1) R.string.look_style else R.string.look_color),
+            style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
+/** Кружок 30 dp; у вибраного кільце його ж кольору, у світлій темі для дуже світлих — світло-сіре */
+@Composable
+private fun ColorDot(hex: String, selected: Boolean, onClick: () -> Unit) {
+    val color = Color(android.graphics.Color.parseColor(hex))
+    val light = 0.299f * color.red + 0.587f * color.green + 0.114f * color.blue > 0.85f && scheme.surface.luminance() > 0.5f
+    val outline = scheme.onSurface.copy(alpha = 0.15f)
+    Canvas(Modifier.size(36.dp).clip(CircleShape).selectable(selected, role = Role.RadioButton, onClick = onClick).semantics { contentDescription = hex }) {
+        drawCircle(color, 15.dp.toPx())
+        drawCircle(outline, 14.75.dp.toPx(), style = Stroke(0.5.dp.toPx()))
+        if (selected) drawCircle(if (light) Color(0xFFC0C0C5) else color, 16.75.dp.toPx(), style = Stroke(2.5.dp.toPx()))
+    }
 }
 
 /** Циферблат 96×236 з рамкою 3 dp назовні; форма — CircleShape з бібліотеки. Картинка — піксель у піксель, анімація лише поки екран видно */

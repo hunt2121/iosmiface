@@ -91,4 +91,8 @@
     <string name="help_2">Quickly tap the circled icon more than 10 times.</string>
     <string name="help_3">Come back here: the key will be found by itself.</string>
     <string name="help_page">About this app</string>
+    <string name="style_n">Style %1$d</string>
+    <string name="look_style">The style is chosen on the band\nafter installing</string>
+    <string name="look_color">The color is chosen on the band\nafter installing</string>
+    <string name="look_both">Style and color are chosen on the band\nafter installing</string>
 </resources>

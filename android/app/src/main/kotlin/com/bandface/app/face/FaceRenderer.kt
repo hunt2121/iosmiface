@@ -46,7 +46,6 @@ class LayerBox(val layout: XNode, val box: Box)
 
 class FaceRenderer(val p: FaceProject) {
     companion object {
-        private val PLACE = Regex("%(?:[sd]|\\.(\\d)f)")
         /** Екран Smart Band 10 / 11 */
         const val WIDTH = 212
         const val HEIGHT = 520
@@ -468,10 +467,8 @@ class FaceRenderer(val p: FaceProject) {
         if (c == null) return box
         var s = res.string("string") ?: ""
         for (content in res.all("Content")) {
-            val at = PLACE.find(s) ?: continue
-            val source = content.string("source") ?: continue
-            val digits = at.groupValues[1]
-            s = s.replaceRange(at.range, if (digits.isEmpty()) textValue(source) else String.format(Locale.US, "%.${digits}f", value(source) / SampleData.divisor(source)))
+            val at = listOf(s.indexOf("%s"), s.indexOf("%d")).filter { it >= 0 }.minOrNull() ?: continue
+            s = s.replaceRange(at, at + 2, textValue(content.string("source") ?: continue))
         }
         // браслет малює лише ті товщини, що в нього є; misans + semibold — губить шрифт (≈18 px)
         val font = (res.string("fontId") ?: "misans").lowercase()
@@ -482,8 +479,7 @@ class FaceRenderer(val p: FaceProject) {
         tp.textSize = if (broken) 18f else if (res.has("fontSize")) max(res.int("fontSize"), 1).toFloat() else max(10f, h * 0.8f)
         tp.typeface = typeface(when (weight) { "thin" -> 100; "extralight" -> 200; "light" -> 300; "medium" -> 500; "semibold" -> 600; "demibold", "bold" -> 700; "heavy" -> 900; else -> 400 })
         tp.color = (color(res.string("color") ?: "#FFFFFF") and 0xFFFFFF) or ((res.int("opacity", 100).coerceIn(0, 100) * 255 / 100) shl 24)
-        // у файлі це байт зі знаком: 255 — це −1
-        val kern = res.int("letterSpace").toByte().toFloat()
+        val kern = res.int("letterSpace").toFloat()
         if (arc) { arcText(s, res, box, c, tp, kern, radius.toFloat()); return box }
         tp.letterSpacing = kern / tp.textSize
         val wrap = res.string("longMode") == "wrap"
@@ -515,17 +511,14 @@ class FaceRenderer(val p: FaceProject) {
         val height = m.descent - m.ascent
         val rr = max(1f, when (res.string("verticalAlign")) { "center" -> r - height / 2; "bottom" -> r - height; else -> r + m.ascent })
         val a0 = res.float("startAngle"); val span = res.float("span")
-        // від'ємний span — проти годинникової, літерами до центра: напис унизу кола читається зліва направо
-        val back = span < 0
-        val radius = if (back) r - m.descent else rr
-        fun degrees(len: Float) = Math.toDegrees((len / radius).toDouble()).toFloat() * if (back) -1 else 1
+        fun degrees(len: Float) = Math.toDegrees((len / rr).toDouble()).toFloat()
         val whole = degrees(widths.sum())
         var a = when (res.string("align")) { "left" -> a0; "right" -> a0 + span - whole; else -> a0 + (span - whole) / 2 }
         val cx = box.x + r; val cy = box.y + r
         for ((i, ch) in parts.withIndex()) {
             c.save()
-            c.rotate(a + degrees(widths[i] / 2) + if (back) 180 else 0, cx, cy)
-            c.drawText(ch, cx - (widths[i] - kern) / 2, if (back) cy + radius else cy - radius, tp)
+            c.rotate(a + degrees(widths[i] / 2), cx, cy)
+            c.drawText(ch, cx - (widths[i] - kern) / 2, cy - rr, tp)
             c.restore()
             a += degrees(widths[i])
         }

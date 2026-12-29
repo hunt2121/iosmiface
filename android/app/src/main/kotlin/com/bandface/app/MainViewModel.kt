@@ -7,10 +7,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.bandface.app.face.FaceLooks
 import com.bandface.app.face.FacePreview
 import com.bandface.app.face.FacePreviews
 import com.bandface.kit.BandError
@@ -341,6 +343,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 face = null
                 faceName = null
+                clearLooks()
                 preview = null
                 fail(describe(e))
             }
@@ -352,11 +355,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val shown = FacePreviews.get(bytes, previewHeight) ?: runCatching {
             f.decodePreview()?.let { FacePreview(Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888), null) }
         }.getOrNull()
+        val found = FacePreviews.looks(bytes)
+        clearLooks()
+        looks = found
+        faceBytes = bytes
+        mainPreview = shown
         face = f
         faceName = f.name ?: s(R.string.face_label, f.id)
         faceInfo = s(R.string.face_info, f.id, f.size / 1024)
         fileName = name
         preview = shown
+    }
+
+    // Вибір стилю й кольору для перегляду, як в iOS (LookPicker); на браслеті вони вибираються після встановлення
+    var looks by mutableStateOf<FaceLooks?>(null); private set
+    var lookStyle by mutableIntStateOf(0); private set
+    /** Номер у `lookColors` */
+    var lookColor by mutableIntStateOf(0); private set
+    /** Кольори вибраного стилю */
+    val lookColors: List<String> get() = colorsOf(lookStyle)
+    private var faceBytes: ByteArray? = null
+    private var mainPreview: FacePreview? = null
+    private var lookJob: Job? = null
+
+    private fun colorsOf(style: Int): List<String> = looks?.let { l -> l.styles.getOrNull(style)?.colors?.ifEmpty { null } ?: l.colors } ?: emptyList()
+    private fun clearLooks() {
+        lookJob?.cancel()
+        looks = null; lookStyle = 0; lookColor = 0; faceBytes = null; mainPreview = null
+    }
+
+    fun pickStyle(style: Int) {
+        if (style == lookStyle) return
+        // колір лишається, якщо він є в новому стилі, інакше — основний
+        val color = lookColors.getOrNull(lookColor)
+        lookStyle = style
+        lookColor = colorsOf(style).indexOf(color).coerceAtLeast(0)
+        renderLook()
+    }
+    fun pickColor(color: Int) {
+        if (color == lookColor) return
+        lookColor = color
+        renderLook()
+    }
+
+    /** Основний вигляд — картинка й анімація файла; інші стилі й кольори — нерухома картинка */
+    private fun renderLook() {
+        lookJob?.cancel()
+        val l = looks ?: return
+        if (lookStyle == 0 && lookColor == 0) { preview = mainPreview; return }
+        val data = faceBytes ?: return
+        // рендер знає колір за номером у спільній таблиці
+        val color = lookColors.getOrNull(lookColor)?.let { l.colors.indexOf(it) }?.coerceAtLeast(0) ?: 0
+        val theme = l.styles.getOrNull(lookStyle)?.theme ?: 0
+        lookJob = viewModelScope.launch { FacePreviews.look(data, previewHeight, theme, color)?.let { preview = it } }
     }
 
     /** Висота циферблата в капсулі у фізичних пікселях (242 dp без рамки 3 dp з обох боків) */

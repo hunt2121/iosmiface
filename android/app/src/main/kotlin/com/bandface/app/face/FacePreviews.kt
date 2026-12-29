@@ -94,6 +94,13 @@ object FacePreviews {
     }
     private fun bitmap(i: IndexedImage) = Bitmap.createBitmap(i.argb(), i.width, i.height, Bitmap.Config.ARGB_8888)
 
+    /** Інший стиль чи колір: нерухома картинка, лише в пам'яті (як в iOS) */
+    suspend fun look(data: ByteArray, height: Int, theme: Int, color: Int): FacePreview? = withContext(lane) {
+        val k = key(data)
+        val id = "$k/$theme/$color/$height/look"
+        memory.get(id) ?: runCatching { project(k, data)?.let { FacePreview(bitmap(indexed(it, height, theme, color)), null) } }.getOrNull()?.also { memory.put(id, it) }
+    }
+
     /** null — вибирати нічого */
     suspend fun looks(data: ByteArray): FaceLooks? = withContext(lane) { project(key(data), data)?.let(::looks) }
 
