@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -103,10 +104,11 @@ private fun InstallCard(vm: MainViewModel, ready: Boolean) = Block { Column(Modi
 } }
 
 /** Значок застосунку — коло, як на браслеті; без картинки — чорне із сіткою 2×2. `rim` — рамка ззовні, як у капсули */
+// Чорне під картинкою на 1 dp менше: інакше просвічує крізь її згладжений край темною лінією біля рамки
 @Composable
 internal fun AppIcon(size: Dp, rim: Dp, image: ImageBitmap? = null) = Surface(Modifier.size(size + rim * 2), CircleShape, scheme.rim) {
-    Surface(Modifier.padding(rim), CircleShape, Color.Black) {
-        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+    Surface(Modifier.padding(rim), CircleShape, if (image == null) Color.Black else Color.Transparent) {
+        if (image != null) Image(image, null, Modifier.fillMaxSize().drawBehind { drawCircle(Color.Black, this.size.minDimension / 2 - 1.dp.toPx()) }, contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
         else Canvas(Modifier.fillMaxSize()) {
             val cell = this.size.width * 0.15f
             val gap = this.size.width * 0.06f
