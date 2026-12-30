@@ -305,7 +305,7 @@ private fun InstallSection(vm: MainViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) vm.pickFace(it) }
     val gray = scheme.onSurfaceVariant
     Section(stringResource(R.string.install_card)) { Block { Column {
-        Row(Modifier.padding(16.dp, PREVIEW_EDGE, 16.dp, if (vm.looks == null) PREVIEW_EDGE else PREVIEW_GAP), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(16.dp, PREVIEW_EDGE, 16.dp, if (vm.looks == null) PREVIEW_EDGE else PREVIEW_GAP), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             FaceCapsule(vm.preview, onBand = vm.bandPreview.shows(vm.preview))
             // місце під назву, кнопки й прогрес постійне: нічого не стрибає
             Column(Modifier.weight(1f)) {
