@@ -135,7 +135,7 @@ fun App(vm: MainViewModel) {
             val scroll = rememberScrollState()
             // смуга вгорі світліша лише тоді, коли під неї справді щось заїхало: рахунок бібліотеки після оновлення списку жестом збивається
             val under by remember { derivedStateOf { if (list) grid.canScrollBackward else scroll.canScrollBackward } }
-            val bar by animateColorAsState(if (under) scheme.surfaceContainerHighest else scheme.surfaceContainer, MaterialTheme.motionScheme.defaultEffectsSpec())
+            val bar by animateColorAsState(if (under) scheme.bar else scheme.surfaceContainer, MaterialTheme.motionScheme.defaultEffectsSpec())
             val title = when {
                 face != null -> face.name
                 list -> storeTitle(store)

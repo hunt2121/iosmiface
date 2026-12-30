@@ -33,5 +33,7 @@ internal val ColorScheme.ok get() = if (black) GREEN else primary
 internal val ColorScheme.heading get() = if (black) GRAY else primary
 /** Рамка капсули й кола застосунку */
 internal val ColorScheme.rim get() = if (black) Color(0xFF4F4F52) else outlineVariant
+/** Смуга під заголовком, коли список прокручено: у чорній темі лишається чорною, як в iOS */
+internal val ColorScheme.bar get() = if (black) surfaceContainer else surfaceContainerHighest
 /** Вибрана вкладка внизу: у чорній темі синій значок, решта білі, як в iOS */
 internal val ColorScheme.tab get() = if (black) BLUE else null
