@@ -52,6 +52,24 @@ class MenuTest {
         assertTrue(apps.delete(apps.list().single()).isEmpty())
     }
 
+    /** Застосунок, який вибрала людина: екран «Застосунки» */
+    @Test fun chosenApp() = band { band, session ->
+        val apps = BandApps(session)
+        fun kind(block: suspend () -> Unit) = try { runBlocking { block() }; null } catch (e: BandError) { e.kind }
+        var parts = 0
+        assertEquals(rpk.id, apps.place(rpk, false) { done, all -> parts = done; assertTrue(done <= all) }.single().id)
+        assertTrue(parts > 0)
+        val sent = band.fileFrames
+        assertEquals(ErrorKind.APP_PRESENT, kind { apps.place(rpk, false) { _, _ -> } })
+        assertEquals(1, apps.place(rpk, true) { _, _ -> }.size)   // файл передано до обриву: застосунок уже в списку
+        assertEquals(sent, band.fileFrames)
+        band.apps[rpk.id] = 3
+        assertEquals(16L, apps.place(rpk, false) { _, _ -> }.single().version)   // новіша версія стає поверх
+        assertTrue(apps.remove(rpk.id).isEmpty())
+        assertTrue(apps.remove(rpk.id).isEmpty())
+        assertEquals(ErrorKind.APP_INVALID, kind { AppFile(ByteArray(100)) })
+    }
+
     @Test fun show() = band { band, session ->
         band.apps[rpk.id] = 16
         val app = BandApps(session).list().single()

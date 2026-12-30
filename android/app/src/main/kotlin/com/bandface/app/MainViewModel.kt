@@ -107,13 +107,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
     val bandPreview = BandPreview(app, this)
     val store = Store(app, viewModelScope)
     val bandFaces = BandFaces(app, viewModelScope, this, store)
+    val apps = BandAppList(app, viewModelScope, this)
 
-    override suspend fun <T> act(action: suspend (BandSession) -> T): T {
+    override suspend fun <T> act(tries: Int, action: suspend (BandSession) -> T): T {
         val key = authKey() ?: throw BandError(ErrorKind.INVALID_AUTH_KEY)
         acting++
         bandPreview.interrupt()
         try {
-            return withBand(key, 3) { s, _ -> action(s!!) }
+            return withBand(key, tries) { s, _ -> action(s!!) }
         } catch (e: BandError) {
             // зв'язок так і не повернувся: далі його повертає фон
             if (session?.isReady != true) restore()
@@ -141,7 +142,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
 
     /** Зв'язок з браслетом є: те, що показує меню, і прев'ю на браслеті */
     private fun ready(d: FoundDevice) { bandFaces.connected(d.address, d.name); bandPreview.connected(d.address) }
-    private fun gone() { connectedName = null; bandFaces.gone(); bandPreview.gone() }
+    private fun gone() { connectedName = null; bandFaces.gone(); apps.gone(); bandPreview.gone() }
 
     /** Чому дію з меню зараз не можна почати; null — можна */
     private fun obstacle(): String? = when {
@@ -161,6 +162,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
     fun deleteFace(id: String) = menu { deleting = id; try { bandFaces.delete(id) } finally { deleting = null } }
     /** Вимкнути можна й без браслета: застосунок приберемо, коли підключиться */
     fun showPreviews(on: Boolean) { if (on || connectedName != null) menu { bandPreview.setEnabled(on) } else viewModelScope.launch { bandPreview.setEnabled(false) } }
+
+    // Застосунки .rpk
+    fun loadApps() { if (obstacle() == null) work.launch { apps.load() } }
+    fun pickApp(uri: Uri) { viewModelScope.launch { apps.pick { read(uri) } } }
+    fun installApp() = transfer { apps.install() }
+    fun deleteApp(a: com.bandface.kit.BandApp) = transfer { apps.delete(a) }
+    /** Поки працюємо із застосунком, циферблат не встановлюємо, і навпаки */
+    private fun transfer(action: suspend () -> Unit) {
+        if (obstacle() != null) return
+        busy = true
+        work.launch {
+            try { bandPreview.pause(); action() }
+            finally { busy = false; if (away) { hangUp(); gone() } else keep() }
+        }
+    }
 
     /** Що зараз показувати на браслеті: вигляд вибраного файла, якщо цього циферблата там ще немає */
     val bandLook: FacePreview? get() = preview?.takeIf { bandPreview.enabled && bandFaces.read && face?.id.let { it != null && it !in bandFaces.ids } }
@@ -233,11 +249,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
 
     /** Відпустити браслет. Відкритий сеанс спершу закриваємо, як належить; під час дії канал просто обривається */
     private var leaving: Job? = null
+    private var waking: Job? = null
+    private fun letGo() {
+        ble.disconnect()
+        waking?.cancel()
+        waking = target?.let { viewModelScope.launch { ble.wakeOthers(it.address) } }
+    }
     private fun hangUp() {
         actions.cancelChildren()
         val old = session
-        if (busy || keeper?.isActive == true || old == null || !old.isReady) { keeper?.cancel(); ble.disconnect(); return }
-        leaving = viewModelScope.launch { lane.withLock { runCatching { bandPreview.bye(old) }; endSession() }; ble.disconnect() }
+        if (busy || keeper?.isActive == true || old == null || !old.isReady) { keeper?.cancel(); letGo(); return }
+        leaving = viewModelScope.launch { lane.withLock { runCatching { bandPreview.bye(old) }; endSession() }; letGo() }
     }
 
     private val time = SimpleDateFormat("HH:mm:ss", Locale.US)
@@ -254,6 +276,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
         val last = prefs.getString("lastDevice", null)
         bandFaces.start(last, prefs.getString("lastName", null))
         bandPreview.start(last)
+        bandFaces.apps = apps::sync
+        bandPreview.onRead = apps::show
+        apps.onRead = bandPreview::listed
     }
 
     private fun listBonded() = ble.bonded().forEach { d -> if (devices.none { it.address == d.address }) devices.add(label(d)) }
@@ -351,6 +376,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
             busy = true
             connecting = d.name
             leaving?.join()
+            waking?.cancel()
             keeper?.join()
             choose(ble.bonded().firstOrNull { it.address == d.address } ?: d)
             addLog("== ${target?.name}")
@@ -756,6 +782,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
                 else -> s(R.string.err_install, e.status.toInt())
             }
             ErrorKind.APP_DENIED -> s(R.string.app_denied)
+            ErrorKind.APP_INVALID -> s(R.string.app_invalid)
+            ErrorKind.APP_PRESENT -> s(R.string.app_present)
+            ErrorKind.APP_NO_SHA -> s(R.string.app_no_sha)
             ErrorKind.APP_FAILED -> s(R.string.app_failed, e.status.toInt())
             ErrorKind.APP_UNCONFIRMED -> s(R.string.app_unconfirmed)
             ErrorKind.APP_NOT_DELETED -> s(R.string.app_not_deleted)

@@ -160,6 +160,26 @@ class BleManager(private val context: Context, private val log: (String) -> Unit
 
     // endregion
 
+    /** Після нас Mi Fitness сам не прокидається: поводиться так, ніби браслета немає. Коли телефон і браслет роз'єдналися,
+     *  ненадовго з'єднуємо їх запитом послуг (канал даних не займаємо): Android сповіщає про це всі застосунки */
+    suspend fun wakeOthers(address: String) {
+        val device = paired(address) ?: return
+        val apart = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: android.content.Intent) {
+                @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                if (d?.address.equals(address, true)) apart.complete(Unit)
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(context, receiver, android.content.IntentFilter(BluetoothDevice.ACTION_ACL_DISCONNECTED), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        try {
+            // з'єднання лишилося — отже, браслетом уже користується інший застосунок
+            kotlinx.coroutines.withTimeoutOrNull(8_000) { apart.await() } ?: return
+            delay(500)
+            if (spp == null) log("фон: браслет вільний, сповіщаємо інші застосунки: " + runCatching { device.fetchUuidsWithSdp() }.getOrDefault(false))
+        } finally { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
     fun disconnect() {
         opening?.let { runCatching { it.close() } }
         spp?.let { s -> spp = null; runCatching { s.close() } }

@@ -189,7 +189,7 @@ fun FilterMenu(store: Store, changed: () -> Unit) = Box {
     val place = Modifier.padding(end = 8.dp)
     if (store.filter == "all") FilledTonalIconButton({ open = true }, IconButtonDefaults.shapes(), place, content = icon)
     else FilledIconButton({ open = true }, IconButtonDefaults.shapes(), place, content = icon)
-    DropdownMenuPopup(open, { open = false }) {
+    ScrollMenu(open, { open = false }) {
         val kinds = listOf("all" to stringResource(R.string.filter_all), "paid" to stringResource(R.string.filter_paid), "free" to stringResource(R.string.filter_free)) + store.categories
         DropdownMenuGroup(MenuDefaults.groupShape(0, 2)) {
             MenuDefaults.DropdownMenuGroupLabel { Text(stringResource(R.string.filter_kind)) }
@@ -306,7 +306,7 @@ private fun Language(vm: MainViewModel, f: StoreFace) = Box {
     val free = vm.placing != f.key
     Item(0, 1, stringResource(R.string.language), { if (free) open = true }, trailing = { ValueAndIcon(f.options.firstOrNull { it.key == f.variant.key }?.label, R.drawable.ic_updown) })
     Box(Modifier.align(Alignment.BottomEnd)) {
-        DropdownMenuPopup(open, { open = false }) {
+        ScrollMenu(open, { open = false }) {
             DropdownMenuGroup(MenuDefaults.groupShape(0, 1)) {
                 f.options.forEachIndexed { i, o -> Choice(o.label, null, o.key == f.variant.key, i, f.options.size) { open = false; vm.store.choose(f.key, o.key) } }
             }
@@ -378,9 +378,9 @@ private fun Tile(@DrawableRes icon: Int, title: String, value: String, note: Str
     }
 
 @Composable
-fun DeleteDialog(name: String, close: () -> Unit, delete: () -> Unit) = AlertDialog(close, {
+fun DeleteDialog(name: String, close: () -> Unit, note: Int = R.string.delete_note, delete: () -> Unit) = AlertDialog(close, {
     TextButton({ close(); delete() }, ButtonDefaults.shapes()) { Text(stringResource(R.string.delete), color = scheme.error) }
 }, dismissButton = { TextButton(close, ButtonDefaults.shapes()) { Text(stringResource(R.string.cancel)) } },
-    title = { Text(stringResource(R.string.delete_title, name)) }, text = { Text(stringResource(R.string.delete_note)) })
+    title = { Text(stringResource(R.string.delete_title, name)) }, text = { Text(stringResource(note)) })
 
 // endregion

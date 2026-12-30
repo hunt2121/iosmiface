@@ -67,16 +67,20 @@ class BandFaces(private val app: Application, private val scope: CoroutineScope,
     fun restored() { if (!read) sync() }
     fun gone() { read = false; info = BandInfo() }
 
-    fun refresh() { shop.refreshCatalog(); sync() }
+    fun refresh() { shop.refreshCatalog(); sync(true) }
+
+    /** Список застосунків читається слідом; true — «Оновити» */
+    var apps: (suspend (Boolean) -> Unit)? = null
 
     /** Циферблати, далі батарея: окремими запитами, щоб дія користувача не чекала на обидва */
-    fun sync() {
+    fun sync(again: Boolean = false) {
         if (syncing?.isActive == true) return
         syncing = line.work.launch {
             val before = turn
             val now = line.quiet { BandState(it).faces() } ?: return@launch
             if (before == turn) apply(now)
             line.quiet { BandState(it).battery() }?.let { info = it }
+            apps?.invoke(again)
         }
     }
 

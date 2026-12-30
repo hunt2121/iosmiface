@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -73,7 +74,7 @@ import kotlin.math.roundToInt
 // Увесь вигляд — з бібліотеки Material 3 Expressive: кольори системи, форми, шрифти й елементи без власних значень
 private val scheme @Composable get() = MaterialTheme.colorScheme
 
-private enum class Page { KEY, LOG }
+private enum class Page { KEY, LOG, APPS }
 
 /** Картки з прев'ю, як в iOS: від капсули чи останніх літер до верхнього й нижнього краю — більше, ніж між елементами */
 internal val PREVIEW_EDGE = 22.dp
@@ -102,20 +103,19 @@ fun App(vm: MainViewModel) {
     MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive()) {
         var tab by remember { mutableIntStateOf(0) }
         var page by remember { mutableStateOf<Page?>(null) }
-        LaunchedEffect(vm.opened) { if (vm.opened > 0) tab = 0 }
+        LaunchedEffect(vm.opened) { if (vm.opened > 0) { tab = 0; page = null } }
         vm.archive?.let { ArchivePicker(vm, it) }
         val store = vm.store
-        val open = page.takeIf { tab == 3 }
+        val open = page?.takeIf { tab == if (it == Page.APPS) 0 else 3 }
         /** Відкрита сторінка циферблата: інша модель браслета — її може вже не бути */
         val face = if (tab == 1) store.faces.firstOrNull { it.key == store.page } else null
-        BackHandler(tab != 0) { if (open != null) page = null else if (face != null) store.page = null else tab = 0 }
+        BackHandler(tab != 0 || open != null) { if (open != null) page = null else if (face != null) store.page = null else tab = 0 }
         // список магазину лишається там, де його залишили
         val grid = rememberLazyGridState()
-        val gridBar = rememberTopAppBarState()
         // каталог оновлюється при запуску, для нового браслета й кнопкою «Оновити»; тут — лише якщо його ще немає
         LaunchedEffect(tab) { if (tab == 1) { if (!store.current) store.refreshCatalog(); store.loadStats() } }
         // на браслеті видно вибраний файл, поки відкрито Головну, або вигляд з відкритої сторінки магазину
-        val look = if (tab == 0) vm.bandLook else face?.let(vm::storeLook)
+        val look = if (tab == 0) vm.bandLook.takeIf { open == null } else face?.let(vm::storeLook)
         LaunchedEffect(look) { if (look != null) vm.bandPreview.show(look) else vm.bandPreview.hide() }
         vm.notice?.let { n ->
             AlertDialog({ vm.notice = null }, {
@@ -128,41 +128,46 @@ fun App(vm: MainViewModel) {
         key(tab, open, face?.key) {
             val list = tab == 1 && face == null
             val inner = open != null || face != null
-            val scroll = TopAppBarDefaults.pinnedScrollBehavior(if (list) gridBar else rememberTopAppBarState())
+            val scroll = rememberScrollState()
+            // смуга вгорі світліша лише тоді, коли під неї справді щось заїхало: рахунок бібліотеки після оновлення списку жестом збивається
+            val under by remember { derivedStateOf { if (list) grid.canScrollBackward else scroll.canScrollBackward } }
+            val bar by animateColorAsState(if (under) scheme.surfaceContainerHighest else scheme.surfaceContainer, MaterialTheme.motionScheme.defaultEffectsSpec())
             val title = when {
                 face != null -> face.name
                 list -> storeTitle(store)
-                else -> stringResource(when { open == Page.KEY -> R.string.tab_key; open == Page.LOG -> R.string.tab_log; tab == 0 -> R.string.tab_home; else -> R.string.settings })
+                else -> stringResource(when { open == Page.KEY -> R.string.tab_key; open == Page.LOG -> R.string.tab_log; open == Page.APPS -> R.string.apps; tab == 0 -> R.string.tab_home; else -> R.string.settings })
             }
             Scaffold(
-                Modifier.nestedScroll(scroll.nestedScrollConnection),
                 containerColor = scheme.surfaceContainer,
                 topBar = {
                     // закріплений угорі: на головних сторінках текст середнього розміру, на внутрішніх — звичайного
                     TopAppBar(
-                        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (inner) LocalTextStyle.current else MaterialTheme.typography.headlineMediumEmphasized) },
+                        title = {
+                            val name = @Composable { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (inner) LocalTextStyle.current else MaterialTheme.typography.headlineMediumEmphasized) }
+                            if (open == Page.APPS) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { name(); NewBadge() } else name()
+                        },
                         navigationIcon = {
                             if (inner) FilledTonalIconButton({ if (face != null) store.page = null else page = null }, IconButtonDefaults.shapes(), Modifier.padding(start = 8.dp)) {
                                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), Modifier.size(24.dp))
                             }
                         },
                         actions = {
-                            if (tab == 0) InstalledMenu(vm) { f -> store.openInstalled(f.page!!, f.id); tab = 1 }
-                            if (list) FilterMenu(store) { grid.requestScrollToItem(0); gridBar.contentOffset = 0f }
+                            if (tab == 0 && open == null) InstalledMenu(vm) { f -> store.openInstalled(f.page!!, f.id); tab = 1 }
+                            if (list) FilterMenu(store) { grid.requestScrollToItem(0) }
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surfaceContainer, scrolledContainerColor = scheme.surfaceContainerHighest),
-                        scrollBehavior = scroll,
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = bar),
                     )
                 },
                 bottomBar = { TabBar(tab, !vm.keyValid) { if (it == tab) { if (it == 1) store.page = null else page = null }; tab = it } },
             ) { inset ->
                 if (list) StoreList(vm, grid, inset)
-                else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inset).padding(start = 16.dp, end = 16.dp, top = 7.dp, bottom = 24.dp), Arrangement.spacedBy(if (face != null) 12.dp else 29.dp)) {
+                else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(inset).padding(start = 16.dp, end = 16.dp, top = 7.dp, bottom = 24.dp), Arrangement.spacedBy(if (face != null) 12.dp else 29.dp)) {
                     when {
                         face != null -> StorePage(vm, face)
                         open == Page.KEY -> KeyPage(vm)
                         open == Page.LOG -> LogPage(vm)
-                        tab == 0 -> HomeTab(vm) { tab = 3; page = Page.KEY }
+                        open == Page.APPS -> AppsPage(vm)
+                        tab == 0 -> HomeTab(vm, { page = Page.APPS }) { tab = 3; page = Page.KEY }
                         else -> SettingsTab(vm) { page = it }
                     }
                 }
@@ -191,7 +196,7 @@ private fun TabBar(selected: Int, noKey: Boolean, onSelect: (Int) -> Unit) {
 
 /** Розділ (від заголовка сторінки й між розділами видно по 32 dp, як в iOS): назва, група рядків Material (`SegmentedListItem`), пояснення під нею */
 @Composable
-private fun Section(title: String, footer: String? = null, footerColor: Color = scheme.onSurfaceVariant, content: @Composable ColumnScope.() -> Unit) = Column {
+internal fun Section(title: String, footer: String? = null, footerColor: Color = scheme.onSurfaceVariant, content: @Composable ColumnScope.() -> Unit) = Column {
     Text(title, style = MaterialTheme.typography.titleSmallEmphasized, color = scheme.primary, maxLines = 1,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap), content = content)
@@ -246,12 +251,16 @@ private fun Primary(text: String, modifier: Modifier = Modifier, enabled: Boolea
 internal fun model(name: String) = name.replace(Regex(" [0-9A-Fa-f]{4}$"), "")
 
 @Composable
-private fun HomeTab(vm: MainViewModel, openKey: () -> Unit) {
+private fun HomeTab(vm: MainViewModel, openApps: () -> Unit, openKey: () -> Unit) {
     if (!vm.keyValid) Section(stringResource(R.string.tab_key), stringResource(R.string.add_key_note)) {
         Item(0, 1, stringResource(R.string.add_key), openKey, leading = { RowIcon(R.drawable.ic_key_line, 26.dp, scheme.primary) })
     }
     DeviceSection(vm)
     InstallSection(vm)
+    Section(stringResource(R.string.apps_card)) {
+        Item(0, 1, stringResource(R.string.apps), openApps, leading = { AppIcon(44.dp, 2.dp) },
+            trailing = { Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { NewBadge(); RowIcon(R.drawable.ic_next, 24.dp) } })
+    }
 }
 
 @Composable
@@ -282,10 +291,13 @@ private fun DeviceSection(vm: MainViewModel) {
     }
 }
 
+/** Червоний, як в iOS: системний колір помилки в темній темі рожевий */
+private val DISCONNECT = Color(0xFFE8382F)
+
 @Composable
 private fun Disconnect(label: Int, enabled: Boolean = true, onClick: () -> Unit) =
     IconButton(onClick, IconButtonDefaults.shapes(), enabled = enabled) {
-        Icon(painterResource(R.drawable.ic_disconnect), stringResource(label), Modifier.size(26.dp), tint = scheme.error)
+        Icon(painterResource(R.drawable.ic_disconnect), stringResource(label), Modifier.size(26.dp), tint = DISCONNECT)
     }
 
 @Composable
@@ -400,8 +412,9 @@ internal fun FaceCapsule(preview: FacePreview?, active: Boolean = false, onBand:
                 Canvas(Modifier.fillMaxSize()) {
                     // кадр читається тут, тож нова картинка лише перемальовує капсулу
                     val image = preview.animation?.shown ?: still
-                    // У деяких циферблатів свої чорні заокруглені кути: щоб їхній край не проступав уздовж рамки, останні 2 пікселі
-                    // біля неї беруть колір трохи глибше (та сама картинка, більша на 4 пікселі з кожного боку), решта — без змін
+                    if (!preview.reachesEdge) return@Canvas face(image, 0)
+                    // Малюнок доходить до краю, і у файлі в нього свої чорні заокруглені кути: щоб вони не проступали вздовж рамки, останні
+                    // 2 пікселі біля неї беруть колір трохи глибше (та сама картинка, більша на 4 пікселі з кожного боку), решта — без змін
                     val rim = 2f
                     face(image, 4)
                     inside.rewind()

@@ -2,21 +2,21 @@
 package com.bandface.kit
 
 import kotlinx.coroutines.delay
-import java.util.zip.ZipInputStream
 
-/** Застосунок на браслеті; `sha` потрібен для видалення й повідомлень */
-class BandApp(val id: String, val sha: ByteArray, val version: Long?)
+/** Застосунок на браслеті; `sha` потрібен для видалення й повідомлень, `version` — null, якщо браслет її не віддав */
+class BandApp(val id: String, val sha: ByteArray, val version: Long?, val name: String = id)
 
-/** Пакет .rpk; передається без змін */
+/** Пакет .rpk; передається без змін. Читається лише manifest.json, усі його поля розбирає застосунок */
 class AppFile(val data: ByteArray) {
+    val manifest: String
     val id: String
     val version: Long
     init {
-        val manifest = ZipInputStream(data.inputStream()).use { zip ->
-            generateSequence { zip.nextEntry }.firstOrNull { it.name == "manifest.json" }?.let { zip.readBytes().toString(Charsets.UTF_8) }
-        } ?: ""
-        id = Regex("\"package\"\\s*:\\s*\"([^\"]+)\"").find(manifest)?.groupValues?.get(1) ?: throw BandError(ErrorKind.MALFORMED_RESPONSE, "rpk")
-        version = Regex("\"versionCode\"\\s*:\\s*(\\d+)").find(manifest)?.groupValues?.get(1)?.toLong() ?: 1
+        fun bad(): Nothing = throw BandError(ErrorKind.APP_INVALID, "rpk")
+        if (data.size !in 22..(64 shl 20)) bad()
+        manifest = ArchiveFaces.entry(data, "manifest.json", 1 shl 20)?.toString(Charsets.UTF_8) ?: bad()
+        id = Regex("\"package\"\\s*:\\s*\"([A-Za-z0-9_][A-Za-z0-9_.-]{0,254})\"").find(manifest)?.groupValues?.get(1) ?: bad()
+        version = Regex("\"versionCode\"\\s*:\\s*(\\d{1,10})").find(manifest)?.groupValues?.get(1)?.toLong() ?: 1
     }
 }
 
@@ -26,7 +26,7 @@ class BandApps(private val session: BandSession) {
         val answer = session.command(Command.appList(), 5000)
         check(answer)
         val list = answer.root.message(listOf(22, 1)) ?: throw BandError(ErrorKind.MALFORMED_RESPONSE, "apps")
-        return list.messages(1).mapNotNull { m -> m.string(1)?.let { BandApp(it, m.bytes(2) ?: ByteArray(0), m.varint(3)) } }
+        return list.messages(1).mapNotNull { m -> m.string(1)?.let { BandApp(it, m.bytes(2) ?: ByteArray(0), m.varint(3), m.string(5)?.ifBlank { null } ?: it) } }
     }
 
     /** Уже є така сама чи новіша версія — нічого не робить; старішу спершу прибирає. Повертає список після встановлення */
@@ -36,6 +36,25 @@ class BandApps(private val session: BandSession) {
             if ((old.version ?: 0) >= file.version) return now
             delete(old)
         }
+        upload(file, null)
+        return verify(20, 3000, ErrorKind.APP_UNCONFIRMED) { apps -> apps.any { it.id == file.id && it.version == file.version } }
+    }
+
+    /** Застосунок, який вибрала людина: новішу версію ставимо поверх старої, такої самої чи старішої не чіпаємо.
+     *  `sent` — файл уже передано повністю, але зв'язок обірвався: якщо застосунок у списку є, він щойно встановився.
+     *  `progress` — скільки частин передано */
+    suspend fun place(file: AppFile, sent: Boolean, progress: (Int, Int) -> Unit): List<BandApp> {
+        val now = try { list() } catch (e: BandError) { if (e.kind != ErrorKind.APP_REJECTED && e.kind != ErrorKind.MALFORMED_RESPONSE) throw e; null }
+        val old = now?.firstOrNull { it.id == file.id }
+        if (old != null) {
+            if (sent && (old.version == null || old.version == file.version)) return now
+            if (old.version == null || file.version <= old.version) throw BandError(ErrorKind.APP_PRESENT)
+        }
+        upload(file, progress)
+        return verify(20, 3000, ErrorKind.APP_UNCONFIRMED) { apps -> apps.any { it.id == file.id && (old == null || it.version == file.version) } }
+    }
+
+    private suspend fun upload(file: AppFile, progress: ((Int, Int) -> Unit)?) {
         val start = session.command(Command.appInstall(file.id, file.version, file.data.size))
         check(start)
         start.root.varint(listOf(22, 3, 1))?.let { if (it != 0L) throw BandError(ErrorKind.APP_REJECTED, status = it.toInt().toLong()) }
@@ -47,10 +66,17 @@ class BandApps(private val session: BandSession) {
         val from = (ready.varint(4) ?: 0L).toInt()
         val chunk = (ready.varint(5) ?: 2048L).toInt()
         if (from !in 0..file.data.size || chunk !in 5..64000) throw BandError(ErrorKind.MALFORMED_RESPONSE, "chunk size $chunk")
-        session.sendFileParts(FileTransfer.parts(file.data, md5, from, chunk, APP_UPLOAD))
+        session.sendFileParts(FileTransfer.parts(file.data, md5, from, chunk, APP_UPLOAD), progress)
         // браслет розпаковує застосунок і сам каже про це (20/2); доказ — лише поява в списку
         session.waitFor(Command.APPS, 2, 3000)
-        return verify(20, 3000, ErrorKind.APP_UNCONFIRMED) { apps -> apps.any { it.id == file.id && it.version == file.version } }
+    }
+
+    /** Видалення на прохання людини: `sha` беремо найсвіжіший; якщо застосунку вже немає, робити нічого */
+    suspend fun remove(id: String): List<BandApp> {
+        val now = list()
+        val app = now.firstOrNull { it.id == id } ?: return now
+        if (app.sha.isEmpty()) throw BandError(ErrorKind.APP_NO_SHA)
+        return delete(app)
     }
 
     suspend fun delete(app: BandApp): List<BandApp> {

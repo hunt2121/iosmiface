@@ -24,6 +24,26 @@ class FacePreview(val image: Bitmap) {
     /** З'являється, щойно намальовано кадри; до того видно `image` */
     var animation by mutableStateOf<FaceAnimation?>(null)
         internal set
+
+    /** Чи доходить малюнок до самої рамки капсули. Якщо між ним і краєм є чорний проміжок (дуга внизу BigWatch), він справжній */
+    val reachesEdge: Boolean by lazy(LazyThreadSafetyMode.NONE) {
+        val r = image.width / 2f
+        fun light(cy: Float, side: Int, depth: Float, angle: Double): Int {
+            val x = (r + (r - depth) * kotlin.math.cos(angle)).toInt().coerceIn(0, image.width - 1)
+            val y = (cy + side * (r - depth) * kotlin.math.sin(angle)).toInt().coerceIn(0, image.height - 1)
+            val p = image.getPixel(x, y)
+            return maxOf(p shr 16 and 255, p shr 8 and 255, p and 255)
+        }
+        var lit = 0
+        var gap = 0
+        for (k in 0 until 60) for (side in intArrayOf(-1, 1)) {
+            val angle = Math.PI * (k + 0.5) / 60
+            val cy = if (side < 0) r else image.height - r
+            val deep = light(cy, side, 6f, angle)
+            if (deep > 40) { lit++; if (light(cy, side, 2f, angle) < deep * 0.6f) gap++ }
+        }
+        lit > 0 && gap * 2 < lit
+    }
 }
 
 /** Що можна вибрати у файлі: стилі (назва й номер теми) і кольори; перший колір — основний */

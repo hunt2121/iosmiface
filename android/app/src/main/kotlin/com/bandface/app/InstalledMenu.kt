@@ -7,7 +7,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,7 +41,7 @@ fun InstalledMenu(vm: MainViewModel, openPage: (BandFace) -> Unit) = Box {
     var deleting by remember { mutableStateOf<BandFace?>(null) }
     val close = { open = false }
     FilledTonalIconButton({ page = null; open = true }, IconButtonDefaults.shapes(), Modifier.padding(end = 8.dp)) { MenuIcon(R.drawable.ic_installed, stringResource(R.string.menu_installed)) }
-    DropdownMenuPopup(open, close) {
+    ScrollMenu(open, close, page) {
         val faces = vm.bandFaces
         val face = (faces.store + faces.others).firstOrNull { it.id == page }
         when {
@@ -50,6 +52,11 @@ fun InstalledMenu(vm: MainViewModel, openPage: (BandFace) -> Unit) = Box {
     }
     deleting?.let { f -> DeleteDialog(f.name, { deleting = null }) { vm.deleteFace(f.id) } }
 }
+
+/** Меню з бібліотеки саме не прокручується: якщо не вміщається на екран, низ обрізався б. Нова сторінка (`page`) — знову згори */
+@Composable
+internal fun ScrollMenu(open: Boolean, close: () -> Unit, page: Any? = null, content: @Composable ColumnScope.() -> Unit) =
+    DropdownMenuPopup(open, close) { key(page) { Column(Modifier.verticalScroll(rememberScrollState()), content = content) } }
 
 private const val DEVICE = "device"
 

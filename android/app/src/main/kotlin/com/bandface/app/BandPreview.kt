@@ -104,17 +104,26 @@ class BandPreview(private val app: Application, private val line: BandLine) {
     }
 
     private suspend fun file() = withContext(Dispatchers.IO) { AppFile(app.resources.openRawResource(R.raw.preview_app).use { it.readBytes() }) }
+    /** Список прочитав цей клас — він потрібен і екрану «Застосунки» */
+    var onRead: ((List<BandApp>) -> Unit)? = null
+    /** Список прочитав екран «Застосунки»: якщо наш застосунок там видалили, показ вимикається */
+    fun listed(now: List<BandApp>) {
+        val id = address ?: return
+        if (working != null) return
+        installed = now.mine()
+        if (installed == null && id in devices && id !in updating) turn(false, id)
+    }
     private fun List<BandApp>.mine() = firstOrNull { it.id == PreviewShow.APP_ID }
 
     private suspend fun install() {
         val file = file()
         close()
-        installed = line.act { BandApps(it).install(file) }.mine()
+        installed = line.act { BandApps(it).install(file) }.also { onRead?.invoke(it) }.mine()
     }
 
     private suspend fun remove() {
         close()
-        line.act { s -> BandApps(s).run { list().mine()?.let { delete(it) } } }
+        line.act { s -> BandApps(s).run { list().let { l -> l.mine()?.let { delete(it) } ?: l } } }.also { onRead?.invoke(it) }
         installed = null
     }
 
@@ -123,6 +132,7 @@ class BandPreview(private val app: Application, private val line: BandLine) {
         if (id !in devices && id !in leftovers) return
         val now = line.quiet { BandApps(it).list() } ?: return
         checked = true
+        onRead?.invoke(now)
         if (working != null) return
         val mine = now.mine()
         installed = mine

@@ -10,7 +10,7 @@ enum class ErrorKind {
     INSTALL_REJECTED, UPLOAD_REJECTED, INSTALL_ABORTED, ACTIVATION_FAILED, INVALID_FACE_FILE,
     INVALID_PREVIEW, CANCELLED, DISCONNECTED,
     /** Застосунок на браслеті: відмова (`status`), не дозволив передачу, не підтвердив встановлення чи видалення */
-    APP_REJECTED, APP_DENIED, APP_FAILED, APP_UNCONFIRMED, APP_NOT_DELETED,
+    APP_REJECTED, APP_DENIED, APP_FAILED, APP_UNCONFIRMED, APP_NOT_DELETED, APP_INVALID, APP_PRESENT, APP_NO_SHA,
 }
 
 /** Помилка бібліотеки. `detail` — технічна причина, `status` — код браслета, якщо він є. */
