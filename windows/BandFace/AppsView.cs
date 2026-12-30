@@ -156,7 +156,8 @@ namespace BandFace
         {
             var g = new Grid { Width = size + 2 * rim, Height = size + 2 * rim, VerticalAlignment = VerticalAlignment.Center };
             g.Children.Add(new Ellipse { Fill = new SolidColorBrush(Color.FromRgb(0x7A, 0x7A, 0x7A)) });
-            g.Children.Add(new Ellipse { Margin = new Thickness(rim), Fill = Brushes.Black });
+            // Під картинкою на 1 менше: інакше чорне просвічує крізь її згладжений край темною лінією біля рамки
+            g.Children.Add(new Ellipse { Margin = new Thickness(image == null ? rim : rim + 1), Fill = Brushes.Black });
             if (image != null)
             {
                 var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
