@@ -154,8 +154,8 @@ fun App(vm: MainViewModel) {
                             if (tab == 0 && open == null) InstalledMenu(vm) { f -> store.openInstalled(f.page!!, f.id); tab = 1 }
                             if (list) FilterMenu(store) { grid.requestScrollToItem(0) }
                         },
-                        // колір тла, 90 %: вміст, що заїхав під заголовок, ледь просвічує
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surfaceContainer.copy(alpha = 0.9f)),
+                        // колір тла, 85 %: вміст, що заїхав під заголовок, ледь просвічує
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surfaceContainer.copy(alpha = 0.85f)),
                     )
                 },
                 bottomBar = { TabBar(tab, !vm.keyValid) { if (it == tab) { if (it == 1) store.page = null else page = null }; tab = it } },
