@@ -114,6 +114,3 @@ internal fun AppIcon(size: Dp, rim: Dp, image: ImageBitmap? = null) = Surface(Mo
         }
     }
 }
-
-@Composable
-internal fun NewBadge() = Badge(containerColor = scheme.primary, contentColor = scheme.onPrimary) { Text("NEW") }

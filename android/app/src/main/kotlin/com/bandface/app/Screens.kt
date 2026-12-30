@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -143,8 +142,7 @@ fun App(vm: MainViewModel) {
                     // закріплений угорі: на головних сторінках текст середнього розміру, на внутрішніх — звичайного
                     TopAppBar(
                         title = {
-                            val name = @Composable { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (inner) LocalTextStyle.current else MaterialTheme.typography.headlineMediumEmphasized) }
-                            if (open == Page.APPS) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { name(); NewBadge() } else name()
+                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (inner) LocalTextStyle.current else MaterialTheme.typography.headlineMediumEmphasized)
                         },
                         navigationIcon = {
                             if (inner) FilledTonalIconButton({ if (face != null) store.page = null else page = null }, IconButtonDefaults.shapes(), Modifier.padding(start = 8.dp)) {
@@ -259,7 +257,7 @@ private fun HomeTab(vm: MainViewModel, openApps: () -> Unit, openKey: () -> Unit
     InstallSection(vm)
     Section(stringResource(R.string.apps_card)) {
         Item(0, 1, stringResource(R.string.apps), openApps, leading = { AppIcon(44.dp, 2.dp) },
-            trailing = { Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { NewBadge(); RowIcon(R.drawable.ic_next, 24.dp) } })
+            trailing = { RowIcon(R.drawable.ic_next, 24.dp) })
     }
 }
 
