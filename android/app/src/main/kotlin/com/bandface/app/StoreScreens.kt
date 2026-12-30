@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,9 +70,13 @@ fun StoreList(vm: MainViewModel, grid: LazyGridState, inset: PaddingValues) {
     val scope = rememberCoroutineScope()
     var pulling by remember { mutableStateOf(false) }
     val list = store.shown()
-    PullToRefreshBox(pulling, { pulling = true; scope.launch { try { store.refresh(); vm.bandFaces.sync() } finally { pulling = false } } }, Modifier.fillMaxSize().padding(top = inset.calculateTopPadding())) {
+    val pull = rememberPullToRefreshState()
+    // список починається під заголовком, а прокручується під його смугою; кружок оновлення — нижче смуги
+    val top = inset.calculateTopPadding()
+    PullToRefreshBox(pulling, { pulling = true; scope.launch { try { store.refresh(); vm.bandFaces.sync() } finally { pulling = false } } }, Modifier.fillMaxSize(), pull,
+        indicator = { PullToRefreshDefaults.Indicator(pull, pulling, Modifier.align(Alignment.TopCenter).padding(top = top)) }) {
         LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), grid,
-            PaddingValues(start = 16.dp, end = 16.dp, top = 7.dp, bottom = inset.calculateBottomPadding() + 24.dp),
+            PaddingValues(start = 16.dp, end = 16.dp, top = top + 7.dp, bottom = inset.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (list.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) {
