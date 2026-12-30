@@ -40,7 +40,7 @@ fun InstalledMenu(vm: MainViewModel, openPage: (BandFace) -> Unit) = Box {
     var page by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<BandFace?>(null) }
     val close = { open = false }
-    FilledTonalIconButton({ page = null; open = true }, IconButtonDefaults.shapes(), Modifier.padding(end = 8.dp)) { MenuIcon(R.drawable.ic_installed, stringResource(R.string.menu_installed)) }
+    FilledTonalIconButton({ page = null; open = true }, IconButtonDefaults.shapes(), Modifier.padding(end = 8.dp), colors = barButtonColors()) { MenuIcon(R.drawable.ic_installed, stringResource(R.string.menu_installed)) }
     ScrollMenu(open, close, page) {
         val faces = vm.bandFaces
         val face = (faces.store + faces.others).firstOrNull { it.id == page }

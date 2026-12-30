@@ -193,7 +193,7 @@ fun FilterMenu(store: Store, changed: () -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
     val icon = @Composable { Icon(painterResource(R.drawable.ic_filter), stringResource(R.string.filter), Modifier.size(24.dp)) }
     val place = Modifier.padding(end = 8.dp)
-    if (store.filter == "all") FilledTonalIconButton({ open = true }, IconButtonDefaults.shapes(), place, content = icon)
+    if (store.filter == "all") FilledTonalIconButton({ open = true }, IconButtonDefaults.shapes(), place, colors = barButtonColors(), content = icon)
     else FilledIconButton({ open = true }, IconButtonDefaults.shapes(), place, content = icon)
     ScrollMenu(open, { open = false }) {
         val kinds = listOf("all" to stringResource(R.string.filter_all), "paid" to stringResource(R.string.filter_paid), "free" to stringResource(R.string.filter_free)) + store.categories

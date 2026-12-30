@@ -146,7 +146,7 @@ fun App(vm: MainViewModel) {
                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (inner) LocalTextStyle.current else MaterialTheme.typography.headlineMediumEmphasized)
                         },
                         navigationIcon = {
-                            if (inner) FilledTonalIconButton({ if (face != null) store.page = null else page = null }, IconButtonDefaults.shapes(), Modifier.padding(start = 8.dp)) {
+                            if (inner) FilledTonalIconButton({ if (face != null) store.page = null else page = null }, IconButtonDefaults.shapes(), Modifier.padding(start = 8.dp), colors = barButtonColors()) {
                                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), Modifier.size(24.dp))
                             }
                         },
@@ -154,12 +154,13 @@ fun App(vm: MainViewModel) {
                             if (tab == 0 && open == null) InstalledMenu(vm) { f -> store.openInstalled(f.page!!, f.id); tab = 1 }
                             if (list) FilterMenu(store) { grid.requestScrollToItem(0) }
                         },
-                        // колір тла, 85 %: вміст, що заїхав під заголовок, ледь просвічує
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surfaceContainer.copy(alpha = 0.85f)),
+                        // колір тла, 85 %: вміст, що заїхав під заголовок, ледь просвічує; у чорній темі з розмиттям 50 %
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surfaceContainer.copy(alpha = if (scheme.blurred) 0.5f else 0.85f)),
                     )
                 },
                 bottomBar = { TabBar(tab, !vm.keyValid) { if (it == tab) { if (it == 1) store.page = null else page = null }; tab = it } },
             ) { inset ->
+                Box(if (scheme.blurred) Modifier.blurUnderBars(inset.calculateTopPadding(), inset.calculateBottomPadding()) else Modifier) {
                 if (list) StoreList(vm, grid, inset)
                 else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(inset).padding(start = 16.dp, end = 16.dp, top = 7.dp, bottom = 24.dp), Arrangement.spacedBy(if (face != null) 12.dp else 29.dp)) {
                     when {
@@ -170,6 +171,7 @@ fun App(vm: MainViewModel) {
                         tab == 0 -> HomeTab(vm, { page = Page.APPS }) { tab = 3; page = Page.KEY }
                         else -> SettingsTab(vm) { page = it }
                     }
+                }
                 }
             }
         }
@@ -185,8 +187,8 @@ private fun TabBar(selected: Int, noKey: Boolean, onSelect: (Int) -> Unit) {
     )
     val blue = scheme.tab
     val colors = if (blue == null) ShortNavigationBarItemDefaults.colors()
-    else ShortNavigationBarItemDefaults.colors().copy(selectedIconColor = blue, selectedTextColorTopIconPosition = blue, selectedTextColorStartIconPosition = blue, unselectedIconColor = Color.White, unselectedTextColor = Color.White)
-    ShortNavigationBar {
+    else ShortNavigationBarItemDefaults.colors().copy(selectedIndicatorColor = scheme.barButton, selectedIconColor = blue, selectedTextColorTopIconPosition = blue, selectedTextColorStartIconPosition = blue, unselectedIconColor = Color.White, unselectedTextColor = Color.White)
+    ShortNavigationBar(containerColor = if (scheme.blurred) scheme.surfaceContainer.copy(alpha = 0.5f) else ShortNavigationBarDefaults.containerColor) {
         items.forEachIndexed { i, (label, icon, on) ->
             ShortNavigationBarItem(selected == i, { onSelect(i) }, {
                 // ключа немає — на «Ще» знак «!», як в iOS

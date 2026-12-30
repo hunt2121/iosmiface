@@ -1,8 +1,18 @@
 package com.bandface.app
 
+import android.os.Build
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.blur.BlurRadiusSpec
+import androidx.compose.ui.graphics.blur.BlurStop
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 private val BLUE = Color(0xFF0091FF)
 private val WHITE = Color.White
@@ -35,3 +45,19 @@ internal val ColorScheme.heading get() = if (black) GRAY else primary
 internal val ColorScheme.rim get() = if (black) Color(0xFF4F4F52) else outlineVariant
 /** Вибрана вкладка внизу: у чорній темі синій значок, решта білі, як в iOS */
 internal val ColorScheme.tab get() = if (black) BLUE else null
+
+/** Чорна тема на Android 13+: панелі вгорі й унизу прозорі на 50 %, вміст під ними розмитий. Старіші версії розмиття змінної сили не мають */
+internal val ColorScheme.blurred get() = black && Build.VERSION.SDK_INT >= 33
+/** Тло кружечків угорі й овалу вибраної вкладки */
+internal val ColorScheme.barButton get() = if (blurred) Color(0xFF6E6E73).copy(alpha = 0.5f) else secondaryContainer
+@Composable
+internal fun barButtonColors() = MaterialTheme.colorScheme.let { IconButtonDefaults.filledTonalIconButtonColors(containerColor = it.barButton, contentColor = it.onSecondaryContainer) }
+
+/** Розмиває вміст під панелями заввишки `top` і `bottom`; між ними він чіткий */
+internal fun Modifier.blurUnderBars(top: Dp, bottom: Dp) = blur {
+    val h = size.height
+    blurRadiusSpec = BlurRadiusSpec.verticalGradient(listOf(
+        BlurStop(0f, 12.dp), BlurStop((top - 12.dp) / h, 12.dp), BlurStop(top / h, 0.dp),
+        BlurStop((h - bottom) / h, 0.dp), BlurStop((h - bottom + 12.dp) / h, 12.dp), BlurStop(1f, 12.dp),
+    ))
+}
