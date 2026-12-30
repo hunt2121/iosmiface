@@ -307,10 +307,7 @@ struct ContentView: View {
                             // значок→текст 18, як від капсули до кнопок у картці циферблата
                             HStack(spacing: 18) {
                                 RpkAppIcon(size: 44, rim: 2)
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Text("Застосунки")
-                                    NewBadge()
-                                }
+                                Text("Застосунки")
                             }
                         }
                     }

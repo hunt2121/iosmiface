@@ -49,20 +49,6 @@ struct RpkAppIcon: View {
     }
 }
 
-/// Позначка «NEW»: центр по висоті великих літер сусіднього тексту (без нижніх виносів).
-struct NewBadge: View {
-    var body: some View {
-        Text(verbatim: "NEW")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Color.green)
-            .padding(.horizontal, 7).padding(.vertical, 2.5)
-            .background(Capsule().fill(Color.green.opacity(0.16)))
-            .overlay(Capsule().strokeBorder(Color.green, lineWidth: 1))
-            // піднятий на пів різниці висот великих літер (17 pt і 11 pt) — центри літер збігаються
-            .alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] + 2.2 }
-    }
-}
-
 /// Останній прочитаний список застосунків пристрою: екран створюється заново при кожному вході,
 /// тож без кешу список читався б із браслета щоразу. Оновлюють лише встановлення, видалення чи нове підключення.
 enum RpkListCache {
@@ -228,10 +214,7 @@ struct RpkAppsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Застосунки").font(.headline)
-                    NewBadge()
-                }
+                Text("Застосунки").font(.headline)
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { fileChosen($0) }

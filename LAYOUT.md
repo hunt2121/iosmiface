@@ -982,7 +982,6 @@
 [var body] .overlay(alignment: .top) {
 [var body] Color.clear.frame(width: 1, height: 1).padding(.top, 360)
 [var body] HStack(spacing: 18) {
-[var body] HStack(alignment: .firstTextBaseline, spacing: 8) {
 [var body] .inlineLargeTitle()
 [func menuAction] Spacer()
 [func menuAction] .font(.title3)
@@ -1402,8 +1401,6 @@
 [var body] RoundedRectangle(cornerRadius: cell * 0.25, style: .continuous)
 [var body] .fill(Color(white: 0.34)).frame(width: cell, height: cell)
 [var body] .frame(width: size, height: size)
-[var body] .font(.system(size: 11, weight: .semibold))
-[var body] .padding(.horizontal, 7).padding(.vertical, 2.5)
 [enum InstallKind] VStack(spacing: 20) {
 [enum InstallKind] HStack(spacing: 20) {
 [enum InstallKind] info.frame(maxWidth: .infinity, alignment: .leading)
@@ -1427,7 +1424,6 @@
 [enum InstallKind] .frame(width: 36, height: 36)
 [enum InstallKind] .listRowInsets(EdgeInsets(top: 15, leading: 20, bottom: 15, trailing: 20))
 [var body] .navigationBarTitleDisplayMode(.inline)
-[var body] HStack(alignment: .firstTextBaseline, spacing: 8) {
 [var body] Text("Застосунки").font(.headline)
 [func fileChosen] VStack(alignment: .leading, spacing: 5) {
 [func fileChosen] Text(file?.name ?? String(localized: "Файл не вибрано")).font(.title3.bold())
