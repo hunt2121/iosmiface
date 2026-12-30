@@ -56,6 +56,7 @@
     <string name="theme_system">Системная</string>
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
+    <string name="theme_black">Чёрная</string>
     <string name="language">Язык</string>
     <string name="language_name">Русский</string>
     <string name="privacy">Конфиденциальность</string>

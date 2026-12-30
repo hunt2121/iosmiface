@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -84,7 +85,7 @@ internal val ACTIVE = Color(0xFF22A846)
 
 @Composable
 fun App(vm: MainViewModel) {
-    val dark = when (vm.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+    val dark = when (vm.theme) { "light" -> false; "dark", "black" -> true; else -> isSystemInDarkTheme() }
     val activity = LocalContext.current as? ComponentActivity
     SideEffect {
         // значки рядка стану й нижньої смуги — темні на світлому, світлі на темному
@@ -95,10 +96,14 @@ fun App(vm: MainViewModel) {
     val ctx = LocalContext.current
     // Android 12+ — кольори системи (Material You), раніше — стандартні кольори бібліотеки
     val colors = when {
+        vm.theme == "black" -> BlackColors
         Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         dark -> darkColorScheme()
         else -> expressiveLightColorScheme()
     }
+    // поки файл передається, екран не гасне, як в iOS
+    val view = LocalView.current
+    DisposableEffect(vm.busy) { view.keepScreenOn = vm.busy; onDispose { view.keepScreenOn = false } }
     MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive()) {
         var tab by remember { mutableIntStateOf(0) }
         var page by remember { mutableStateOf<Page?>(null) }
@@ -181,13 +186,16 @@ private fun TabBar(selected: Int, noKey: Boolean, onSelect: (Int) -> Unit) {
         Triple(R.string.tab_home, R.drawable.ic_tab_watch, true), Triple(R.string.tab_store, R.drawable.ic_tab_store, true),
         Triple(R.string.tab_editor, R.drawable.ic_tab_editor, false), Triple(R.string.tab_more, R.drawable.ic_tab_more, true),
     )
+    val blue = scheme.tab
+    val colors = if (blue == null) ShortNavigationBarItemDefaults.colors()
+    else ShortNavigationBarItemDefaults.colors().copy(selectedIconColor = blue, selectedTextColorTopIconPosition = blue, selectedTextColorStartIconPosition = blue, unselectedIconColor = Color.White, unselectedTextColor = Color.White)
     ShortNavigationBar {
         items.forEachIndexed { i, (label, icon, on) ->
             ShortNavigationBarItem(selected == i, { onSelect(i) }, {
                 // ключа немає — на «Ще» знак «!», як в iOS
                 BadgedBox({ if (i == 3 && noKey) Badge { Text("!") } }) { Icon(painterResource(icon), null, Modifier.size(24.dp)) }
             },
-                { Text(stringResource(label), maxLines = 1) }, enabled = on)
+                { Text(stringResource(label), maxLines = 1) }, enabled = on, colors = colors)
         }
     }
 }
@@ -195,7 +203,7 @@ private fun TabBar(selected: Int, noKey: Boolean, onSelect: (Int) -> Unit) {
 /** Розділ (від заголовка сторінки й між розділами видно по 32 dp, як в iOS): назва, група рядків Material (`SegmentedListItem`), пояснення під нею */
 @Composable
 internal fun Section(title: String, footer: String? = null, footerColor: Color = scheme.onSurfaceVariant, content: @Composable ColumnScope.() -> Unit) = Column {
-    Text(title, style = MaterialTheme.typography.titleSmallEmphasized, color = scheme.primary, maxLines = 1,
+    Text(title, style = MaterialTheme.typography.titleSmallEmphasized, color = scheme.heading, maxLines = 1,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap), content = content)
     if (footer != null) Text(footer, style = MaterialTheme.typography.bodyMedium, color = footerColor, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp))
@@ -323,7 +331,7 @@ private fun InstallSection(vm: MainViewModel) {
                             Text(vm.progressText, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = gray, maxLines = 1)
                             Text("${(p * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = gray)
                         }
-                    } else vm.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (vm.statusIsError) scheme.error else scheme.primary, maxLines = 2) }
+                    } else vm.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (vm.statusIsError) scheme.error else scheme.ok, maxLines = 2) }
                 }
             }
         }
@@ -399,7 +407,7 @@ private fun ColorDot(hex: String, selected: Boolean, onClick: () -> Unit) {
  *  Рамка, як в iOS: зелена — циферблат на екрані браслета, кольору теми — його прев'ю зараз видно на браслеті */
 @Composable
 internal fun FaceCapsule(preview: FacePreview?, active: Boolean = false, onBand: Boolean = false) =
-    Surface(Modifier.size(102.dp, 242.dp), shape = CircleShape, color = if (onBand) scheme.primary else if (active) ACTIVE else scheme.outlineVariant) {
+    Surface(Modifier.size(102.dp, 242.dp), shape = CircleShape, color = if (onBand) scheme.primary else if (active) ACTIVE else scheme.rim) {
         Surface(Modifier.padding(3.dp), shape = CircleShape, color = if (preview == null) Color.Black else Color.Transparent) {
             if (preview == null) Box(contentAlignment = Alignment.Center) { RowIcon(R.drawable.ic_tab_watch, 30.dp, scheme.outline) }
             else {
@@ -439,12 +447,12 @@ private fun SettingsTab(vm: MainViewModel, open: (Page) -> Unit) {
     val ctx = LocalContext.current
     Section(stringResource(R.string.device)) {
         Item(0, 2, stringResource(R.string.tab_key), { open(Page.KEY) }, leading = { TileIcon(SettingsTile.KEY) },
-            trailing = { RowIcon(if (vm.keyValid) R.drawable.ic_ok else R.drawable.ic_bad, 24.dp, if (vm.keyValid) scheme.primary else scheme.error) })
+            trailing = { RowIcon(if (vm.keyValid) R.drawable.ic_ok else R.drawable.ic_bad, 24.dp, if (vm.keyValid) scheme.ok else scheme.error) })
         Item(1, 2, stringResource(R.string.tab_log), { open(Page.LOG) }, leading = { TileIcon(SettingsTile.LOG) })
     }
     Section(stringResource(R.string.app_section)) {
         var menu by remember { mutableStateOf(false) }
-        val themes = listOf("system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark)
+        val themes = listOf("system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark, "black" to R.string.theme_black)
         Item(0, 4, stringResource(R.string.theme), { menu = true }, leading = { TileIcon(SettingsTile.THEME) }, trailing = {
             ValueAndIcon(stringResource(themes.first { it.first == vm.theme }.second), R.drawable.ic_updown)
             DropdownMenuPopup(menu, { menu = false }) {
@@ -516,7 +524,7 @@ private fun KeyPage(vm: MainViewModel) {
             TextField(vm.keyText, { vm.editKey(it) }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true,
                 shape = TextFieldDefaults.roundedShape, colors = TextFieldDefaults.tonalColors(),
                 placeholder = { Text(stringResource(R.string.key_hint), maxLines = 1) },
-                trailingIcon = { RowIcon(if (vm.keyValid) R.drawable.ic_ok else R.drawable.ic_bad, 24.dp, if (vm.keyValid) scheme.primary else gray) })
+                trailingIcon = { RowIcon(if (vm.keyValid) R.drawable.ic_ok else R.drawable.ic_bad, 24.dp, if (vm.keyValid) scheme.ok else gray) })
             Primary(stringResource(R.string.key_files), Modifier.fillMaxWidth(), !vm.cloudLoading) {
                 if (vm.keyFilesAllowed) vm.findKey(quiet = false)
                 else if (Build.VERSION.SDK_INT >= 30) { vm.picking = true; vm.keyWanted = true; runCatching { ctx.startActivity(KeyFolder.settings(ctx)) } }
@@ -528,7 +536,7 @@ private fun KeyPage(vm: MainViewModel) {
             Tonal(stringResource(R.string.paste), Modifier.fillMaxWidth()) { vm.pasteKey() }
             // стан ключа: рядок завжди заповнений, як в iOS
             Text(vm.keyLine, Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, minLines = 1,
-                color = if (vm.keyMessage != null && vm.keyMessageIsError) scheme.error else if (vm.keyValid) scheme.primary else gray)
+                color = if (vm.keyMessage != null && vm.keyMessageIsError) scheme.error else if (vm.keyValid) scheme.ok else gray)
         } }
     }
     if (vm.keyHelp) KeyHelp()

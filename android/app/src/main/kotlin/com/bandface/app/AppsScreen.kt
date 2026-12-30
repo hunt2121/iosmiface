@@ -73,11 +73,11 @@ private fun InstallCard(vm: MainViewModel, ready: Boolean) = Block { Column(Modi
             val message = apps.message.takeIf { apps.working == null || apps.working == BandAppList.Work.READING }
             val small = type.bodySmall
             when {
-                message != null -> Text(message, Modifier.lettersOnly(small), if (apps.messageIsError) scheme.error else scheme.primary, style = small, maxLines = 3)
+                message != null -> Text(message, Modifier.lettersOnly(small), if (apps.messageIsError) scheme.error else scheme.ok, style = small, maxLines = 3)
                 file == null -> Text(stringResource(R.string.app_pick_hint), Modifier.lettersOnly(small), gray, style = small, maxLines = 1)
                 apps.offer == BandAppList.Offer.PRESENT -> Text(stringResource(R.string.app_present), Modifier.lettersOnly(small), gray, style = small, maxLines = 1)
                 else -> Text(stringResource(when (file.fit) { Fit.YES -> R.string.app_fits; Fit.UNSURE -> R.string.app_unsure; Fit.NOT_BAND -> R.string.app_not_band }),
-                    Modifier.lettersOnly(small), if (file.fit == Fit.YES) scheme.primary else scheme.tertiary, style = small, maxLines = 1)
+                    Modifier.lettersOnly(small), if (file.fit == Fit.YES) scheme.ok else scheme.tertiary, style = small, maxLines = 1)
             }
         }
     }
@@ -104,7 +104,7 @@ private fun InstallCard(vm: MainViewModel, ready: Boolean) = Block { Column(Modi
 
 /** Значок застосунку — коло, як на браслеті; без картинки — чорне із сіткою 2×2. `rim` — рамка ззовні, як у капсули */
 @Composable
-internal fun AppIcon(size: Dp, rim: Dp, image: ImageBitmap? = null) = Surface(Modifier.size(size + rim * 2), CircleShape, scheme.outlineVariant) {
+internal fun AppIcon(size: Dp, rim: Dp, image: ImageBitmap? = null) = Surface(Modifier.size(size + rim * 2), CircleShape, scheme.rim) {
     Surface(Modifier.padding(rim), CircleShape, Color.Black) {
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
         else Canvas(Modifier.fillMaxSize()) {

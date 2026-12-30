@@ -328,7 +328,7 @@ private fun Actions(vm: MainViewModel, f: StoreFace) {
 @Composable
 private fun Information(f: StoreFace) {
     val phone = LocalContext.current.resources.configuration.locales[0]
-    Text(stringResource(R.string.info), Modifier.padding(start = 16.dp, top = 8.dp), scheme.primary, style = type.titleSmallEmphasized)
+    Text(stringResource(R.string.info), Modifier.padding(start = 16.dp, top = 8.dp), scheme.heading, style = type.titleSmallEmphasized)
     Tiles({ Tile(R.drawable.ic_tile_band, stringResource(R.string.info_fits), f.bandsText, "Xiaomi Smart Band", it) }, {
         val styles = f.styles.size.coerceAtLeast(1)
         val colors = f.variant.colors
