@@ -26,7 +26,8 @@ struct RpkAppIcon: View {
     @ViewBuilder private func core(stroke: Bool) -> some View {
         let cell = size * 0.15, gap = size * 0.06
         ZStack {
-            Circle().fill(Color.black)
+            // Під картинкою на 1 менше: інакше чорне просвічує крізь її згладжений край темною лінією біля рамки
+            Circle().fill(Color.black).padding(image == nil ? 0 : 1)
             if let image {
                 Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
                     .frame(width: size, height: size)
