@@ -268,7 +268,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
     init {
         FacePreviews.start(app)
         log.addAll(logStore.load())
-        addLog("== BandFace $versionLabel, ${SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())}, Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}")
+        addLog("== BandFace $versionLabel (${runCatching { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(app.packageManager.getPackageInfo(app.packageName, 0)) }.getOrDefault(0)}), ${SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())}, Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}")
         ble.onFound = { d -> if (devices.none { it.address == d.address }) devices.add(d) }
         ble.onData = { session?.receive(it) }
         ble.onDisconnect = { session?.connectionLost(); viewModelScope.launch { bandPreview.lost(); keep() } }

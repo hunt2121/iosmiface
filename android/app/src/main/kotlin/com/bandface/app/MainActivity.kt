@@ -46,7 +46,7 @@ object CrashLog {
         override fun uncaughtException(t: Thread, e: Throwable) {
             runCatching {
                 val info = app.packageManager.getPackageInfo(app.packageName, 0)
-                val text = "BandFace ${info.versionName} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
+                val text = "BandFace ${info.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)}) · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
                     "${Build.MANUFACTURER} ${Build.MODEL}\n\n" + android.util.Log.getStackTraceString(e)
                 file(app).writeText(text)
             }

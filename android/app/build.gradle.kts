@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = versionBuild
-        versionName = "0.1.$versionBuild"
+        versionName = "1.0"
     }
 
     // Постійний ключ підпису (секрети ANDROID_KEYSTORE / ANDROID_KEY_PASSWORD у GitHub): оновлення ставляться поверх.

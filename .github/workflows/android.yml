@@ -52,7 +52,7 @@ jobs:
           MSG: ${{ github.event.head_commit.message }}
         run: |
           cp android/app/build/outputs/apk/release/*.apk BandFace-android.apk
-          VER="0.1.${{ github.run_number }}"
+          VER="1.0-${{ github.run_number }}"
           if [[ "$MSG" == *"[release]"* ]]; then
             gh release create "android-v$VER" BandFace-android.apk --title "BandFace Android $VER" --notes "Android APK $VER" --target "${{ github.sha }}"
           else
@@ -65,6 +65,6 @@ jobs:
           PUBLIC_REPO: hunt2121/bandface
         run: |
           if [ -z "$GH_TOKEN" ]; then echo "RELEASES_TOKEN не задано — пропуск"; exit 0; fi
-          VER="0.1.${{ github.run_number }}"
+          VER="1.0-${{ github.run_number }}"
           gh release create "android-v$VER" BandFace-android.apk --repo "$PUBLIC_REPO" \
             --title "BandFace Android $VER" --notes "Android APK $VER"
