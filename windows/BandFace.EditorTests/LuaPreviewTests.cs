@@ -10,8 +10,8 @@ using Xunit;
 
 public class LuaPreviewTests
 {
-    static string Run(string code, int color = 0) =>
-        LuaPreview.Run("lua/main.lua", new Dictionary<string, byte[]> { ["lua/main.lua"] = Encoding.UTF8.GetBytes(code) }, 212, 520, color, s => s == "timeHour24H" ? 9 : 55);
+    static string Run(string code, int color = 0, string language = "en") =>
+        LuaPreview.Run("lua/main.lua", new Dictionary<string, byte[]> { ["lua/main.lua"] = Encoding.UTF8.GetBytes(code) }, 212, 520, color, language, s => s == "timeHour24H" ? 9 : 55);
 
     [Fact]
     public void DrawsBox()
@@ -39,6 +39,16 @@ dataman.subscribe('timeHour24H', root, function(_, v) box:set({ w = v // 256 }) 
     public void ReadsColorIndex() => Assert.Contains("B 7 ", Run(@"
 local s = io.open('/data/app/watchface/market/1/config.json'):read('a')
 require('lvgl').Object(nil, { x = tonumber(s:match('color_group_index"":%s*""(%d+)')), w = 1, h = 1, bg_color = 1 })", 7));
+
+    /// <summary>Мову код читає з бази налаштувань браслета</summary>
+    [Theory]
+    [InlineData("uk", "uk_UA")] [InlineData("pt", "pt_BR")] [InlineData("fr", "fr_FR")]
+    public void ReadsLanguage(string language, string tag) => Assert.EndsWith(" " + tag, Run(@"
+local f = io.open('/data/persist.db', 'rb')
+local first, page = f:read(4096), f:read(4096)
+assert(string.unpack('>I4', first, 20) == 4096 and #page == 4096)
+local _, k, v = string.unpack('>I4I4I8', page, string.unpack('>I2', page) + 1)
+require('lvgl').Label(nil, { text = page:sub(39 + k, 38 + k + v - 1) })", 0, language).TrimEnd());
 
     /// <summary>Помилки, вічний цикл і незнайомі віджети — null (тоді показується готова картинка), порожній екран — порожній рядок</summary>
     [Fact]

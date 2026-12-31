@@ -29,14 +29,14 @@ namespace BandFace.Creator
         static readonly bool Ready = LoadLibrary(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lua", IntPtr.Size == 8 ? "x64" : "x86", "bandlua.dll")) != IntPtr.Zero;
 
         /// <summary>Список для малювання; null — код не вдалося виконати або в ньому є те, чого превʼю не вміє; порожній рядок — на екрані нічого немає</summary>
-        public static string Run(string main, Dictionary<string, byte[]> files, int width, int height, int color, Func<string, int> value)
+        public static string Run(string main, Dictionary<string, byte[]> files, int width, int height, int color, string language, Func<string, int> value)
         {
             if (!Ready) return null;
             byte[] Text(object o) => Encoding.UTF8.GetBytes(Convert.ToString(o, CultureInfo.InvariantCulture));
             var input = new List<KeyValuePair<string, byte[]>>
             {
                 new KeyValuePair<string, byte[]>("main", Text(main)), new KeyValuePair<string, byte[]>("w", Text(width)),
-                new KeyValuePair<string, byte[]>("h", Text(height)), new KeyValuePair<string, byte[]>("index", Text(color)),
+                new KeyValuePair<string, byte[]>("h", Text(height)), new KeyValuePair<string, byte[]>("index", Text(color)), new KeyValuePair<string, byte[]>("lang", Text(language)),
             };
             // від картинок потрібен лише розмір
             foreach (var f in files) input.Add(new KeyValuePair<string, byte[]>("f:" + f.Key, f.Key.EndsWith(".png") ? f.Value.Take(24).ToArray() : f.Value));

@@ -33,6 +33,9 @@ namespace BandFace
         /// <summary>Мова інтерфейсу — з файла Lang</summary>
         public static bool Active => Current.Texts.Count > 0;
 
+        /// <summary>Мова інтерфейсу: одна з All, інша — англійська</summary>
+        public static string Lang => Known(Current.Lang) ? Current.Lang : "en";
+
         public static bool Known(string code) => Array.Exists(All, l => l[0] == code);
 
         /// <summary>Текст із файла мови; null — немає</summary>

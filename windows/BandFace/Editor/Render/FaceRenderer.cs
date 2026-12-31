@@ -204,7 +204,7 @@ namespace BandFace.Creator
             var dev = p.Meta.Device;
             var r = new Rect(o.X, o.Y, dev.Width, dev.Height);
             if (dc == null) return r;
-            var items = LuaPreview.Run(MemoryStorage.Normalize(name), p.Files, dev.Width, dev.Height, ColorVariant, Val);
+            var items = LuaPreview.Run(MemoryStorage.Normalize(name), p.Files, dev.Width, dev.Height, ColorVariant, LangPack.Lang, Val);
             BitmapSource Make() => LuaPreview.Draw(items, dev.Width, dev.Height, path => { var d = p.File(path); return d == null ? null : Png.Decode(d); });
             // живий час дає щоразу новий вигляд: його не зберігаємо
             var img = string.IsNullOrEmpty(items) ? LuaFallback(res) : Live ? Make() : p.Images.Get("#lua" + items, Make);

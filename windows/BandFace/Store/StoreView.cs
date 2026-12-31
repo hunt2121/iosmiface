@@ -104,7 +104,9 @@ namespace BandFace.Store
         {
             if (_catalog == null) { _catalogBand = Host?.BandModel; _catalog = StoreClient.Cached(_catalogBand); }
             return _catalog == null || Host == null ? new List<KeyValuePair<StoreEntry, StoreVariant>>()
-                : _catalog.Faces.SelectMany(e => e.Variants.Values.Where(v => Host.InstalledIds.Contains(v.FaceId)).Select(v => new KeyValuePair<StoreEntry, StoreVariant>(e, v))).ToList();
+                : _catalog.Faces.SelectMany(e => e.Variants.Values.Where(v => Host.InstalledIds.Contains(v.FaceId))
+                    // файл із кількома мовами — один циферблат: показуємо його мовою програми
+                    .GroupBy(v => v.FaceId).Select(g => g.Contains(Variant(e)) ? Variant(e) : g.First()).Select(v => new KeyValuePair<StoreEntry, StoreVariant>(e, v))).ToList();
         }
 
         public string NameOf(StoreEntry e, StoreVariant v) => StoreVariants.Text(e.Name, v);

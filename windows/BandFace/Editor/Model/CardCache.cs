@@ -62,7 +62,7 @@ namespace BandFace.Creator
         {
             var safe = new string(projectId.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray());
             var hash = BitConverter.ToString(SHA1.Create().ComputeHash(Encoding.UTF8.GetBytes(version))).Replace("-", "").Substring(0, 10).ToLowerInvariant();
-            return Path.Combine(Dir, "thumbs", safe + "-" + hash + "-" + RendererRev + ".png");
+            return Path.Combine(Dir, "thumbs", safe + "-" + hash + "-" + RendererRev + "-" + LangPack.Lang + ".png");
         }
 
         /// <summary>Мініатюра для цієї версії вже є на диску</summary>
