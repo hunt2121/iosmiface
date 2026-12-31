@@ -83,6 +83,7 @@ BandFaceKit/        protocol library (Swift package)
 
 - **BandFace** — [all rights reserved](LICENSE).
 - **BandFaceKit** — [all rights reserved](BandFaceKit/LICENSE).
+- **Lua 5.4** (`android/app/src/main/cpp/lua`, © Lua.org, PUC-Rio) — [MIT](android/app/src/main/cpp/lua/LICENSE).
 - The app uses only Apple system frameworks (SwiftUI, CoreBluetooth, CryptoKit, CommonCrypto, SQLite); there are no third-party dependencies.
 - Versions before the switch to BandFaceKit (git history up to commit `67755ea`) contained code ported from Gadgetbridge and remain under **AGPL-3.0**.
 - Watch face files belong to their authors. Install only faces you have the right to use.

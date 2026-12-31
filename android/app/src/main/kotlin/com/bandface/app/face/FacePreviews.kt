@@ -56,7 +56,7 @@ object FacePreviews {
     private val lane = Dispatchers.Default.limitedParallelism(1)
     private val memory = LruCache<String, FacePreview>(40)
     /** Змінюється разом із рендером: файли інших версій видаляються */
-    private const val VERSION = "a2"
+    private const val VERSION = "a3"
     private var dir: File? = null
 
     /** Тека кешу; викликати на старті застосунку */

@@ -10,11 +10,12 @@ object ColorVariants {
     fun colors(p: FaceProject): List<String> =
         (p.root.string("colorGroupTable") ?: p.root.string("recolorTable"))?.split(",")?.map(::normalize)?.filter { it.isNotEmpty() } ?: emptyList()
 
-    /** Кольори стилю: основний перший, далі вибрані для цього стилю (без списку — усі) */
+    /** Кольори стилю: основний перший, далі вибрані для цього стилю. Без списку — усі, а якщо він є в іншого стилю — лише основний */
     fun colors(p: FaceProject, style: Int): List<String> {
         val all = colors(p)
         val raw = p.theme(style)?.string("colorGroup")
-        if (all.size < 2 || raw == null) return all
+        if (all.size < 2) return all
+        if (raw == null) return if (p.styleThemes.any { p.theme(it)?.string("colorGroup") != null }) listOf(all[0]) else all
         val own = raw.split(",").map(::normalize).filter { it in all }
         return (listOf(all[0]) + own).distinct()
     }

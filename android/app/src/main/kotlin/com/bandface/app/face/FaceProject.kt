@@ -88,6 +88,9 @@ class FaceProject(val root: XNode, private val files: MutableMap<String, FaceEnt
     // MARK: Файли й картинки
 
     fun file(path: String): FaceEntry? = files[FaceUnpacker.normalizedPath(path)]
+    /** Файли як є (код і картинки циферблата на Lua) */
+    val blobs: Map<String, ByteArray> get() = files.mapNotNull { (k, f) -> (f as? FaceEntry.Bytes)?.let { k to it.data } }.toMap()
+    fun bitmap(path: String): Bitmap? = (file(path) as? FaceEntry.Bytes)?.data?.let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inScaled = false }) }
     fun setFile(path: String, data: ByteArray) { val k = FaceUnpacker.normalizedPath(path); files[k] = FaceEntry.Bytes(data); forget(k) }
     fun removeFile(path: String) { val k = FaceUnpacker.normalizedPath(path); files.remove(k); forget(k) }
 

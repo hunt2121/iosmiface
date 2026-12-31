@@ -14,6 +14,7 @@ import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.bandface.kit.face.FaceUnpacker
 import com.bandface.kit.face.PackedImage
 import com.bandface.kit.face.Pixels
 import com.bandface.kit.face.Sheet
@@ -175,6 +176,7 @@ class FaceRenderer(val p: FaceProject) {
                 inSprite = true
                 put(fr[spriteFrame(res, fr.size, timeMs)], x, y, c).also { inSprite = false }
             }
+            "File" -> lua(res, x, y, c)
             "DataItemImageNumber" -> number(res, x, y, c)
             "DataItemImageValues" -> {
                 val fr = frames(pick(res.string("ref")))
@@ -198,6 +200,32 @@ class FaceRenderer(val p: FaceProject) {
             }
             else -> null
         }
+    }
+
+    /** Екран, який малює код циферблата (Lua). Якщо його не вдалося показати, а більше в стилі нічого немає, — готова картинка стилю з файла */
+    private fun lua(res: XNode, x: Float, y: Float, c: Sheet?): Box? {
+        val name = res.string("filename")?.takeIf { it.endsWith(".lua") } ?: return null
+        if (c != null) {
+            val items = LuaPreview.run(FaceUnpacker.normalizedPath(name), p.blobs, WIDTH, HEIGHT, colorVariant, ::value)
+            if (items.isNullOrEmpty()) luaFallback(res)?.let { put(it, x, y, c) }
+            else {
+                val key = items.joinToString("\n")
+                if (luaKey != key) {
+                    val b = LuaPreview.draw(items, WIDTH, HEIGHT, ::typeface) { p.bitmap(it) }
+                    luaPixels = Pixels(WIDTH, HEIGHT, argb(b)).ready(); luaKey = key
+                }
+                c.draw(luaPixels!!, x.toDouble(), y.toDouble())
+            }
+        }
+        return Box(x, y, WIDTH.toFloat(), HEIGHT.toFloat())
+    }
+    private var luaKey = ""
+    private var luaPixels: Pixels? = null
+    private fun luaFallback(res: XNode): Picture? {
+        val ref = "@" + res.string("name")
+        val n = p.themes.indices.firstOrNull { t -> p.layouts(t).any { it.string("ref") == ref } } ?: return null
+        if (p.layouts(n).any { p.resourceRef(it.string("ref"))?.tag != "File" }) return null
+        return p.picture(p.resourceRef(p.theme(n)?.string("preview"))?.string("src"))
     }
 
     private fun blit(img: Picture, x: Double, y: Double, c: Sheet) =
