@@ -196,6 +196,31 @@ namespace BandFace.Creator
 
         static Rect Union(Rect? a, Rect b) => a.HasValue ? Rect.Union(a.Value, b) : b;
 
+        /// <summary>Екран, який малює код циферблата (Lua). Малюється в пікселях браслета, як і картинки, далі збільшується разом з ними.</summary>
+        Rect? DrawLua(XNode res, Point o, DrawingContext dc)
+        {
+            var name = res.Str("filename");
+            if (name == null || !name.EndsWith(".lua")) return null;
+            var dev = p.Meta.Device;
+            var r = new Rect(o.X, o.Y, dev.Width, dev.Height);
+            if (dc == null) return r;
+            var items = LuaPreview.Run(MemoryStorage.Normalize(name), p.Files, dev.Width, dev.Height, ColorVariant, Val);
+            BitmapSource Make() => LuaPreview.Draw(items, dev.Width, dev.Height, path => { var d = p.File(path); return d == null ? null : Png.Decode(d); });
+            // живий час дає щоразу новий вигляд: його не зберігаємо
+            var img = string.IsNullOrEmpty(items) ? LuaFallback(res) : Live ? Make() : p.Images.Get("#lua" + items, Make);
+            if (img != null) Put(dc, img, new Rect(o.X, o.Y, img.PixelWidth, img.PixelHeight));
+            return r;
+        }
+
+        /// <summary>Код не вдалося показати, а крім нього в стилі нічого немає: готова картинка стилю з файла</summary>
+        BitmapSource LuaFallback(XNode res)
+        {
+            var link = "@" + res.Str("name");
+            int n = p.Themes.ToList().FindIndex(th => th.All("Layout").Any(l => l.Str("ref") == link));
+            if (n < 0 || p.Layouts(n).Any(l => p.ResourceRef(l.Str("ref"))?.Tag != "File")) return null;
+            return Image(p.ResourceRef(p.Theme(n)?.Str("preview"))?.Str("src"));
+        }
+
         /// <summary>Малює ресурс; повертає рамку (dc == null — лише вимірювання).</summary>
         public Rect? Draw(XNode res, Point o, DrawingContext dc, int depth)
         {
@@ -227,6 +252,7 @@ namespace BandFace.Creator
                     var r = new Rect(o.X, o.Y, img.PixelWidth, img.PixelHeight);
                     Put(dc, img, r); return r;
                 }
+                case "File": return DrawLua(res, o, dc);
                 case "DataItemImageNumber": return DrawNumber(res, o, dc);
                 case "DataItemImageValues":
                 {

@@ -1,0 +1,4 @@
+LIBRARY bandlua
+EXPORTS
+  bandlua_preview
+  bandlua_free

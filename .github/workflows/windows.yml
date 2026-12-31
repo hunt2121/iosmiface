@@ -77,6 +77,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Lua for previews
+        shell: bash
+        working-directory: windows/BandLua
+        run: |
+          for a in x64:x64 Win32:x86; do
+            cmake -S . -B "build/${a#*:}" -A "${a%:*}" > /dev/null && cmake --build "build/${a#*:}" --config Release -v m
+            mkdir -p "bin/${a#*:}" && cp "build/${a#*:}/Release/bandlua.dll" "bin/${a#*:}/"
+          done
       - name: Unit tests
         shell: bash
         working-directory: windows

@@ -98,7 +98,7 @@ namespace BandFace
         void BuildLooks()
         {
             var dock = new DockPanel { LastChildFill = false };
-            bool styles = _lookStyles.Count > 1, colors = _lookColors.Count > 1;
+            bool styles = _lookStyles.Count > 1, colors = Enumerable.Range(0, _lookColors.Count).Count(i => ColorVariants.ThemeHas(_lookProject, _lookStyles[_lookStyle].Item2, i)) > 1;
             var hint = new TextBlock
             {
                 Text = S.Get(styles && colors ? "lookHintBoth" : styles ? "lookHintStyle" : "lookHintColor"),

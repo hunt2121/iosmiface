@@ -97,8 +97,10 @@ namespace BandFace.Creator
             var c = Colors(p);
             if (c.Count < 2) return;
             p.Root.Set("colorGroupTable", string.Join(",", c));
+            bool plain = HasPlainStyle(p);
             foreach (var th in p.Themes)
             {
+                if (plain && th.Str("colorGroup") == null) continue;
                 var j = ThemeList(th, c, null);
                 if (th.Str("colorGroup") != j) th.Set("colorGroup", j);
             }
@@ -106,12 +108,21 @@ namespace BandFace.Creator
 
         // MARK: Кольори стилю (у кожного стилю свій список; таблиця циферблата — їх об'єднання)
 
-        /// <summary>Кольори стилю: основний перший, далі вибрані для цього стилю (без списку — усі)</summary>
+        /// <summary>Списки кольорів є не в усіх стилів: на браслеті стиль без списку кольору не вибирає</summary>
+        static bool HasPlainStyle(FaceProject p)
+        {
+            var st = p.StyleThemes();
+            int own = st.Count(i => p.Theme(i)?.Str("colorGroup") != null);
+            return own > 0 && own < st.Count;
+        }
+
+        /// <summary>Кольори стилю: основний перший, далі вибрані для цього стилю. Без списку — усі, а якщо він є в іншого стилю — лише основний</summary>
         public static List<string> Colors(FaceProject p, int style)
         {
             var all = Colors(p);
             var th = p.Theme(style);
             if (all.Count < 2 || th == null) return all;
+            if (th.Str("colorGroup") == null && HasPlainStyle(p)) return new List<string> { all[0] };
             return ThemeList(th, all, null).Split(',').ToList();
         }
 
@@ -192,7 +203,8 @@ namespace BandFace.Creator
             if (list.Count < 2) { Disable(p); return; }
             p.Root.Set("colorGroupTable", string.Join(",", list));
             // у кожної теми свій список (підмножина таблиці); тема без списку отримує всі кольори
-            foreach (var th in p.Themes) th.Set("colorGroup", ThemeList(th, list, oldFirst));
+            bool plain = HasPlainStyle(p);
+            foreach (var th in p.Themes) if (!plain || th.Str("colorGroup") != null) th.Set("colorGroup", ThemeList(th, list, oldFirst));
         }
 
         // MARK: Пошук

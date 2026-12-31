@@ -33,6 +33,8 @@
     <Resource Include="Assets\StandardFace.png" />
     <Resource Include="Assets\ShotBandLight.png" />
     <Resource Include="Assets\ShotBandDark.png" />
+    <!-- Lua для превʼю циферблатів: збирає windows.yml з ..\BandLua -->
+    <Content Include="..\BandLua\bin\**\bandlua.dll" Link="lua\%(RecursiveDir)bandlua.dll" CopyToOutputDirectory="PreserveNewest" />
     <!-- типові значки погоди -->
     <Resource Include="Editor\Weather\*.png" />
     <!-- компілятор циферблатів (спільний з тестами FaceKit.Tests) -->
