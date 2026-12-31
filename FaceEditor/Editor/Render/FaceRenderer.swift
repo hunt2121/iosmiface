@@ -119,6 +119,90 @@ final class FaceRenderer {
         return (img, boxes)
     }
 
+    // MARK: Код на Lua
+
+    /// Екран, який малює код циферблата. Малюється в пікселях браслета, як і картинки, далі збільшується разом з ними.
+    private func drawLua(_ res: XNode, _ o: CGPoint, _ c: CGContext) -> CGRect? {
+        guard let name = res.string("filename"), name.hasSuffix(".lua") else { return nil }
+        let size = CGSize(width: p.meta.device.width, height: p.meta.device.height)
+        let r = CGRect(origin: o, size: size)
+        if measureOnly { return r }
+        let out = LuaPreview.run(MemoryStorage.normalizedPath(name), files: p.files, width: Int(size.width), height: Int(size.height), color: colorVariant) { value(res: $0) }
+        if let out, !out.items.isEmpty {
+            // живий час дає щоразу новий вигляд: його не зберігаємо
+            let img = live ? luaImage(out.items, size) : p.images.get("#lua" + out.key) { luaImage(out.items, size) }
+            if let img { put(img, r, c) }
+        } else if let img = luaFallback(res) { put(img, r, c) }
+        return r
+    }
+
+    /// Код не вдалося показати, а крім нього в стилі нічого немає: готова картинка стилю з файла
+    private func luaFallback(_ res: XNode) -> CGImage? {
+        let ref = "@" + (res.string("name") ?? "")
+        guard let n = p.themes.indices.first(where: { p.layouts($0).contains { $0.string("ref") == ref } }),
+              p.layouts(n).allSatisfy({ p.resource(ref: $0.string("ref"))?.tag == "File" }) else { return nil }
+        return image(p.resource(ref: p.theme(n)?.string("preview"))?.string("src"))
+    }
+
+    private func luaImage(_ items: [LuaPreview.Item], _ size: CGSize) -> CGImage? {
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = false
+        func color(_ v: Int, _ opa: Int) -> CGColor {
+            UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: CGFloat(opa) / 255).cgColor
+        }
+        func path(_ r: CGRect, _ radius: Int) -> CGPath {
+            let k = max(0, min(CGFloat(radius), min(r.width, r.height) / 2))
+            return CGPath(roundedRect: r, cornerWidth: k, cornerHeight: k, transform: nil)
+        }
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
+            let c = ctx.cgContext
+            c.interpolationQuality = .high
+            for item in items {
+                switch item {
+                case .clip(let x, let y, let w, let h, let radius):
+                    c.saveGState()
+                    let r = CGRect(x: x, y: y, width: max(0, w), height: max(0, h))
+                    if radius > 0, w > 0, h > 0 { c.addPath(path(r, radius)); c.clip() } else { c.clip(to: r) }
+                case .end: c.restoreGState()
+                case .box(let b) where b.w > 0 && b.h > 0:
+                    let r = CGRect(x: b.x, y: b.y, width: b.w, height: b.h)
+                    if b.opa > 0 { c.setFillColor(color(b.color, b.opa)); c.addPath(path(r, b.radius)); c.fillPath() }
+                    if b.border > 0, b.borderOpa > 0 {
+                        c.setFillColor(color(b.borderColor, b.borderOpa))
+                        c.addPath(path(r, b.radius))
+                        let inner = r.insetBy(dx: CGFloat(b.border), dy: CGFloat(b.border))
+                        if !inner.isNull, inner.width > 0, inner.height > 0 { c.addPath(path(inner, b.radius - b.border)) }
+                        c.fillPath(using: .evenOdd)
+                    }
+                case .image(let i):
+                    guard i.opa > 0, i.zoom > 0, let img = image(i.path) else { continue }
+                    let r = CGRect(x: 0, y: 0, width: img.width, height: img.height)
+                    c.saveGState()
+                    c.translateBy(x: CGFloat(i.x + i.pivotX), y: CGFloat(i.y + i.pivotY))
+                    if i.angle != 0 { c.rotate(by: CGFloat(i.angle) / 10 * .pi / 180) }
+                    if i.zoom != 256 { c.scaleBy(x: CGFloat(i.zoom) / 256, y: CGFloat(i.zoom) / 256) }
+                    c.translateBy(x: CGFloat(-i.pivotX), y: CGFloat(-i.pivotY))
+                    if i.tintOpa > 0 {
+                        c.setAlpha(CGFloat(i.opa) / 255)
+                        c.beginTransparencyLayer(in: r, auxiliaryInfo: nil)
+                        UIImage(cgImage: img).draw(in: r)
+                        c.setBlendMode(.sourceAtop)
+                        c.setFillColor(color(i.tint, i.tintOpa)); c.fill(r)
+                        c.endTransparencyLayer()
+                    } else { UIImage(cgImage: img).draw(in: r, blendMode: .normal, alpha: CGFloat(i.opa) / 255) }
+                    c.restoreGState()
+                case .label(let l):
+                    let text = l.text as NSString
+                    let attrs: [NSAttributedString.Key: Any] = [.font: Self.font(l.weight, size: CGFloat(l.size)), .foregroundColor: UIColor(cgColor: color(l.color, l.opa))]
+                    let s = text.size(withAttributes: attrs)
+                    text.draw(at: CGPoint(x: CGFloat(l.x) - s.width * CGFloat(l.alignX) / 2, y: CGFloat(l.y) - s.height * CGFloat(l.alignY) / 2), withAttributes: attrs)
+                default: break
+                }
+            }
+        }.cgImage
+    }
+
     private func put(_ img: CGImage, _ r: CGRect, _ c: CGContext) {
         guard !measureOnly else { return }
         UIImage(cgImage: img).draw(in: r)
@@ -186,6 +270,7 @@ final class FaceRenderer {
             let img = fr[Self.spriteFrame(res, count: fr.count, time: time)]
             let r = CGRect(x: o.x, y: o.y, width: CGFloat(img.width), height: CGFloat(img.height))
             put(img, r, c); return r
+        case "File": return drawLua(res, o, c)
         case "DataItemImageNumber": return drawNumber(res, o, c)
         case "DataItemImageValues":
             let fr = frames(pick(res.string("ref")))

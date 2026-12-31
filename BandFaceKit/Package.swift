@@ -19,7 +19,9 @@ let package = Package(
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
         // Компілятор циферблатів (порт WatchfaceCompiler 0.9.8)
-        .target(name: "FaceCompiler"),
+        .target(name: "FaceCompiler", dependencies: ["BandLua"]),
+        // Lua 5.4 (MIT) для превʼю циферблатів, написаних на Lua
+        .target(name: "BandLua", exclude: ["preview.lua", "embed.py", "lua/LICENSE"]),
         .executableTarget(name: "wfc", dependencies: ["FaceCompiler"]),
         .testTarget(
             name: "BandFaceKitTests",

@@ -107,7 +107,8 @@ enum ColorVariants {
         let c = colors(p)
         guard c.count > 1 else { return }
         p.root.set("colorGroupTable", c.joined(separator: ","))
-        for th in p.themes {
+        let plain = hasPlainStyle(p)
+        for th in p.themes where !(plain && th.string("colorGroup") == nil) {
             let j = themeList(th, all: c, oldFirst: nil)
             if th.string("colorGroup") != j { th.set("colorGroup", j) }
         }
@@ -115,10 +116,17 @@ enum ColorVariants {
 
     // MARK: Кольори стилю (у кожного стилю свій список; таблиця циферблата — їх об'єднання)
 
-    /// Кольори стилю: основний перший, далі ті, що вибрані для цього стилю (без списку — усі)
+    /// Списки кольорів є не в усіх стилів: на браслеті стиль без списку кольору не вибирає
+    private static func hasPlainStyle(_ p: FaceProject) -> Bool {
+        let own = p.styleThemes.filter { p.theme($0)?.string("colorGroup") != nil }.count
+        return own > 0 && own < p.styleThemes.count
+    }
+
+    /// Кольори стилю: основний перший, далі ті, що вибрані для цього стилю. Без списку — усі, а якщо він є в іншого стилю — лише основний
     static func colors(_ p: FaceProject, style: Int) -> [String] {
         let all = colors(p)
         guard all.count > 1, let th = p.theme(style) else { return all }
+        if th.string("colorGroup") == nil, hasPlainStyle(p) { return [all[0]] }
         return themeList(th, all: all, oldFirst: nil).split(separator: ",").map(String.init)
     }
 
@@ -177,7 +185,8 @@ enum ColorVariants {
         guard list.count > 1 else { disable(p); return }
         p.root.set("colorGroupTable", list.joined(separator: ","))
         // у кожної теми свій список (підмножина таблиці); тема без списку отримує всі кольори
-        for th in p.themes { th.set("colorGroup", themeList(th, all: list, oldFirst: oldFirst)) }
+        let plain = hasPlainStyle(p)
+        for th in p.themes where !(plain && th.string("colorGroup") == nil) { th.set("colorGroup", themeList(th, all: list, oldFirst: oldFirst)) }
     }
 
     // MARK: Пошук

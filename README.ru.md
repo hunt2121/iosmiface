@@ -83,6 +83,7 @@ BandFaceKit/        библиотека протокола (Swift-пакет)
 
 - **BandFace** — [все права защищены](LICENSE).
 - **BandFaceKit** — [все права защищены](BandFaceKit/LICENSE).
+- **Lua 5.4** (`BandFaceKit/Sources/BandLua/lua`, © Lua.org, PUC-Rio) — [MIT](BandFaceKit/Sources/BandLua/lua/LICENSE).
 - Приложение использует только системные фреймворки Apple (SwiftUI, CoreBluetooth, StoreKit, CryptoKit, CommonCrypto, SQLite); сторонних зависимостей нет.
 - Версии до перехода на BandFaceKit (история git до коммита `67755ea`) содержали код, портированный из Gadgetbridge, и остаются под **AGPL-3.0**.
 - Файлы циферблатов принадлежат их авторам. Устанавливайте только те, на которые у вас есть право.
