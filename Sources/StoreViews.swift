@@ -36,8 +36,10 @@ struct LookPicker: View {
                 .padding(.horizontal, pickerInset)
             }
             if colors.count > 1 {
-                // до 7 кольорів — один ряд; більше — перший ряд 5, решта на другому; кожен ряд по центру
-                let rows: [[Int]] = colors.count <= 7 ? [Array(colors.indices)] : [Array(0..<5), Array(5..<colors.count)]
+                // до 7 кольорів — один ряд; 8–12 — перший ряд 5, решта на другому; більше — по 7 у ряд; кожен ряд по центру
+                let rows: [[Int]] = colors.count <= 7 ? [Array(colors.indices)]
+                    : colors.count <= 12 ? [Array(0..<5), Array(5..<colors.count)]
+                    : stride(from: 0, to: colors.count, by: 7).map { Array($0..<min($0 + 7, colors.count)) }
                 VStack(spacing: 12) {
                     ForEach(rows.indices, id: \.self) { r in
                         HStack(spacing: 12) {
