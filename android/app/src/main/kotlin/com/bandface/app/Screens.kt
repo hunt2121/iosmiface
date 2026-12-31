@@ -366,10 +366,14 @@ internal fun LookPicker(styles: List<String>, colors: List<String>, style: Int, 
             } }
         }
         if (colors.size > 1) {
-            // до 7 кольорів — один ряд; більше — перший ряд 5, решта на другому
-            val rows = if (colors.size <= 7) listOf(colors.indices.toList()) else listOf((0..4).toList(), (5..colors.lastIndex).toList())
+            // до 7 кольорів — один ряд; 8–12 — перший ряд 5, решта на другому; більше — по 7 у ряд, як в iOS
+            val rows = when {
+                colors.size <= 7 -> listOf(colors.indices.toList())
+                colors.size <= 12 -> listOf((0..4).toList(), (5..colors.lastIndex).toList())
+                else -> colors.indices.chunked(7)
+            }
             Column(Modifier.selectableGroup(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-                rows.forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(if (row.size > 6) 6.dp else 12.dp)) { row.forEach { i -> ColorDot(colors[i], i == color) { onColor(i) } } } }
+                rows.forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(if (row.size > 6 || colors.size > 12) 6.dp else 12.dp)) { row.forEach { i -> ColorDot(colors[i], i == color) { onColor(i) } } } }
             }
         }
         Text(stringResource(if (styles.size > 1 && colors.size > 1) R.string.look_both else if (styles.size > 1) R.string.look_style else R.string.look_color),
