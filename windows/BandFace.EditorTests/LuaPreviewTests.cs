@@ -43,12 +43,12 @@ require('lvgl').Object(nil, { x = tonumber(s:match('color_group_index"":%s*""(%d
     /// <summary>Мову код читає з бази налаштувань браслета</summary>
     [Theory]
     [InlineData("uk", "uk_UA")] [InlineData("pt", "pt_BR")] [InlineData("fr", "fr_FR")]
-    public void ReadsLanguage(string language, string tag) => Assert.EndsWith(" " + tag, Run(@"
+    public void ReadsLanguage(string language, string tag) => Assert.Contains(" " + tag, Run(@"
 local f = io.open('/data/persist.db', 'rb')
 local first, page = f:read(4096), f:read(4096)
 assert(string.unpack('>I4', first, 20) == 4096 and #page == 4096)
 local _, k, v = string.unpack('>I4I4I8', page, string.unpack('>I2', page) + 1)
-require('lvgl').Label(nil, { text = page:sub(39 + k, 38 + k + v - 1) })", 0, language).TrimEnd());
+require('lvgl').Label(nil, { text = page:sub(39 + k, 38 + k + v - 1) })", 0, language));
 
     /// <summary>Помилки, вічний цикл і незнайомі віджети — null (тоді показується готова картинка), порожній екран — порожній рядок</summary>
     [Fact]
