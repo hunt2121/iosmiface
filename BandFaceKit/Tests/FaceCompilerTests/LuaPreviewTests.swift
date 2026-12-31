@@ -3,8 +3,8 @@ import XCTest
 @testable import FaceCompiler
 
 final class LuaPreviewTests: XCTestCase {
-    private func run(_ code: String, color: Int = 0) -> [LuaPreview.Item]? {
-        LuaPreview.run("lua/main.lua", files: ["lua/main.lua": Data(code.utf8)], width: 212, height: 520, color: color) { $0 == "timeHour24H" ? 9 : 55 }?.items
+    private func run(_ code: String, color: Int = 0, language: String = "en") -> [LuaPreview.Item]? {
+        LuaPreview.run("lua/main.lua", files: ["lua/main.lua": Data(code.utf8)], width: 212, height: 520, color: color, language: language) { $0 == "timeHour24H" ? 9 : 55 }?.items
     }
 
     func testDraws() throws {
@@ -27,6 +27,20 @@ final class LuaPreviewTests: XCTestCase {
         require("lvgl").Object(nil, { x = tonumber(s:match('color_group_index":%s*"(%d+)')), w = 1, h = 1, bg_color = 1 })
         """, color: 7))
         XCTAssertTrue(items.contains { if case .box(let b) = $0 { return b.x == 7 }; return false })
+    }
+
+    /// Мову код читає з бази налаштувань браслета
+    func testLanguage() throws {
+        let code = """
+        local f = io.open("/data/persist.db", "rb")
+        local first, page = f:read(4096), f:read(4096)
+        assert(string.unpack(">I4", first, 20) == 4096 and #page == 4096)
+        local _, k, v = string.unpack(">I4I4I8", page, string.unpack(">I2", page) + 1)
+        require("lvgl").Label(nil, { text = page:sub(39 + k, 38 + k + v - 1) })
+        """
+        for (language, tag) in [("uk", "uk_UA"), ("pt-BR", "pt_BR"), ("fr", "fr_FR")] {
+            XCTAssertTrue(try XCTUnwrap(run(code, language: language)).contains { if case .label(let l) = $0 { return l.text == tag }; return false }, language)
+        }
     }
 
     /// Помилки, вічний цикл і незнайомі віджети — nil (тоді показується готова картинка), порожній екран — порожній список

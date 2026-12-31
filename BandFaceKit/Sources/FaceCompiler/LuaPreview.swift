@@ -19,9 +19,9 @@ public enum LuaPreview {
     }
 
     /// nil — код не вдалося виконати або в ньому є те, чого превʼю не вміє; порожньо — на екрані нічого немає.
-    /// `color` — номер вибраного кольору; `value` — пробне значення джерела. `key` — той самий список одним рядком (для кешу).
-    public static func run(_ main: String, files: [String: Data], width: Int, height: Int, color: Int, value: (String) -> Int) -> (items: [Item], key: String)? {
-        var input: [(String, Data)] = [("main", Data(main.utf8)), ("w", Data("\(width)".utf8)), ("h", Data("\(height)".utf8)), ("index", Data("\(color)".utf8))]
+    /// `color` — номер вибраного кольору; `language` — мова, яку «має» браслет; `value` — пробне значення джерела. `key` — той самий список одним рядком (для кешу).
+    public static func run(_ main: String, files: [String: Data], width: Int, height: Int, color: Int, language: String, value: (String) -> Int) -> (items: [Item], key: String)? {
+        var input: [(String, Data)] = [("main", Data(main.utf8)), ("w", Data("\(width)".utf8)), ("h", Data("\(height)".utf8)), ("index", Data("\(color)".utf8)), ("lang", Data(language.utf8))]
         // від картинок потрібен лише розмір
         for (path, d) in files { input.append(("f:" + path, path.hasSuffix(".png") ? Data(d.prefix(24)) : d)) }
         // код сам каже, яких значень йому бракує

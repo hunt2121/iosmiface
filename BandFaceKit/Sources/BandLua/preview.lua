@@ -1,6 +1,6 @@
 -- Прев'ю Lua-циферблата: виконує код циферблата із замінниками lvgl і dataman та повертає список того, що намалювати.
 -- IN (від застосунку): main — головний файл, "f:шлях" — вміст файлів (від картинок перші 24 байти), "v:джерело" — пробні значення,
--- index — номер вибраного кольору. Відповідь: "NEED джерела" (бракує значень, запустити ще раз), "EMPTY" (нічого, крім
+-- index — номер вибраного кольору, lang — мова застосунку («uk», «pt-BR»). Відповідь: "NEED джерела" (бракує значень, запустити ще раз), "EMPTY" (нічого, крім
 -- суцільного фону) або рядки списку:
 --   B x y w h радіус колір непрозорість рамка колір_рамки непрозорість_рамки
 --   I x y непрозорість кут*10 масштаб*256 вісь_x вісь_y колір сила_кольору шлях
@@ -50,12 +50,22 @@ local function reader(s)
     function f:close() return true end
     return f
 end
+-- База налаштувань браслета (UnQLite, сторінки по 4096 байтів), у ній лише мова: persist.locale = "uk_UA"
+local REGION = { uk = "UA", en = "US", ja = "JP", zh = "CN", pt = "BR", ko = "KR", vi = "VN", cs = "CZ", ar = "EG" }
+local function settings()
+    local c = (IN.lang or ""):match("^%a%a") or "en"
+    local key, tag = "persist.locale\0", c .. "_" .. (REGION[c] or c:upper()) .. "\0"
+    local function page(s) return s .. ("\0"):rep(4096 - #s) end
+    return page("unqlite" .. ("\0"):rep(12) .. string.pack(">I4", 4096))
+        .. page(string.pack(">I2I8I2", 12, 0, 0) .. string.pack(">I4I4I8I2I8", 0, #key, #tag, 0, 0) .. key .. tag)
+end
 io = {
     open = function(p, m)
         if m and m:find("[wa+]") then return nil, "read only" end
         if tostring(p):match("/market/[^/]*/config%.json$") then
             return reader('{\n\t"theme_id":\t"1",\n\t"color_group_index":\t"' .. (IN.index or "0") .. '"\n}')
         end
+        if tostring(p) == "/data/persist.db" then return reader(settings()) end
         local s = file(p)
         if not s then return nil, tostring(p) .. ": No such file or directory" end
         return reader(s)
@@ -252,6 +262,7 @@ local function chunk(p)
     if not f then error(e, 0) end
     return f
 end
+BANDFACE = { preview = true }        -- за цим код циферблата відрізняє превʼю застосунку від меню браслета
 SCRIPT_PATH = "/" .. (IN.main:match("^(.*/)") or "")
 function dofile(p) return chunk(p)() end
 function loadfile(p) return chunk(p) end

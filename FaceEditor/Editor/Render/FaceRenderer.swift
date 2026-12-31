@@ -23,6 +23,8 @@ final class FaceRenderer {
 
     /// Кольоровий варіант циферблата: 0 — основний, далі за colorGroupTable
     var colorVariant = 0
+    /// Мова, яку «має» браслет (для циферблатів на Lua): мова застосунку
+    var language = Bundle.main.preferredLocalizations.first ?? "en"
     /// Значення для перегляду замість збережених у проєкті (знімки з іншим часом)
     var demo: DemoValues?
     /// Стани для знімків: Bluetooth від'єднано, низький заряд (15 %)
@@ -123,17 +125,38 @@ final class FaceRenderer {
 
     /// Екран, який малює код циферблата. Малюється в пікселях браслета, як і картинки, далі збільшується разом з ними.
     private func drawLua(_ res: XNode, _ o: CGPoint, _ c: CGContext) -> CGRect? {
-        guard let name = res.string("filename"), name.hasSuffix(".lua") else { return nil }
+        guard Self.isLua(res) else { return nil }
         let size = CGSize(width: p.meta.device.width, height: p.meta.device.height)
         let r = CGRect(origin: o, size: size)
         if measureOnly { return r }
-        let out = LuaPreview.run(MemoryStorage.normalizedPath(name), files: p.files, width: Int(size.width), height: Int(size.height), color: colorVariant) { value(res: $0) }
+        let out = runLua(res)
         if let out, !out.items.isEmpty {
             // живий час дає щоразу новий вигляд: його не зберігаємо
             let img = live ? luaImage(out.items, size) : p.images.get("#lua" + out.key) { luaImage(out.items, size) }
             if let img { put(img, r, c) }
         } else if let img = luaFallback(res) { put(img, r, c) }
         return r
+    }
+
+    static func isLua(_ res: XNode) -> Bool { res.string("filename")?.hasSuffix(".lua") == true }
+
+    private func runLua(_ res: XNode, week: Int? = nil) -> (items: [LuaPreview.Item], key: String)? {
+        LuaPreview.run(MemoryStorage.normalizedPath(res.string("filename") ?? ""), files: p.files, width: p.meta.device.width, height: p.meta.device.height,
+                       color: colorVariant, language: language) { s in week.flatMap { s.hasPrefix("dateWeek") ? $0 : nil } ?? value(res: s) }
+    }
+
+    /// Мови циферблата на Lua з кількома мовами в одному файлі: ті з `codes`, якими він виглядає інакше, ніж англійською
+    /// (порівнюються всі сім днів тижня), і сама англійська. Порожньо — мова на вигляд не впливає
+    func luaLanguages(_ codes: [String]) -> [String] {
+        let screens = p.styleThemes.flatMap { p.layouts($0) }.compactMap { p.resource(ref: $0.string("ref")) }.filter { $0.tag == "File" && Self.isLua($0) }
+        func looks(_ code: String, _ day: Int) -> [String?] { language = code; return screens.map { runLua($0, week: day)?.key } }
+        let was = language
+        defer { language = was }
+        // без читання мови браслета мова одна: далі не перевіряємо
+        guard !screens.isEmpty, p.files.contains(where: { $0.key.hasSuffix(".lua") && $0.value.range(of: Data("persist".utf8)) != nil }) else { return [] }
+        let english = (0..<7).map { looks("en", $0) }
+        let own = codes.filter { c in c != "en" && (0..<7).contains { looks(c, $0) != english[$0] } }
+        return own.isEmpty ? [] : ["en"] + own
     }
 
     /// Код не вдалося показати, а крім нього в стилі нічого немає: готова картинка стилю з файла

@@ -435,7 +435,13 @@ extension StoreCatalog {
             return item
         }
         return catalog.faces.flatMap { e -> [StoreFace] in
-            if onBand { return e.variants.filter { installed[$0.value.faceId] != nil }.keys.sorted().compactMap { make(e, $0) } }
+            if onBand {
+                // файл із кількома мовами — один циферблат: показуємо його мовою телефона
+                let same = Dictionary(grouping: e.variants.keys.filter { installed[e.variants[$0]!.faceId] != nil }) { e.variants[$0]!.faceId }
+                return same.values.compactMap { keys in
+                    keys.count == 1 ? keys[0] : StoreVariants.choose(e.variants.filter { keys.contains($0.key) }, band: band, faceBands: e.bands) ?? keys.min()
+                }.sorted().compactMap { make(e, $0) }
+            }
             // відома модель: чужих циферблатів не показуємо взагалі
             if let band, !e.bands.contains(band) || StoreVariants.forBand(e.variants, band, faceBands: e.bands).isEmpty { return [] }
             let manual = overrides[e.id].flatMap { e.variants[$0] != nil ? $0 : nil }
