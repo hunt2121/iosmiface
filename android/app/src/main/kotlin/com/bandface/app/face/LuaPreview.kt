@@ -20,9 +20,9 @@ object LuaPreview {
     private external fun call(keys: Array<ByteArray>, values: Array<ByteArray>): ByteArray?
 
     /** Список для малювання; null — код не вдалося виконати або в ньому є те, чого превʼю не вміє; порожньо — на екрані нічого немає */
-    fun run(main: String, files: Map<String, ByteArray>, width: Int, height: Int, color: Int, value: (String) -> Int): List<String>? {
+    fun run(main: String, files: Map<String, ByteArray>, width: Int, height: Int, color: Int, language: String, value: (String) -> Int): List<String>? {
         val input = LinkedHashMap<String, ByteArray>()
-        input["main"] = main.toByteArray(); input["w"] = "$width".toByteArray(); input["h"] = "$height".toByteArray(); input["index"] = "$color".toByteArray()
+        input["main"] = main.toByteArray(); input["w"] = "$width".toByteArray(); input["h"] = "$height".toByteArray(); input["index"] = "$color".toByteArray(); input["lang"] = language.toByteArray()
         // від картинок потрібен лише розмір
         for ((path, d) in files) input["f:$path"] = if (path.endsWith(".png")) d.copyOf(min(d.size, 24)) else d
         // код сам каже, яких значень йому бракує

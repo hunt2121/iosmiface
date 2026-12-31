@@ -12,7 +12,7 @@ import java.util.Locale
 /** Каталог магазину (catalog.json, формат 3), як в iOS. Запис має варіанти — окремий .bin на мову, порядок дати й пристрій;
  *  телефон сам вибирає підхожий (`choose`) */
 class StoreCatalog(json: String) {
-    private class Entry(val key: String, val version: String, val whatsNew: Map<String, String>, val updated: LocalDate?, val added: LocalDate?,
+    private data class Entry(val key: String, val version: String, val whatsNew: Map<String, String>, val updated: LocalDate?, val added: LocalDate?,
                         val name: Map<String, String>, val about: Map<String, String>, val kinds: List<String>, val price: String?, val bands: List<Int>,
                         val variants: Map<String, StoreVariant>)
 
@@ -50,7 +50,9 @@ class StoreCatalog(json: String) {
 
     /** Циферблати магазину, що є на браслеті: саме тими варіантами, які встановлено */
     fun onBand(ids: Set<String>, phone: PhoneLanguages): List<StoreFace> = entries.flatMap { e ->
-        e.variants.values.filter { it.id in ids }.sortedBy { it.key }.map { face(e, it.key, null, phone) }
+        // файл із кількома мовами — один циферблат: показуємо його мовою телефона
+        e.variants.values.filter { it.id in ids }.groupBy { it.id }.values.map { same -> same.singleOrNull()?.key ?: choose(e.copy(variants = same.associateBy { it.key }), null, phone) ?: same.minOf { it.key } }
+            .sorted().map { face(e, it, null, phone) }
     }
 
     private fun forBand(e: Entry, band: Int?) = if (band == null) e.variants else e.variants.filterValues { band in (it.bands ?: e.bands) }

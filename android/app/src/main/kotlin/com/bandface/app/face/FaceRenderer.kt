@@ -206,7 +206,7 @@ class FaceRenderer(val p: FaceProject) {
     private fun lua(res: XNode, x: Float, y: Float, c: Sheet?): Box? {
         val name = res.string("filename")?.takeIf { it.endsWith(".lua") } ?: return null
         if (c != null) {
-            val items = LuaPreview.run(FaceUnpacker.normalizedPath(name), p.blobs, WIDTH, HEIGHT, colorVariant, ::value)
+            val items = LuaPreview.run(FaceUnpacker.normalizedPath(name), p.blobs, WIDTH, HEIGHT, colorVariant, FacePreviews.language, ::value)
             if (items.isNullOrEmpty()) luaFallback(res)?.let { put(it, x, y, c) }
             else {
                 val key = items.joinToString("\n")

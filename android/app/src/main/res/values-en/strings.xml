@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="preview_language">en</string>
     <string name="tab_key">Key</string>
     <string name="tab_log">Log</string>
     <string name="pick_face">Choose file</string>

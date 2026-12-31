@@ -10,6 +10,7 @@ import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bandface.app.R
 import com.bandface.kit.face.GifReader
 import com.bandface.kit.face.IndexedImage
 import kotlinx.coroutines.CoroutineScope
@@ -58,12 +59,15 @@ object FacePreviews {
     /** Змінюється разом із рендером: файли інших версій видаляються */
     private const val VERSION = "a3"
     private var dir: File? = null
+    /** Мова застосунку: нею показують дні циферблати на Lua */
+    var language = "en"; private set
 
     /** Тека кешу; викликати на старті застосунку */
     fun start(context: Context) {
+        language = context.getString(R.string.preview_language)
         if (dir != null) return
         dir = File(context.cacheDir, "FacePreviews")
-        CoroutineScope(lane).launch { dir?.apply { mkdirs(); listFiles()?.filter { !it.name.startsWith("$VERSION-") }?.forEach { it.delete() } } }
+        CoroutineScope(lane).launch { dir?.apply { mkdirs(); listFiles()?.filter { !it.name.startsWith("$VERSION-$language-") }?.forEach { it.delete() } } }
     }
 
     private var opened: Pair<String, FaceProject>? = null
@@ -78,10 +82,10 @@ object FacePreviews {
     /** Основний екран або вибраний стиль (номер теми) і колір (номер у `FaceLooks.colors`); null — не вдалося намалювати */
     suspend fun get(data: ByteArray, height: Int, theme: Int = 0, color: Int = 0): FacePreview? = withContext(lane) {
         val k = key(data)
-        val id = "$k/$theme/$color/$height"
+        val id = "$language/$k/$theme/$color/$height"
         memory.get(id)?.let { return@withContext it }
         // «.png» — нерухоме, «.a.png» — є анімація, вона поруч у «.gif», «.none» — намалювати не вдалося
-        val name = "$VERSION-$k-$theme-$color-$height"
+        val name = "$VERSION-$language-$k-$theme-$color-$height"
         fun file(part: String) = dir?.let { File(it, "$name.$part") }
         if (file("none")?.exists() == true) return@withContext null
         val still = file("png")?.let(::read)
@@ -135,7 +139,7 @@ object FacePreviews {
     /** Інший стиль чи колір: нерухома картинка, лише в пам'яті (як в iOS) */
     suspend fun look(data: ByteArray, height: Int, theme: Int, color: Int): FacePreview? = withContext(lane) {
         val k = key(data)
-        val id = "$k/$theme/$color/$height/look"
+        val id = "$language/$k/$theme/$color/$height/look"
         memory.get(id) ?: runCatching { project(k, data)?.let { FacePreview(drawn(it, height, theme, color).second) } }.getOrNull()?.also { memory.put(id, it) }
     }
 
