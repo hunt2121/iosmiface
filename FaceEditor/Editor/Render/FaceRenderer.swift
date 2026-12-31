@@ -140,22 +140,28 @@ final class FaceRenderer {
 
     static func isLua(_ res: XNode) -> Bool { res.string("filename")?.hasSuffix(".lua") == true }
 
-    private func runLua(_ res: XNode, week: Int? = nil) -> (items: [LuaPreview.Item], key: String)? {
+    private func runLua(_ res: XNode, sample: [String: Int] = [:]) -> (items: [LuaPreview.Item], key: String)? {
         LuaPreview.run(MemoryStorage.normalizedPath(res.string("filename") ?? ""), files: p.files, width: p.meta.device.width, height: p.meta.device.height,
-                       color: colorVariant, language: language) { s in week.flatMap { s.hasPrefix("dateWeek") ? $0 : nil } ?? value(res: s) }
+                       color: colorVariant, language: language) { sample[$0] ?? value(res: $0) }
     }
 
     /// Мови циферблата на Lua з кількома мовами в одному файлі: ті з `codes`, якими він виглядає інакше, ніж англійською
-    /// (порівнюються всі сім днів тижня), і сама англійська. Порожньо — мова на вигляд не впливає
+    /// (порівнюються всі дні тижня, місяці, стани погоди й AM/PM: від мови може залежати будь-який елемент), і сама англійська. Порожньо — мова на вигляд не впливає
     func luaLanguages(_ codes: [String]) -> [String] {
-        let screens = p.styleThemes.flatMap { p.layouts($0) }.compactMap { p.resource(ref: $0.string("ref")) }.filter { $0.tag == "File" && Self.isLua($0) }
-        func looks(_ code: String, _ day: Int) -> [String?] { language = code; return screens.map { runLua($0, week: day)?.key } }
+        let screens = p.themes.indices.flatMap { p.layouts($0) }.compactMap { p.resource(ref: $0.string("ref")) }.filter { $0.tag == "File" && Self.isLua($0) }
+        // у кожному знімку все інше: 21 стан погоди разом із 7 днями й 12 місяцями
+        let weather = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14, 15, 16, 18, 19, 20, 29, 53, 99]
+        func looks(_ code: String, _ n: Int) -> [String?] {
+            language = code
+            let sample = ["dateWeek": n % 7, "dateMonth": n % 12 + 1, "weatherCurrentWeather": weather[n], "miscIsPM": n % 2, "miscIs24H": 0]
+            return screens.map { runLua($0, sample: sample)?.key }
+        }
         let was = language
         defer { language = was }
         // без читання мови браслета мова одна: далі не перевіряємо
         guard !screens.isEmpty, p.files.contains(where: { $0.key.hasSuffix(".lua") && $0.value.range(of: Data("persist".utf8)) != nil }) else { return [] }
-        let english = (0..<7).map { looks("en", $0) }
-        let own = codes.filter { c in c != "en" && (0..<7).contains { looks(c, $0) != english[$0] } }
+        let english = weather.indices.map { looks("en", $0) }
+        let own = codes.filter { c in c != "en" && weather.indices.contains { looks(c, $0) != english[$0] } }
         return own.isEmpty ? [] : ["en"] + own
     }
 
