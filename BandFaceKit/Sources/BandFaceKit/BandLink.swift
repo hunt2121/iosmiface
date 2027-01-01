@@ -23,8 +23,6 @@ public actor BandLink {
         /// Передача циферблата обірвалася: скільки разів продовжити самим і через скільки після обриву
         public var transferRetries = 5
         public var transferPause: Duration = .seconds(1)
-        /// Браслет тримає обірвану передачу до 30 с (WatchfaceInstaller.busyWait)
-        public var transferBusyWait: Duration = .seconds(35)
         public var log: (@Sendable (String) -> Void)?
         public init() {}
     }
@@ -296,7 +294,6 @@ public actor BandLink {
                     if !Task.isCancelled, await canResume() {
                         // стару версію вже видалено: якщо циферблат є, його щойно прийнято
                         options.replaceExisting = false
-                        options.busyWait = configuration.transferBusyWait
                         continue
                     }
                 }

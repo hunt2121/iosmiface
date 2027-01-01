@@ -92,9 +92,6 @@ public struct WatchfaceInstaller: Sendable {
     /// Якщо циферблат із таким ID уже є на браслеті (навіть активний) — видалити його й встановити заново.
     /// Для активного спершу вмикається інший циферблат; після встановлення новий вмикається сам.
     public var replaceExisting = false
-    /// Продовження обірваної передачі: браслет ще до пів хвилини тримає попередню й нової не приймає.
-    /// Стільки чекаємо, поки він її закриє (4/5), і питаємо ще раз; nil — не чекаємо.
-    public var busyWait: Duration?
 
     public init() {}
 
@@ -138,13 +135,7 @@ public struct WatchfaceInstaller: Sendable {
         let check = try await requestInstall(face, session: session, onPhase: onPhase)
         switch check {
         case .needsUpload:
-            do { try await upload(face, session: session, onPhase: onPhase) }
-            catch BandError.uploadRejected where busyWait != nil {
-                _ = await session.waitFor(Command.Kind.watchface, 5, timeout: busyWait ?? .zero)
-                var again = self
-                again.busyWait = nil
-                return try await again.installOpen(face, session: session, onDelivered: onDelivered, onPhase: onPhase)
-            }
+            try await upload(face, session: session, onPhase: onPhase)
             onDelivered?()
             try await confirmInstalled(session: session)
         case .alreadyInstalled:

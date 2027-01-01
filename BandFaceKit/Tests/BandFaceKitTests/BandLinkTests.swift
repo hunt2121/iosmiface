@@ -18,7 +18,6 @@ final class BandLinkTests: XCTestCase {
         options.slowAfterAuthTimeout = .milliseconds(100)
         options.slowPause = .milliseconds(10)
         options.transferPause = .milliseconds(20)
-        options.transferBusyWait = .milliseconds(200)
         return BandLink(configuration: options) {
             var configuration = BandSession.Configuration()
             configuration.commandTimeout = .milliseconds(400)
@@ -223,12 +222,12 @@ final class BandLinkTests: XCTestCase {
         XCTAssertEqual(band.commandsReceived.filter { $0 == "22/0" }.count, 6)
     }
 
-    func testBusyBandIsWaitedFor() async throws {
+    func testBusyBandIsAskedAgain() async throws {
         let band = makeBand(), link = makeLink(band)
         band.resume = 0
         band.abortAfter = [13]
-        try await link.install(try face(200_000), authKey: authKey, canResume: { band.busy = 1; return true })
-        XCTAssertEqual(band.opens, 2)
+        try await link.install(try face(200_000), authKey: authKey, canResume: { if band.opens == 1 { band.busy = 1 }; return true })
+        XCTAssertEqual(band.opens, 3)
         XCTAssertEqual(band.commandsReceived.filter { $0 == "22/0" }.count, 3)
         // Відмова без обриву (перша спроба) лишається помилкою одразу
         band.busy = 1
