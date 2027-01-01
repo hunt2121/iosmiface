@@ -422,9 +422,8 @@ struct StoreDetailView: View {
     @State private var loadedLook = 0
     @State private var askDelete = false
     @State private var error: String?
-    /// Показ на браслеті; `bandLookID` — що ця сторінка попросила показати останнім
+    /// Показ на браслеті кнопкою вгорі сторінки
     @EnvironmentObject private var band: BandPreview
-    @State private var bandLookID: String?
     /// Перегляди й завантаження запису (з сервера)
     @State private var stats: StoreServer.FaceStats?
 
@@ -514,6 +513,15 @@ struct StoreDetailView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(item.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                BandPreviewButton(screen: .store, title: false, blocked: busy || bandLook == nil) {
+                    guard let bandLook else { return }
+                    error = nil
+                    band.toggle(.store, bandLook.id, image: bandLook.image) { error = $0 }
+                }
+            }
+        }
         // відкрили сторінку: +1 перегляд, потім числа (перемикання мови — той самий запис, не рахується вдруге)
         .task(id: item.key) {
             if stats == nil { stats = StoreServer.cachedStats()[item.key] }
@@ -684,20 +692,11 @@ struct StoreDetailView: View {
                 loadedLook += 1
             }
         }
-        // на браслет — той самий вигляд, що вибрано тут; повторний виклик для вже показаного нічого не робить
-        // встановлений циферблат на браслеті й так є — для нього превʼю не показуємо
-        .task(id: "\(band.enabled)/\(installedVersion == nil)/\(loadedLook)/\(lookID(look?.main))") {
-            guard installedVersion == nil else {
-                if let bandLookID { band.hide(bandLookID) }
-                bandLookID = nil
-                return
-            }
-            guard band.enabled, let image = look == nil ? item.preview : cache.image(look?.main) ?? (style == 0 && color == 0 ? item.preview : nil) else { return }
-            let id = lookID(look?.main)
-            bandLookID = id
-            band.show(id, image: image, keep: true)
+        // інший стиль, колір чи мова — браслет одразу показує новий вигляд; встановили — кнопка вимикається
+        .onChange(of: bandLook?.id) { _ in
+            if let bandLook { band.update(.store, bandLook.id, image: bandLook.image) } else if installedVersion != nil { band.off(.store) }
         }
-        .onDisappear { if let bandLookID { band.hide(bandLookID) } }
+        .onDisappear { band.off(.store) }
         // одразу після відкриття сторінки — усі стилі й кольори, щоб перемикання не чекало завантаження
         .task(id: item.variantKey ?? "") {
             var png: [String] = [], gif: [String] = []
@@ -713,6 +712,14 @@ struct StoreDetailView: View {
                 loadedLook += 1
             }
         }
+    }
+
+    /// Що покаже кнопка «Превʼю»: вигляд, вибраний тут. Встановлений циферблат на браслеті й так є: для нього вона недоступна
+    private var bandLook: (id: String, image: UIImage)? {
+        guard installedVersion == nil else { return nil }
+        let look = item.look(style: style, color: color), first = style == 0 && color == 0 ? item.preview : nil
+        guard let image = look == nil ? item.preview : StorePreviewCache.shared.image(look?.main) ?? first else { return nil }
+        return (lookID(look?.main), image)
     }
 
     /// «Інформація»: плитки сумісності, вигляду, мови й дати, під ними категорії
@@ -882,18 +889,6 @@ struct InstalledMenu: View {
     let otherFaces: [BandFace]
     let deviceName: String
     let deviceInfo: BandInfo
-    /// Показ превʼю на браслеті: увімкнено, що зараз робиться, дія
-    let previewOn: Bool
-    let previewWork: BandPreview.Work?
-    let onPreview: (Bool) -> Void
-
-    private var previewTitle: String {
-        switch previewWork {
-        case .installing: return String(localized: "Встановлюється…")
-        case .removing: return String(localized: "Видаляється…")
-        case nil: return String(localized: "Показувати превʼю")
-        }
-    }
 
     var body: some View {
         Menu {
@@ -901,13 +896,6 @@ struct InstalledMenu: View {
             Section {
                 // окремий рядок: англійською тут «Refresh», а на кнопках оновлення версії «Update»
                 Button { onRefresh() } label: { Label("Оновити (меню)", systemImage: "arrow.clockwise") }
-                // стан показує сам значок: системна галочка зсуває все меню
-                Button { onPreview(!previewOn) } label: {
-                    Text(previewTitle)
-                    Text("Видно на екрані пристрою")
-                    Image(previewOn ? "IconPreview" : "IconPreviewOff")
-                }
-                .disabled(previewWork != nil)
             }
 
             // Циферблати з магазину
@@ -986,6 +974,57 @@ struct InstalledMenu: View {
                 .frame(width: 23, height: 23)
         }
         .accessibilityLabel(Text("Встановлені"))
+    }
+}
+
+/// Кнопка «Превʼю» вгорі екрана: показує вибраний циферблат на браслеті, поки її не натиснуть знову.
+/// На Головній — з написом, на сторінці циферблата — лише значок.
+struct BandPreviewButton: View {
+    let screen: BandPreview.Screen
+    let title: Bool
+    /// Показувати нічого: циферблата немає, він уже встановлений або саме щось ставиться
+    let blocked: Bool
+    let action: () -> Void
+    @EnvironmentObject private var band: BandPreview
+
+    private var on: Bool { band.screen == screen }
+    private static var word: String { String(localized: "Превʼю (кнопка)") }
+
+    /// Напис є лише там, де він не заважає назві екрана (на збільшеному екрані iPhone місця може не бути)
+    private static var wordFits: Bool {
+        func width(_ text: String, _ font: UIFont) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
+        let heading = width(String(localized: "Головна"), .systemFont(ofSize: 34, weight: .bold))
+        let button = 16 + 13 + 7 + width(word, .systemFont(ofSize: 17, weight: .semibold)) + 16
+        // поля екрана, «Встановлені» 44, проміжки між кнопками й до назви
+        return 16 + heading + 12 + button + 10 + 44 + 16 <= UIScreen.main.bounds.width
+    }
+
+    var body: some View {
+        if on { button.glassProminentStyle() } else { button }
+    }
+
+    private var button: some View {
+        Button(action: action) {
+            if title && Self.wordFits {
+                HStack(spacing: 7) {
+                    icon(width: 13, height: 25)
+                    Text(Self.word).font(.system(size: 17, weight: .semibold)).lineLimit(1).fixedSize()
+                }
+            } else {
+                icon(width: 23, height: 28)
+            }
+        }
+        .disabled(!on && (blocked || !band.linked || band.installing))
+        .accessibilityLabel(Text(Self.word))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Поки на браслет ставиться міні-застосунок, на місці значка крутиться коло
+    private func icon(width: CGFloat, height: CGFloat) -> some View {
+        Image("IconBandPreview").resizable().scaledToFit()
+            .opacity(on && band.installing ? 0 : 1)
+            .frame(width: width, height: height)
+            .overlay { if on && band.installing { ProgressView().controlSize(.small).tint(.white) } }
     }
 }
 

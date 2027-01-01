@@ -83,12 +83,10 @@ struct ContentView: View {
     @State private var bandLook: BandLook?
     @State private var bandMainLook: BandLook?
     private struct BandLook { let id: String; let image: UIImage }
-    /// Список циферблатів цього браслета вже прочитано (`editorInstall.onBand` — справжній)
-    @State private var bandListRead = false
-    /// Встановлений циферблат на браслеті й так є: превʼю для нього не показуємо
-    private var homeBandID: String? {
-        guard tab == .faces, bandPreview.enabled, bandListRead, let face, !editorInstall.onBand.contains(face.id) else { return nil }
-        return bandLook?.id
+    /// Що покаже кнопка «Превʼю». Встановлений циферблат на браслеті й так є: для нього вона недоступна
+    private var homeLook: BandLook? {
+        guard let face, !editorInstall.onBand.contains(face.id) else { return nil }
+        return bandLook
     }
     // Редактор циферблатів
     @StateObject private var editorStore = ProjectStore(deferLoad: true)
@@ -170,11 +168,12 @@ struct ContentView: View {
         .preferredColorScheme(appTheme == "light" ? .light : (appTheme == "dark" ? .dark : nil))
         .onChange(of: tab) { newTab in
             if newTab != .settings { Task { await syncDeviceFaces() } }
+            bandPreview.off(.home)
+            bandPreview.off(.store)
         }
-        // Головна: вибраний файл видно на браслеті, поки відкрито цю вкладку
-        .onChange(of: homeBandID) { [old = homeBandID] id in
-            if id != nil, let bandLook { bandPreview.show(bandLook.id, image: bandLook.image, keep: true) }
-            else if let old { bandPreview.hide(old) }
+        // Головна: інший стиль чи колір — браслет одразу показує новий вигляд; циферблата вже немає чи він встановлений — кнопка вимикається
+        .onChange(of: homeLook?.id) { _ in
+            if let homeLook { bandPreview.update(.home, homeLook.id, image: homeLook.image) } else { bandPreview.off(.home) }
         }
         .onChange(of: activeFaceID) { editorInstall.activeID = $0 }
         // магазин: інший браслет — інші варіанти; куплене — без ціни на кнопці
@@ -188,15 +187,16 @@ struct ContentView: View {
             applyCatalog(); Task { await loadStorePreviews() }; selectKeyForConnected()
         }
         .onChange(of: purchases.owned) { _ in applyCatalog() }
-        .onChange(of: ble.connectedID) { if $0 == nil { bandPreview.disconnected(); bandListRead = false; editorInstall.activeID = nil; editorInstall.onBand = [] } }
+        .onChange(of: ble.connectedID) { if $0 == nil { bandPreview.disconnected(); editorInstall.activeID = nil; editorInstall.onBand = [] } }
         .onChange(of: ble.servicesReady) { ready in
             // Щоразу після підключення: список циферблатів, активний циферблат, батарея; для неспареного браслета ця ж автентифікація викликає спарювання.
             // Заодно відкривається спільна сесія, тож перша дія користувача вже не чекає
             if ready { Task { await syncDeviceFaces(force: true, retryOnce: !launchSynced) }; bandPreview.connected() }
         }
         .onChange(of: scenePhase) { phase in
+            if phase == .background { bandPreview.off(.home); bandPreview.off(.store) }
             // Відпускаємо браслет, щоб він вільно працював з Mi Fitness
-            if phase == .background && !busy && bandPreview.working == nil && (ble.connectedID != nil || ble.isConnecting) {
+            if phase == .background && !busy && !bandPreview.installing && (ble.connectedID != nil || ble.isConnecting) {
                 bandPreview.disconnected()
                 ble.disconnect(byUser: false)
             }
@@ -316,8 +316,17 @@ struct ContentView: View {
             .navigationTitle("Головна")
             .inlineLargeTitle()
             .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    BandPreviewButton(screen: .home, title: true, blocked: busy || homeLook == nil) {
+                        guard let homeLook else { return }
+                        bandPreview.toggle(.home, homeLook.id, image: homeLook.image) { menuError = $0 }
+                    }
+                }
+                // окремі скляні кнопки, а не одна спільна
+                if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .navigationBarTrailing) }
                 ToolbarItem(placement: .navigationBarTrailing) { installedMenu }
             }
+            .onDisappear { bandPreview.off(.home) }
             .alert(menuDelete.map { String(localized: "Видалити \($0.name) з пристрою?") } ?? "",
                    isPresented: Binding(get: { menuDelete != nil }, set: { if !$0 { menuDelete = nil } }),
                    presenting: menuDelete) { item in
@@ -347,15 +356,7 @@ struct ContentView: View {
                       onDeleteRequest: { menuDelete = $0 },
                       otherFaces: otherFaces,
                       deviceName: ble.connectedName.map { Self.shortBandModel($0) } ?? String(localized: "Пристрій не підключено"),
-                      deviceInfo: ble.connectedName == nil ? BandInfo() : bandInfo,
-                      previewOn: bandPreview.enabled,
-                      previewWork: bandPreview.working,
-                      onPreview: { on in
-                          menuAction {
-                              guard !busy else { return String(localized: "Зачекайте, поки завершиться встановлення") }
-                              return await bandPreview.setEnabled(on)
-                          }
-                      })
+                      deviceInfo: ble.connectedName == nil ? BandInfo() : bandInfo)
     }
 
     /// Дія з меню (вибрати, видалити); помилку показуємо окремим вікном
@@ -554,7 +555,6 @@ struct ContentView: View {
         confirmedFaceID = activeFaceID
         let ids = Set(list.map(\.id))
         editorInstall.onBand = ids
-        bandListRead = true
         // найдавніші мініатюри понад ліміт прибираємо; решту підвантажуємо в памʼять для меню
         if !list.isEmpty { FaceThumbCache.prune(keeping: ids) }
         Task { @MainActor in
@@ -1328,6 +1328,7 @@ struct ContentView: View {
 
     /// Превʼю вибраного файла з його ресурсів; поки малюється — вбудоване
     private func renderFilePreview(_ file: FaceFile) {
+        bandPreview.off(.home)
         let data = Data(file.data)
         fileLooks = nil
         lookStyle = 0

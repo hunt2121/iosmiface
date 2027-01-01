@@ -353,48 +353,44 @@ extension FaceInstaller {
 
 // MARK: - Превʼю на екрані браслета
 
-/// Показує на браслеті циферблат, відкритий на Головній, у магазині чи в перегляді редактора.
-/// Увімкнули в меню на Головній — на браслет ставиться наш міні-застосунок (Assets: BandPreviewApp), вимкнули — видаляється.
+/// Показує на браслеті циферблат: кнопкою «Превʼю» на Головній і на сторінці циферблата, перемикачем — у перегляді редактора.
+/// Кнопка одноразова: вийшли з екрана, змінили чи встановили циферблат — вона знову вимкнена.
+/// Перший показ сам ставить на браслет наш міні-застосунок (Assets: BandPreviewApp); видаляють його в «Застосунках».
 /// На браслеті завжди лише останній вибраний циферблат: новий вибір перериває передачу попереднього.
 @MainActor
 final class BandPreview: BandPreviewState {
-    enum Work { case installing, removing }
-    @Published private(set) var working: Work?
+    /// Екран із кнопкою
+    enum Screen { case home, store }
+    /// Де кнопку зараз натиснуто (nil — ніде)
+    @Published private(set) var screen: Screen?
+    /// Міні-застосунок саме ставиться на браслет
+    @Published private(set) var installing = false
+    /// Браслет підключено: показувати є де
+    @Published private(set) var linked = false
+    private var failed: ((String) -> Void)?
 
     private struct Target { let id: String; let image: UIImage; let keep: Bool }
     private var target: Target?
-    /// Циферблат, який треба показати, але не зараз: щойно встановили або перемкнули інший — його й видно на браслеті
-    private var held = false
-    /// Хвилина без дій: екран браслета погашено, поки не торкнуться телефона
+    /// Хвилина без дій у редакторі: екран браслета погашено, поки не торкнуться телефона
     private var resting = false
     private var lastTouch = Date()
     private static let restAfter: TimeInterval = 60
     private lazy var touches = TouchWatcher { [weak self] in self?.touched() }
     /// Картинку якого циферблата браслет уже показав
     private var sentID: String?
-    /// Застосунок згорнули або зв'язок зник: до наступного підключення нічого не показуємо
-    private var offline = false
     private var loop: Task<Void, Never>?
-    private var hiding: Task<Void, Never>?
     private var keeping: Task<Void, Never>?
     private weak var ble: BLEManager?
 
-    /// Браслети, на яких показ увімкнено, і ті, з яких застосунок треба прибрати при наступному підключенні
-    private var devices: Set<String> { didSet { UserDefaults.standard.set(devices.sorted(), forKey: "bandPreviewDevices") } }
-    private var leftovers: Set<String> { didSet { UserDefaults.standard.set(leftovers.sorted(), forKey: "bandPreviewLeftovers") } }
-    /// Браслети, на яких оновлення почалося й не закінчилося: стару версію могло вже бути видалено
-    private var updating: Set<String> { didSet { UserDefaults.standard.set(Array(updating), forKey: "bandPreviewUpdating") } }
-    private var device: String? { didSet { UserDefaults.standard.set(device, forKey: "bandPreviewDevice") } }
+    /// Версія нашого міні-застосунку на кожному браслеті, де він точно стоїть
+    private var versions: [String: Int] { didSet { UserDefaults.standard.set(versions, forKey: "bandPreviewVersions") } }
+    private static let app: RpkFile? = NSDataAsset(name: "BandPreviewApp").flatMap { try? RpkFile(data: $0.data) }
 
     override init() {
         let store = UserDefaults.standard
-        devices = Set(store.stringArray(forKey: "bandPreviewDevices") ?? [])
-        leftovers = Set(store.stringArray(forKey: "bandPreviewLeftovers") ?? [])
-        updating = Set(store.stringArray(forKey: "bandPreviewUpdating") ?? [])
-        device = store.string(forKey: "bandPreviewDevice")
+        versions = store.dictionary(forKey: "bandPreviewVersions") as? [String: Int] ?? [:]
         super.init()
-        inEditor = store.object(forKey: "bandPreviewInEditor") as? Bool ?? true
-        refresh()
+        inEditor = store.object(forKey: "bandPreviewInEditor") as? Bool ?? false
     }
 
     /// Ключ Головної: той самий, з яким працюють циферблати й «Застосунки»
@@ -411,57 +407,63 @@ final class BandPreview: BandPreviewState {
         return key
     }
     private var ready: Bool { ble?.connectedID != nil && ble?.servicesReady == true }
-
-    private func refresh() {
-        let on = device.map { devices.contains($0) } ?? false
-        if on != enabled { enabled = on }
-    }
-
-    // MARK: Увімкнення
+    private var device: String? { ble?.connectedID.map { String(describing: $0) } }
 
     override func setInEditor(_ on: Bool) {
         inEditor = on
         UserDefaults.standard.set(on, forKey: "bandPreviewInEditor")
     }
 
-    /// Пункт меню на Головній. Повертає текст помилки; тоді все лишається як було.
-    func setEnabled(_ on: Bool) async -> String? {
-        guard working == nil, on != enabled else { return nil }
-        if !on, !ready, let device {
-            // браслета поруч немає: застосунок приберемо, коли підключиться
-            turn(false, device)
-            leftovers.insert(device)
-            return nil
-        }
-        guard let ble, ready, let id = ble.connectedID.map({ String(describing: $0) }) else { return BandError.notConnected.localizedDescription }
-        guard let key else { return String(localized: "Спершу додайте ключ пристрою") }
-        working = on ? .installing : .removing
-        defer { working = nil }
-        do {
-            if on { try await install(ble, key) } else { try await remove(ble, key) }
-            turn(on, id)
-            leftovers.remove(id)
-            return nil
-        } catch {
-            ble.addLog(error.localizedDescription)
-            return error.localizedDescription
-        }
+    // MARK: Кнопка
+
+    /// Натиснули кнопку: показати або прибрати. `failed` — показати не вийшло, кнопка вже вимкнулась
+    func toggle(_ screen: Screen, _ id: String, image: UIImage, failed: @escaping (String) -> Void) {
+        guard !installing else { return }
+        if self.screen == screen { return off(screen) }
+        guard key != nil else { return failed(String(localized: "Спершу додайте ключ пристрою")) }
+        self.screen = screen
+        self.failed = failed
+        show(id, image: image, keep: true)
     }
 
-    private func turn(_ on: Bool, _ id: String) {
-        if on { devices.insert(id) } else { devices.remove(id) }
-        updating.remove(id)
-        setInEditor(on)
-        refresh()
-        if !enabled { forget() }
+    /// Той самий циферблат у іншому стилі, кольорі чи мові: якщо кнопку натиснуто, показати новий вигляд
+    func update(_ screen: Screen, _ id: String, image: UIImage) {
+        if self.screen == screen { show(id, image: image, keep: true) }
+    }
+
+    /// Вийшли з екрана або змінили циферблат
+    func off(_ screen: Screen) {
+        guard self.screen == screen else { return }
+        release()
+        forget()
+    }
+
+    private func release() { screen = nil; failed = nil }
+
+    private func fail(_ message: String) {
+        let report = failed
+        release()
+        target = nil
+        report?(message)
+    }
+
+    // MARK: Міні-застосунок
+
+    private var installed: Bool {
+        guard let device, let app = Self.app, let version = versions[device] else { return false }
+        return version >= app.versionCode
     }
 
     private func install(_ ble: BLEManager, _ key: [UInt8]) async throws {
-        guard let data = NSDataAsset(name: "BandPreviewApp")?.data else { throw RpkError.invalidFile("no BandPreviewApp") }
-        let file = try RpkFile(data: data), installer = FaceInstaller(ble: ble)
+        guard let file = Self.app else { throw RpkError.invalidFile("no BandPreviewApp") }
+        let installer = FaceInstaller(ble: ble)
         var list = try await installer.rpkList(authKey: key)
         if let old = list.first(where: { $0.id == file.id }) {
-            if let version = old.versionCode, version >= file.versionCode { return save(list, ble) }
+            if (old.versionCode ?? file.versionCode) >= file.versionCode { return save(list, ble) }
+        }
+        installing = true
+        defer { installing = false }
+        if let old = list.first(where: { $0.id == file.id }) {
             // стара версія: спершу прибираємо — так не важливо, чи прийме браслет оновлення поверх неї
             list = try await installer.deleteRpk(old, authKey: key)
         }
@@ -486,54 +488,21 @@ final class BandPreview: BandPreviewState {
         return nil
     }
 
-    private func remove(_ ble: BLEManager, _ key: [UInt8]) async throws {
-        await close()
-        let installer = FaceInstaller(ble: ble)
-        var list = try await installer.rpkList(authKey: key)
-        if let app = list.first(where: { $0.id == BandFaceKit.BandPreview.appID }) {
-            list = try await installer.deleteRpk(app, authKey: key)
-        }
-        save(list, ble)
-    }
-
     private func save(_ list: [RpkInfo], _ ble: BLEManager) {
-        RpkListCache.store(ble.connectedID.map { String(describing: $0) }, list)
+        guard let device else { return }
+        listRead(device, list)
+        RpkListCache.store(device, list)
     }
 
-    /// Прочитано список застосунків браслета: пункт меню має відповідати тому, що там насправді
+    /// Прочитано список застосунків браслета (тут чи в «Застосунках»): чи стоїть наш і якої він версії
     private func listRead(_ id: String, _ list: [RpkInfo]) {
-        guard working == nil else { return }
-        let app = list.first { $0.id == BandFaceKit.BandPreview.appID }, present = app != nil
-        let interrupted = !present && updating.contains(id)   // минулого разу оновлення урвалося
-        if devices.contains(id), !present, !interrupted { turn(false, id) }   // видалили в «Застосунках» чи на браслеті
-        if devices.contains(id), let version = interrupted ? 0 : app?.versionCode, let ble, let key,
-           let file = NSDataAsset(name: "BandPreviewApp").flatMap({ try? RpkFile(data: $0.data) }), version < file.versionCode {
-            // на браслеті старіша версія нашого застосунку: ставимо нову
-            working = .installing
-            updating.insert(id)
-            Task {
-                await close()
-                do { try await install(ble, key); updating.remove(id) } catch { ble.addLog(error.localizedDescription) }
-                working = nil
-                start()
-            }
-            return
-        }
-        guard leftovers.contains(id) else { return }
-        guard present, let ble, let key else { leftovers.remove(id); return }
-        working = .removing
-        Task {
-            defer { working = nil }
-            do { try await remove(ble, key); leftovers.remove(id) } catch { ble.addLog(error.localizedDescription) }
-        }
+        let version = list.first { $0.id == BandFaceKit.BandPreview.appID }.map { Int($0.versionCode ?? Self.app?.versionCode ?? 0) }
+        if versions[id] != version { versions[id] = version }
     }
 
     // MARK: Показ
 
     override func show(_ id: String, image: UIImage, keep: Bool) {
-        guard enabled else { return }
-        hiding?.cancel()
-        held = false
         wake()
         guard target?.id != id || sentID != id else { return }
         let replacing = target?.id != id && loop != nil
@@ -541,18 +510,6 @@ final class BandPreview: BandPreviewState {
         if shown != id { shown = nil }
         if replacing, let link = ble?.link { Task { await link.cancelPreview() } }
         start()
-    }
-
-    /// Екран із циферблатом закрито. Наступний зазвичай відкривають одразу, тож застосунок на браслеті ще мить чекає
-    override func hide(_ id: String) {
-        guard target?.id == id else { return }
-        target = nil
-        hiding?.cancel()
-        hiding = Task {
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            guard !Task.isCancelled, target == nil else { return }
-            await close()
-        }
     }
 
     /// Перегляд у редакторі закрито: на браслеті превʼю закривається одразу
@@ -563,16 +520,15 @@ final class BandPreview: BandPreviewState {
 
     /// Перед встановленням чи перемиканням циферблата: на браслеті має бути видно його, а не превʼю
     func pause() async {
-        held = true
+        release()
+        target = nil
         await close()
     }
 
-    /// Браслет підключився: показати те, що відкрито на екрані
+    /// Браслет підключився: показати те, що відкрито в редакторі
     func connected() {
-        guard let id = ble?.connectedID else { return }
-        offline = false
-        device = String(describing: id)
-        refresh()
+        guard ble?.connectedID != nil else { return }
+        if !linked { linked = true }
         touches.attach()
         wake()
         start()
@@ -580,7 +536,7 @@ final class BandPreview: BandPreviewState {
 
     private func wake() { lastTouch = Date(); resting = false }
 
-    /// Дотик до телефона: превʼю світиться ще хвилину, а погашене вмикається знову
+    /// Дотик до телефона: превʼю світиться ще хвилину, а погашене в редакторі вмикається знову
     private func touched() {
         lastTouch = Date()
         guard resting else { return }
@@ -592,16 +548,18 @@ final class BandPreview: BandPreviewState {
         }
     }
 
+    /// Застосунок згорнули або зв'язок зник: до наступного підключення нічого не показуємо
     func disconnected() {
-        offline = true
+        if linked { linked = false }
         sentID = nil
         shown = nil
         keeping?.cancel()
+        // поки ставиться міні-застосунок, зв'язок може на мить зникнути: кнопка лишається натиснутою
+        if screen != nil, !installing { release(); target = nil }
     }
 
     private func forget() {
         target = nil
-        hiding?.cancel()
         Task { await close() }
     }
 
@@ -620,35 +578,48 @@ final class BandPreview: BandPreviewState {
 
     private func run() async {
         defer { loop = nil }
-        while let t = target, t.id != sentID, !held, !resting, !offline, working == nil, enabled, ready, let ble, let key {
+        var installs = 0
+        while let t = target, t.id != sentID, !resting, linked, ready, let ble, let key {
             do {
+                if !installed {
+                    installs += 1
+                    guard installs < 3 else { throw BandFaceKit.BandPreview.Failure.notInstalled }
+                    try await install(ble, key)
+                    continue
+                }
                 try await picture(t, ble, key)
             } catch BandLink.LinkError.superseded {
                 // перервала дія користувача: вона йде першою
                 if target?.id == t.id { try? await Task.sleep(nanoseconds: 200_000_000) }   // вибрали інший циферблат — не чекаємо
-            } catch BandFaceKit.BandPreview.Failure.notInstalled {
-                if working == nil, let device, !updating.contains(device) { turn(false, device) }
-                return
+            } catch BandFaceKit.BandPreview.Failure.notInstalled where installs < 2 {
+                // міні-застосунок видалили на самому браслеті: ставимо знову
+                if let device { versions[device] = nil }
             } catch {
                 ble.debug("preview: \(error)")
-                // не вийшло — чекаємо наступного циферблата; якщо його вже вибрали, показуємо його
-                if target?.id == t.id { return }
+                // не вийшло: кнопка вимикається; якщо вже вибрали інший циферблат, показуємо його
+                guard target?.id == t.id else { continue }
+                if screen != nil { fail(error is BandFaceKit.BandPreview.Failure ? String(localized: "Пристрій відповів несподівано. Спробуйте ще раз") : error.localizedDescription) }
+                return
             }
         }
     }
 
     private func picture(_ t: Target, _ ble: BLEManager, _ key: [UInt8]) async throws {
         guard let picture = await PreviewFiles.jpeg(t.image, id: t.id, keep: t.keep) else { target = nil; return }
-        guard target?.id == t.id, !held, !offline else { return }
+        guard target?.id == t.id, linked else { return }
         try await FaceInstaller(ble: ble).showPreview(picture.data, key: picture.key, authKey: key)
-        guard target?.id == t.id, !held, !offline else { return }
+        guard target?.id == t.id, linked else {
+            if target == nil { await close() }   // кнопку вимкнули, поки картинка передавалась
+            return
+        }
         sentID = t.id
         shown = t.id
         keepAlive()
     }
 
     /// Застосунок на браслеті закривається після 11 с тиші: поки циферблат відкрито на телефоні, нагадуємо про себе.
-    /// За хвилину без дотиків до телефона гасимо, щоб не витрачати заряд браслета
+    /// За хвилину без дотиків до телефона гасимо, щоб не витрачати заряд браслета: кнопка вимикається,
+    /// а в редакторі превʼю повернеться після дотику
     private func keepAlive() {
         keeping?.cancel()
         keeping = Task {
@@ -656,12 +627,12 @@ final class BandPreview: BandPreviewState {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
                 guard !Task.isCancelled, let link = ble?.link, let key else { return }
                 if Date().timeIntervalSince(lastTouch) >= Self.restAfter {
-                    resting = true
-                    Task { await close() }
+                    if let screen { off(screen) } else { resting = true; Task { await close() } }
                     return
                 }
                 guard await link.keepPreview(authKey: key) else {
-                    if !Task.isCancelled { shown = nil; sentID = nil }
+                    // застосунок на браслеті закрили або зв'язок зник
+                    if !Task.isCancelled { shown = nil; sentID = nil; if screen != nil { release(); target = nil } }
                     return
                 }
             }

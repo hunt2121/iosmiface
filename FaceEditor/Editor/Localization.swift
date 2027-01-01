@@ -136,16 +136,13 @@ class BandPreviewState: ObservableObject {
     /// Немає з чим працювати: редактор без BandFace
     static let off = BandPreviewState()
 
-    /// Увімкнено в меню на Головній: наш застосунок стоїть на браслеті
-    @Published var enabled = false
-    /// Перемикач у перегляді редактора; діє лише разом з `enabled`
-    @Published var inEditor = true
+    /// Перемикач у перегляді редактора: ні від чого не залежить і запамʼятовує положення
+    @Published var inEditor = false
     /// Яке превʼю браслет зараз показує (nil — жодного)
     @Published var shown: String?
 
     /// `keep` — браслет і телефон зберігають картинку на наступні рази
     func show(_ id: String, image: UIImage, keep: Bool) {}
-    func hide(_ id: String) {}
     /// Закрити на браслеті одразу: інший циферблат слідом не відкривають
     func hideNow(_ id: String) {}
     func setInEditor(_ on: Bool) { inEditor = on }

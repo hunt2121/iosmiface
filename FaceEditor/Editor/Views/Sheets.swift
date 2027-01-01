@@ -777,14 +777,13 @@ struct PreviewView: View {
     }
 
     private var hasBand: Bool { band !== BandPreviewState.off }
-    private var showsOnBand: Bool { hasBand && band.enabled && band.inEditor }
+    private var showsOnBand: Bool { hasBand && band.inEditor }
 
     var body: some View {
         GeometryReader { geo in
             let dev = project.meta.device
-            // місце під перемикач (52) і відступ до нього (30); підказка під ним заходить у нижню системну смугу
-            let hint = hasBand && !band.enabled
-            let below: CGFloat = hasBand ? 82 + (hint ? max(0, 60 - 2 * geo.safeAreaInsets.bottom) : 0) : 0
+            // місце під перемикач (52) і відступ до нього (30)
+            let below: CGFloat = hasBand ? 82 : 0
             // рівно під фізичні пікселі капсули на весь екран
             let fit = min((geo.size.width - 80) / CGFloat(dev.width), (geo.size.height - (hasBand ? 41 : 80) - below) / CGFloat(dev.height))
             ZStack {
@@ -796,7 +795,7 @@ struct PreviewView: View {
                             .clipped()
                             .faceCapsule(onBand: band.shown == bandID)
                     }
-                    if hasBand { bandToggle(hint: hint) }
+                    if hasBand { bandToggle }
                 }
             }
         }
@@ -861,13 +860,11 @@ struct PreviewView: View {
         .neverMirrored()
     }
 
-    /// Показ на браслеті; поки вимкнено на Головній — неактивний, з підказкою
-    private func bandToggle(hint: Bool) -> some View {
-        Toggle(isOn: Binding(get: { band.enabled && band.inEditor }, set: { band.setInEditor($0) })) {
+    /// Показ на браслеті: вмикається будь-коли; браслета поруч немає — превʼю зʼявиться, коли він підключиться
+    private var bandToggle: some View {
+        Toggle(isOn: Binding(get: { band.inEditor }, set: { band.setInEditor($0) })) {
             Text(loc("Показувати на пристрої")).foregroundStyle(.white)
         }
-        .disabled(!band.enabled)
-        .opacity(band.enabled ? 1 : 0.45)
         .padding(.leading, 20)
         .padding(.trailing, 14)
         .frame(height: 52)
@@ -875,16 +872,6 @@ struct PreviewView: View {
         // дотик до самого рядка перегляд не закриває
         .contentShape(Capsule())
         .onTapGesture {}
-        .overlay(alignment: .top) {
-            if hint {
-                Text(loc("Спершу ввімкніть «Показувати превʼю» в меню на Головній"))
-                    .font(.footnote)
-                    .foregroundStyle(Color(white: 0.6))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .offset(y: 65)
-            }
-        }
         .padding(.horizontal, 36)
     }
 }

@@ -745,7 +745,6 @@
 [var body] .font(.footnote).foregroundStyle(.secondary)
 [var body] .padding(.vertical, 4)
 [var body] .navigationBarTitleDisplayMode(.inline)
-[var body] let below: CGFloat = hasBand ? 82 + (hint ? max(0, 60 - 2 * geo.safeAreaInsets.bottom) : 0) : 0
 [var body] Color.black.ignoresSafeArea()
 [var body] VStack(spacing: 30) {
 [var body] .frame(width: CGFloat(dev.width) * fit, height: CGFloat(dev.height) * fit)
@@ -753,14 +752,10 @@
 [func face] return ZStack(alignment: .topLeading) {
 [func face] .frame(width: (s.frames.first?.size.width ?? 0) * fit, height: (s.frames.first?.size.height ?? 0) * fit)
 [func face] .offset(x: s.x * fit, y: s.y * fit)
-[func bandToggle] .padding(.leading, 20)
-[func bandToggle] .padding(.trailing, 14)
-[func bandToggle] .frame(height: 52)
-[func bandToggle] .overlay(alignment: .top) {
-[func bandToggle] .font(.footnote)
-[func bandToggle] .multilineTextAlignment(.center)
-[func bandToggle] .offset(y: 65)
-[func bandToggle] .padding(.horizontal, 36)
+[func face] .padding(.leading, 20)
+[func face] .padding(.trailing, 14)
+[func face] .frame(height: 52)
+[func face] .padding(.horizontal, 36)
 ```
 
 ## Файл: FaceEditor/Editor/Views/ShotSetSheet.swift — FaceEditor/Editor/Views/ShotSetSheet.swift
@@ -983,6 +978,7 @@
 [var body] Color.clear.frame(width: 1, height: 1).padding(.top, 360)
 [var body] HStack(spacing: 18) {
 [var body] .inlineLargeTitle()
+[var body] if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .navigationBarTrailing) }
 [func menuAction] Spacer()
 [func menuAction] .font(.title3)
 [func menuAction] Spacer()
@@ -1236,6 +1232,11 @@
 [func infoColumn] .frame(maxWidth: .infinity)
 [func body] .frame(width: 32, height: 32)
 [var body] .frame(width: 23, height: 23)
+[var body] HStack(spacing: 7) {
+[var body] Text(Self.word).font(.system(size: 17, weight: .semibold)).lineLimit(1).fixedSize()
+[func icon] Image("IconBandPreview").resizable().scaledToFit()
+[func icon] .frame(width: width, height: height)
+[func icon] .overlay { if on && band.installing { ProgressView().controlSize(.small).tint(.white) } }
 [func image] let path = UIBezierPath(roundedRect: capsule, cornerRadius: capsule.width / 2)
 [func image] cornerRadius: (capsule.width - line) / 2)
 ```
