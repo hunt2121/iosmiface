@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-BandFace
-// Показ на браслеті циферблата, відкритого на головній, у магазині чи в перегляді редактора (порт BandPreview з iOS).
-// Увімкнули в меню браслета — на браслет ставиться наш міні-застосунок (Assets/preview.rpk), вимкнули — видаляється.
+// Показ на браслеті циферблата, відкритого на головній чи в магазині (поки натиснуто кнопку «Превʼю»), або того, що в перегляді редактора
+// (окремий перемикач). Порт BandPreview з iOS. Наш міні-застосунок (Assets/preview.rpk) ставиться сам при першому показі, прибрати його можна в «Застосунках».
 // На браслеті завжди лише останній вибраний циферблат: новий вибір перериває передачу попереднього. Усе — у потоці інтерфейсу.
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using BandFace.Protocol;
 
 namespace BandFace
@@ -18,6 +22,8 @@ namespace BandFace
     sealed class LiveTarget
     {
         public string Id;
+        /// <summary>Сам циферблат, однаковий для всіх його стилів, кольорів і мов</summary>
+        public string Face;
         public Func<Task<BitmapSource>> Image;
         /// <summary>Тримати готову картинку на диску й на браслеті (у редакторі щоразу інша — ні)</summary>
         public bool Keep;
@@ -32,6 +38,8 @@ namespace BandFace
         /// <summary>Підключений браслет (адреса)</summary>
         string Device { get; }
         void Log(string text);
+        /// <summary>Показати не вдалося: повідомлення людині</summary>
+        void Failed(Exception ex);
         Task<List<RpkInfo>> ListAppsAsync(byte[] key, bool background);
         Task<List<RpkInfo>> InstallAppAsync(byte[] key, RpkFile file, bool update, Action<int, int> progress);
         Task<List<RpkInfo>> DeleteAppAsync(byte[] key, string id);
@@ -39,29 +47,31 @@ namespace BandFace
 
     sealed class LivePreview
     {
-        public enum WorkKind { None, Installing, Removing }
+        /// <summary>Екран із кнопкою «Превʼю»</summary>
+        public enum Screen { Home, Store }
 
         /// <summary>Один на застосунок (створює головне вікно)</summary>
         public static LivePreview Shared;
 
         readonly ILiveHost _host;
-        /// <summary>Браслети, на яких показ увімкнено, і ті, з яких застосунок треба прибрати при наступному підключенні</summary>
-        readonly HashSet<string> _devices, _leftovers;
-        /// <summary>Браслети, на яких оновлення почалося й не закінчилося: стару версію могло вже бути видалено</summary>
-        readonly HashSet<string> _updating;
-        string _device;
+        /// <summary>Версія нашого застосунку на браслеті; запису немає — невідомо або не стоїть</summary>
+        readonly Dictionary<string, long> _versions = new Dictionary<string, long>();
+        /// <summary>Циферблат, для якого натиснуто кнопку</summary>
+        LiveTarget _look;
         LiveTarget _target;
         /// <summary>Картинку якого циферблата браслет уже показав</summary>
         string _sent;
         bool _running, _resting;
         /// <summary>Щойно встановили або перемкнули інший циферблат: на браслеті має бути видно його, а не превʼю</summary>
         bool _held;
-        int _hideGen, _keepGen;
+        int _keepGen;
         DateTime _touch = DateTime.UtcNow;
-        const int HideDelayMs = 1500, HideDelayNoLinkMs = 3000, HoldAgainSeconds = 45, KeepMs = 3000, RestSeconds = 60;
+        const int HoldAgainSeconds = 45, KeepMs = 3000, RestSeconds = 60;
 
-        public bool Enabled => _device != null && _devices.Contains(_device);
-        public WorkKind Working { get; private set; }
+        /// <summary>Де кнопку зараз натиснуто; null — ніде</summary>
+        public Screen? On { get; private set; }
+        /// <summary>Застосунок саме ставиться на браслет</summary>
+        public bool Installing { get; private set; }
         /// <summary>Id циферблата, який зараз видно на браслеті</summary>
         public string Shown { get; private set; }
         /// <summary>Показувати й те, що відкрито в перегляді редактора</summary>
@@ -70,145 +80,113 @@ namespace BandFace
         public LiveTarget Editor { get; private set; }
         object _editorOwner;
 
-        /// <summary>Змінився стан (увімкнено, що видно, що робиться)</summary>
+        /// <summary>Змінився стан кнопки або те, що видно на браслеті</summary>
         public event Action Changed;
-        /// <summary>Треба наново визначити, що показувати</summary>
-        public event Action SourceChanged;
 
         public LivePreview(ILiveHost host)
         {
             _host = host;
-            _devices = Set("previewDevices");
-            _leftovers = Set("previewLeftovers");
-            _updating = Set("previewUpdating");
-            _device = Storage.LoadText("previewDevice");
-            if (_device.Length == 0) _device = null;
-            InEditor = Storage.LoadText("previewInEditor") != "0";
+            InEditor = Storage.LoadText("previewInEditor") == "1";
             // будь-яка дія в будь-якому вікні застосунку (рух миші не рахуємо: Windows надсилає його й сам)
             EventManager.RegisterClassHandler(typeof(Window), UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler((s, e) => Touched()), true);
             EventManager.RegisterClassHandler(typeof(Window), UIElement.PreviewMouseWheelEvent, new MouseWheelEventHandler((s, e) => Touched()), true);
             EventManager.RegisterClassHandler(typeof(Window), UIElement.PreviewKeyDownEvent, new KeyEventHandler((s, e) => Touched()), true);
         }
 
-        static HashSet<string> Set(string name) => new HashSet<string>(Storage.LoadText(name).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
-        static void Save(string name, HashSet<string> set) => Storage.SaveText(name, string.Join(",", set.OrderBy(x => x)));
+        // MARK: Кнопка й перемикач редактора
 
-        // MARK: Увімкнення
-
+        /// <summary>Перемикач у перегляді редактора: запамʼятовується й від кнопки не залежить</summary>
         public void SetInEditor(bool on)
         {
             InEditor = on;
-            Storage.SaveText("previewInEditor", on ? "" : "0");
+            Storage.SaveText("previewInEditor", on ? "1" : "0");
+            Retarget();
             Changed?.Invoke();
-            SourceChanged?.Invoke();
         }
 
-        /// <summary>Перемикач у меню браслета. Не вдалося — виняток, і все лишається як було.</summary>
-        public async Task SetEnabledAsync(bool on)
+        /// <summary>Чи можна натиснути кнопку для цього циферблата</summary>
+        public bool CanToggle(LiveTarget look) => look != null && !Installing && _host.Ready;
+
+        /// <summary>Натиснули кнопку: показати або прибрати</summary>
+        public void Toggle(Screen screen, LiveTarget look)
         {
-            if (Working != WorkKind.None || on == Enabled) return;
-            if (!on && !_host.Ready)
-            {
-                // браслета поруч немає: застосунок приберемо, коли підключиться
-                _leftovers.Add(_device); Save("previewLeftovers", _leftovers);
-                Turn(false, _device);
-                return;
-            }
-            var key = _host.Key; var id = _host.Device;
-            if (!_host.Ready || key == null || id == null) throw new BandException(ErrorKind.NotConnected);
-            Working = on ? WorkKind.Installing : WorkKind.Removing;
+            if (Installing) return;
+            if (On == screen) { Off(); return; }
+            if (!CanToggle(look)) return;
+            On = screen;
+            _look = look;
+            _held = false;
+            Wake();
+            Retarget();
             Changed?.Invoke();
-            try
-            {
-                if (on) await InstallAsync(key); else await RemoveAsync(key);
-                _device = id;
-                if (_leftovers.Remove(id)) Save("previewLeftovers", _leftovers);
-            }
-            finally { Working = WorkKind.None; Changed?.Invoke(); }
-            Turn(on, id);
         }
 
-        void Turn(bool on, string id)
+        /// <summary>Що зараз відкрито в програмі. Інший стиль, колір чи мова того самого циферблата — показуємо новий вигляд;
+        /// інший екран, інший циферблат або його вже встановлено — кнопка вимикається. Можна викликати скільки завгодно разів</summary>
+        public void Sync(Screen? screen, LiveTarget look)
         {
-            if (on) _devices.Add(id); else _devices.Remove(id);
-            if (_updating.Remove(id)) Save("previewUpdating", _updating);
-            Save("previewDevices", _devices);
-            Storage.SaveText("previewDevice", _device);
-            InEditor = on;
-            Storage.SaveText("previewInEditor", on ? "" : "0");
-            if (!Enabled) { _target = null; _ = CloseAsync(); }
-            Changed?.Invoke();
-            SourceChanged?.Invoke();
+            if (On == null) { Retarget(); return; }
+            if (On != screen || look == null || look.Face != _look.Face) { Off(); return; }
+            _look = look;
+            Retarget();
         }
+
+        /// <summary>Вимкнути кнопку й одразу прибрати картинку з браслета</summary>
+        public void Off()
+        {
+            if (On == null) return;
+            Release();
+            Retarget();
+        }
+
+        void Release()
+        {
+            if (On == null) return;
+            On = null;
+            _look = null;
+            Changed?.Invoke();
+        }
+
+        // MARK: Міні-застосунок
 
         internal static byte[] Package()
         {
             var info = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/preview.rpk"));
-            using (var s = info.Stream) using (var ms = new MemoryStream()) { s.CopyTo(ms); return ms.ToArray(); }
+            using (var s = info.Stream) using (var ms = new System.IO.MemoryStream()) { s.CopyTo(ms); return ms.ToArray(); }
         }
 
-        async Task InstallAsync(byte[] key)
-        {
-            var file = new RpkFile(Package());
-            var old = (await _host.ListAppsAsync(key, false)).FirstOrDefault(x => x.Id == file.Id);
-            if (old != null)
-            {
-                if (old.VersionCode.HasValue && old.VersionCode.Value >= file.VersionCode) return;
-                // стара версія: спершу прибираємо — так не важливо, чи прийме браслет оновлення поверх неї
-                await _host.DeleteAppAsync(key, old.Id);
-            }
-            await _host.InstallAppAsync(key, file, false, null);
-            _host.Link.ForgetPreviewApp();
-            ThumbCache.Apps.Put(file.Id, ThumbCache.Load(file.Icon));
-        }
+        static RpkFile _file;
+        static RpkFile File => _file ?? (_file = new RpkFile(Package()));
+        bool Current => _host.Device != null && _versions.TryGetValue(_host.Device, out var v) && v >= File.VersionCode;
 
-        /// <summary>На браслеті старіша версія нашого застосунку: ставимо нову</summary>
-        async Task UpdateAsync()
+        /// <summary>Застосунку на браслеті немає або він старий — ставимо</summary>
+        async Task PrepareAsync(byte[] key)
         {
-            var key = _host.Key; var id = _host.Device;
-            if (key == null || id == null || !_host.Ready) return;
-            Working = WorkKind.Installing;
+            var old = (await _host.ListAppsAsync(key, true)).FirstOrDefault(x => x.Id == File.Id);
+            if (Current) return;
+            Installing = true;
             Changed?.Invoke();
-            if (_updating.Add(id)) Save("previewUpdating", _updating);
             try
             {
-                await CloseAsync();
-                await InstallAsync(key);
-                _updating.Remove(id); Save("previewUpdating", _updating);
+                // стара версія: спершу прибираємо — так не важливо, чи прийме браслет оновлення поверх неї
+                if (old != null) await _host.DeleteAppAsync(key, old.Id);
+                await _host.InstallAppAsync(key, File, false, null);
+                _host.Link.ForgetPreviewApp();
+                ThumbCache.Apps.Put(File.Id, ThumbCache.Load(File.Icon));
             }
-            catch (Exception ex) { _host.Log("preview: " + ex.Message); }
-            finally { Working = WorkKind.None; Changed?.Invoke(); }
-            Start();
-        }
-
-        async Task RemoveAsync(byte[] key)
-        {
-            await CloseAsync();
-            await _host.DeleteAppAsync(key, BandLink.PreviewAppId);
-            _host.Link.ForgetPreviewApp();
-        }
-
-        /// <summary>Прочитано список застосунків браслета: перемикач має відповідати тому, що там насправді</summary>
-        public async void ListRead(string device, List<RpkInfo> list)
-        {
-            if (Working != WorkKind.None || device == null) return;
-            var app = list.FirstOrDefault(x => x.Id == BandLink.PreviewAppId);
-            bool present = app != null;
-            if (_devices.Contains(device) && !present && _updating.Contains(device)) { await UpdateAsync(); return; }   // минулого разу оновлення урвалося
-            if (_devices.Contains(device) && !present) Turn(false, device);   // видалили в «Застосунках» чи на браслеті
-            if (_devices.Contains(device) && present && app.VersionCode < new RpkFile(Package()).VersionCode) await UpdateAsync();
-            if (!_leftovers.Contains(device)) return;
-            var key = _host.Key;
-            if (present)
+            finally
             {
-                if (key == null || !_host.Ready) return;
-                Working = WorkKind.Removing;
+                Installing = false;
+                if (_host.Device == null && On != null) { Release(); _target = Wanted; }   // звʼязок зник, поки застосунок ставився
                 Changed?.Invoke();
-                try { await RemoveAsync(key); }
-                catch (Exception ex) { _host.Log("preview: " + ex.Message); return; }
-                finally { Working = WorkKind.None; Changed?.Invoke(); }
             }
-            _leftovers.Remove(device); Save("previewLeftovers", _leftovers);
+        }
+
+        /// <summary>Прочитано список застосунків браслета (тут чи в «Застосунках»): чи стоїть наш і якої він версії</summary>
+        public void ListRead(string device, List<RpkInfo> list)
+        {
+            var app = list.FirstOrDefault(x => x.Id == BandLink.PreviewAppId);
+            if (app == null) _versions.Remove(device); else _versions[device] = app.VersionCode ?? File.VersionCode;
         }
 
         // MARK: Показ
@@ -218,49 +196,41 @@ namespace BandFace
             if (target == null && _editorOwner != owner) return;   // уже відкрито інше вікно перегляду
             _editorOwner = target == null ? null : owner;
             Editor = target;
-            SourceChanged?.Invoke();
-            // перегляд у редакторі закрили, і показувати більше нічого: прибираємо з браслета одразу, без чекання наступного циферблата
-            if (target == null && _target == null) { _hideGen++; _ = CloseAsync(); }
+            Retarget();
         }
 
-        /// <summary>Що зараз відкрито (null — нічого). Можна викликати скільки завгодно разів</summary>
-        public void Want(LiveTarget t)
+        LiveTarget Wanted => On != null ? _look : InEditor ? Editor : null;
+
+        void Retarget()
         {
-            if (!Enabled) t = null;
+            var t = Wanted;
             if (t?.Id == _target?.Id) { if (t != null) Start(); return; }
             bool replacing = _target != null && _running;
             _target = t;
             _held = false;
-            _hideGen++;
-            if (t == null) { _ = HideSoonAsync(_hideGen); return; }
+            if (t == null) { _ = CloseAsync(); return; }
             Wake();
             if (Shown != t.Id) SetShown(null);
             if (replacing) _host.Link.CancelPreview();
             Start();
         }
 
-        /// <summary>Наступний циферблат зазвичай відкривають одразу, тож застосунок на браслеті ще мить чекає</summary>
-        async Task HideSoonAsync(int gen)
-        {
-            await Task.Delay(_host.Link != null && _host.Link.PreviewWithoutLink ? HideDelayNoLinkMs : HideDelayMs);
-            if (gen == _hideGen && _target == null) await CloseAsync();
-        }
-
         /// <summary>Перед встановленням чи перемиканням циферблата</summary>
-        public Task PauseAsync() { _held = true; return CloseAsync(); }
+        public Task PauseAsync()
+        {
+            _held = true;
+            Release();
+            _target = Wanted;
+            return CloseAsync();
+        }
 
         /// <summary>Встановити чи перемкнути не вдалося: превʼю можна показувати далі</summary>
         public void Resume() { _held = false; Start(); }
 
         public void Connected()
         {
-            var id = _host.Device;
-            if (id == null) return;
-            _device = id;
-            Storage.SaveText("previewDevice", id);
+            if (_host.Device == null) return;
             Wake();
-            Changed?.Invoke();
-            SourceChanged?.Invoke();
             Start();
         }
 
@@ -269,6 +239,8 @@ namespace BandFace
             _sent = null;
             _keepGen++;
             SetShown(null);
+            // поки ставиться застосунок, звʼязок може на мить зникнути: кнопка лишається натиснутою
+            if (On != null && !Installing) { Release(); _target = Wanted; }
         }
 
         /// <summary>Вікно закривають: прибрати картинку з браслета й більше нічого не показувати</summary>
@@ -282,7 +254,7 @@ namespace BandFace
 
         void Wake() { _touch = DateTime.UtcNow; _resting = false; }
 
-        /// <summary>Дія в застосунку: превʼю світиться ще хвилину, а погашене вмикається знову</summary>
+        /// <summary>Дія в застосунку: превʼю світиться ще хвилину, а погашене в редакторі вмикається знову</summary>
         async void Touched()
         {
             _touch = DateTime.UtcNow;
@@ -314,29 +286,38 @@ namespace BandFace
 
         async Task RunAsync()
         {
+            int installs = 0;
             while (true)
             {
                 var t = _target; var key = _host.Key;
                 if (t == null || t.Id == _sent) return;
-                if (_held || _resting || !Enabled || Working != WorkKind.None || !_host.Ready || key == null) return;
+                if (_held || _resting || !_host.Ready || key == null) return;
                 try
                 {
-                    if (!await PictureAsync(t, key)) return;
+                    if (!Current)
+                    {
+                        if (++installs > 2) throw new PreviewException(PreviewFailure.NotInstalled);
+                        await PrepareAsync(key);
+                        continue;
+                    }
+                    if (!await PictureAsync(t, key)) { if (_target?.Id == t.Id) Off(); return; }
                 }
                 catch (PreviewException e) when (e.Failure == PreviewFailure.Superseded)
                 {
                     if (_target?.Id == t.Id) await Task.Delay(200);   // перервала дія користувача: вона йде першою; вибрали інший циферблат — не чекаємо
                 }
-                catch (PreviewException e) when (e.Failure == PreviewFailure.NotInstalled)
+                catch (PreviewException e) when (e.Failure == PreviewFailure.NotInstalled && installs < 2)
                 {
-                    if (Working == WorkKind.None && _device != null && !_updating.Contains(_device)) Turn(false, _device);
-                    return;
+                    if (_host.Device != null) _versions.Remove(_host.Device);   // видалили на самому браслеті: ставимо знову
                 }
                 catch (Exception ex)
                 {
                     _host.Log("preview: " + ex.Message);
-                    // не вийшло — чекаємо наступного циферблата; якщо його вже вибрали, показуємо його
-                    if (_target?.Id == t.Id) return;
+                    if (_target?.Id != t.Id) continue;   // уже вибрали інший вигляд, показуємо його
+                    if (On == null) return;
+                    Off();
+                    _host.Failed(ex);
+                    return;
                 }
             }
         }
@@ -362,7 +343,7 @@ namespace BandFace
         }
 
         /// <summary>Застосунок на браслеті закривається після 11 с тиші: поки циферблат відкрито тут, нагадуємо про себе.
-        /// За хвилину без дій гасимо, щоб не витрачати заряд браслета.
+        /// За хвилину без дій гасимо, щоб не витрачати заряд браслета: кнопка вимикається, а в редакторі превʼю повернеться після дії.
         /// Band 11: канал закрито, застосунок світить картинку сам. Продовжуємо показ лише тоді, коли в програмі були дії</summary>
         async void KeepAlive(int gen)
         {
@@ -372,13 +353,81 @@ namespace BandFace
                 await Task.Delay(KeepMs);
                 var key = _host.Key;
                 if (gen != _keepGen || key == null) return;
-                if ((DateTime.UtcNow - _touch).TotalSeconds >= RestSeconds) { _resting = true; await CloseAsync(); return; }
+                if ((DateTime.UtcNow - _touch).TotalSeconds >= RestSeconds)
+                {
+                    _resting = true;
+                    if (On != null) Off(); else await CloseAsync();
+                    return;
+                }
                 if (_host.Link.PreviewWithoutLink && ((DateTime.UtcNow - held).TotalSeconds < HoldAgainSeconds || _touch <= held)) continue;
                 held = DateTime.UtcNow;
                 if (await _host.Link.KeepPreviewAsync(key)) continue;
-                if (gen == _keepGen) { _sent = null; SetShown(null); }
+                if (gen == _keepGen) { _sent = null; SetShown(null); Release(); _target = Wanted; }   // застосунок на браслеті закрили або звʼязок зник
                 return;
             }
+        }
+    }
+
+    /// <summary>Кнопка «Превʼю»: з написом (Головна) або лише значок (сторінка циферблата)</summary>
+    sealed class LiveButton : Button
+    {
+        readonly FrameworkElement _icon;
+        readonly Path _spinner;
+        readonly RotateTransform _angle = new RotateTransform();
+        bool _spinning;
+
+        public LiveButton(bool word)
+        {
+            Height = 36;
+            VerticalAlignment = VerticalAlignment.Center;
+            var text = S.Get("livePreview");
+            System.Windows.Automation.AutomationProperties.SetName(this, text);
+            var color = new Binding("Foreground") { Source = this };
+            _icon = Icon(color);
+            _spinner = new Path
+            {
+                Width = 20, Height = 20, Margin = new Thickness(-4, 0, -4, 0), Data = Geometry.Parse("M 10,1.5 A 8.5,8.5 0 1 1 1.5,10"), StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = _angle, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center,
+            };
+            _spinner.SetBinding(Shape.StrokeProperty, color);
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(_icon); row.Children.Add(_spinner);
+            if (word)
+            {
+                var label = new TextBlock { Text = text, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                label.SetBinding(TextBlock.ForegroundProperty, color);
+                row.Children.Add(label);
+            }
+            Content = row;
+            Set(false, false, false);
+            Padding = word ? new Thickness(11, 0, 13, 0) : new Thickness(0);
+            if (!word) Width = 40;
+        }
+
+        /// <summary>Значок «Превʼю»: браслет із картинкою</summary>
+        public static FrameworkElement Icon(Binding color)
+        {
+            var c = new Canvas { Width = 14, Height = 27 };
+            foreach (var key in new[] { "PreviewBandGeometry", "PreviewPictureGeometry" })
+            {
+                var p = new Path { Data = (Geometry)Application.Current.FindResource(key) };
+                if (color != null) p.SetBinding(Shape.FillProperty, color); else p.SetResourceReference(Shape.FillProperty, "Text");
+                Canvas.SetLeft(p, -8); Canvas.SetTop(p, -1.5);
+                c.Children.Add(p);
+            }
+            return new Viewbox { Width = 12, Height = 23, Child = c, VerticalAlignment = VerticalAlignment.Center };
+        }
+
+        public void Set(bool on, bool enabled, bool installing)
+        {
+            SetResourceReference(StyleProperty, on ? "PrimaryBtn" : "Btn");
+            IsEnabled = on || enabled;
+            bool spin = on && installing;
+            _icon.Visibility = spin ? Visibility.Collapsed : Visibility.Visible;
+            _spinner.Visibility = spin ? Visibility.Visible : Visibility.Collapsed;
+            if (spin == _spinning) return;
+            _spinning = spin;
+            _angle.BeginAnimation(RotateTransform.AngleProperty, spin ? new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever } : null);
         }
     }
 }

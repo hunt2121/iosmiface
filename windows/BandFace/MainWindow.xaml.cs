@@ -920,6 +920,7 @@ namespace BandFace
             PickBtn.Style = (Style)FindResource("Btn");
             PickBtn.IsEnabled = !_busy;
             InstallBtn.IsEnabled = !_busy && _face != null;
+            RefreshLiveButton();
         }
 
         async void Install_Click(object sender, RoutedEventArgs e) => await InstallAsync();

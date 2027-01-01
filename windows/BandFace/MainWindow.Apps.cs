@@ -19,14 +19,19 @@ namespace BandFace
     {
         AppsView AppsTab;
         LivePreview _live;
+        LiveButton _liveBtn;
 
         void InitApps()
         {
             AppsTab = new AppsView(this) { Visibility = Visibility.Collapsed };
             PagesHost.Children.Add(AppsTab);
             LivePreview.Shared = _live = new LivePreview(this);
-            _live.Changed += () => { RefreshCapsuleBorder(); StoreTab.RefreshLive(); RefreshBandMenu(); };
-            _live.SourceChanged += UpdateLive;
+            _live.Changed += () => { RefreshCapsuleBorder(); RefreshLiveButton(); StoreTab.RefreshLive(); RefreshBandMenu(); };
+            _liveBtn = new LiveButton(true) { Margin = new Thickness(0, 0, 8, 0) };
+            _liveBtn.Click += (s, e) => _live.Toggle(LivePreview.Screen.Home, HomeLook());
+            TitleButtons.Children.Insert(0, _liveBtn);
+            // згорнули вікно — кнопка вимикається; перехід в інше вікно її не чіпає
+            StateChanged += (s, e) => { if (WindowState == WindowState.Minimized) _live.Off(); };
             StoreTab.LookChanged += UpdateLive;
         }
 
@@ -38,10 +43,14 @@ namespace BandFace
         bool BandReady => _ble.IsConnected && !_connecting && KeyValid;
         bool ILiveHost.Ready => BandReady && !_busy;
         bool IAppsHost.Connected => BandReady;
-        bool IAppsHost.Busy => _busy || _live != null && _live.Working != LivePreview.WorkKind.None;
+        bool IAppsHost.Busy => _busy || _live != null && _live.Installing;
         string Device => _ble.IsConnected && _keyAddr != 0 ? _keyAddr.ToString("X") : null;
         string ILiveHost.Device => Device;
         void ILiveHost.Log(string text) => AddLog(text);
+        void ILiveHost.Failed(Exception ex)
+        {
+            if (WindowState != WindowState.Minimized) MenuError(ex is PreviewException ? S.Get("rpkResponse") : Describe(ex));
+        }
         string IAppsHost.Describe(Exception ex) { AddLog("apps: " + ex.Message); return Describe(ex); }
 
         /// <summary>Застосунки на браслеті; null — список ще не прочитано. Прочитане лишається в пам'яті, навіть коли Band 11 зараз не відповідає</summary>
@@ -164,27 +173,30 @@ namespace BandFace
         BitmapSource _still;
         string HomeLiveId => _face == null || _faceHash == null ? null : _faceHash + "/" + _lookStyle + "/" + _lookColor;
 
-        /// <summary>Перегляд редактора важливіший; далі — відкрита вкладка. Циферблати, які вже є на браслеті, не показуємо</summary>
+        /// <summary>Що покаже кнопка «Превʼю» на головній. Циферблат, який уже є на браслеті, не показуємо</summary>
+        LiveTarget HomeLook()
+        {
+            if (!_facesRead || HomeLiveId == null || _still == null || _installedIds.Contains(_face.Id)) return null;
+            // для браслета малюємо окремо, точка в точку під його екран: картинка капсули має інший розмір
+            BitmapSource still = _still; var data = _faceData;
+            int theme = _lookStyles == null ? 0 : _lookStyles[_lookStyle].Item2, color = _lookColor;
+            return new LiveTarget { Id = HomeLiveId, Face = _faceHash, Keep = true, Image = () => Task.FromResult(FacePreview.Still(data, theme, color) ?? still) };
+        }
+
         void UpdateLive()
         {
             if (_live == null) return;
-            LiveTarget t = null;
-            if (_live.Editor != null) t = _live.InEditor ? _live.Editor : null;
-            else if (!_facesRead) t = null;   // ще не знаємо, що вже є на браслеті
-            else if (OnFacesPage)
-            {
-                if (HomeLiveId != null && _still != null && !_installedIds.Contains(_face.Id))
-                {
-                    // для браслета малюємо окремо, точка в точку під його екран: картинка капсули має інший розмір
-                    BitmapSource still = _still; var data = _faceData;
-                    int theme = _lookStyles == null ? 0 : _lookStyles[_lookStyle].Item2, color = _lookColor;
-                    t = new LiveTarget { Id = HomeLiveId, Keep = true, Image = () => Task.FromResult(FacePreview.Still(data, theme, color) ?? still) };
-                }
-            }
-            else if (NavStore.IsChecked == true && StoreTab.Visibility == Visibility.Visible) t = StoreTab.LiveLook;
-            _live.Want(t);
+            if (OnFacesPage) _live.Sync(LivePreview.Screen.Home, HomeLook());
+            else if (NavStore.IsChecked == true && StoreTab.Visibility == Visibility.Visible) _live.Sync(LivePreview.Screen.Store, _facesRead ? StoreTab.LiveLook : null);
+            else _live.Sync(null, null);
             RefreshCapsuleBorder();
+            RefreshLiveButton();
             StoreTab.RefreshLive();
+        }
+
+        void RefreshLiveButton()
+        {
+            if (_live != null) _liveBtn?.Set(_live.On == LivePreview.Screen.Home, _live.CanToggle(HomeLook()), _live.Installing);
         }
 
         // MARK: Меню браслета
@@ -264,14 +276,6 @@ namespace BandFace
                 await ReadBandInfoAsync();
             }));
 
-            var work = _live.Working;
-            var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = _live.Enabled, IsHitTestVisible = false, Focusable = false, VerticalAlignment = VerticalAlignment.Center };
-            var show = MenuRow(PreviewIcon(), S.Get(work == LivePreview.WorkKind.Installing ? "liveInstalling" : work == LivePreview.WorkKind.Removing ? "liveRemoving" : "liveShow"),
-                S.Get("liveHint"), sw, ToggleLive);
-            show.StaysOpenOnClick = true;
-            show.IsEnabled = work == LivePreview.WorkKind.None && (BandReady || _live.Enabled);
-            items.Add(show);
-
             items.Add(new Separator());
             items.Add(MenuHeading(S.Get("menuInstalled")));
             var store = StoreTab.InstalledEntries();
@@ -320,7 +324,7 @@ namespace BandFace
 
         void FaceActions(MenuItem row, string id, string name, bool on, bool canDelete, string ask)
         {
-            bool can = BandReady && !_busy && _live.Working == LivePreview.WorkKind.None;
+            bool can = BandReady && !_busy && !_live.Installing;
             var select = Ui.MenuAdd(row, S.Get(on ? "storeOnScreen" : "menuSelect"), "\uE73E", async () => MenuError(await BandFaceActionAsync(id, false)));
             select.IsEnabled = can && !on;
             if (!canDelete) return;
@@ -337,13 +341,6 @@ namespace BandFace
         void MenuError(string text)
         {
             if (!string.IsNullOrEmpty(text)) MessageBox.Show(this, text, "BandFace", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-
-        async void ToggleLive()
-        {
-            if (_busy) { MenuError(S.Get("waitInstall")); return; }
-            try { await _live.SetEnabledAsync(!_live.Enabled); }
-            catch (Exception ex) { AddLog("preview: " + ex.Message); MenuError(Describe(ex)); }
         }
 
         static string LastChargeText(DateTime? at)
@@ -422,18 +419,6 @@ namespace BandFace
             var c = new Canvas { Width = size, Height = size };
             c.Children.Add(new Path { Data = (Geometry)Application.Current.FindResource(geometry), Fill = fill });
             return c;
-        }
-
-        /// <summary>Значок «Показувати превʼю»: браслет з оком</summary>
-        internal static FrameworkElement PreviewIcon()
-        {
-            var band = new Path { Data = (Geometry)Application.Current.FindResource("PreviewBandGeometry") };
-            band.SetResourceReference(Shape.FillProperty, "Text");
-            var eye = new Path { Data = (Geometry)Application.Current.FindResource("PreviewEyeGeometry") };
-            eye.SetResourceReference(Shape.FillProperty, "Text");
-            var c = new Canvas { Width = 30, Height = 30, Margin = new Thickness(-2, 0, -2, 0) };
-            c.Children.Add(band); c.Children.Add(eye);
-            return new Viewbox { Width = 26, Height = 30, Child = c };   // капсула 13×30, як у меню iOS
         }
     }
 }

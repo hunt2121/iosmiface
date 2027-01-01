@@ -275,12 +275,10 @@ namespace BandFace.Creator
             var id = "editor/" + Guid.NewGuid().ToString("N");
             var target = new LiveTarget { Id = id, Image = () => System.Threading.Tasks.Task.FromResult(renderer.Render(theme, 520.0 / project.Meta.Device.Height).Image as System.Windows.Media.Imaging.BitmapSource) };
             var sw = new CheckBox { Style = (Style)Application.Current.FindResource("Switch"), VerticalAlignment = VerticalAlignment.Center };
-            var icon = MainWindow.PreviewIcon();
+            var icon = LiveButton.Icon(null);
             var title = new TextBlock { Text = BandFace.S.Get("liveOnBand"), FontSize = 14 };
-            var hint = new TextBlock { Text = BandFace.S.Get("liveFirst"), FontSize = 12, TextWrapping = TextWrapping.Wrap };
-            hint.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 14, 0) };
-            text.Children.Add(title); text.Children.Add(hint);
+            text.Children.Add(title);
             var row = new DockPanel();
             DockPanel.SetDock(sw, Dock.Right);
             row.Children.Add(sw);
@@ -296,10 +294,7 @@ namespace BandFace.Creator
 
             Action refresh = () =>
             {
-                bool on = live != null && live.Enabled;
-                sw.IsEnabled = on; sw.IsChecked = on && live.InEditor;
-                icon.Opacity = on ? 1 : 0.5;
-                hint.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+                sw.IsChecked = live != null && live.InEditor;
                 ring.BorderBrush = live?.Shown == id ? PreviewCapsule.Live : new SolidColorBrush(Idle);
             };
             refresh();

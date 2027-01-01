@@ -80,12 +80,14 @@
           <StackPanel Margin="0,0,0,24">
             <Grid Margin="0,0,0,18">
               <TextBlock x:Name="TitleFaces" FontSize="28" FontWeight="SemiBold"/>
-              <!-- меню браслета: показ превʼю, встановлені циферблати, заряд -->
-              <Button x:Name="BandMenuBtn" Style="{StaticResource Btn}" Width="40" Height="36" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Center" Click="BandMenu_Click">
+              <!-- «Превʼю» (кнопку додає InitApps) і меню браслета: встановлені циферблати, заряд -->
+              <StackPanel x:Name="TitleButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <Button x:Name="BandMenuBtn" Style="{StaticResource Btn}" Width="40" Height="36" Padding="0" VerticalAlignment="Center" Click="BandMenu_Click">
                 <Viewbox Width="20" Height="20"><Canvas Width="24" Height="24">
                   <Path Data="{StaticResource InstalledGeometry}" Canvas.Top="-1.25" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                 </Canvas></Viewbox>
               </Button>
+              </StackPanel>
             </Grid>
             <!-- Немає ключа: як в iOS, кнопка веде в Налаштування → Ключ -->
             <Border x:Name="KeyNotice" Style="{StaticResource CardBox}" Visibility="Collapsed">

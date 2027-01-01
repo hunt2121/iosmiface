@@ -80,6 +80,7 @@ namespace BandFace.Store
         /// <summary>Відкрили інший циферблат, стиль чи колір або вийшли зі сторінки</summary>
         public event Action LookChanged;
         Border _mainCapsule;
+        LiveButton _liveBtn;
 
         /// <summary>Що показати на браслеті: відкрита сторінка циферблата, якого на ньому ще немає (null — нічого)</summary>
         public LiveTarget LiveLook
@@ -88,7 +89,7 @@ namespace BandFace.Store
             {
                 if (_open == null || OnBand(_open)) return null;
                 var path = StoreVariants.Look(Variant(_open), _style, _color)?.Main;
-                return string.IsNullOrEmpty(path) ? null : new LiveTarget { Id = path, Keep = true, Image = () => PictureAsync(path) };
+                return string.IsNullOrEmpty(path) ? null : new LiveTarget { Id = path, Face = _open.Id, Keep = true, Image = () => PictureAsync(path) };
             }
         }
 
@@ -97,6 +98,8 @@ namespace BandFace.Store
         {
             var shown = LivePreview.Shared?.Shown;
             if (_mainCapsule != null) _mainCapsule.Background = shown != null && shown == LiveLook?.Id ? PreviewCapsule.Live : PreviewCapsule.Ring(false);
+            var live = LivePreview.Shared;
+            if (live != null) _liveBtn?.Set(live.On == LivePreview.Screen.Store, live.CanToggle(LiveLook), live.Installing);
         }
 
         /// <summary>Циферблати магазину, які зараз на браслеті: кожна встановлена мовна версія окремо</summary>
@@ -552,13 +555,19 @@ namespace BandFace.Store
 
             var sp = new StackPanel { Margin = new Thickness(0, 0, 0, 24) };
             // «‹ Магазин › Visual»
-            var crumb = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 18) };
+            var crumb = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 52, 0) };
             var back = new Button { Style = StyleOf("IconBtn"), Content = "", Width = 34, Height = 34, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
             back.Click += (s, ev) => Back();
             crumb.Children.Add(back);
             crumb.Children.Add(new TextBlock { Text = S.Get("store") + "  ›  ", FontSize = 28, Foreground = BrushOf("Sub"), VerticalAlignment = VerticalAlignment.Center });
             crumb.Children.Add(new TextBlock { Text = name, FontSize = 28, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-            sp.Children.Add(crumb);
+            // кнопка «Превʼю» стоїть за правим краєм колонок
+            _liveBtn = new LiveButton(false) { HorizontalAlignment = HorizontalAlignment.Right };
+            _liveBtn.Click += (s, ev) => LivePreview.Shared?.Toggle(LivePreview.Screen.Store, LiveLook);
+            var head = new Grid { Margin = new Thickness(0, 0, 0, 18) };
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 776 });
+            head.Children.Add(crumb); head.Children.Add(_liveBtn);
+            sp.Children.Add(head);
 
             var cols = new Grid();
             cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(356) });   // дві капсули 150 + 22 між ними + поля
