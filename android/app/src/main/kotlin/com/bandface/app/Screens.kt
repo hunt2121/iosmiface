@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.bandface.app.face.FacePreview
@@ -117,9 +118,14 @@ fun App(vm: MainViewModel) {
         val grid = rememberLazyGridState()
         // каталог оновлюється при запуску, для нового браслета й кнопкою «Оновити»; тут — лише якщо його ще немає
         LaunchedEffect(tab) { if (tab == 1) { if (!store.current) store.refreshCatalog(); store.loadStats() } }
-        // на браслеті видно вибраний файл, поки відкрито Головну, або вигляд з відкритої сторінки магазину
-        val look = if (tab == 0) vm.bandLook.takeIf { open == null } else face?.let(vm::storeLook)
-        LaunchedEffect(look) { if (look != null) vm.bandPreview.show(look) else vm.bandPreview.hide() }
+        // кнопка «Прев'ю»: вийшли з екрана, відкрили інший файл чи циферблат — вимикається; інший стиль, колір чи мова — браслет одразу показує новий вигляд
+        LaunchedEffect(tab, open, face?.key, vm.face) { vm.bandPreview.off() }
+        val screen = if (face != null) BandPreview.Screen.STORE else BandPreview.Screen.HOME
+        val look = if (face != null) vm.storeLook(face) else vm.bandLook.takeIf { tab == 0 && open == null }
+        LaunchedEffect(look) {
+            if (look != null) vm.bandPreview.update(screen, look)
+            else if (face == null || face.id in vm.bandFaces.ids) vm.bandPreview.off()   // на сторінці магазину картинка нового вигляду може ще завантажуватись
+        }
         vm.notice?.let { n ->
             AlertDialog({ vm.notice = null }, {
                 TextButton({
@@ -151,6 +157,7 @@ fun App(vm: MainViewModel) {
                             }
                         },
                         actions = {
+                            if (tab == 0 && open == null || face != null) PreviewButton(vm, screen, look, title)
                             if (tab == 0 && open == null) InstalledMenu(vm) { f -> store.openInstalled(f.page!!, f.id); tab = 1 }
                             if (list) FilterMenu(store) { grid.requestScrollToItem(0) }
                         },
@@ -175,6 +182,48 @@ fun App(vm: MainViewModel) {
                 }
             }
         }
+    }
+}
+
+/** Кнопка «Прев'ю» вгорі екрана: показує вибраний циферблат на браслеті, поки її не натиснуть знову.
+ *  На Головній — з написом (якщо він вміщається поруч із назвою екрана), на сторінці циферблата — лише значок */
+@Composable
+private fun PreviewButton(vm: MainViewModel, screen: BandPreview.Screen, look: FacePreview?, title: String) {
+    val preview = vm.bandPreview
+    val on = preview.screen == screen
+    val enabled = on || look != null && vm.connectedName != null && !vm.busy && !preview.installing
+    val word = stringResource(R.string.preview_button)
+    val click = { if (look != null) vm.togglePreview(screen, look) else preview.off() }
+    // поки на браслет ставиться міні-застосунок, на місці значка — індикатор
+    val icon = @Composable { label: String? ->
+        if (on && preview.installing) LoadingIndicator(Modifier.requiredSize(24.dp), LocalContentColor.current)
+        else Icon(painterResource(R.drawable.ic_preview), label, Modifier.size(13.dp, 25.dp))
+    }
+    if (screen == BandPreview.Screen.HOME && previewWordFits(title, word)) {
+        val colors = if (on) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(containerColor = scheme.barButton, contentColor = scheme.onSecondaryContainer)
+        Button(click, ButtonDefaults.shapes(), Modifier.padding(end = 4.dp).height(40.dp).semantics { selected = on }, enabled, colors = colors, contentPadding = PaddingValues(16.dp, 0.dp)) {
+            Box(Modifier.width(13.dp), Alignment.Center) { icon(null) }
+            Spacer(Modifier.width(7.dp))
+            Text(word, maxLines = 1, softWrap = false)
+        }
+    } else {
+        val place = Modifier.padding(end = if (screen == BandPreview.Screen.HOME) 0.dp else 8.dp).semantics { selected = on }
+        if (on) FilledIconButton(click, IconButtonDefaults.shapes(), place, enabled) { icon(word) }
+        else FilledTonalIconButton(click, IconButtonDefaults.shapes(), place, enabled, barButtonColors()) { icon(word) }
+    }
+}
+
+/** Напис є лише там, де він не заважає назві екрана: на збільшеному екрані чи шрифті місця може не бути */
+@Composable
+private fun previewWordFits(title: String, word: String): Boolean {
+    val measurer = rememberTextMeasurer()
+    val big = MaterialTheme.typography.headlineMediumEmphasized
+    val small = MaterialTheme.typography.labelLarge
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    return with(LocalDensity.current) {
+        fun width(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width.toDp()
+        // поля екрана, «Встановлені» з полями 56, кнопка без напису 52, проміжок до назви 12
+        16.dp + width(title, big) + 12.dp + 52.dp + width(word, small) + 4.dp + 56.dp + 4.dp <= screen
     }
 }
 

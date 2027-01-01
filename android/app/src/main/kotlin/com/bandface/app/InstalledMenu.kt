@@ -31,8 +31,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-/** Меню «Встановлені» на Головній: оновити, прев'ю на браслеті, циферблати з магазину й інші, сам пристрій. Дії з циферблатом — на другій сторінці меню.
- *  Усе — з бібліотеки Material 3 Expressive; лише мініатюри й значки кнопки, прев'ю та браслета свої */
+/** Меню «Встановлені» на Головній: оновити, циферблати з магазину й інші, сам пристрій. Дії з циферблатом — на другій сторінці меню.
+ *  Усе — з бібліотеки Material 3 Expressive; лише мініатюри й значки кнопки та браслета свої */
 @Composable
 fun InstalledMenu(vm: MainViewModel, openPage: (BandFace) -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
@@ -66,19 +66,10 @@ private fun MenuIcon(@DrawableRes icon: Int, label: String? = null, tint: Color 
 @Composable
 private fun MainPage(vm: MainViewModel, show: (String) -> Unit, close: () -> Unit) {
     val faces = vm.bandFaces
-    val preview = vm.bandPreview
     val linked = vm.connectedName != null
     val count = if (faces.others.isEmpty()) 3 else 4
     DropdownMenuGroup(MenuDefaults.groupShape(0, count)) {
-        DropdownMenuItem({ close(); vm.bandFaces.refresh() }, { Text(stringResource(R.string.menu_refresh)) }, MenuDefaults.itemShape(0, 2).shape, leadingIcon = { MenuIcon(R.drawable.ic_refresh) })
-        CheckableDropdownMenuItem(preview.enabled, { close(); vm.showPreviews(it) }, {
-            Text(stringResource(when (preview.working) {
-                BandPreview.Work.INSTALLING -> R.string.menu_installing
-                BandPreview.Work.REMOVING -> R.string.menu_removing
-                null -> R.string.menu_preview
-            }))
-        }, MenuDefaults.itemShape(1, 2), enabled = preview.working == null, supportingText = { Text(stringResource(R.string.menu_preview_note)) },
-            leadingIcon = { MenuIcon(R.drawable.ic_preview_off) }, checkedLeadingIcon = { MenuIcon(R.drawable.ic_preview_on) })
+        DropdownMenuItem({ close(); vm.bandFaces.refresh() }, { Text(stringResource(R.string.menu_refresh)) }, MenuDefaults.itemShape(0, 1).shape, leadingIcon = { MenuIcon(R.drawable.ic_refresh) })
     }
     Spacer(Modifier.height(MenuDefaults.GroupSpacing))
     DropdownMenuGroup(MenuDefaults.groupShape(1, count)) {

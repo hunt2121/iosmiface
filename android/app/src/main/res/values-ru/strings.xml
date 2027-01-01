@@ -96,10 +96,7 @@
     <string name="look_both">Стиль и цвет выбираются на браслете\nпосле установки</string>
     <string name="menu_installed">Установленные</string>
     <string name="menu_refresh">Обновить</string>
-    <string name="menu_preview">Показывать превью</string>
-    <string name="menu_preview_note">Видно на экране устройства</string>
-    <string name="menu_installing">Устанавливается…</string>
-    <string name="menu_removing">Удаляется…</string>
+    <string name="preview_button">Превью</string>
     <string name="menu_store">Установлено</string>
     <string name="menu_store_empty">Циферблатов из магазина на устройстве нет</string>
     <string name="menu_others">Другие на устройстве</string>

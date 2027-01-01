@@ -160,8 +160,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
     /** ID циферблата, який зараз видаляється */
     var deleting by mutableStateOf<String?>(null); private set
     fun deleteFace(id: String) = menu { deleting = id; try { bandFaces.delete(id) } finally { deleting = null } }
-    /** Вимкнути можна й без браслета: застосунок приберемо, коли підключиться */
-    fun showPreviews(on: Boolean) { if (on || connectedName != null) menu { bandPreview.setEnabled(on) } else viewModelScope.launch { bandPreview.setEnabled(false) } }
+    /** Кнопка «Прев'ю»; помилка — окремим вікном */
+    fun togglePreview(screen: BandPreview.Screen, look: FacePreview) {
+        if (!keyValid) notice = Notice(s(R.string.key_first), Go.KEY) else bandPreview.toggle(screen, look) { notice = Notice(it) }
+    }
 
     // Застосунки .rpk
     fun loadApps() { if (obstacle() == null) work.launch { apps.load() } }
@@ -178,11 +180,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
         }
     }
 
-    /** Що зараз показувати на браслеті: вигляд вибраного файла, якщо цього циферблата там ще немає */
-    val bandLook: FacePreview? get() = preview?.takeIf { bandPreview.enabled && bandFaces.read && face?.id.let { it != null && it !in bandFaces.ids } }
+    /** Що покаже кнопка «Прев'ю» на Головній. Встановлений циферблат на браслеті й так є: для нього вона недоступна */
+    val bandLook: FacePreview? get() = preview?.takeIf { face?.id.let { it != null && it !in bandFaces.ids } }
 
-    /** Те саме для сторінки магазину: встановлений на браслеті й так є */
-    fun storeLook(f: StoreFace): FacePreview? = store.look?.takeIf { bandPreview.enabled && bandFaces.read && f.id !in bandFaces.ids }
+    /** Те саме для сторінки магазину */
+    fun storeLook(f: StoreFace): FacePreview? = store.look?.takeIf { f.id !in bandFaces.ids }
 
     /** «Постійне підключення»: Mi Fitness забирає канал, ми одразу повертаємо його у фоні й знову входимо, без ліміту спроб.
      *  На екрані лишається «Підключено»; якщо браслет мовчить, про це каже рядок під назвою, а спроби тривають */
@@ -275,7 +277,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app), BandLine {
         listBonded()
         val last = prefs.getString("lastDevice", null)
         bandFaces.start(last, prefs.getString("lastName", null))
-        bandPreview.start(last)
         bandFaces.apps = apps::sync
         bandPreview.onRead = apps::show
         apps.onRead = bandPreview::listed

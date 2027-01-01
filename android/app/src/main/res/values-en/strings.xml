@@ -96,10 +96,7 @@
     <string name="look_both">Style and color are chosen on the band\nafter installing</string>
     <string name="menu_installed">Installed</string>
     <string name="menu_refresh">Refresh</string>
-    <string name="menu_preview">Show previews</string>
-    <string name="menu_preview_note">Shown on the device screen</string>
-    <string name="menu_installing">Installing…</string>
-    <string name="menu_removing">Removing…</string>
+    <string name="preview_button">Preview</string>
     <string name="menu_store">Installed</string>
     <string name="menu_store_empty">No store watch faces on the device</string>
     <string name="menu_others">Others on the device</string>
