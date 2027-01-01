@@ -34,7 +34,7 @@ final class FaceInstaller {
         let reporter = PhaseReporter(face: face, ble: ble, progress: progress)
         do {
             try await run(authKey: authKey) { link in
-                try await link.install(face, authKey: authKey, replaceExisting: replace) { phase in
+                try await link.install(face, authKey: authKey, replaceExisting: replace, canResume: { [ble] in await ble.restoreLink() }) { phase in
                     reporter.record(phase)
                     DispatchQueue.main.async { reporter.show(phase) }
                 }
@@ -146,6 +146,7 @@ final class FaceInstaller {
         var configuration = BandLink.Configuration()
         configuration.phoneInfo = phoneInfo()
         configuration.commandsAfterAuth = [commandAfterAuth]
+        configuration.log = { text in DispatchQueue.main.async { ble.debug(text) } }
         let link = BandLink(configuration: configuration, onSessionEnd: { @MainActor in
             ble.onData = nil
             ble.onDisconnect = nil

@@ -17,6 +17,8 @@ final class BandLinkTests: XCTestCase {
         options.afterAuthTimeout = .milliseconds(100)
         options.slowAfterAuthTimeout = .milliseconds(100)
         options.slowPause = .milliseconds(10)
+        options.transferPause = .milliseconds(20)
+        options.transferBusyWait = .milliseconds(200)
         return BandLink(configuration: options) {
             var configuration = BandSession.Configuration()
             configuration.commandTimeout = .milliseconds(400)
@@ -174,18 +176,80 @@ final class BandLinkTests: XCTestCase {
         XCTAssertEqual(band.commandsReceived.filter { $0 != "2/92" }, ["1/26", "1/27", "2/2", "2/1", "4/4", "22/0", "2/1", "2/2", "4/4", "22/0"])
     }
 
-    func testInstallRetriesBeforeTransferOnly() async throws {
+    func testSilentBandStopsAfterFiveResumes() async throws {
         let band = makeBand(), link = makeLink(band)
         _ = try await link.faces(authKey: authKey)
         band.forgotSession = true
         try await link.install(try face(9_000), authKey: authKey)
         XCTAssertEqual(band.opens, 2)
 
-        // Обрив посеред передачі: файл сам удруге не надсилається, помилка чесна
+        // Браслет замовк посеред передачі: п'ять продовжень, потім чесна помилка
         band.stallAfterParts = band.receivedParts.count + 1
         do { try await link.install(try face(60_000), authKey: authKey); XCTFail("broken transfer reported as success") }
         catch { XCTAssertEqual(error as? BandError, .timeout) }
-        XCTAssertEqual(band.commandsReceived.filter { $0 == "22/0" }.count, 2)
+        XCTAssertEqual(band.commandsReceived.filter { $0 == "22/0" }.count, 1 + 6)
+    }
+
+    /// Запам'ятовує показане на екрані
+    private final class Shown: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [InstallPhase] = []
+        var phases: [InstallPhase] { lock.withLock { list } }
+        func add(_ p: InstallPhase) { lock.withLock { list.append(p) } }
+        var progress: [(Int, Int)] { phases.compactMap { if case .uploading(let a, let b) = $0 { return (a, b) } else { return nil } } }
+    }
+
+    func testFiveAbortsAreResumedSilently() async throws {
+        let band = makeBand(), link = makeLink(band), shown = Shown(), file = try face(400_000)
+        band.resume = 0
+        band.abortAfter = [14, 13, 15, 13, 14]
+        try await link.install(file, authKey: authKey) { shown.add($0) }
+        XCTAssertEqual(band.commandsReceived.filter { $0 == "22/0" }.count, 6)
+        XCTAssertEqual(band.resume, file.data.count + 4)   // увесь файл і контрольна сума, без повторів
+        XCTAssertEqual(shown.phases.filter { $0 == .requestingInstall }.count, 1)
+        XCTAssertEqual(shown.phases.last, .done(alreadyInstalled: false))
+        let p = shown.progress
+        XCTAssertEqual(Set(p.map(\.1)).count, 1)
+        XCTAssertTrue(zip(p, p.dropFirst()).allSatisfy { $0.0 < $1.0 }, "смуга пішла назад")
+        XCTAssertEqual(p.last?.0, p.last?.1)
+    }
+
+    func testSixthAbortIsShown() async throws {
+        let band = makeBand(), link = makeLink(band)
+        band.resume = 0
+        band.abortAfter = Array(repeating: 13, count: 6)
+        do { try await link.install(try face(600_000), authKey: authKey); XCTFail("broken transfer reported as success") }
+        catch { XCTAssertEqual(error as? BandError, .installAborted(status: 1)) }
+        XCTAssertEqual(band.commandsReceived.filter { $0 == "22/0" }.count, 6)
+    }
+
+    func testBusyBandIsWaitedFor() async throws {
+        let band = makeBand(), link = makeLink(band)
+        band.resume = 0
+        band.abortAfter = [13]
+        try await link.install(try face(200_000), authKey: authKey, canResume: { band.busy = 1; return true })
+        XCTAssertEqual(band.opens, 2)
+        XCTAssertEqual(band.commandsReceived.filter { $0 == "22/0" }.count, 3)
+        // Відмова без обриву (перша спроба) лишається помилкою одразу
+        band.busy = 1
+        do { try await link.install(try face(30_000), authKey: authKey); XCTFail("refused upload reported as success") }
+        catch { XCTAssertEqual(error as? BandError, .uploadRejected(status: 1)) }
+    }
+
+    func testDisconnectByUserStopsResuming() async throws {
+        let band = makeBand(), link = makeLink(band)
+        band.abortAfter = [13]
+        do { try await link.install(try face(200_000), authKey: authKey, canResume: { false }); XCTFail("resumed after disconnect") }
+        catch { XCTAssertEqual(error as? BandError, .installAborted(status: 1)) }
+        XCTAssertEqual(band.commandsReceived.filter { $0 == "22/0" }.count, 1)
+    }
+
+    func testCancelStopsResuming() async throws {
+        let band = makeBand(), link = makeLink(band), key = authKey, file = try face(200_000)
+        band.abortAfter = [13, 13, 13]
+        let task = Task { try await link.install(file, authKey: key, canResume: { withUnsafeCurrentTask { $0?.cancel() }; return true }) }
+        do { try await task.value; XCTFail("cancelled install reported as success") } catch {}
+        XCTAssertLessThanOrEqual(band.commandsReceived.filter { $0 == "22/0" }.count, 2)
     }
 
     func testStalledTransferIsSuccessWhenFaceIsActive() async throws {

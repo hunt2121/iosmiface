@@ -35,6 +35,14 @@ final class MockBand: BandTransport, @unchecked Sendable {
     var mute: Set<String> = []
     /// Після стількох частин файлу перестає відповідати (nil — приймає все)
     var stallAfterParts: Int?
+    /// Кидає прийом (4/5 зі статусом 1) після стількох частин: по числу на кожну передачу
+    var abortAfter: [Int] = []
+    /// Стільки разів відповідає на 22/0, що попередню передачу ще не закрито
+    var busy = 0
+    /// Отримані байти файлу: з цього місця браслет просить продовжити; nil — завжди з початку
+    var resume: Int?
+    private var partsNow = 0
+    private var dropped = false
 
     init(authKey: [UInt8]) { self.authKey = authKey }
 
@@ -75,7 +83,11 @@ final class MockBand: BandTransport, @unchecked Sendable {
             let packet = DataPacket(payload: frame.payload)!
             if packet.channel == DataChannel.file.rawValue {
                 if let limit = stallAfterParts, receivedParts.count >= limit { return [] }
+                if dropped { return [] }
                 receivedParts.append(packet.body)
+                partsNow += 1
+                if let position = resume { resume = position + packet.body.count - 4 - (partsNow == 1 ? 22 : 0) }
+                if let limit = abortAfter.first, partsNow >= limit { abortAfter.removeFirst(); dropped = true; return emit(Self.aborted) }
                 // Як Band 10: частини файлу браслет підтверджує сам
                 return [Frame.ack(frame.sequence).encoded()]
             }
@@ -89,6 +101,8 @@ final class MockBand: BandTransport, @unchecked Sendable {
             return reply(to: command).flatMap { emit($0) }
         }
     }
+
+    private static let aborted = Command.build(4, 5) { w in w.message(6) { f in f.message(7) { $0.varint(2, UInt64(1)) } } }
 
     /// Нумерує кадр і надсилає його або притримує, якщо вікно з 6 кадрів заповнене.
     private func emit(_ body: [UInt8]) -> [[UInt8]] {
@@ -136,8 +150,14 @@ final class MockBand: BandTransport, @unchecked Sendable {
             let status = installStatus
             return [Command.build(4, 4) { w in w.message(6) { $0.varint(5, status) } }]
         case (22, 0):
+            partsNow = 0; dropped = false
+            if busy > 0 {
+                busy -= 1
+                return [Command.build(22, 0) { w in w.message(24) { d in d.message(2) { $0.varint(2, UInt64(1)) } } }, Self.aborted]
+            }
+            let position = UInt64(resume ?? 0)
             return [Command.build(22, 0) { w in w.message(24) { d in d.message(2) { m in
-                m.varint(2, UInt64(0)); m.varint(4, UInt64(0)); m.varint(5, UInt64(4096))
+                m.varint(2, UInt64(0)); m.varint(4, position); m.varint(5, UInt64(4096))
             } } }]
         case (4, 0):
             let list = faces, active = activeFace

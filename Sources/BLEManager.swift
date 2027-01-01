@@ -439,6 +439,22 @@ extension BLEManager: BandTransport, @unchecked Sendable {
         return false
     }
 
+    /// Передача циферблата обірвалася: якщо зник і зв'язок, підключаємося знову.
+    /// false — продовжувати не треба: людина сама відключила пристрій.
+    @MainActor
+    func restoreLink() async -> Bool {
+        guard !userDisconnected else { return false }
+        if connectedID != nil && servicesReady { return true }
+        isReconnecting = true
+        defer { isReconnecting = false }
+        reconnectLast()
+        for _ in 0..<100 {
+            if (connectedID != nil && servicesReady) || userDisconnected { break }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return !userDisconnected
+    }
+
     var hasBandCharacteristics: Bool {
         characteristics[BandGATT.rx] != nil && characteristics[BandGATT.tx] != nil
     }

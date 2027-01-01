@@ -20,6 +20,12 @@ public actor BandLink {
         public var afterAuthTimeout: Duration = .milliseconds(700)
         public var slowAfterAuthTimeout: Duration = .seconds(3)
         public var slowPause: Duration = .milliseconds(500)
+        /// Передача циферблата обірвалася: скільки разів продовжити самим і через скільки після обриву
+        public var transferRetries = 5
+        public var transferPause: Duration = .seconds(1)
+        /// Браслет тримає обірвану передачу до 30 с (WatchfaceInstaller.busyWait)
+        public var transferBusyWait: Duration = .seconds(35)
+        public var log: (@Sendable (String) -> Void)?
         public init() {}
     }
 
@@ -249,34 +255,72 @@ public actor BandLink {
         }
     }
 
-    /// Встановлює циферблат. Збій до початку передачі — повтор у новій сесії; після — перевірка, чи браслет його вже прийняв.
+    /// Обрив посеред передачі, після якого її можна продовжити: збій зв'язку або браслет сам кинув прийом.
+    private static func isInterruption(_ error: Error) -> Bool {
+        if isLinkProblem(error) { return true }
+        switch error as? BandError {
+        case .installAborted, .uploadRejected, .sessionOpenFailed, .notConnected, .characteristicNotFound: return true
+        default: return false
+        }
+    }
+
+    /// Встановлює циферблат. Збій до початку передачі — повтор у новій сесії. Обрив посеред передачі — до
+    /// `transferRetries` разів продовжуємо з місця, яке пам'ятає браслет; про це `onPhase` не повідомляє.
+    /// `canResume` — перед кожним продовженням: відновити зв'язок; false — не продовжувати.
     public func install(_ face: FaceFile, authKey: [UInt8], replaceExisting: Bool = false,
+                        canResume: @Sendable () async -> Bool = { true },
                         onPhase: (@Sendable (InstallPhase) -> Void)? = nil) async throws {
-        let sending = LockedFlag()
+        let transfer = Transfer(onPhase: onPhase)
         let id = face.id
         var options = WatchfaceInstaller()
         options.replaceExisting = replaceExisting
-        let installer = options
         activation += 1   // перемикання, що ще чекає в черзі, вже неактуальне: новий циферблат увімкнеться сам
         onPhase?(.connecting)
-        let already: Bool
-        do {
-            already = try await perform(authKey: authKey, user: true, retry: { !sending.value }) { session, reused in
+        var already = false
+        var tries = 0
+        var broken: Error?
+        while true {
+            let installer = options
+            do {
+                already = try await send(face, authKey: authKey, installer: installer, transfer: transfer) && tries == 0
+                break
+            } catch {
+                // Нова сесія не відкрилася — причина однаково в обриві, про нього й кажемо
+                let error = (error as? BandError) == .sessionOpenFailed ? broken ?? error : error
+                broken = error
+                guard transfer.interrupted, Self.isInterruption(error) else { throw error }
+                if tries < configuration.transferRetries, !Task.isCancelled {
+                    tries += 1
+                    configuration.log?("file: interrupted (\(error)), resuming \(tries)/\(configuration.transferRetries)")
+                    try? await Task.sleep(until: transfer.brokenAt + configuration.transferPause, clock: .continuous)
+                    if !Task.isCancelled, await canResume() {
+                        // стару версію вже видалено: якщо циферблат є, його щойно прийнято
+                        options.replaceExisting = false
+                        options.busyWait = configuration.transferBusyWait
+                        continue
+                    }
+                }
+                guard Self.isLinkProblem(error), let list = try? await faces(authKey: authKey),
+                      list.contains(where: { $0.id == id && $0.isActive }) else { throw error }
+                break
+            }
+        }
+        onPhase?(.done(alreadyInstalled: already))
+    }
+
+    private func send(_ face: FaceFile, authKey: [UInt8], installer: WatchfaceInstaller, transfer: Transfer) async throws -> Bool {
+        try await perform(authKey: authKey, user: true, retry: { !transfer.started }) { session, reused in
+            do {
                 try await self.probe(session, reused)
                 // Ті самі запити, що й у разовій сесії (2/2, 2/1), тільки без довгого очікування
                 try await session.sendCommandWithoutReply(Command.deviceInfoRequest())
                 if !reused { _ = try? await session.command(Command.batteryRequest(), timeout: .seconds(1)) }
-                return try await installer.installOpen(face, session: session) { phase in
-                    if case .uploading = phase { sending.set() }
-                    onPhase?(phase)
-                }
+                return try await installer.installOpen(face, session: session, onDelivered: { transfer.delivered() }) { transfer.report($0) }
+            } catch {
+                transfer.stopped()
+                throw error
             }
-        } catch where sending.value && Self.isLinkProblem(error) {
-            guard let list = try? await faces(authKey: authKey),
-                  list.contains(where: { $0.id == id && $0.isActive }) else { throw error }
-            already = false
         }
-        onPhase?(.done(alreadyInstalled: already))
     }
 
     // MARK: - Застосунки .rpk
@@ -302,6 +346,40 @@ public actor BandLink {
         previewApp = nil
         previewOpen = false
         return try await perform(authKey: authKey, user: true) { session, _ in try await RpkOperations(session: session).delete(app) }
+    }
+}
+
+/// Хід передачі циферблата крізь усі продовження: обриви назовні не видно, показане не йде назад.
+private final class Transfer: @unchecked Sendable {
+    private let lock = NSLock()
+    private let onPhase: (@Sendable (InstallPhase) -> Void)?
+    private var total = 0, shown = 0, began = false, done = false
+    private var time = ContinuousClock.now
+
+    init(onPhase: (@Sendable (InstallPhase) -> Void)?) { self.onPhase = onPhase }
+
+    var started: Bool { lock.withLock { began } }
+    /// Передача почалася, але браслет підтвердив не весь файл
+    var interrupted: Bool { lock.withLock { began && !done } }
+    var brokenAt: ContinuousClock.Instant { lock.withLock { time } }
+    func delivered() { lock.withLock { done = true } }
+    func stopped() { lock.withLock { time = .now } }
+
+    func report(_ phase: InstallPhase) {
+        let visible: InstallPhase? = lock.withLock {
+            switch phase {
+            case .uploading(let sent, let left):
+                guard began else { began = true; total = left; shown = sent; return phase }
+                // Після обриву лишається менше частин: рахуємо від початкової кількості
+                let now = total - left + sent
+                guard now > shown else { return nil }
+                shown = now
+                return .uploading(sent: now, total: total)
+            case .requestingInstall, .removingOldVersion: return began ? nil : phase
+            default: return phase
+            }
+        }
+        if let visible { onPhase?(visible) }
     }
 }
 
