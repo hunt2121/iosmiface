@@ -16,5 +16,5 @@ def phone(n, h, cx, top):
     im.paste((106, 108, 104), (X - b, Y - b), mask(w + 2 * b, h + 2 * b, r + b)); im.paste((0, 0, 0), (X - b + 4, Y - b + 4), mask(w + 2 * b - 8, h + 2 * b - 8, r + b - 4))
     im.paste(Image.open(f'{SRC}/{n}.png').convert('RGB').resize((w, h), Image.LANCZOS), (X, Y), mask(w, h, r))
 phone('home', 1260, 337, 205); phone('editor', 1260, 1663, 205); phone('store', 1440, 1000, 90)
-d = ImageDraw.Draw(im); d.text((W / 2, 1755), 'BandFace', (255, 255, 255), ImageFont.truetype(F.format('Bold'), 190), 'ms'); d.text((W / 2, 1868), "(WatchFace & App's Installer)", (176, 176, 184), ImageFont.truetype(F.format('Medium'), 76), 'ms')
+d = ImageDraw.Draw(im); d.text((W / 2, 1755), 'BandFace', (255, 255, 255), ImageFont.truetype(F.format('Bold'), 190), 'ms'); d.text((W / 2, 1868), "(Watch Face & App Installer)", (176, 176, 184), ImageFont.truetype(F.format('Medium'), 76), 'ms')
 im.save(OUT, optimize=True)
