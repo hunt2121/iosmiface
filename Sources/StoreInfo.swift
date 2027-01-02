@@ -216,7 +216,8 @@ struct InfoIcon: View {
     /// Межі малюнка в його координатах (сітка 24, браслет — 30) і висота в точках
     private var box: CGRect {
         switch kind {
-        case .band: return CGRect(x: 8, y: 1.5, width: 14, height: 27)
+        // малюнок завширшки 13.2; поле 14 — щоб підпис праворуч стояв там, де й був
+        case .band: return CGRect(x: 8.394, y: 1.5, width: 14, height: 27)
         case .tag: return CGRect(x: 1.6, y: 2.6, width: 19.8, height: 19.8)
         default: return CGRect(x: 1.6, y: 1.6, width: 20.8, height: 20.8)
         }
@@ -233,15 +234,21 @@ struct InfoIcon: View {
             let ink = GraphicsContext.Shading.color(Color.secondary)
             switch kind {
             case .band:
+                // контур той самий, що в TabWatch.svg: корпус-капсула з вікном, ремінці з проміжком
                 var straps = Path()
-                straps.addLines([CGPoint(x: 11.3, y: 1.5), CGPoint(x: 18.7, y: 1.5), CGPoint(x: 19.4, y: 6.6), CGPoint(x: 10.6, y: 6.6)])
-                straps.closeSubpath()
-                straps.addLines([CGPoint(x: 10.6, y: 23.4), CGPoint(x: 19.4, y: 23.4), CGPoint(x: 18.7, y: 28.5), CGPoint(x: 11.3, y: 28.5)])
-                straps.closeSubpath()
+                for up in [true, false] {
+                    let y = { (v: CGFloat) in up ? v : 30 - v }
+                    straps.move(to: CGPoint(x: 11.266, y: y(4.582)))
+                    straps.addArc(tangent1End: CGPoint(x: 11.266, y: y(1.5)), tangent2End: CGPoint(x: 15, y: y(1.5)), radius: 2.011)
+                    straps.addArc(tangent1End: CGPoint(x: 18.734, y: y(1.5)), tangent2End: CGPoint(x: 18.734, y: y(4.582)), radius: 2.011)
+                    straps.addLine(to: CGPoint(x: 18.734, y: y(4.582)))
+                    straps.addQuadCurve(to: CGPoint(x: 11.266, y: y(4.582)), control: CGPoint(x: 15, y: y(2.638)))
+                    straps.closeSubpath()
+                }
                 ctx.fill(straps, with: ink)
                 var body = Path()
-                body.addRoundedRect(in: CGRect(x: 8, y: 5.6, width: 14, height: 18.8), cornerSize: CGSize(width: 5.5, height: 5.4))
-                body.addRoundedRect(in: CGRect(x: 10.9, y: 8.4, width: 8.2, height: 13.2), cornerSize: CGSize(width: 1.1, height: 1.2))
+                body.addRoundedRect(in: CGRect(x: 8.394, y: 4.66, width: 13.212, height: 20.68), cornerSize: CGSize(width: 6.606, height: 6.606))
+                body.addRoundedRect(in: CGRect(x: 10.544, y: 6.81, width: 8.912, height: 16.38), cornerSize: CGSize(width: 4.456, height: 4.456))
                 ctx.fill(body, with: ink, style: FillStyle(eoFill: true))
             case .palette:
                 var p = Path()

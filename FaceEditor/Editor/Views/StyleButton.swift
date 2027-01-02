@@ -41,11 +41,13 @@ struct BandSilhouette: Shape {
             CGPoint(x: rect.minX + ((x - 15) * 0.88889 + 13) * s, y: rect.minY + ((y - 15) * 0.88889 + 13) * s)
         }
         var p = Path()
-        p.addLines([pt(11.3, 1.5), pt(18.7, 1.5), pt(19.4, 6.6), pt(10.6, 6.6)]); p.closeSubpath()
-        p.addLines([pt(10.6, 23.4), pt(19.4, 23.4), pt(18.7, 28.5), pt(11.3, 28.5)]); p.closeSubpath()
-        let a = pt(8, 5.6), b = pt(22, 24.4)
-        p.addRoundedRect(in: CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y),
-                         cornerSize: CGSize(width: 5.5 * 0.88889 * s, height: 5.4 * 0.88889 * s))
+        // ремінець суцільний, разом із проміжками біля корпусу: крізь них задній браслет не видно
+        func add(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat, _ r: CGFloat) {
+            let a = pt(x0, y0), b = pt(x1, y1), c = r * 0.88889 * s
+            p.addRoundedRect(in: CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y), cornerSize: CGSize(width: c, height: c))
+        }
+        add(11.266, 1.5, 18.734, 28.5, 2.011)
+        add(8.394, 4.66, 21.606, 25.34, 6.606)
         return p
     }
 }
