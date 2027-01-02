@@ -1048,7 +1048,7 @@ struct ScrolledDown: ViewModifier {
                 return y < 2 ? 0 : (y > 10 ? 2 : 1)
             } action: { _, place in
                 guard place != 1, isOn != (place == 2) else { return }
-                withAnimation(.easeInOut(duration: 0.2)) { isOn = place == 2 }
+                isOn = place == 2
             }
         } else {
             content
