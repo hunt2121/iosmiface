@@ -515,7 +515,7 @@ struct StoreDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                BandPreviewButton(screen: .store, title: false, blocked: busy || bandLook == nil) {
+                BandPreviewButton(screen: .store, blocked: busy || bandLook == nil) {
                     guard let bandLook else { return }
                     error = nil
                     band.toggle(.store, bandLook.id, image: bandLook.image) { error = $0 }
@@ -978,81 +978,44 @@ struct InstalledMenu: View {
 }
 
 /// Кнопка «Превʼю» вгорі екрана: показує вибраний циферблат на браслеті, поки її не натиснуть знову.
-/// На Головній — з написом (поки сторінку не прокручено), на сторінці циферблата — лише значок.
+/// На Головній стоїть в одній скляній кнопці з «Встановлені» (iOS 26), на сторінці циферблата — окремо.
 struct BandPreviewButton: View {
     let screen: BandPreview.Screen
-    let title: Bool
-    /// Стоїть в одній скляній кнопці з «Встановлені» (Головну прокручено, iOS 26)
-    var joined = false
     /// Показувати нічого: циферблата немає, він уже встановлений або саме щось ставиться
     let blocked: Bool
     let action: () -> Void
     @EnvironmentObject private var band: BandPreview
 
     private var on: Bool { band.screen == screen }
-    private static var word: String { String(localized: "Превʼю (кнопка)") }
-
-    /// Напис є лише там, де він не заважає назві екрана (на збільшеному екрані iPhone місця може не бути)
-    private static var wordFits: Bool {
-        func width(_ text: String, _ font: UIFont) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
-        let heading = width(String(localized: "Головна"), .systemFont(ofSize: 34, weight: .bold))
-        let button = 16 + 12.5 + 7 + width(word, .systemFont(ofSize: 17, weight: .semibold)) + 16
-        // поля екрана, «Встановлені» 44, проміжки між кнопками й до назви
-        return 16 + heading + 12 + button + 10 + 44 + 16 <= UIScreen.main.bounds.width
-    }
 
     var body: some View {
-        // суцільно синя кнопка відокремилася б від сусідньої, тому в спільній — синій кружок під значком
-        // у спільній — окрема гілка: система бачить заміну кнопки й плавно склеює її із сусідньою, навіть коли превʼю вимкнене
-        if shared { button } else if on { button.glassProminentStyle() } else { button }
+        // у спільній кнопці — системний перемикач: увімкнений стан і анімацію малює система
+        if shared { toggle } else if on { button.glassProminentStyle() } else { button }
     }
 
-    private var shared: Bool { if #available(iOS 26, *) { return joined } else { return false } }
+    private var shared: Bool { if #available(iOS 26, *) { return screen == .home } else { return false } }
+    private var unavailable: Bool { !on && (blocked || !band.linked || band.installing) }
+
+    private var toggle: some View {
+        Toggle(isOn: Binding(get: { on }, set: { _ in action() })) { icon }
+            .toggleStyle(.button)
+            .disabled(unavailable)
+            .accessibilityLabel(Text("Превʼю (кнопка)"))
+    }
 
     private var button: some View {
-        Button(action: action) {
-            if title && Self.wordFits {
-                HStack(spacing: 7) {
-                    icon(width: 12.5, height: 24)
-                    Text(Self.word).font(.system(size: 17, weight: .semibold)).lineLimit(1).fixedSize()
-                }
-            } else if on && shared {
-                icon(width: 23, height: 24).foregroundStyle(.white)
-                    .background { Circle().fill(Color.accentColor).frame(width: 36, height: 36) }
-            } else {
-                icon(width: 23, height: 24)
-            }
-        }
-        .disabled(!on && (blocked || !band.linked || band.installing))
-        .accessibilityLabel(Text(Self.word))
-        .accessibilityAddTraits(on ? .isSelected : [])
+        Button(action: action) { icon }
+            .disabled(unavailable)
+            .accessibilityLabel(Text("Превʼю (кнопка)"))
+            .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// Поки на браслет ставиться міні-застосунок, на місці значка крутиться коло
-    private func icon(width: CGFloat, height: CGFloat) -> some View {
+    private var icon: some View {
         Image("IconBandPreview").resizable().scaledToFit()
             .opacity(on && band.installing ? 0 : 1)
-            .frame(width: width, height: height)
+            .frame(width: 23, height: 24)
             .overlay { if on && band.installing { ProgressView().controlSize(.small).tint(.white) } }
-    }
-}
-
-/// Чи прокручено сторінку від верху (iOS 18+). Два пороги, щоб стан не перемикався туди-сюди, коли панель міняє висоту
-struct ScrolledDown: ViewModifier {
-    @Binding var isOn: Bool
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18, *) {
-            content.onScrollGeometryChange(for: Int.self) { geo in
-                let y = geo.contentOffset.y + geo.contentInsets.top
-                return y < 2 ? 0 : (y > 10 ? 2 : 1)
-            } action: { _, place in
-                guard place != 1, isOn != (place == 2) else { return }
-                isOn = place == 2
-            }
-        } else {
-            content
-        }
     }
 }
 

@@ -978,7 +978,6 @@
 [var body] Color.clear.frame(width: 1, height: 1).padding(.top, 360)
 [var body] HStack(spacing: 18) {
 [var body] .inlineLargeTitle()
-[var body] if !homeScrolled { ToolbarSpacer(.fixed, placement: .navigationBarTrailing) }
 [func menuAction] Spacer()
 [func menuAction] .font(.title3)
 [func menuAction] Spacer()
@@ -1232,12 +1231,9 @@
 [func infoColumn] .frame(maxWidth: .infinity)
 [func body] .frame(width: 32, height: 32)
 [var body] .frame(width: 23, height: 23)
-[var body] HStack(spacing: 7) {
-[var body] Text(Self.word).font(.system(size: 17, weight: .semibold)).lineLimit(1).fixedSize()
-[var body] .background { Circle().fill(Color.accentColor).frame(width: 36, height: 36) }
-[func icon] Image("IconBandPreview").resizable().scaledToFit()
-[func icon] .frame(width: width, height: height)
-[func icon] .overlay { if on && band.installing { ProgressView().controlSize(.small).tint(.white) } }
+[var body] Image("IconBandPreview").resizable().scaledToFit()
+[var body] .frame(width: 23, height: 24)
+[var body] .overlay { if on && band.installing { ProgressView().controlSize(.small).tint(.white) } }
 [func image] let path = UIBezierPath(roundedRect: capsule, cornerRadius: capsule.width / 2)
 [func image] cornerRadius: (capsule.width - line) / 2)
 ```

@@ -82,8 +82,6 @@ struct ContentView: View {
     @StateObject private var bandPreview = BandPreview()
     @State private var bandLook: BandLook?
     @State private var bandMainLook: BandLook?
-    /// Головну прокручено: напис на кнопці «Превʼю» ховається, щоб зменшена назва екрана стояла по центру
-    @State private var homeScrolled = false
     private struct BandLook { let id: String; let image: UIImage }
     /// Що покаже кнопка «Превʼю». Встановлений циферблат на браслеті й так є: для нього вона недоступна
     private var homeLook: BandLook? {
@@ -319,18 +317,13 @@ struct ContentView: View {
             .inlineLargeTitle()
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    BandPreviewButton(screen: .home, title: !homeScrolled, joined: homeScrolled, blocked: busy || homeLook == nil) {
+                    BandPreviewButton(screen: .home, blocked: busy || homeLook == nil) {
                         guard let homeLook else { return }
                         bandPreview.toggle(.home, homeLook.id, image: homeLook.image) { menuError = $0 }
                     }
                 }
-                // угорі сторінки — окремі скляні кнопки, після прокрутки — одна спільна
-                if #available(iOS 26, *) {
-                    if !homeScrolled { ToolbarSpacer(.fixed, placement: .navigationBarTrailing) }
-                }
                 ToolbarItem(placement: .navigationBarTrailing) { installedMenu }
             }
-            .modifier(ScrolledDown(isOn: $homeScrolled))
             .onDisappear { bandPreview.off(.home) }
             .alert(menuDelete.map { String(localized: "Видалити \($0.name) з пристрою?") } ?? "",
                    isPresented: Binding(get: { menuDelete != nil }, set: { if !$0 { menuDelete = nil } }),
