@@ -1,8 +1,0 @@
-name: T
-options: {bundleIdPrefix: t.toggle, deploymentTarget: {iOS: "26.0"}}
-targets:
-  T:
-    type: application
-    platform: iOS
-    sources: [App.swift, A.xcassets]
-    settings: {GENERATE_INFOPLIST_FILE: YES, INFOPLIST_KEY_UILaunchScreen_Generation: YES, ASSETCATALOG_COMPILER_APPICON_NAME: "", PRODUCT_BUNDLE_IDENTIFIER: t.toggle.T, SWIFT_VERSION: "5.0"}
