@@ -978,7 +978,7 @@ struct InstalledMenu: View {
 }
 
 /// Кнопка «Превʼю» вгорі екрана: показує вибраний циферблат на браслеті, поки її не натиснуть знову.
-/// На Головній — з написом, на сторінці циферблата — лише значок.
+/// На Головній — з написом (поки сторінку не прокручено), на сторінці циферблата — лише значок.
 struct BandPreviewButton: View {
     let screen: BandPreview.Screen
     let title: Bool
@@ -1025,6 +1025,25 @@ struct BandPreviewButton: View {
             .opacity(on && band.installing ? 0 : 1)
             .frame(width: width, height: height)
             .overlay { if on && band.installing { ProgressView().controlSize(.small).tint(.white) } }
+    }
+}
+
+/// Чи прокручено сторінку від верху (iOS 18+). Два пороги, щоб стан не перемикався туди-сюди, коли панель міняє висоту
+struct ScrolledDown: ViewModifier {
+    @Binding var isOn: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.onScrollGeometryChange(for: Int.self) { geo in
+                let y = geo.contentOffset.y + geo.contentInsets.top
+                return y < 2 ? 0 : (y > 10 ? 2 : 1)
+            } action: { _, place in
+                guard place != 1, isOn != (place == 2) else { return }
+                withAnimation(.easeInOut(duration: 0.2)) { isOn = place == 2 }
+            }
+        } else {
+            content
+        }
     }
 }
 
