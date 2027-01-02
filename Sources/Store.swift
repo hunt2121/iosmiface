@@ -994,7 +994,7 @@ struct BandPreviewButton: View {
     private static var wordFits: Bool {
         func width(_ text: String, _ font: UIFont) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
         let heading = width(String(localized: "Головна"), .systemFont(ofSize: 34, weight: .bold))
-        let button = 16 + 13 + 7 + width(word, .systemFont(ofSize: 17, weight: .semibold)) + 16
+        let button = 16 + 12 + 7 + width(word, .systemFont(ofSize: 17, weight: .semibold)) + 16
         // поля екрана, «Встановлені» 44, проміжки між кнопками й до назви
         return 16 + heading + 12 + button + 10 + 44 + 16 <= UIScreen.main.bounds.width
     }
@@ -1007,11 +1007,11 @@ struct BandPreviewButton: View {
         Button(action: action) {
             if title && Self.wordFits {
                 HStack(spacing: 7) {
-                    icon(width: 13, height: 25)
+                    icon(width: 12, height: 24)
                     Text(Self.word).font(.system(size: 17, weight: .semibold)).lineLimit(1).fixedSize()
                 }
             } else {
-                icon(width: 23, height: 28)
+                icon(width: 23, height: 24)
             }
         }
         .disabled(!on && (blocked || !band.linked || band.installing))
