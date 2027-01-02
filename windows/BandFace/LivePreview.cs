@@ -407,15 +407,15 @@ namespace BandFace
         /// <summary>Значок «Превʼю»: браслет із картинкою</summary>
         public static FrameworkElement Icon(Binding color)
         {
-            var c = new Canvas { Width = 14, Height = 27 };
+            var c = new Canvas { Width = 13.5, Height = 27 };
             foreach (var key in new[] { "PreviewBandGeometry", "PreviewPictureGeometry" })
             {
                 var p = new Path { Data = (Geometry)Application.Current.FindResource(key) };
                 if (color != null) p.SetBinding(Shape.FillProperty, color); else p.SetResourceReference(Shape.FillProperty, "Text");
-                Canvas.SetLeft(p, -8); Canvas.SetTop(p, -1.5);
+                Canvas.SetLeft(p, -8.25); Canvas.SetTop(p, -1.5);
                 c.Children.Add(p);
             }
-            return new Viewbox { Width = 12, Height = 23, Child = c, VerticalAlignment = VerticalAlignment.Center };
+            return new Viewbox { Width = 11, Height = 22, Child = c, VerticalAlignment = VerticalAlignment.Center };
         }
 
         public void Set(bool on, bool enabled, bool installing)
