@@ -989,23 +989,13 @@ struct BandPreviewButton: View {
     private var on: Bool { band.screen == screen }
 
     var body: some View {
-        // у спільній кнопці — системний перемикач: увімкнений стан і анімацію малює система
-        if shared { toggle } else if on { button.glassProminentStyle() } else { button }
-    }
-
-    private var shared: Bool { if #available(iOS 26, *) { return screen == .home } else { return false } }
-    private var unavailable: Bool { !on && (blocked || !band.linked || band.installing) }
-
-    private var toggle: some View {
-        Toggle(isOn: Binding(get: { on }, set: { _ in action() })) { icon }
-            .toggleStyle(.button)
-            .disabled(unavailable)
-            .accessibilityLabel(Text("Превʼю (кнопка)"))
+        // увімкнена — головна кнопка системи: iOS 26 сама відділяє її від сусідньої й потім склеює назад
+        if on { button.glassProminentStyle() } else { button }
     }
 
     private var button: some View {
         Button(action: action) { icon }
-            .disabled(unavailable)
+            .disabled(!on && (blocked || !band.linked || band.installing))
             .accessibilityLabel(Text("Превʼю (кнопка)"))
             .accessibilityAddTraits(on ? .isSelected : [])
     }
