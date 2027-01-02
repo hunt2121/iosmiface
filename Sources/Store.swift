@@ -1003,7 +1003,8 @@ struct BandPreviewButton: View {
 
     var body: some View {
         // суцільно синя кнопка відокремилася б від сусідньої, тому в спільній — синій кружок під значком
-        if on && !shared { button.glassProminentStyle() } else { button }
+        // у спільній — окрема гілка: система бачить заміну кнопки й плавно склеює її із сусідньою, навіть коли превʼю вимкнене
+        if shared { button } else if on { button.glassProminentStyle() } else { button }
     }
 
     private var shared: Bool { if #available(iOS 26, *) { return joined } else { return false } }
