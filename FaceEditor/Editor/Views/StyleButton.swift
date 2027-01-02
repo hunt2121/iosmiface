@@ -47,7 +47,7 @@ struct BandSilhouette: Shape {
             p.addRoundedRect(in: CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y), cornerSize: CGSize(width: c, height: c))
         }
         add(11.266, 1.5, 18.734, 28.5, 2.011)
-        add(8.394, 4.66, 21.606, 25.34, 6.606)
+        add(8.119, 4.66, 21.881, 25.34, 6.881)
         return p
     }
 }

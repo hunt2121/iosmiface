@@ -978,7 +978,7 @@
 [var body] Color.clear.frame(width: 1, height: 1).padding(.top, 360)
 [var body] HStack(spacing: 18) {
 [var body] .inlineLargeTitle()
-[var body] if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .navigationBarTrailing) }
+[var body] if !homeScrolled { ToolbarSpacer(.fixed, placement: .navigationBarTrailing) }
 [func menuAction] Spacer()
 [func menuAction] .font(.title3)
 [func menuAction] Spacer()

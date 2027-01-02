@@ -324,8 +324,10 @@ struct ContentView: View {
                         bandPreview.toggle(.home, homeLook.id, image: homeLook.image) { menuError = $0 }
                     }
                 }
-                // окремі скляні кнопки, а не одна спільна
-                if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .navigationBarTrailing) }
+                // угорі сторінки — окремі скляні кнопки, після прокрутки — одна спільна
+                if #available(iOS 26, *) {
+                    if !homeScrolled { ToolbarSpacer(.fixed, placement: .navigationBarTrailing) }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) { installedMenu }
             }
             .modifier(ScrolledDown(isOn: $homeScrolled))
