@@ -1,0 +1,21 @@
+name: Temp toggle
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
+          brew install -q xcodegen >/dev/null 2>&1; cd tmp-toggle; xcodegen -q
+          xcodebuild build -project T.xcodeproj -scheme T -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > b.log 2>&1 || { grep -A5 'error:' b.log | head -40; exit 1; }
+          R=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and x['platform']=='iOS' and x['version'].startswith('26')]; print(max(r,key=lambda x:[int(i) for i in x['version'].split('.')])['identifier'])"); echo "$R"
+          D=$(xcrun simctl create t com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro "$R"); xcrun simctl bootstatus $D -b >/dev/null
+          xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/T.app; mkdir out
+          for m in dark light; do xcrun simctl ui $D appearance $m
+            for v in A B C D E F G H I U1 U2; do xcrun simctl terminate $D t.toggle.T 2>/dev/null || true; xcrun simctl launch $D t.toggle.T -v $v >/dev/null; sleep 4; xcrun simctl io $D screenshot out/$m-$v.png >/dev/null 2>&1; done; done
+          xcrun simctl ui $D appearance dark
+          for v in C D U2; do xcrun simctl terminate $D t.toggle.T || true; xcrun simctl launch $D t.toggle.T -v $v -anim YES >/dev/null; sleep 2; xcrun simctl io $D recordVideo --codec=h264 -f out/$v.mp4 & P=$!; sleep 7; kill -INT $P; wait $P || true; done
+      - uses: actions/upload-artifact@v4
+        with: {name: toggle, path: tmp-toggle/out, retention-days: 1}
