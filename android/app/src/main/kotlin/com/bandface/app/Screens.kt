@@ -197,12 +197,12 @@ private fun PreviewButton(vm: MainViewModel, screen: BandPreview.Screen, look: F
     // поки на браслет ставиться міні-застосунок, на місці значка — індикатор
     val icon = @Composable { label: String? ->
         if (on && preview.installing) LoadingIndicator(Modifier.requiredSize(24.dp), LocalContentColor.current)
-        else Icon(painterResource(R.drawable.ic_preview), label, Modifier.size(13.dp, 25.dp))
+        else Icon(painterResource(R.drawable.ic_preview), label, Modifier.size(12.dp, 24.dp))
     }
     if (screen == BandPreview.Screen.HOME && previewWordFits(title, word)) {
         val colors = if (on) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(containerColor = scheme.barButton, contentColor = scheme.onSecondaryContainer)
         Button(click, ButtonDefaults.shapes(), Modifier.padding(end = 4.dp).height(40.dp).semantics { selected = on }, enabled, colors = colors, contentPadding = PaddingValues(16.dp, 0.dp)) {
-            Box(Modifier.width(13.dp), Alignment.Center) { icon(null) }
+            Box(Modifier.width(12.dp), Alignment.Center) { icon(null) }
             Spacer(Modifier.width(7.dp))
             Text(word, maxLines = 1, softWrap = false)
         }
@@ -222,8 +222,8 @@ private fun previewWordFits(title: String, word: String): Boolean {
     val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
     return with(LocalDensity.current) {
         fun width(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width.toDp()
-        // поля екрана, «Встановлені» з полями 56, кнопка без напису 52, проміжок до назви 12
-        16.dp + width(title, big) + 12.dp + 52.dp + width(word, small) + 4.dp + 56.dp + 4.dp <= screen
+        // поля екрана, «Встановлені» з полями 56, кнопка без напису 51, проміжок до назви 12
+        16.dp + width(title, big) + 12.dp + 51.dp + width(word, small) + 4.dp + 56.dp + 4.dp <= screen
     }
 }
 
