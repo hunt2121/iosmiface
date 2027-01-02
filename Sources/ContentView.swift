@@ -319,7 +319,7 @@ struct ContentView: View {
             .inlineLargeTitle()
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    BandPreviewButton(screen: .home, title: !homeScrolled, blocked: busy || homeLook == nil) {
+                    BandPreviewButton(screen: .home, title: !homeScrolled, joined: homeScrolled, blocked: busy || homeLook == nil) {
                         guard let homeLook else { return }
                         bandPreview.toggle(.home, homeLook.id, image: homeLook.image) { menuError = $0 }
                     }

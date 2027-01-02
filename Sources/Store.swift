@@ -982,6 +982,8 @@ struct InstalledMenu: View {
 struct BandPreviewButton: View {
     let screen: BandPreview.Screen
     let title: Bool
+    /// Стоїть в одній скляній кнопці з «Встановлені» (Головну прокручено, iOS 26)
+    var joined = false
     /// Показувати нічого: циферблата немає, він уже встановлений або саме щось ставиться
     let blocked: Bool
     let action: () -> Void
@@ -1000,8 +1002,11 @@ struct BandPreviewButton: View {
     }
 
     var body: some View {
-        if on { button.glassProminentStyle() } else { button }
+        // суцільно синя кнопка відокремилася б від сусідньої, тому в спільній — синій кружок під значком
+        if on && !shared { button.glassProminentStyle() } else { button }
     }
+
+    private var shared: Bool { if #available(iOS 26, *) { return joined } else { return false } }
 
     private var button: some View {
         Button(action: action) {
@@ -1010,6 +1015,9 @@ struct BandPreviewButton: View {
                     icon(width: 12.5, height: 24)
                     Text(Self.word).font(.system(size: 17, weight: .semibold)).lineLimit(1).fixedSize()
                 }
+            } else if on && shared {
+                icon(width: 23, height: 24).foregroundStyle(.white)
+                    .background { Circle().fill(Color.accentColor).frame(width: 36, height: 36) }
             } else {
                 icon(width: 23, height: 24)
             }

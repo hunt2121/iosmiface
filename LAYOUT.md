@@ -1234,6 +1234,7 @@
 [var body] .frame(width: 23, height: 23)
 [var body] HStack(spacing: 7) {
 [var body] Text(Self.word).font(.system(size: 17, weight: .semibold)).lineLimit(1).fixedSize()
+[var body] .background { Circle().fill(Color.accentColor).frame(width: 36, height: 36) }
 [func icon] Image("IconBandPreview").resizable().scaledToFit()
 [func icon] .frame(width: width, height: height)
 [func icon] .overlay { if on && band.installing { ProgressView().controlSize(.small).tint(.white) } }
